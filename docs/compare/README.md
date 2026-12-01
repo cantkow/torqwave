@@ -14,7 +14,7 @@ A running comparison of Torqwave with the editors and DAWs that are real alterna
 - **[data/snapshots/](data/snapshots/):** one file per Torqwave release with every cell: its value, a note, the page it was read on, a short quotation or what was checked, the version assessed and the date looked up. The files together are the history the trend is drawn from.
 - **[generate.py](generate.py):** makes MATRIX.md and the graphics from the data. Python's standard library only.
 
-The announcement for a release that uses these graphics is beside the other announcements, for example [announcements/ANNOUNCEMENT-0.21.0.md](../announcements/ANNOUNCEMENT-0.21.0.md).
+The announcement and social graphics for each release live in `docs/releases/<version>/`, for example [releases/0.25.1/ANNOUNCEMENT.md](../releases/0.25.1/ANNOUNCEMENT.md).
 
 ## Regenerating
 

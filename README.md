@@ -11,22 +11,21 @@ Torqwave combines waveform/spectral editing, repair, and mastering with a full m
 
 **[Download Latest Release](https://github.com/BobClawblaw/torqwave/releases/latest)** · **[Website & Audio Demos](https://bobclawblaw.github.io/torqwave/)** · **[User Guide](docs/guide/README.md)** · **[Compare vs 15 Editors/DAWs](docs/compare/README.md)**
 
-> **Heads up: expect Torqwave 0.25.0 to be VERY, VERY RAW.**
-> Release **0.25.0** removes JUCE completely (all 13 modules) and moves the entire app onto **TorqCore**, our brand-new, clean-room C++20 runtime. Even with 3,136+ automated tests, 100% WaveSynth bit-identity, and a 1,050-plug-in audit, expect rough edges and bugs in daily use. **We will fix issues in TorqCore as we come across them.** Please [open an issue](https://github.com/BobClawblaw/torqwave/issues) whenever you hit something broken (`v0.24.3` remains on Releases if you want the last JUCE-based build while 0.25.x settles in).
+> **Heads up: expect Torqwave 0.25.x to be VERY, VERY RAW.**
+> Release **0.25.1** is our first patch release on **TorqCore**, our clean-room, zero-JUCE C++20 runtime (all 13 JUCE modules removed). It ships the looping MIDI stuck-note & VST3/AU playhead sync fix plus 8 parser security/stability fixes uncovered across 5.1B+ ASan/UBSan fuzzing executions. Even with 3,136+ automated tests, 100% WaveSynth bit-identity, and a 1,050-plug-in audit, expect rough edges and bugs in daily use. **We will fix issues in TorqCore as we come across them.** Please [open an issue](https://github.com/BobClawblaw/torqwave/issues) whenever you hit something broken (`v0.24.3` remains on Releases if you want the last JUCE-based build while 0.25.x settles in).
 
-![Torqwave 0.25.0 Editor: waveform over spectrogram, loaded Effects Rack, and live meters](docs/screenshots/editor.png)
+![Torqwave 0.25.1 Editor: waveform over spectrogram, loaded Effects Rack, and live meters](docs/screenshots/editor.png)
 
 ---
 
-## What's new in 0.25.0
+## What's new in 0.25.1
 
-- **Zero-JUCE TorqCore engine:** 51,388 LOC of clean-room C++20 (`TorqCore/`) replacing all 13 JUCE modules, with `0` JUCE includes or symbols across the entire 336k-LOC codebase.
-- **100% DSP bit-identity:** All 3,627 WaveSynth patches, 1,024 sequence presets, 74 reference renders, and 3 saved sessions render sample-for-sample identically to the prior engine.
-- **1,050-plug-in & 29-check video audits:** 954 working plug-ins (`96.3%` of Apple-Silicon-compatible VST3/AU/CLAP plug-ins, `0` VST3/CLAP crashes), 81/83 flagship native Cocoa GUIs, and 29/29 multi-codec video checks (4K, ProRes 422, HEVC, 5.1, rotated 9:16 phone video, MKV/Opus).
-- **Live Selected-Track Sequence Audition:** Browsing the Sequence Library in Multitrack view now plays MIDI live through your selected instrument track and active patch, with automatic preset fallback.
-- **Coverage-guided ASan+UBSan parser fuzzing:** 6 opt-in fuzz targets (`Scripts/fuzz.sh`, [docs/FUZZING.md](docs/FUZZING.md)) covering every clean-room codec, container, font, and kit parser (8 real memory-safety/UB/DoS bugs caught and fixed across 1.21B+ executions).
+- **Looping MIDI & VST3/AU playhead sync fix:** Fixed block-boundary looping MIDI stuck notes on instrument tracks (reproduced on Lush 2, FM8, and StringSwarm), eliminated stepped MIDI timing jitter when automation or modulation is active, and forwarded `barPositionMusic`, `continousTimeSamples`, cycle points, and per-event sample-offset PPQ in the clean-room VST3 and Audio Unit hosts (verified with regression tests in `InstrumentTrackTests::testLoopEndsHeldNotes`).
+- **5.1B+ execution ASan+UBSan parser fuzzing & 8 fixes:** Built a 6-target coverage-guided fuzzing suite (`Scripts/fuzz.sh`, [docs/FUZZING.md](docs/FUZZING.md)) covering every clean-room codec, container, font, and kit parser, catching and fixing 8 real memory-safety, UB, and DoS bugs (`FUZZ-001` through `FUZZ-008`) across WAV, FLAC, JPEG, PNG, XML, TrueType, and Marker parsers with 0 open crashes.
+- **Zero-JUCE TorqCore foundation (0.25.x):** 51,388 LOC of clean-room C++20 (`TorqCore/`) replacing all 13 JUCE modules (`0` JUCE includes or symbols across 336k+ LOC), preserving **100% WaveSynth bit-identity** across all 3,627 patches, audited across **1,050 installed plug-ins** (954 working, 0 VST3/CLAP crashes, 81/83 flagship native Cocoa GUIs) and **29/29 multi-codec video checks**, plus **live selected-track Sequence Library auditioning**.
+- **Human-readable docs, live Fuzzing portal & per-page social cards:** Streamlined `README.md` and GitHub Pages, published the live Fuzzing report, and added dedicated 1600x900 social share cards for every page on the site.
 
-See [CHANGELOG.md](CHANGELOG.md) for the full history, [docs/TORQCORE_VERIFICATION.md](docs/TORQCORE_VERIFICATION.md) for the complete verification report and searchable plug-in audit, and [docs/FUZZING.md](docs/FUZZING.md) for the parser fuzzing ledger.
+See [CHANGELOG.md](CHANGELOG.md) for the full history, [docs/TORQCORE_VERIFICATION.md](docs/TORQCORE_VERIFICATION.md) for the complete verification report and searchable plug-in audit, [docs/DOGFOODING.md](docs/DOGFOODING.md) for the studio fix log, and [docs/FUZZING.md](docs/FUZZING.md) for the live parser fuzzing ledger.
 
 ---
 
@@ -88,7 +87,7 @@ Video playback (MKV/WebM previews, Linux video, and saving mixes back into video
   - **CLAP 1.2:** Standard system/user CLAP folders on all three platforms.
   - **LV2 (macOS & Linux):** Standard LV2 folders + `LV2_PATH`.
   - **VST2:** Deliberately unsupported (Steinberg discontinued the VST2 SDK and its licence is incompatible with AGPL-3.0).
-- **Windows:** Audio via WASAPI, DirectSound, and ASIO. Settings live in `%APPDATA%\Torqwave`. Note: Windows and Linux builds are verified automatically via headless CI, though the 0.25.0 Win32/X11 desktop GUIs have not been hand-tested on physical hardware yet.
+- **Windows:** Audio via WASAPI, DirectSound, and ASIO. Settings live in `%APPDATA%\Torqwave`. Note: Windows and Linux builds are verified automatically via headless CI, though the 0.25.x Win32/X11 desktop GUIs have not been hand-tested on physical hardware yet.
 - **Linux:** Audio via ALSA (PipeWire/PulseAudio) and JACK. Settings live in `~/.config/Torqwave`.
 - **Coming from SpectraBlade (pre-0.16.0):** Torqwave automatically opens `.sbsession`, `.sbproject`, and `.sbrack` files and migrates old settings on first launch.
 
@@ -144,7 +143,7 @@ Torqwave is **AI-generated code directed by the hands of a retired 20-year video
 
 ## Reporting bugs
 
-Because 0.25.0 is our first zero-JUCE TorqCore release, bug reports are especially helpful right now. Please [open an issue](https://github.com/BobClawblaw/torqwave/issues) with your version (*Torqwave > About Torqwave*), what you did, and your log file (`~/Library/Logs/Torqwave/Torqwave.log` on macOS).
+Because 0.25.x is our first zero-JUCE TorqCore series, bug reports are especially helpful right now. Please [open an issue](https://github.com/BobClawblaw/torqwave/issues) with your version (*Torqwave > About Torqwave*), what you did, and your log file (`~/Library/Logs/Torqwave/Torqwave.log` on macOS).
 
 ## Contributors
 

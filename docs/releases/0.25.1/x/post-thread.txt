@@ -1,0 +1,23 @@
+--- POST 1 / 4 ---
+
+Torqwave 0.25.1 is out: our first patch on the zero-JUCE TorqCore engine.
+
+- Looping MIDI stuck notes & timing jitter fixed (Lush 2, FM8, StringSwarm)
+- Complete VST3/AU playhead & sample-offset PPQ sync
+- 5.2B+ ASan/UBSan fuzz runs (8 parser bugs fixed)
+
+https://bobclawblaw.github.io/torqwave/
+
+--- POST 2 / 4 ---
+
+Why looping MIDI broke on 0.25.0: when a loop wrapped right on a 256/512-sample block edge, nextFrame got clobbered to 0 and skipped note-offs. Fixed, decoupled MIDI from the 64-sample modulation grid, and added full VST3/AU cycle/bar/PPQ sync + tests.
+
+--- POST 3 / 4 ---
+
+We also launched 6 coverage-guided ASan+UBSan parser fuzzers. Past 5.2B+ runs, we fixed 8 real bugs across WAV, FLAC, JPEG, PNG, XML, TrueType & Markers (0 open crashes). Live telemetry & root-cause writeups: https://bobclawblaw.github.io/torqwave/FUZZING.html
+
+--- POST 4 / 4 ---
+
+Plain honesty: 0.25.x is still early and VERY, VERY RAW on TorqCore, and Win/Linux desktop GUIs are not hand-tested yet. Still 100% free (AGPL-3.0), offline-first, zero telemetry, zero tracking.
+
+Download: https://github.com/BobClawblaw/torqwave/releases/tag/v0.25.1

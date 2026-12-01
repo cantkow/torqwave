@@ -140,65 +140,65 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
 <section class="slide" style="--a:#ff5c1f;--a2:#ff9c59;--g1:rgba(255,92,31,.28);--g2:rgba(255,138,61,.18);--glow:rgba(255,92,31,.28)">
  <div class="grid"></div>
  <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">v{escape(ver)} · TORQCORE</div></div>
- <h1 style="top:154px;--hs:114px">Edit it.<br>Design it.<br><em>Produce it.</em></h1>
- <div class="sub" style="top:520px">Audio editor, spectral repair &amp; full DAW on <b>TorqCore</b>: clean-room, zero-JUCE C++20. Zero telemetry, no account.</div>
- <div class="chips" style="top:644px">
-  <div class="chip"><b>0</b> JUCE modules (51.4k LOC)</div>
-  <div class="chip"><b>954</b> working plug-ins</div>
-  <div class="chip warn"><b>Heads up:</b> very, very raw</div>
+ <h1 style="top:154px;--hs:110px">MIDI Fixed.<br>5.2B+ Fuzzed.<br><em>Zero JUCE.</em></h1>
+ <div class="sub" style="top:514px">First patch on clean-room <b>TorqCore</b>: looping MIDI &amp; playhead sync fixed, 8 parser bugs eliminated, zero telemetry.</div>
+ <div class="chips" style="top:654px">
+  <div class="chip"><b>#142</b> MIDI loop &amp; playhead fix</div>
+  <div class="chip"><b>5.2B+</b> ASan/UBSan fuzz runs</div>
+  <div class="chip warn"><b>0.25.x:</b> still early &amp; raw</div>
  </div>
  <img class="shot" src="{rel_shots}/multitrack.png" style="left:68px;top:824px;width:1420px;transform:perspective(2200px) rotateY(-12deg) rotateX(5deg)">
  <div class="fade"></div>
  <div class="foot"><span>macOS · WINDOWS · LINUX</span><div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 2: TorqCore Zero-JUCE Rewrite -->
-<section class="slide" style="--a:#ff5c1f;--a2:#ff9c59;--g1:rgba(255,92,31,.24);--g2:rgba(255,138,61,.20);--glow:rgba(255,92,31,.22)">
+<!-- Slide 2: Looping MIDI Stuck-Note & VST3/AU Playhead Sync Fix -->
+<section class="slide" style="--a:#f4ca53;--a2:#ff5c1f;--g1:rgba(244,202,83,.24);--g2:rgba(255,92,31,.20);--glow:rgba(255,92,31,.22)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">ZERO-JUCE ENGINE</div></div>
- <h1 style="top:150px;--hs:92px">Built on <em>TorqCore</em>.<br>Zero JUCE.</h1>
- <div class="sub" style="top:368px">51,388 LOC of clean-room C++20 replacing all 13 JUCE modules while keeping 100% DSP bit-identity.</div>
- <div class="cards" style="top:492px">
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">0.25.1 MIDI FIX (#142)</div></div>
+ <h1 style="top:150px;--hs:90px">Tight <em>looping MIDI</em>.<br>Full playhead sync.</h1>
+ <div class="sub" style="top:364px">Fixed block-boundary stuck notes (Lush 2, FM8 &amp; StringSwarm), stepped modulation jitter, and VST3/AU sync.</div>
+ <div class="cards" style="top:502px">
   <div class="card"><h3>{escape(c0_t)}</h3><p>{escape(c0_b)}</p></div>
-  <div class="card"><h3>{escape(c2_t)}</h3><p>{escape(c2_b)}</p></div>
+  <div class="card"><h3>{escape(c1_t)}</h3><p>{escape(c1_b)}</p></div>
  </div>
- <img class="shot" src="{rel_shots}/guide-synth.png" style="left:68px;top:790px;width:1280px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
+ <img class="shot" src="{rel_shots}/guide-score.png" style="left:68px;top:790px;width:1280px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
  <div class="fade" style="height:180px"></div>
- <div class="foot"><span>0 JUCE SYMBOLS ACROSS 331K LOC</span><div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div></div>
+ <div class="foot"><span>REGRESSION-TESTED AT 256 &amp; 512 BLOCKS</span><div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 3: 1,050-Plug-in Library Audit & Four Hosts -->
-<section class="slide" style="--a:#34e8a8;--a2:#4ea8ff;--g1:rgba(52,232,168,.26);--g2:rgba(78,168,255,.18);--glow:rgba(52,232,168,.24)">
+<!-- Slide 3: 5.2B+ ASan/UBSan Parser Fuzzing & 8 Fixes -->
+<section class="slide" style="--a:#34e8a8;--a2:#38d9f5;--g1:rgba(52,232,168,.26);--g2:rgba(56,217,245,.18);--glow:rgba(52,232,168,.24)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">1,050-PLUG-IN AUDIT</div></div>
- <h1 style="top:150px;--hs:92px">Four <em>plug-in hosts</em>,<br>954 working.</h1>
- <div class="sub" style="top:372px">Clean-room VST3, AudioUnit, LV2 &amp; CLAP 1.2 audited across 1,050 installed plug-ins (96.3% Apple Silicon, 0 VST3/CLAP crashes).</div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">ASAN + UBSAN FUZZING</div></div>
+ <h1 style="top:150px;--hs:90px"><em>5.2B+</em> fuzz runs,<br>8 parser bugs fixed.</h1>
+ <div class="sub" style="top:372px">6 coverage-guided sanitizing fuzzers hammered every clean-room codec, container, font, kit, and marker parser with 0 open crashes.</div>
  <div class="chips" style="top:524px">
-  <div class="chip"><b>VST3</b> 422 working · 0 crashes</div>
-  <div class="chip"><b>AudioUnit</b> 520 working</div>
-  <div class="chip"><b>CLAP 1.2</b> 12/12 · native GUIs</div>
-  <div class="chip"><b>81 / 83</b> flagship native GUIs</div>
+  <div class="chip"><b>WAV / FLAC</b> overflow &amp; UB fixed</div>
+  <div class="chip"><b>JPEG / PNG</b> 32 MP alloc caps</div>
+  <div class="chip"><b>XML / TTF</b> OOB guards added</div>
+  <div class="chip"><b>Markers</b> O(N^3) DoS eliminated</div>
  </div>
- <img class="shot" src="{rel_shots}/guide-rack.png" style="left:68px;top:748px;width:1300px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
+ <img class="shot" src="{rel_shots}/editor.png" style="left:68px;top:748px;width:1300px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
  <div class="fade" style="height:170px"></div>
- <div class="foot"><span>OUT-OF-PROCESS PLUG-IN SCANNING</span><div class="dots"><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i></i></div></div>
+ <div class="foot"><span>LIVE REPORT AT /FUZZING.HTML</span><div class="dots"><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 4: Live Track Audition, Video & Design G1 -->
+<!-- Slide 4: Zero-JUCE TorqCore & 1,050-Plug-in Audit -->
 <section class="slide" style="--a:#a78bfa;--a2:#38d9f5;--g1:rgba(167,139,250,.28);--g2:rgba(56,217,245,.20);--glow:rgba(167,139,250,.25)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">DESIGN G1 + VIDEO</div></div>
- <h1 style="top:150px;--hs:92px"><em>Live audition</em>,<br>Retina &amp; 29/29 video.</h1>
- <div class="sub" style="top:368px">Sequence Library plays live through your selected track &amp; patch, plus Retina 2D vectors (0 missing glyphs) and 15 video formats.</div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">ZERO-JUCE TORQCORE</div></div>
+ <h1 style="top:150px;--hs:92px">51.4k LOC C++20,<br><em>954 plug-ins</em> tested.</h1>
+ <div class="sub" style="top:368px">All 13 JUCE modules gone, keeping 100% WaveSynth bit-identity, 0 VST3/CLAP crashes, 81/83 native GUIs &amp; 29/29 video checks.</div>
  <div class="chips" style="top:524px">
-  <div class="chip"><b>On: Selected Track</b> live audition</div>
-  <div class="chip"><b>29 / 29</b> multi-codec video checks</div>
-  <div class="chip"><b>0</b> missing UI glyphs</div>
-  <div class="chip"><b>Score / Notation</b> + MusicXML 3.1</div>
+  <div class="chip"><b>VST3 / AU</b> + CLAP 1.2 &amp; LV2</div>
+  <div class="chip"><b>954 / 991</b> Apple-Silicon working</div>
+  <div class="chip"><b>100%</b> WaveSynth bit-identity</div>
+  <div class="chip"><b>Live</b> Selected-Track audition</div>
  </div>
- <img class="shot" src="{rel_shots}/guide-score.png" style="left:68px;top:748px;width:1320px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
+ <img class="shot" src="{rel_shots}/guide-rack.png" style="left:68px;top:748px;width:1320px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
  <div class="fade" style="height:170px"></div>
- <div class="foot"><span>4K · PRORES · HEVC · 5.1 · MKV/OPUS</span><div class="dots"><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i></div></div>
+ <div class="foot"><span>0 JUCE SYMBOLS ACROSS 336K LOC</span><div class="dots"><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i></div></div>
 </section>
 
 <!-- Slide 5: Four Built-In Instruments + 36 Plug-ins -->
@@ -238,7 +238,7 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
  <div class="grid"></div>
  <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">v{escape(ver)} · EARLY TORQCORE</div></div>
  <h1 style="top:174px;--hs:108px"><em>Zero JUCE.</em><br>Zero telemetry.<br>Open source.</h1>
- <div class="sub" style="top:556px">First release on our clean-room TorqCore engine. Expect it to be <b>very, very raw</b> while we polish rough edges together.</div>
+ <div class="sub" style="top:556px">Early patch release on our clean-room TorqCore engine. Expect it to be <b>very, very raw</b> while we polish rough edges together.</div>
  <div class="list" style="top:730px">
   <div class="list-row"><span>→</span>Zero telemetry, zero tracking, no phone-home</div>
   <div class="list-row"><span>→</span>macOS (Universal), Windows &amp; Linux · AGPL-3.0</div>
@@ -499,7 +499,7 @@ def export_plaintext_copy(ann_path, x_dir, ig_dir):
     return exported
 
 
-def update_manifest(ver, defs, snap, rel_dir, x_files, ig_files, txt_files):
+def update_manifest(ver, defs, snap, rel_dir, x_files, ig_files, card_files, txt_files):
     yes_now, yes_prev, total, new_rows = coverage_summary(defs, snap)
     manifest_path = rel_dir / "manifest.json"
     existing = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
@@ -533,6 +533,7 @@ def update_manifest(ver, defs, snap, rel_dir, x_files, ig_files, txt_files):
             "plaintext_copy": [str(p.relative_to(ROOT)) for p in txt_files],
             "x_graphics": [str(p.relative_to(ROOT)) for p in x_files],
             "instagram_slides": [str(p.relative_to(ROOT)) for p in ig_files],
+            "page_cards": [str(p.relative_to(ROOT)) for p in card_files],
         },
         "channels": channels,
     }
@@ -567,6 +568,13 @@ def main():
     slides_html, count = build_instagram_html(defs, snap, ig_dir)
     ig_files = render_instagram_slides(slides_html, count, ig_dir)
 
+    card_files = []
+    cards_script = ROOT / "Scripts" / "generate_social_cards.py"
+    if cards_script.exists():
+        print(f"== Generating per-page 1600x900 social cards -> docs/assets/cards/ & {rel_dir.relative_to(ROOT)}/cards/")
+        subprocess.run([sys.executable, str(cards_script), "--version", ver], check=True)
+        card_files = sorted((rel_dir / "cards").glob("*.png"))
+
     ann_path = rel_dir / "ANNOUNCEMENT.md"
     if args.force_announcement or not ann_path.exists():
         write_default_announcement(ver, defs, snap, ann_path)
@@ -577,7 +585,7 @@ def main():
     subprocess.run([sys.executable, str(COMPARE_DIR / "generate.py"), "--posts", str(ann_path)], check=True)
 
     txt_files = export_plaintext_copy(ann_path, x_dir, ig_dir)
-    update_manifest(ver, defs, snap, rel_dir, x_files, ig_files, txt_files)
+    update_manifest(ver, defs, snap, rel_dir, x_files, ig_files, card_files, txt_files)
 
     if args.open and sys.platform == "darwin":
         subprocess.run(["open", str(rel_dir)], check=False)

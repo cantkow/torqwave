@@ -1,6 +1,13 @@
+---
+layout: default
+title: "Testing & Verification Suite"
+description: "How Torqwave tests audio codecs, plug-in hosting, WaveSynth bit-identity, looping MIDI timing, and ASan+UBSan parser fuzzing across macOS Universal, Windows, and Linux."
+card: assets/cards/testing.png
+card_alt: "Torqwave Testing card: automated checks on Apple Silicon, Rosetta x86_64, Windows x64, and Linux x86_64, plus coverage-guided parser fuzzing."
+---
 # Testing
 
-Torqwave's checks are one console program, built with the app, that runs against the real machine: its audio device, its installed plug-ins and the built app itself.
+Torqwave's checks are one console program, built with the app, that runs against the real machine: its audio device, its installed plug-ins and the built app itself. For continuous coverage-guided ASan+UBSan fuzzing of every clean-room codec, container, font, and kit parser (`Scripts/fuzz.sh`), see [Parser Fuzzing](FUZZING.md).
 
 ```bash
 ./build/TorqwaveTests_artefacts/Release/TorqwaveTests

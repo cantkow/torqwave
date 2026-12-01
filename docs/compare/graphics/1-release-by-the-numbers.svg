@@ -26,89 +26,88 @@
 <text x="62.0" y="43.0" font-size="16" fill="#f8fafc" text-anchor="start" font-weight="800" letter-spacing="0.14em">TORQ</text>
 <text x="117.0" y="43.0" font-size="16" fill="#ff5c1f" text-anchor="start" font-weight="800" letter-spacing="0.14em">WAVE</text>
 <rect x="188.0" y="24.0" width="74.1" height="24.0" rx="12.0" fill="url(#pillBg)" stroke="#ff5c1f" stroke-width="1.1"/>
-<text x="225.0" y="40.2" font-size="12" fill="#ff8a4d" text-anchor="middle" font-weight="bold" letter-spacing="0.06em">v0.25.0</text>
+<text x="225.0" y="40.2" font-size="12" fill="#ff8a4d" text-anchor="middle" font-weight="bold" letter-spacing="0.06em">v0.25.1</text>
 <text x="1550.0" y="42.0" font-size="13" fill="#929eb3" text-anchor="end" font-weight="600" letter-spacing="0.09em">FREE · OPEN SOURCE · ZERO TELEMETRY · macOS / WIN / LINUX</text>
-<text x="50.0" y="92.0" font-size="40" fill="#f8fafc" text-anchor="start" font-weight="800" letter-spacing="-0.02em">Torqwave 0.25.0: what it adds over 0.24.3</text>
+<text x="50.0" y="92.0" font-size="40" fill="#f8fafc" text-anchor="start" font-weight="800" letter-spacing="-0.02em">Torqwave 0.25.1: what it adds over 0.25.0</text>
 <text x="50.0" y="124.0" font-size="20" fill="#929eb3" text-anchor="start" font-weight="400">By the numbers, counted directly from the release&#x27;s build, tests and documentation</text>
 <rect x="50.0" y="138.0" width="1500.0" height="1.5" rx="0" fill="url(#accentFade)"/>
 <rect x="50.0" y="166.0" width="312.0" height="310.0" rx="14" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="66.0" y="166.0" width="280.0" height="3.5" rx="2" fill="url(#accentH)"/>
-<rect x="290.0" y="186.0" width="54.0" height="28.0" rx="14" fill="url(#deltaBg)" stroke="#279e78" stroke-width="1"/>
-<text x="317.0" y="205.0" font-size="15" fill="#34e8a8" text-anchor="middle" font-weight="700">-13</text>
-<text x="74.0" y="280.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">0</text>
-<text x="74.0" y="324.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">JUCE modules</text>
-<text x="74.0" y="356.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.24.3: 13</text>
+<rect x="265.0" y="186.0" width="79.0" height="28.0" rx="14" fill="url(#deltaBg)" stroke="#279e78" stroke-width="1"/>
+<text x="304.5" y="205.0" font-size="15" fill="#34e8a8" text-anchor="middle" font-weight="700">+5,214</text>
+<text x="74.0" y="280.0" font-size="68" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">5,214</text>
+<text x="74.0" y="324.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Fuzz execs (M)</text>
+<text x="74.0" y="356.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.25.0: 0</text>
 <line x1="74.0" y1="374.0" x2="338.0" y2="374.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
-<text x="74.0" y="402.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">100% removed; replaced by</text>
-<text x="74.0" y="425.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">clean-room TorqCore C++20</text>
+<text x="74.0" y="402.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">5.21B+ ASan+UBSan parser fuzz</text>
+<text x="74.0" y="425.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">runs (0 open crashes)</text>
 <rect x="382.0" y="166.0" width="312.0" height="310.0" rx="14" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="398.0" y="166.0" width="280.0" height="3.5" rx="2" fill="url(#accentH)"/>
-<rect x="587.5" y="186.0" width="88.5" height="28.0" rx="14" fill="url(#deltaBg)" stroke="#279e78" stroke-width="1"/>
-<text x="631.8" y="205.0" font-size="15" fill="#34e8a8" text-anchor="middle" font-weight="700">+51,388</text>
-<text x="406.0" y="280.0" font-size="58" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">51,388</text>
-<text x="406.0" y="324.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">TorqCore LOC</text>
-<text x="406.0" y="356.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.24.3: 0</text>
+<rect x="622.0" y="186.0" width="54.0" height="28.0" rx="14" fill="url(#deltaBg)" stroke="#279e78" stroke-width="1"/>
+<text x="649.0" y="205.0" font-size="15" fill="#34e8a8" text-anchor="middle" font-weight="700">+8</text>
+<text x="406.0" y="280.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">8</text>
+<text x="406.0" y="324.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Parser bugs fixed</text>
+<text x="406.0" y="356.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.25.0: 0</text>
 <line x1="406.0" y1="374.0" x2="670.0" y2="374.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
-<text x="406.0" y="402.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">clean-room C++20 lines across</text>
-<text x="406.0" y="425.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">87 files (0 JUCE)</text>
+<text x="406.0" y="402.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">FUZZ-001..008 across WAV, FLAC,</text>
+<text x="406.0" y="425.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">JPEG, PNG, XML, TTF &amp; Markers</text>
 <rect x="714.0" y="166.0" width="312.0" height="310.0" rx="14" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="730.0" y="166.0" width="280.0" height="3.5" rx="2" fill="url(#accentH)"/>
-<rect x="948.0" y="186.0" width="60.0" height="28.0" rx="14" fill="url(#deltaBg)" stroke="#279e78" stroke-width="1"/>
-<text x="978.0" y="205.0" font-size="15" fill="#34e8a8" text-anchor="middle" font-weight="700">+954</text>
-<text x="738.0" y="280.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">954</text>
-<text x="738.0" y="324.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Working plug-ins</text>
-<text x="738.0" y="356.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.24.3: 0</text>
+<rect x="954.0" y="186.0" width="54.0" height="28.0" rx="14" fill="url(#deltaBg)" stroke="#279e78" stroke-width="1"/>
+<text x="981.0" y="205.0" font-size="15" fill="#34e8a8" text-anchor="middle" font-weight="700">+1</text>
+<text x="738.0" y="280.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">142</text>
+<text x="738.0" y="324.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Studio fixes</text>
+<text x="738.0" y="356.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.25.0: 141</text>
 <line x1="738.0" y1="374.0" x2="1002.0" y2="374.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
-<text x="738.0" y="402.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">of 1,050 audited (96.3% Apple</text>
-<text x="738.0" y="425.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">Silicon, 0 VST3/CLAP crashes)</text>
+<text x="738.0" y="402.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">#142: looping MIDI stuck notes,</text>
+<text x="738.0" y="425.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">stepped timing &amp; VST3/AU</text>
+<text x="738.0" y="448.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">playhead</text>
 <rect x="50.0" y="496.0" width="312.0" height="310.0" rx="14" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="66.0" y="496.0" width="280.0" height="3.5" rx="2" fill="url(#accentH)"/>
-<text x="74.0" y="610.0" font-size="68" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">3,627</text>
-<text x="74.0" y="654.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Bit-identity</text>
-<text x="74.0" y="686.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.24.3: 3,627</text>
+<text x="74.0" y="610.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">0</text>
+<text x="74.0" y="654.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">JUCE modules</text>
+<text x="74.0" y="686.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.25.0: 0</text>
 <line x1="74.0" y1="704.0" x2="338.0" y2="704.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
-<text x="74.0" y="732.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">100% sample-for-sample on all</text>
-<text x="74.0" y="755.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">WaveSynth patches</text>
+<text x="74.0" y="732.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">100% clean-room TorqCore C++20</text>
+<text x="74.0" y="755.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">(51,388 LOC)</text>
 <rect x="382.0" y="496.0" width="312.0" height="310.0" rx="14" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="398.0" y="496.0" width="280.0" height="3.5" rx="2" fill="url(#accentH)"/>
-<rect x="622.0" y="516.0" width="54.0" height="28.0" rx="14" fill="url(#deltaBg)" stroke="#279e78" stroke-width="1"/>
-<text x="649.0" y="535.0" font-size="15" fill="#34e8a8" text-anchor="middle" font-weight="700">+29</text>
-<text x="406.0" y="610.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">29</text>
-<text x="406.0" y="654.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Video checks</text>
-<text x="406.0" y="686.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.24.3: 0</text>
+<text x="406.0" y="610.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">954</text>
+<text x="406.0" y="654.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Working plug-ins</text>
+<text x="406.0" y="686.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.25.0: 954</text>
 <line x1="406.0" y1="704.0" x2="670.0" y2="704.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
-<text x="406.0" y="732.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">15 formats/codecs: 4K, ProRes,</text>
-<text x="406.0" y="755.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">HEVC, 5.1 &amp; MKV</text>
+<text x="406.0" y="732.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">of 1,050 audited (96.3% Apple</text>
+<text x="406.0" y="755.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">Silicon, 0 VST3/CLAP crashes)</text>
 <rect x="714.0" y="496.0" width="312.0" height="310.0" rx="14" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="730.0" y="496.0" width="280.0" height="3.5" rx="2" fill="url(#accentH)"/>
 <text x="738.0" y="610.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">0</text>
 <text x="738.0" y="654.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Telemetry calls</text>
-<text x="738.0" y="686.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.24.3: 0</text>
+<text x="738.0" y="686.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.25.0: 0</text>
 <line x1="738.0" y1="704.0" x2="1002.0" y2="704.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
 <text x="738.0" y="732.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">100% offline-first, AGPL-3.0,</text>
-<text x="738.0" y="755.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">no account</text>
+<text x="738.0" y="755.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">no account, no subscription</text>
 <rect x="1054.0" y="166.0" width="496.0" height="640.0" rx="14" fill="url(#panelGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="1074.0" y="166.0" width="120.0" height="3.5" rx="2" fill="url(#accentH)"/>
-<text x="1082.0" y="216.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Highlights since 0.24.3</text>
+<text x="1082.0" y="216.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Highlights since 0.25.0</text>
 <line x1="1082.0" y1="234.0" x2="1522.0" y2="234.0" stroke="#232d40" stroke-width="1" opacity="0.8"/>
 <polygon points="1088,256 1093,261 1088,266 1083,261" fill="url(#accentH)"/>
-<text x="1106.0" y="268.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">TorqCore: 100% clean-room zero-JUCE</text>
-<text x="1106.0" y="296.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">C++20 engine</text>
+<text x="1106.0" y="268.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Looping MIDI stuck-note &amp; stepped</text>
+<text x="1106.0" y="296.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">timing fix (Lush 2, FM8, StringSwarm)</text>
 <polygon points="1088,334 1093,339 1088,344 1083,339" fill="url(#accentH)"/>
-<text x="1106.0" y="346.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">1,050-plug-in audit: 954 working, 0</text>
-<text x="1106.0" y="374.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">VST3/CLAP crashes</text>
+<text x="1106.0" y="346.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Complete VST3 &amp; AU playhead sync (bar</text>
+<text x="1106.0" y="374.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">pos, cycle &amp; sample-offset PPQ)</text>
 <polygon points="1088,412 1093,417 1088,422 1083,417" fill="url(#accentH)"/>
-<text x="1106.0" y="424.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">81/83 flagship native Cocoa GUIs +</text>
-<text x="1106.0" y="452.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">29/29 video checks</text>
+<text x="1106.0" y="424.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">6 coverage-guided ASan+UBSan fuzzers</text>
+<text x="1106.0" y="452.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">past 5.21B+ executions</text>
 <polygon points="1088,490 1093,495 1088,500 1083,495" fill="url(#accentH)"/>
-<text x="1106.0" y="502.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Live Selected-Track Sequence Library</text>
-<text x="1106.0" y="530.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">auditioning</text>
+<text x="1106.0" y="502.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">8 real memory-safety, UB &amp; DoS parser</text>
+<text x="1106.0" y="530.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">bugs fixed (FUZZ-001..008)</text>
 <polygon points="1088,568 1093,573 1088,578 1083,573" fill="url(#accentH)"/>
-<text x="1106.0" y="580.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">100% WaveSynth bit-identity + Zero</text>
-<text x="1106.0" y="608.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Telemetry</text>
+<text x="1106.0" y="580.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Readable docs overhaul, live Fuzzing</text>
+<text x="1106.0" y="608.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">portal &amp; 12 per-page social cards</text>
 <polygon points="1088,646 1093,651 1088,656 1083,651" fill="url(#accentH)"/>
-<text x="1106.0" y="658.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">VERY, VERY RAW: JUCE removed; issues</text>
-<text x="1106.0" y="686.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">fixed in TorqCore as found</text>
+<text x="1106.0" y="658.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Still early &amp; VERY, VERY RAW on</text>
+<text x="1106.0" y="686.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">TorqCore: report bugs on GitHub</text>
 <line x1="50.0" y1="848.0" x2="1550.0" y2="848.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
-<text x="1550.0" y="876.0" font-size="14" fill="#68758c" text-anchor="end" font-weight="normal">As of 2026-11-30 · Torqwave 0.25.0 (released) · Sources &amp; method: docs/compare</text>
+<text x="1550.0" y="876.0" font-size="14" fill="#68758c" text-anchor="end" font-weight="normal">As of 2026-12-01 · Torqwave 0.25.1 (released) · Sources &amp; method: docs/compare</text>
 </svg>

@@ -1,0 +1,33 @@
+Torqwave 0.25.1 is out: looping MIDI & VST3/AU playhead sync fixed + 8 parser bugs eliminated across 5.2B+ ASan/UBSan fuzzing runs.
+
+HEADS UP: 0.25.x IS STILL EARLY AND VERY, VERY RAW.
+0.25.0 removed all 13 JUCE modules completely and moved the entire app onto TorqCore, our clean-room C++20 engine (51,388 LOC). 0.25.1 is our first patch release fixing real studio bugs we hit immediately in daily use. Expect rough edges as TorqCore settles in; please keep opening GitHub issues whenever something breaks (v0.24.3 stays on Releases if you want the last JUCE build).
+
+Torqwave is a free, open-source (AGPL-3.0) audio editor and DAW in one for macOS, Windows, and Linux. Zero telemetry, zero tracking, no account, no subscription: 100% offline-first.
+
+WHAT IS FIXED IN 0.25.1
+
+1. LOOPING MIDI STUCK NOTES, STEPPED TIMING & VST3/AU PLAYHEAD SYNC (#142)
+- Fixed block-boundary looping MIDI stuck notes on instrument tracks (reproduced on a 1-bar 96,000-frame loop at 48 kHz with Lush 2, FM8, and StringSwarm): SessionSource now preserves nextFrame across loop and arrangement wraps so held notes always terminate cleanly instead of silencing mono/legato patches or piling up voices.
+- Separated the true audio block frame from the 64-sample automation grid in TrackEffects so active automation or modulation no longer pulls MIDI timing backward on non-aligned blocks.
+- Forwarded barPositionMusic, continousTimeSamples, cycle points (loopStart/loopEnd), and per-event sample-offset PPQ in our clean-room VST3 and Audio Unit hosts.
+- Covered with regression tests in InstrumentTrackTests::testLoopEndsHeldNotes (512-sample and 256-sample block wraps, arrangement jumps, and stepped modulation timing).
+
+2. 5.2B+ EXECUTION ASAN+UBSAN PARSER FUZZING & 8 HARDENING FIXES (FUZZ-001..008)
+- Added 6 opt-in coverage-guided ASan+UBSan fuzzers covering every clean-room audio codec, archive, image, font, NI/sampler kit importer, and CSV/metadata parser.
+- Caught and fixed 8 real memory-safety, UB, and DoS bugs across WAV (blockAlign overflow), XML (EOF OOB read), TrueType (non-monotonic contour overflow), Markers (forged NumCuePoints O(N^3) DoS hang), FLAC (Rice INT32_MIN negation, wastedBits shift UB, and stereo decorrelation overflow/shift UB), JPEG (2.13 GB allocation bomb & sign shift UB), and PNG (32 MP pixel cap).
+- Past 5.21B+ cumulative executions with 0 open crashes and 65/65 saved artifacts replayed cleanly.
+
+3. READABLE DOCS, LIVE FUZZING PORTAL & PER-PAGE SOCIAL CARDS
+- Overhauled README and GitHub Pages after Hacker News feedback for fast human scanning.
+- Published the live Parser Fuzzing & Remediation report on GitHub Pages (/FUZZING.html).
+- Shipped 12 dedicated 1600x900 Open Graph / X social share cards across every section of the documentation site.
+
+ZERO TELEMETRY & HONESTY
+- 0 JUCE modules, 0 telemetry calls, 0 crash beacons, 0 phone-home.
+- 100% WaveSynth bit-identity across all 3,627 patches; 954/991 working Apple-Silicon plug-ins (0 VST3/CLAP crashes).
+- Windows and Linux desktop UIs and physical Intel Mac hardware are still not hand-tested (CI runs headless tests on Windows/Linux and Rosetta x86_64 on macOS).
+
+Download, live fuzzing report & fix log:
+https://bobclawblaw.github.io/torqwave/
+https://github.com/BobClawblaw/torqwave/releases/tag/v0.25.1

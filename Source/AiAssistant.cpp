@@ -113,7 +113,7 @@ torq::String Turn::after() const
 
 torq::String releaseNotesFor()
 {
-    return "0.25.0";
+    return "0.25.1";
 }
 
 bool asksAboutRelease (const torq::String& request)
@@ -136,7 +136,10 @@ torq::String aboutThisRelease (bool withNotes)
 
     return line + " The user may be asking about the program, not for a change: then answer from these notes in a few lines, make no changes, and "
            "say the full list is the changelog at https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md. "
-           "New in 0.25.0: Major Core Engine Rewrite (TorqCore): 100% clean-room, zero-JUCE, zero-third-party C++20 runtime replacing all JUCE modules across Core, IO, Threads, Events, IPC, Audio Codecs (WAV/BWF/RF64, AIFF, FLAC, Ogg/Vorbis, gapless MP3, ExtAudioFile), CoreAudio/CoreMIDI/WASAPI/WinMM/ALSA HALs with real hardware latency, clean-room VST3 (IMessage, IAttributeList, IPlugFrame, IMidiMapping, multi-bus & sidechain), async AudioUnit v2/v3 (with native multi-channel fallback), LV2 + Turtle parser, CLAP 1.2, Design G1 Retina 2D graphics with TrueType symbol fallback, offscreen transparency layers, multi-run TextLayout, Component transforms/alpha, native Cocoa/Win32/X11 desktop peers, and full drag-and-drop; "
+           "New in 0.25.1: Fixed block-boundary looping MIDI stuck notes on instrument tracks (such as Lush 2, FM8, and StringSwarm) by preserving nextFrame across loop and arrangement wraps in SessionSource, eliminated stepped MIDI timing jitter under active automation/modulation in TrackEffects, and forwarded barPositionMusic, continousTimeSamples, cycle points, and per-event sample-offset PPQ in the clean-room VST3 and AU hosts (with regression tests in InstrumentTrackTests::testLoopEndsHeldNotes); "
+           "added a 6-target coverage-guided ASan+UBSan parser fuzzing suite (5.1B+ executions) and fixed 8 real memory-safety, UB, and DoS bugs across WAV, FLAC, JPEG, PNG, XML, TrueType, and Marker parsers (FUZZ-001 through FUZZ-008); "
+           "overhauled README and GitHub Pages for readability, published the live Fuzzing report, and added per-page social share cards across the site while keeping Zero Telemetry & Zero Tracking. "
+           "0.25.0: Major Core Engine Rewrite (TorqCore): 100% clean-room, zero-JUCE, zero-third-party C++20 runtime replacing all JUCE modules across Core, IO, Threads, Events, IPC, Audio Codecs (WAV/BWF/RF64, AIFF, FLAC, Ogg/Vorbis, gapless MP3, ExtAudioFile), CoreAudio/CoreMIDI/WASAPI/WinMM/ALSA HALs with real hardware latency, clean-room VST3 (IMessage, IAttributeList, IPlugFrame, IMidiMapping, multi-bus & sidechain), async AudioUnit v2/v3 (with native multi-channel fallback), LV2 + Turtle parser, CLAP 1.2, Design G1 Retina 2D graphics with TrueType symbol fallback, offscreen transparency layers, multi-run TextLayout, Component transforms/alpha, native Cocoa/Win32/X11 desktop peers, and full drag-and-drop; "
            "live selected-track Sequence Library auditioning (defaults to playing MIDI sequences live through the currently selected instrument track and active patch with automatic preset fallback when no instrument track is selected); "
            "verified 100% sample-for-sample bit-identical across all 3,627 WaveSynth patches, 1,024 presets, 74 renders and 3 sessions, with Zero Telemetry & Zero Tracking (100% offline-first, AGPL-3.0, no account, no subscription). "
            "0.24.1: Torqwave Synth DSP expansion (478 parameters, 100% sample-for-sample bit-identical on all existing patches, presets and sessions) adding phase-preserving 128-frame Sampled wavetables, a built-in 3-band EQ, 3-band Multiband OTT compressor, 8th-order Hilbert SSB Frequency Shifter, audio-rate Filter 1 FM, post-filter feedback loop, pitch-tracked sample Noise Player, secondary oscillator Warp 2, and Unison Chord mode; "

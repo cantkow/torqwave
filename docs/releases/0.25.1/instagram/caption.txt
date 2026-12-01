@@ -1,0 +1,15 @@
+Torqwave 0.25.1 is out: our first patch release on the clean-room, zero-JUCE TorqCore engine.
+
+What is fixed in 0.25.1:
+- Looping MIDI stuck notes fixed: block-boundary loop wraps no longer hold notes across boundaries on mono/legato or poly patches (Lush 2, FM8, StringSwarm)
+- Stepped MIDI timing fixed: decoupled true block frame from the 64-sample modulation grid
+- Full VST3 & Audio Unit playhead sync: barPositionMusic, continousTimeSamples, cycle points, and per-event sample-offset PPQ
+- 5.2B+ ASan/UBSan parser fuzzing runs: 8 real memory-safety, UB, and DoS bugs caught and fixed across WAV, FLAC, JPEG, PNG, XML, TrueType, and Markers (0 open crashes)
+- Streamlined docs, live Fuzzing portal, and 12 bespoke per-page social share cards
+- Still 100% free (AGPL-3.0), offline-first, zero telemetry, zero tracking, no account, no subscription
+
+Heads up: 0.25.x is still early and VERY, VERY RAW after removing all 13 JUCE modules. We are fixing TorqCore bugs as we come across them, so please report anything broken on GitHub Issues (v0.24.3 remains on Releases if you want the last JUCE build).
+
+Free download, live fuzzing report & fix log: link in bio (bobclawblaw.github.io/torqwave).
+
+#torqwave #torqcore #musicproduction #sounddesign #audioediting #daw #midi #synthesizer #opensource #indiedev #cpp #fuzzing #zerotelemetry

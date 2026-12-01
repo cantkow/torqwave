@@ -12,7 +12,7 @@ wide: true
   <p class="tag">An audio editor and a multitrack DAW in one free, offline native app.</p>
   <p class="sub">Waveform and spectral repair, mastering, multitrack sessions, four built-in instruments, a UCS Sound Library, and video tools for macOS, Windows, and Linux. No account, no subscription, and zero background network calls.</p>
   <div class="raw-notice">
-    <strong>Heads up: 0.25.0 is likely to be VERY, VERY RAW.</strong> We removed JUCE completely and moved the entire app onto our new clean-room <strong>TorqCore</strong> C++20 engine. Expect rough edges and bugs in daily use; we will fix issues in TorqCore as we come across them. Please <a href="https://github.com/BobClawblaw/torqwave/issues">report bugs on GitHub</a> (<code>v0.24.3</code> remains on <a href="https://github.com/BobClawblaw/torqwave/releases">Releases</a> if you want the last JUCE build).
+    <strong>Heads up: 0.25.1 is still early and VERY, VERY RAW.</strong> We removed JUCE completely and moved the entire app onto our new clean-room <strong>TorqCore</strong> C++20 engine. <strong>0.25.1</strong> ships our first round of TorqCore fixes (looping MIDI stuck notes, stepped timing, VST3/AU playhead sync, and 8 fuzzer-found parser fixes), and we will keep fixing issues as we come across them. Please <a href="https://github.com/BobClawblaw/torqwave/issues">report bugs on GitHub</a> (<code>v0.24.3</code> remains on <a href="https://github.com/BobClawblaw/torqwave/releases">Releases</a> if you want the last JUCE build).
   </div>
   <div class="actions">
     <a class="button primary" href="https://github.com/BobClawblaw/torqwave/releases/latest">Download Torqwave {{ site.version }}</a>
@@ -24,7 +24,7 @@ wide: true
 </div>
 
 <figure>
-  <img src="screenshots/editor.png" alt="Torqwave 0.25.0 Editor: stereo waveform over spectrogram, loaded Effects Rack, transport, and stereo level meters" width="1600" height="990">
+  <img src="screenshots/editor.png" alt="Torqwave 0.25.1 Editor: stereo waveform over spectrogram, loaded Effects Rack, transport, and stereo level meters" width="1600" height="990">
   <figcaption>The Editing workspace on TorqCore (zero JUCE): waveform over spectrogram, live Effects Rack, and level meters.</figcaption>
 </figure>
 
@@ -60,23 +60,23 @@ wide: true
 </section>
 
 <section id="new">
-  <h2>What is new in 0.25.0</h2>
-  <p class="lede">Torqwave sheds JUCE completely for <strong>TorqCore</strong>, our clean-room C++20 runtime, while keeping 100% WaveSynth bit-identity and zero telemetry.</p>
+  <h2>What is new in 0.25.1</h2>
+  <p class="lede">First patch release on our clean-room zero-JUCE <strong>TorqCore</strong> engine: looping MIDI &amp; VST3/AU playhead sync fixed, 8 parser bugs eliminated across 5.1B+ ASan+UBSan fuzzing runs, and zero telemetry.</p>
   <div class="numbers">
-    <div><b>0</b><span>JUCE modules, telemetry calls, or background beacons</span></div>
-    <div><b>51,388</b><span>LOC of clean-room C++20 in TorqCore (87 files)</span></div>
+    <div><b>0</b><span>JUCE modules, telemetry calls, or open fuzz crashes</span></div>
+    <div><b>5.1B+</b><span>ASan+UBSan parser fuzzing runs (8 real bugs fixed)</span></div>
     <div><b>954 / 991</b><span>Apple-Silicon plug-ins working (0 VST3/CLAP crashes)</span></div>
     <div><b>100%</b><span>WaveSynth bit-identity across all 3,627 patches</span></div>
   </div>
   <figure>
-    <img loading="lazy" src="compare/graphics/0-release-hero.png" alt="Torqwave 0.25.0 release overview: TorqCore zero-JUCE engine, 1,050-plug-in audit, 100% DSP bit-identity, live audition, zero telemetry, and very raw release warning" width="1600" height="900">
-    <figcaption>0.25.0 at a glance. Full numbers and technical details live in the <a href="TORQCORE_VERIFICATION.html">TorqCore Verification Report</a>.</figcaption>
+    <img loading="lazy" src="compare/graphics/0-release-hero.png" alt="Torqwave 0.25.1 release overview: looping MIDI and VST3/AU playhead sync fix, 5.1B+ ASan+UBSan parser fuzzing and 8 hardening fixes, zero-JUCE TorqCore engine, 1,050-plug-in audit, zero telemetry, and early raw release notice" width="1600" height="900">
+    <figcaption>0.25.1 at a glance. Full numbers live in the <a href="TORQCORE_VERIFICATION.html">TorqCore Verification Report</a> and <a href="FUZZING.html">Live Fuzzing Log</a>.</figcaption>
   </figure>
   <div class="grid">
-    <div class="card"><h3>Zero-JUCE TorqCore Engine</h3><p>Audio I/O, codecs, FFT, VST3/AU/CLAP/LV2 hosting, Retina 2D graphics, typography, and desktop windows now run on our own C++20 code.</p><p class="more"><a href="TORQCORE_VERIFICATION.html">Architecture &amp; audit</a></p></div>
-    <div class="card"><h3>1,050-Plug-in &amp; 29-Check Video Audits</h3><p>Audited 1,050 installed plug-ins (954 working, 81/83 flagship native Cocoa UIs) plus 29 multi-codec video checks (4K, ProRes, HEVC, 5.1, MKV).</p><p class="more"><a href="TORQCORE_VERIFICATION.html#6-real-world-third-party-plug-in-library-audit-1050-plug-ins--83-flagship-native-gui-torture-tests">Searchable plug-in table</a></p></div>
-    <div class="card"><h3>Live Selected-Track Sequence Audition</h3><p>Browsing the Sequence Library in Multitrack view now plays MIDI live through your selected track and active patch, with instant preset fallback.</p><p class="more"><a href="guide/07-instruments-and-midi.html#the-sequence-library">Sequence Library guide</a></p></div>
-    <div class="card"><h3>Why 0.25.0 Is Very Raw</h3><p>Replacing an entire framework underneath a DAW leaves rough edges. We are fixing TorqCore bugs as we hit them; Windows/Linux desktop UIs are not hand-tested yet.</p><p class="more"><a href="https://github.com/BobClawblaw/torqwave/issues">Report an issue</a></p></div>
+    <div class="card"><h3>Looping MIDI &amp; Playhead Sync Fix</h3><p>Fixed block-boundary looping stuck notes (Lush 2, FM8, StringSwarm), eliminated stepped MIDI timing under active modulation, and forwarded complete VST3/AU playhead &amp; sample-offset PPQ.</p><p class="more"><a href="DOGFOODING.html">Dogfooding fix log (#142)</a></p></div>
+    <div class="card"><h3>5.1B+ Fuzzing Runs &amp; 8 Parser Fixes</h3><p>6 coverage-guided ASan+UBSan fuzzers hammered our clean-room WAV, FLAC, JPEG, PNG, XML, TrueType, and Marker parsers, catching and fixing 8 memory-safety, UB, and DoS bugs.</p><p class="more"><a href="FUZZING.html">Live fuzzing report</a></p></div>
+    <div class="card"><h3>Zero-JUCE TorqCore &amp; 1,050-Plug-in Audit</h3><p>51,388 LOC of clean-room C++20 replacing all 13 JUCE modules, with 954 working Apple-Silicon plug-ins, 81/83 flagship native Cocoa UIs, 29/29 video checks, and live selected-track audition.</p><p class="more"><a href="TORQCORE_VERIFICATION.html">Architecture &amp; audit</a></p></div>
+    <div class="card"><h3>Why 0.25.x Is Still Very Raw</h3><p>Replacing an entire framework underneath a DAW leaves rough edges. We are fixing TorqCore bugs as we hit them; Windows/Linux desktop UIs are not hand-tested yet.</p><p class="more"><a href="https://github.com/BobClawblaw/torqwave/issues">Report an issue</a></p></div>
   </div>
 </section>
 
@@ -181,13 +181,13 @@ wide: true
     <a class="card" href="quality/"><div class="count">Quality</div><h3>Before &amp; After</h3><p>Rendered repair and loudness clips with measurements and plain statements of what was not checked.</p></a>
     <a class="card" href="compare/"><div class="count">Compare</div><h3>15-Product Matrix</h3><p>48 of 53 documented rows against 15 editors and DAWs, showing every gap as plainly as what ships.</p></a>
     <a class="card" href="verification/"><div class="count">Formal Proofs</div><h3>20/20 Z3 &amp; RT Safety</h3><p>Formal proofs for mixer acyclicity, PDC alignment, zero audio-thread allocations, and safe parsers.</p></a>
-    <a class="card" href="FUZZING.html"><div class="count">ASan + UBSan</div><h3>Parser Fuzzing Log</h3><p>6 coverage-guided fuzzers across 1.21B+ executions, tracking 8 codec, font, and kit parser fixes.</p></a>
+    <a class="card" href="FUZZING.html"><div class="count">ASan + UBSan</div><h3>Parser Fuzzing Log</h3><p>6 coverage-guided fuzzers across 5.1B+ executions, tracking 8 codec, font, and marker parser fixes.</p></a>
   </div>
 </section>
 
 <section id="get">
   <h2>Get Torqwave {{ site.version }}</h2>
-  <p class="lede">Free, open source (AGPL-3.0), zero telemetry. Expect <strong>0.25.0</strong> to be very raw as our first zero-JUCE TorqCore build; we will fix issues as we come across them.</p>
+  <p class="lede">Free, open source (AGPL-3.0), zero telemetry. Expect <strong>0.25.x</strong> to remain raw as our early zero-JUCE TorqCore series; we will fix issues as we come across them.</p>
   <div class="actions">
     <a class="button primary" href="https://github.com/BobClawblaw/torqwave/releases/latest">Download Torqwave {{ site.version }}</a>
     <a class="button plain" href="guide/01-getting-started.html">Getting started</a>

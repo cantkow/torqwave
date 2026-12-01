@@ -7,6 +7,41 @@
 {%- assign section = page.section -%}
 {%- if page.path contains 'guide/' or page.path == 'SHORTCUTS.md' -%}{%- assign section = 'guide' -%}{%- endif -%}
 {%- if page.path contains 'compare/' -%}{%- assign section = 'compare' -%}{%- endif -%}
+{%- if page.path contains 'releases/' -%}{%- assign section = 'releases' -%}{%- endif -%}
+{%- if page.card -%}
+  {%- assign shared_image = page.card -%}
+  {%- assign shared_image_alt = page.card_alt | default: "Torqwave social share card on a dark studio background with the white TORQ and hot orange WAVE wordmark." -%}
+{%- elsif section == 'home' -%}
+  {%- assign shared_image = 'assets/cards/home.png' -%}
+  {%- assign shared_image_alt = "Torqwave 0.25.1 overview card: audio editor and multitrack DAW on clean-room zero-JUCE TorqCore, looping MIDI fix, 5.1B+ parser fuzzing, and zero telemetry." -%}
+{%- elsif section == 'torqcore' -%}
+  {%- assign shared_image = 'assets/cards/torqcore.png' -%}
+  {%- assign shared_image_alt = "TorqCore 0.25 verification card: zero JUCE modules, 51,388 clean-room C++20 LOC, 1,050-plug-in audit, 100% WaveSynth bit-identity, and 29/29 video checks." -%}
+{%- elsif section == 'fuzzing' -%}
+  {%- assign shared_image = 'assets/cards/fuzzing.png' -%}
+  {%- assign shared_image_alt = "Torqwave parser fuzzing card: 6 coverage-guided ASan and UBSan targets, 5.1B+ executions, and 8 codec, font, and marker bugs fixed." -%}
+{%- elsif section == 'sounds' -%}
+  {%- assign shared_image = 'assets/cards/sounds.png' -%}
+  {%- assign shared_image_alt = "Torqwave Sounds card: 1,243 built-in audio demos from Torqwave Synth, Complex patches, Basic Drums, Torqwave Sampler, and StringSwarm." -%}
+{%- elsif section == 'quality' -%}
+  {%- assign shared_image = 'assets/cards/quality.png' -%}
+  {%- assign shared_image_alt = "Torqwave Quality card: measured before-and-after spectral repair, noise reduction, and EBU R128 loudness results." -%}
+{%- elsif section == 'verification' -%}
+  {%- assign shared_image = 'assets/cards/verification.png' -%}
+  {%- assign shared_image_alt = "Torqwave Formal Verification card: 20/20 Z3 SMT proofs, static analysis, real-time audio-thread safety, and zero telemetry." -%}
+{%- elsif section == 'guide' -%}
+  {%- assign shared_image = 'assets/cards/guide.png' -%}
+  {%- assign shared_image_alt = "Torqwave User Guide card: 14-chapter manual and keyboard shortcuts for editing, spectral repair, mastering, multitrack sessions, instruments, and video." -%}
+{%- elsif section == 'compare' -%}
+  {%- assign shared_image = 'assets/cards/compare.png' -%}
+  {%- assign shared_image_alt = "Torqwave 15-product feature comparison matrix card: 48 of 53 documented rows against audio editors and DAWs, listing every gap plainly." -%}
+{%- elsif section == 'releases' -%}
+  {%- assign shared_image = 'assets/cards/releases.png' -%}
+  {%- assign shared_image_alt = "Torqwave 0.25.1 release marketing kit card: looping MIDI and VST3/AU playhead sync fix, 5.1B+ parser fuzzing, and per-page social cards." -%}
+{%- else -%}
+  {%- assign shared_image = 'assets/social-card.png' -%}
+  {%- assign shared_image_alt = "Torqwave: a ridged waveform drawn in white and hot orange lines over the TORQWAVE wordmark." -%}
+{%- endif -%}
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -20,15 +55,15 @@
 <meta property="og:title" content="{{ shared_title }}">
 <meta property="og:description" content="{{ shared_text }}">
 <meta property="og:url" content="{{ site.address }}{{ page.url | replace: 'index.html', '' }}">
-<meta property="og:image" content="{{ site.address }}/assets/social-card.png">
+<meta property="og:image" content="{{ site.address }}/{{ shared_image }}">
 <meta property="og:image:width" content="1600">
 <meta property="og:image:height" content="900">
-<meta property="og:image:alt" content="Torqwave: a ridged waveform drawn in white and hot orange lines over the TORQWAVE wordmark.">
+<meta property="og:image:alt" content="{{ shared_image_alt | escape }}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{{ shared_title }}">
 <meta name="twitter:description" content="{{ shared_text }}">
-<meta name="twitter:image" content="{{ site.address }}/assets/social-card.png">
-<meta name="twitter:image:alt" content="Torqwave: a ridged waveform drawn in white and hot orange lines over the TORQWAVE wordmark.">
+<meta name="twitter:image" content="{{ site.address }}/{{ shared_image }}">
+<meta name="twitter:image:alt" content="{{ shared_image_alt | escape }}">
 <link rel="icon" href="{{ root }}favicon.ico" sizes="any">
 <link rel="icon" type="image/svg+xml" href="{{ root }}assets/favicon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="{{ root }}assets/favicon-32.png">
