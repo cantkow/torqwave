@@ -38,84 +38,77 @@ namespace
     // Group B (TRACKED): may change only when tied to a finding ID.
     // Every entry carries a "// changed by:" line for fixers to annotate.
     //
-    // Note on block-size invariance (baseline observation on untouched origin/main):
-    // Static spatial sessions are bit-identical at block sizes 97 and 512 (asserted below).
-    // Automated spatial sessions currently differ between block sizes 97 and 512 because
-    // SessionMixer.cpp evaluates surroundPanAt() at block boundaries (atFrame, atFrame + numFrames)
-    // and SpatialRenderer::Engine linearly ramps VBAP gains across numFrames rather than on a
-    // fixed session-frame step grid (unlike 5.1/7.1 addPanned which uses surroundStep = 32).
-    // Both 512-frame and 97-frame hashes are therefore tracked below until that is fixed.
+    // Block-size invariance (REN-010, BASE-002): both static and automated
+    // spatial sessions are now stepped on a fixed 32-frame session grid and
+    // asserted bit-identical at block sizes 97 and 512 across all monitor modes.
     // =========================================================================
 
     // Static spatial sessions (asserted identical at block sizes 97 and 512)
-    // changed by:
-    constexpr uint64_t kTrackedSpatialStatic712       = 0xc852a82275a37cb3ull;
-    // changed by:
-    constexpr uint64_t kTrackedSpatialStatic714       = 0x42956c283b7f21c1ull;
-    // changed by:
-    constexpr uint64_t kTrackedSpatialStatic916       = 0xc79cdedb33bc77aeull;
-    // changed by:
-    constexpr uint64_t kTrackedSpatialStaticBinaural  = 0xe5b7e949c33848acull;
+    // changed by: LAY-004, REN-001, REN-006, REN-007, REN-011
+    constexpr uint64_t kTrackedSpatialStatic712       = 0x219edc5f2234219full;
+    // changed by: LAY-004, REN-001, REN-006, REN-007, REN-011
+    constexpr uint64_t kTrackedSpatialStatic714       = 0xcd0a655f48748db7ull;
+    // changed by: LAY-004, REN-001, REN-006, REN-007, REN-011
+    constexpr uint64_t kTrackedSpatialStatic916       = 0x930181bc54c43fb8ull;
+    // changed by: LAY-004, REN-001, REN-006, REN-007, REN-011, BASE-003
+    constexpr uint64_t kTrackedSpatialStaticBinaural  = 0x44fecd79fdcceb2bull;
 
     // Automated spatial sessions (bed + mono object + stereo object + z and size automation)
-    // rendered across every monitor mode at block sizes 512 and 97:
-    // changed by:
-    constexpr uint64_t kTrackedSpatialAutoStereo512        = 0x5439b1b6fb2cd6c6ull;
-    // changed by:
-    constexpr uint64_t kTrackedSpatialAutoStereo97         = 0x96497e2dd77fce9cull;
-    // changed by:
-    constexpr uint64_t kTrackedSpatialAutoSurround51_512   = 0xbfd3dd9c8715d170ull;
-    // changed by:
-    constexpr uint64_t kTrackedSpatialAutoSurround51_97    = 0x3bb7f20244245ef4ull;
-    // changed by:
-    constexpr uint64_t kTrackedSpatialAutoSurround71_512   = 0xf825bfd89eb7068eull;
-    // changed by:
-    constexpr uint64_t kTrackedSpatialAutoSurround71_97    = 0x2a15aca26fff9a8aull;
-    // changed by:
-    constexpr uint64_t kTrackedSpatialAuto712_512          = 0x74c60279d9b169bfull;
-    // changed by:
-    constexpr uint64_t kTrackedSpatialAuto712_97           = 0x1486f26eac75b77eull;
-    // changed by:
-    constexpr uint64_t kTrackedSpatialAuto714_512          = 0x5bbf20e9512a09f1ull;
-    // changed by:
-    constexpr uint64_t kTrackedSpatialAuto714_97           = 0x98c628e555a2161dull;
-    // changed by:
-    constexpr uint64_t kTrackedSpatialAuto916_512          = 0x369b518d25129135ull;
-    // changed by:
-    constexpr uint64_t kTrackedSpatialAuto916_97           = 0xec2a1a3faff375bbull;
-    // changed by:
-    constexpr uint64_t kTrackedSpatialAutoBinauralMixed512 = 0x45f1fa35446363e2ull;
-    // changed by:
-    constexpr uint64_t kTrackedSpatialAutoBinauralMixed97  = 0x4e5da5ab88d6b594ull;
-    // changed by:
-    constexpr uint64_t kTrackedSpatialAutoBinauralOff512   = 0x093f624d534b322full;
-    // changed by:
-    constexpr uint64_t kTrackedSpatialAutoBinauralOff97    = 0x093f624d534b322full;
-    // changed by:
-    constexpr uint64_t kTrackedSpatialAutoBinauralNear512  = 0xfea846442b9ddfe1ull;
-    // changed by:
-    constexpr uint64_t kTrackedSpatialAutoBinauralNear97   = 0xb0c1f57a73b53680ull;
-    // changed by:
-    constexpr uint64_t kTrackedSpatialAutoBinauralMid512   = 0xae4564a46918eec7ull;
-    // changed by:
-    constexpr uint64_t kTrackedSpatialAutoBinauralMid97    = 0x1fe5e11a463205a2ull;
-    // changed by:
-    constexpr uint64_t kTrackedSpatialAutoBinauralFar512   = 0x32c7a2db6228045eull;
-    // changed by:
-    constexpr uint64_t kTrackedSpatialAutoBinauralFar97    = 0x0254fe8046e2bedbull;
+    // rendered across every monitor mode at block sizes 512 and 97 (asserted identical):
+    // changed by: LAY-004, REN-001, REN-006, REN-007, REN-010, REN-011, BASE-002
+    constexpr uint64_t kTrackedSpatialAutoStereo512        = 0x143cdaf2e17aeec2ull;
+    // changed by: LAY-004, REN-001, REN-006, REN-007, REN-010, REN-011, BASE-002
+    constexpr uint64_t kTrackedSpatialAutoStereo97         = 0x143cdaf2e17aeec2ull;
+    // changed by: LAY-004, REN-001, REN-006, REN-007, REN-010, REN-011, BASE-002
+    constexpr uint64_t kTrackedSpatialAutoSurround51_512   = 0x6f5f863d580dbae0ull;
+    // changed by: LAY-004, REN-001, REN-006, REN-007, REN-010, REN-011, BASE-002
+    constexpr uint64_t kTrackedSpatialAutoSurround51_97    = 0x6f5f863d580dbae0ull;
+    // changed by: LAY-004, REN-001, REN-006, REN-007, REN-010, REN-011, BASE-002
+    constexpr uint64_t kTrackedSpatialAutoSurround71_512   = 0x4092dd6b4f3795a1ull;
+    // changed by: LAY-004, REN-001, REN-006, REN-007, REN-010, REN-011, BASE-002
+    constexpr uint64_t kTrackedSpatialAutoSurround71_97    = 0x4092dd6b4f3795a1ull;
+    // changed by: LAY-004, REN-001, REN-006, REN-007, REN-010, REN-011, BASE-002
+    constexpr uint64_t kTrackedSpatialAuto712_512          = 0xee7c8f60b4352572ull;
+    // changed by: LAY-004, REN-001, REN-006, REN-007, REN-010, REN-011, BASE-002
+    constexpr uint64_t kTrackedSpatialAuto712_97           = 0xee7c8f60b4352572ull;
+    // changed by: LAY-004, REN-001, REN-006, REN-007, REN-010, REN-011, BASE-002
+    constexpr uint64_t kTrackedSpatialAuto714_512          = 0x37165f2eb50b035dull;
+    // changed by: LAY-004, REN-001, REN-006, REN-007, REN-010, REN-011, BASE-002
+    constexpr uint64_t kTrackedSpatialAuto714_97           = 0x37165f2eb50b035dull;
+    // changed by: LAY-004, REN-001, REN-006, REN-007, REN-010, REN-011, BASE-002
+    constexpr uint64_t kTrackedSpatialAuto916_512          = 0x5f88ff11555dfd29ull;
+    // changed by: LAY-004, REN-001, REN-006, REN-007, REN-010, REN-011, BASE-002
+    constexpr uint64_t kTrackedSpatialAuto916_97           = 0x5f88ff11555dfd29ull;
+    // changed by: LAY-004, REN-001, REN-006, REN-007, REN-010, REN-011, BASE-002, BASE-003
+    constexpr uint64_t kTrackedSpatialAutoBinauralMixed512 = 0x27c584dad72f39ecull;
+    // changed by: LAY-004, REN-001, REN-006, REN-007, REN-010, REN-011, BASE-002, BASE-003
+    constexpr uint64_t kTrackedSpatialAutoBinauralMixed97  = 0x27c584dad72f39ecull;
+    // changed by: LAY-004, REN-001, REN-006, REN-007, REN-010, REN-011, BASE-002, BASE-003
+    constexpr uint64_t kTrackedSpatialAutoBinauralOff512   = 0xa1511cd6a4495a3eull;
+    // changed by: LAY-004, REN-001, REN-006, REN-007, REN-010, REN-011, BASE-002, BASE-003
+    constexpr uint64_t kTrackedSpatialAutoBinauralOff97    = 0xa1511cd6a4495a3eull;
+    // changed by: LAY-004, REN-001, REN-006, REN-007, REN-010, REN-011, BASE-002
+    constexpr uint64_t kTrackedSpatialAutoBinauralNear512  = 0xfcfdc1f0e95c3e27ull;
+    // changed by: LAY-004, REN-001, REN-006, REN-007, REN-010, REN-011, BASE-002
+    constexpr uint64_t kTrackedSpatialAutoBinauralNear97   = 0xfcfdc1f0e95c3e27ull;
+    // changed by: LAY-004, REN-001, REN-006, REN-007, REN-010, REN-011, BASE-002
+    constexpr uint64_t kTrackedSpatialAutoBinauralMid512   = 0x731abcd60ebb258dull;
+    // changed by: LAY-004, REN-001, REN-006, REN-007, REN-010, REN-011, BASE-002
+    constexpr uint64_t kTrackedSpatialAutoBinauralMid97    = 0x731abcd60ebb258dull;
+    // changed by: LAY-004, REN-001, REN-006, REN-007, REN-010, REN-011, BASE-002
+    constexpr uint64_t kTrackedSpatialAutoBinauralFar512   = 0x62cb226f580d6719ull;
+    // changed by: LAY-004, REN-001, REN-006, REN-007, REN-010, REN-011, BASE-002
+    constexpr uint64_t kTrackedSpatialAutoBinauralFar97    = 0x62cb226f580d6719ull;
 
     // ADM BWF export file byte hashes (with wall-clock bext payload bytes [320..337] zeroed):
-    // AdmBwf.cpp buildBextChunk() writes std::time(nullptr) UTC date/time into bext payload
-    // bytes 320..329 (originationDate, 10 bytes) and 330..337 (originationTime, 8 bytes),
-    // which correspond to file offsets 412..429 in the 0.25.3 layout.
-    // changed by:
-    constexpr uint64_t kTrackedAdmExportBedOnly            = 0x6030a6ed7a5819abull;
-    // changed by:
-    constexpr uint64_t kTrackedAdmExportBedPlus4ObjRf64    = 0xe5339d44916cc62eull;
-    // changed by:
-    constexpr uint64_t kTrackedAdmExportBedPlus4ObjBw64    = 0x2333e475d3703f0bull;
-    // changed by:
-    constexpr uint64_t kTrackedAdmExportBedPlus118Obj      = 0x1ffedd958f70e104ull;
+    // changed by: BW64-001, BW64-012, DOLBY-001..018, LOUD-001..006
+    constexpr uint64_t kTrackedAdmExportBedOnly            = 0xcbd2ba197f9f05e8ull;
+    // changed by: BW64-001, BW64-012, DOLBY-001..018, LOUD-001..006
+    constexpr uint64_t kTrackedAdmExportBedPlus4ObjRf64    = 0x35c3452608694074ull;
+    // changed by: BW64-001, BW64-012, BW64-015, ADM-001/007/015, CD-001..006, LOUD-001..006
+    constexpr uint64_t kTrackedAdmExportBedPlus4ObjBw64    = 0x5de2acbe4f4e395full;
+    // changed by: BW64-001, BW64-012, DOLBY-001..018, LOUD-001..006
+    constexpr uint64_t kTrackedAdmExportBedPlus118Obj      = 0x42c2e7429694dd03ull;
 
     // =========================================================================
     // FNV-1a 64-bit hashing helpers
@@ -675,13 +668,16 @@ namespace
         const uint64_t h97  = hashBuffer (renderAtBlockSize (s, numFrames, 97));
         const bool ok512 = (h512 == expected512);
         const bool ok97  = (h97 == expected97);
+        const bool blocksMatch = (h512 == h97);
 
         torq::String msg = torq::String ("Group B (TRACKED) [") + entry + "]: "
                          + "block512=" + hex64 (h512) + " (exp=" + hex64 (expected512) + "), "
                          + "block97=" + hex64 (h97) + " (exp=" + hex64 (expected97) + ")";
+        if (! blocksMatch)
+            msg += " [BLOCK-SIZE 97 vs 512 MISMATCH]";
         if (! ok512 || ! ok97)
             msg += " [BASELINE HASH CHANGED]";
-        check (ok512 && ok97, msg);
+        check (ok512 && ok97 && blocksMatch, msg);
     }
 
     void checkAdmExportHash (const char* entry, const SessionState& s, int numFrames,
@@ -859,7 +855,8 @@ void runSpatialBaselineTests (AudioEngine& engine)
 
         AdmBwf::ExportOptions bwOpts = rfOpts;
         bwOpts.programmeName = "Torqwave Baseline Bed+4Obj BW64";
-        bwOpts.forceRf64 = false;
+        bwOpts.profile = AdmBwf::ExportProfile::ituBs2076_3;
+        bwOpts.forceRf64 = true;
         bwOpts.useBw64Header = true;
         checkAdmExportHash ("adm_export_bed_plus_4_objects_bw64", s4, kAdmFrames,
                             bwOpts, kTrackedAdmExportBedPlus4ObjBw64, 16, "BW64");
@@ -872,10 +869,10 @@ void runSpatialBaselineTests (AudioEngine& engine)
         opts118.bitsPerSample = 24;
         opts118.keyframeStepSec = 0.050;
         opts118.forceRf64 = false;
-        opts118.useBw64Header = true;
+        opts118.useBw64Header = false;
         opts118.includeBed712 = true;
         opts118.timeReferenceSamples = 48000ull * 3600ull;
         checkAdmExportHash ("adm_export_bed_plus_118_objects", buildAdmBedPlus118ObjectsSession(),
-                            kAdmShortFrames, opts118, kTrackedAdmExportBedPlus118Obj, 128, "BW64");
+                            kAdmShortFrames, opts118, kTrackedAdmExportBedPlus118Obj, 128, "RIFF");
     }
 }

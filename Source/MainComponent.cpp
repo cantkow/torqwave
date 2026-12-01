@@ -221,7 +221,7 @@ namespace
         cmdCrossfadeSelected, cmdEditCrossfade,
         cmdNewFromClipboard, cmdHandTool,
         cmdSamplerFromSelection,
-        cmdSpatialMaster, cmdShowSpatialMonitor, cmdExportAdmBwf, cmdImportAdmBwf,
+        cmdSpatialMaster, cmdShowSpatialMonitor, cmdExportAdmBwf, cmdExportAdmBwfItu, cmdImportAdmBwf,
         cmdCount   // one past the last command: every id before it is registered
     };
 
@@ -2890,7 +2890,9 @@ void MainComponent::describeCommand (torq::CommandID id, torq::ApplicationComman
                                 info.setTicked (! engine.session.getState()->spatial && engine.session.getState()->masterChannels() == 8); info.setActive (multitrackMode && ! isRecording()); break;
         case cmdSpatialMaster: info.setInfo ("3D Spatial / ADM Master (7.1.2 + Objects)", "Mix the session in 3D object-based spatial mode (7.1.2 Bed + up to 118 dynamic objects) with clean-room headphone or multichannel monitoring and ADM BWF export", "Multitrack", 0);
                                 info.setTicked (engine.session.getState()->spatial); info.setActive (multitrackMode && ! isRecording()); break;
-        case cmdExportAdmBwf: info.setInfo ("Export ADM BWF (.wav)...", "Export a 24-bit ITU-R BS.2076 / BS.2088 ADM BWF master following the published Dolby Atmos Master ADM Profile v1.1 (independent clean-room writer; not affiliated with or certified by Dolby; no proprietary <dbmd> chunk)", "Multitrack", 0);
+        case cmdExportAdmBwf: info.setInfo ("Export ADM BWF (Dolby Atmos Profile v1.1)...", "Export a 24-bit ADM BWF (.wav) master following the published Dolby Atmos Master ADM Profile v1.1 (BS.2076-0, RF64 >= 4 GiB; independent clean-room writer; not affiliated with or certified by Dolby; no proprietary <dbmd> chunk)", "Multitrack", 0);
+                                info.setActive (multitrackMode && backgroundJob == nullptr && (engine.session.getState()->getLength() > 0 || ! multitrack.getTimeSelection().isEmpty())); break;
+        case cmdExportAdmBwfItu: info.setInfo ("Export ADM BWF (ITU-R BS.2076-3 / BW64)...", "Export a 24-bit open-standard ITU-R BS.2076-3 / BS.2094-2 ADM BWF (.wav) master with BW64 >= 4 GiB and loudnessMetadata", "Multitrack", 0);
                                 info.setActive (multitrackMode && backgroundJob == nullptr && (engine.session.getState()->getLength() > 0 || ! multitrack.getTimeSelection().isEmpty())); break;
         case cmdImportAdmBwf: info.setInfo ("Import ADM BWF (.wav / .bw64)...", "Import an ITU-R BS.2076 / BS.2088 ADM BWF master (.wav or .bw64) into a 3D Spatial session with bed, objects, and 3D automation envelopes", "Multitrack", 0);
                                 info.setActive (backgroundJob == nullptr && ! isRecording()); break;
@@ -3781,7 +3783,10 @@ bool MainComponent::perform (const InvocationInfo& info)
             dock->toggle (Panels::spatial);
             break;
         case cmdExportAdmBwf:
-            chooseExportAdmBwfFile();
+            chooseExportAdmBwfFile (false);
+            break;
+        case cmdExportAdmBwfItu:
+            chooseExportAdmBwfFile (true);
             break;
         case cmdImportAdmBwf:
             chooseImportAdmBwfFile();
@@ -4140,7 +4145,7 @@ torq::PopupMenu MainComponent::getMenuForIndex (int index, const torq::String&)
                 menu.addSubMenu ("MIDI Clock Out", clock);
             }
             group ("Surround", { cmdSurroundMaster, cmdSevenOneMaster, cmdSpatialMaster });
-            group ("Render and Export", { cmdBounceTrack, cmdFreezeTrack, 0, cmdMixDown, cmdExportAdmBwf, cmdExportStems, cmdExportFolderStems, cmdExportRegions });
+            group ("Render and Export", { cmdBounceTrack, cmdFreezeTrack, 0, cmdMixDown, cmdExportAdmBwf, cmdExportAdmBwfItu, cmdExportStems, cmdExportFolderStems, cmdExportRegions });
             break;
         case 5: add ({ cmdPlayPause, cmdStop, cmdLoopPlayback, cmdLoopRegion, cmdLoopToSelection, cmdClearLoop, cmdRecord, cmdRecordingOptions, 0, cmdSilenceInstruments, 0, cmdGoToStart, cmdGoToEnd, cmdPreviousEdge, cmdNextEdge, cmdGoToTime, 0, cmdSurroundFoldDown, cmdSurroundOutputs }); break;
         case 6: add ({ cmdAddMarker, cmdRegionFromClips, cmdRegionsOverClips, cmdMarkersAtIntervals, cmdMarkersAtSilences, cmdRegionsOverSounds, cmdMarkClipping, cmdRegionsFromMarkers, cmdFitRegions, cmdRenameMarkers, 0, cmdPreviousMarker, cmdNextMarker, cmdSelectBetweenMarkers, cmdSelectRegion, cmdPreviousRegion, cmdNextRegion, cmdMarkersToZero, 0, cmdMoveMarkersInSelection, cmdDeleteMarkersInSelection, cmdDeleteAllMarkers }); break;
@@ -4834,16 +4839,21 @@ void MainComponent::askForMixDownFormat (const torq::File& file)
         }), true);
 }
 
-void MainComponent::chooseExportAdmBwfFile()
+void MainComponent::chooseExportAdmBwfFile (bool ituBs2076Profile)
 {
     const auto session = engine.session.getFile();
-    const auto suggested = session != torq::File() ? session.withFileExtension ("adm.wav")
-                                                   : torq::File::getSpecialLocation (torq::File::userMusicDirectory).getChildFile ("SpatialMaster-ADM.wav");
+    const auto extSuffix = ituBs2076Profile ? "itu-adm.wav" : "adm.wav";
+    const auto defaultName = ituBs2076Profile ? "SpatialMaster-ITU-ADM.wav" : "SpatialMaster-ADM.wav";
+    const auto suggested = session != torq::File() ? session.withFileExtension (extSuffix)
+                                                   : torq::File::getSpecialLocation (torq::File::userMusicDirectory).getChildFile (defaultName);
+    const auto dialogTitle = ituBs2076Profile
+        ? "Export ADM BWF (ITU-R BS.2076-3 / BW64)"
+        : "Export ADM BWF (Dolby Atmos Profile v1.1)";
 
-    chooser = std::make_unique<torq::FileChooser> ("Export ADM BWF (.wav) Master", suggested, "*.wav");
+    chooser = std::make_unique<torq::FileChooser> (dialogTitle, suggested, "*.wav");
     chooser->launchAsync (torq::FileBrowserComponent::saveMode | torq::FileBrowserComponent::canSelectFiles
                               | torq::FileBrowserComponent::warnAboutOverwriting,
-                          [this] (const torq::FileChooser& fc)
+                          [this, ituBs2076Profile] (const torq::FileChooser& fc)
                           {
                               auto file = fc.getResult();
                               if (file == torq::File())
@@ -4865,11 +4875,13 @@ void MainComponent::chooseExportAdmBwfFile()
                               auto res = std::make_shared<AdmBwf::ExportResult>();
 
                               backgroundJob = std::make_unique<BackgroundJob> (*this, "Exporting ADM BWF...",
-                                  [this, state, rate, effects, inserts, res, file, range] (const std::function<bool (float)>& progress)
+                                  [this, state, rate, effects, inserts, res, file, range, ituBs2076Profile] (const std::function<bool (float)>& progress)
                                   {
                                       OfflineRender::loadTrackEffects (*effects, engine.pluginFormatManager, rate, *inserts);
                                       AdmBwf::ExportOptions opts;
                                       opts.programmeName = file.getFileNameWithoutExtension();
+                                      opts.profile = ituBs2076Profile ? AdmBwf::ExportProfile::ituBs2076_3 : AdmBwf::ExportProfile::dolbyAtmosV1_1;
+                                      opts.useBw64Header = ituBs2076Profile;
                                       opts.targetSampleRate = (int) std::llround (rate) == 96000 ? 96000 : 48000;
                                       if (state->timecode.isSet())
                                       {
@@ -4889,13 +4901,16 @@ void MainComponent::chooseExportAdmBwfFile()
                                       *res = AdmBwf::exportSession (*state, range, file, opts, inserts.get(), progress);
                                       return res->error != "Export cancelled.";
                                   },
-                                  [this, res, file]
+                                  [this, res, file, ituBs2076Profile]
                                   {
                                       if (res->error.isNotEmpty())
                                       {
                                           showError ("Export ADM BWF", res->error);
                                           return;
                                       }
+                                      const torq::String profileStr = ituBs2076Profile
+                                          ? "ITU-R BS.2076-3 / BS.2094-2 (BW64 >= 4 GiB)"
+                                          : "Dolby Atmos Master ADM Profile v1.1 (BS.2076-0, RF64 >= 4 GiB)";
                                       const torq::String lufsStr = std::isfinite (res->integratedLoudness)
                                           ? (torq::String (res->integratedLoudness, 1) + " LKFS") : "-inf LKFS";
                                       const torq::String tpStr = std::isfinite (res->maxTruePeak)
@@ -4903,14 +4918,22 @@ void MainComponent::chooseExportAdmBwfFile()
                                       const torq::String qcStr = res->meetsAtmosLoudnessSpec
                                           ? "PASS (<= -18.0 LKFS and <= -1.0 dBTP)"
                                           : "OVER TARGET (exceeds -18.0 LKFS or -1.0 dBTP)";
+                                      const torq::String layoutStr = res->loudnessLayout.isNotEmpty()
+                                          ? res->loudnessLayout : "5.1 (ITU-R BS.2051 System B)";
+                                      const torq::String rendererStr = res->loudnessRenderer.isNotEmpty()
+                                          ? res->loudnessRenderer : "Torqwave SpatialRenderer";
+                                      const torq::String rateNote = (res->sampleRate == 96000 && ! ituBs2076Profile)
+                                          ? "\nNote: Exported at 96 kHz (matching session); Dolby Atmos Music streaming delivery typically requires 48 kHz / 24-bit."
+                                          : "";
                                       torq::AlertWindow::showMessageBoxAsync (
                                           res->meetsAtmosLoudnessSpec ? torq::MessageBoxIconType::InfoIcon : torq::MessageBoxIconType::WarningIcon,
                                           "ADM BWF Export Complete",
                                           file.getFileName() + "\n"
+                                          + "Profile: " + profileStr + "\n"
                                           + torq::String (res->numChannels) + " ch @ " + torq::String (res->sampleRate) + " Hz / 24-bit"
                                           + " (7.1.2 bed + " + torq::String (res->numObjectTracks) + " object tracks)\n"
-                                          + "Loudness QC (BS.1770-5 re-render): " + lufsStr + " | True Peak: " + tpStr + "\n"
-                                          + "Delivery target: " + qcStr + "\n"
+                                          + "Loudness QC (" + layoutStr + ", " + rendererStr + "): " + lufsStr + " | True Peak: " + tpStr + "\n"
+                                          + "Delivery target: " + qcStr + rateNote + "\n"
                                           + "Note: Independent clean-room ADM BWF writer (not Dolby-certified; no proprietary <dbmd> chunk).");
                                   });
                               backgroundJob->launchThread();
