@@ -113,6 +113,7 @@
 #include "SpatialAdmTests.h"
 #include "AdmComplianceTests.h"
 #include "SpatialBaselineTests.h"
+#include "SpatialRenderComplianceTests.h"
 #include "SessionScrubTests.h"
 #include "VideoTests.h"
 #include "ProjectTests.h"
@@ -1378,6 +1379,14 @@ int main (int argc, char* argv[])
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
+    if (args.contains ("--render-compliance"))
+    {
+        AudioEngine engine;
+        runSpatialRenderComplianceTests (engine);
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
+        return TestUtils::failures == 0 ? 0 : 1;
+    }
+
     // A page per theme, to look at: the editor with a lasso in hand, its strip, a session, the
     // statistics, the tonal balance and the marker list. Anything a component leaves unpainted
     // shows red.
@@ -1591,6 +1600,7 @@ int main (int argc, char* argv[])
         suites.emplace_back ([&] { runSpatialAdmTests (engine); });
         suites.emplace_back ([&] { runAdmComplianceTests (engine); });
         suites.emplace_back ([&] { runSpatialBaselineTests (engine); });
+        suites.emplace_back ([&] { runSpatialRenderComplianceTests (engine); });
         suites.emplace_back ([&] { runSessionScrubTests (engine); });
         suites.emplace_back ([] { runVideoTests(); });
         suites.emplace_back ([] { runProjectTests(); });
