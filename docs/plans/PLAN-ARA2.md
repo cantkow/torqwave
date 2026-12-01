@@ -1,5 +1,7 @@
 # Plan: ARA 2 plug-ins
 
+**Decided on 2026-12-01: out of scope for this project.** The scope below is kept as a record of what was looked at; nothing in it is planned. Torqwave's own Pitch Editor, spectral editing and repair tools stay as they are, and ARA plug-ins can still be used in a DAW that hosts them.
+
 A scope, never started. Asked for on 2026-12-01: hosting ARA 2 plug-ins (Melodyne, SpectraLayers, RX Spectral Editor, VocAlign, Revoice Pro and the like) in the multitrack session. That is the `ara2` row of the [comparison](../compare/MATRIX.md), where Torqwave is marked **no**, and every release announcement since 0.23.0 lists it among the gaps. Nothing here is built, and nothing here is agreed: the decisions below each end with a recommendation and wait for a yes.
 
 The first version this plan proposes: **VST3 ARA plug-ins on mono and stereo audio tracks, one ARA plug-in per track, with Torqwave's clip fades, gain and gain lines still heard, saved in the session, undone with the session, and bounced the same as played.** It is tested by hand on macOS only. Windows and Linux builds get the same code, tested only by the automated tests against the SDK's own test plug-in: no Windows machine with an ARA plug-in is available to test on, and there are next to no ARA plug-ins for Linux.
