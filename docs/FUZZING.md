@@ -15,7 +15,7 @@ To harden those parsers systematically rather than waiting for user crashes, Tor
 <!-- fuzz-kpi:start -->
 <div class="numbers">
   <div><b>6</b><span>coverage-guided ASan + UBSan parser fuzz targets</span></div>
-  <div><b>2.19B+</b><span>cumulative fuzz executions across Campaigns #1-#3</span></div>
+  <div><b>2.70B+</b><span>cumulative fuzz executions across Campaigns #1-#3</span></div>
   <div><b>8 / 8</b><span>memory-safety, UB, and DoS bugs found and remediated</span></div>
   <div><b>65 / 65</b><span>saved crash and hang artifacts replayed cleanly after fixes</span></div>
 </div>
@@ -93,18 +93,18 @@ Long-running campaigns use `Scripts/fuzz-overnight.sh` (supporting `--hours N`, 
 ## 4. Live Campaign Telemetry & History
 
 <!-- fuzz-live:start -->
-*Last synced from live campaign telemetry: **2026-12-01 05:50** (`overnight-20261201-045416`, **RUNNING (6/6 workers active)**, elapsed: 55 min (budget: continuous (until stopped))).*
+*Last synced from live campaign telemetry: **2026-12-01 06:20** (`overnight-20261201-045416`, **RUNNING (6/6 workers active)**, elapsed: 85 min (budget: continuous (until stopped))).*
 
 ### Current Campaign (#3: Continuous macOS `arm64`, Post-FUZZ-008 Remediation)
 
 | Target | Status | Executions | Speed | Edge Coverage | Corpus Files | Findings |
 |---|---|---:|---:|---:|---:|---:|
-| `fuzz_audio_codecs` | **Running** | 100,848,640 | 30556/s | 1,699 / 23,119 | 188 | **0** |
-| `fuzz_data_formats` | **Running** | 683,680,000 | 207173/s | 4,741 / 18,111 | 523 | **0** |
-| `fuzz_truetype` | **Running** | 3,426,560 | 1036/s | 718 / 7,508 | 51 | **0** |
-| `fuzz_ni_importers` | **Running** | 13,228,544 | 4006/s | 2,894 / 1,953,654 | 279 | **0** |
-| `fuzz_sampler_importers` | **Running** | 15,834,112 | 4795/s | 3,580 / 1,952,976 | 221 | **0** |
-| `fuzz_markers_csv` | **Running** | 163,024,384 | 49399/s | 2,655 / 1,954,090 | 201 | **0** |
+| `fuzz_audio_codecs` | **Running** | 155,794,176 | 30544/s | 1,699 / 23,119 | 188 | **0** |
+| `fuzz_data_formats` | **Running** | 1,032,441,344 | 202436/s | 4,751 / 18,111 | 524 | **0** |
+| `fuzz_truetype` | **Running** | 5,301,760 | 1037/s | 718 / 7,508 | 51 | **0** |
+| `fuzz_ni_importers` | **Running** | 20,443,904 | 4006/s | 2,895 / 1,953,654 | 280 | **0** |
+| `fuzz_sampler_importers` | **Running** | 24,337,408 | 4769/s | 3,580 / 1,952,976 | 221 | **0** |
+| `fuzz_markers_csv` | **Running** | 251,080,960 | 49229/s | 2,657 / 1,954,090 | 203 | **0** |
 
 ### Completed Campaign Ledger
 
@@ -113,7 +113,7 @@ Long-running campaigns use `Scripts/fuzz-overnight.sh` (supporting `--hours N`, 
 | **Smoke Run #1** | 2026-12-01 | macOS `arm64`, standalone ASan+UBSan (5s/target) | 3.16M+ (post-fix verification) | Discovered **FUZZ-001**, **FUZZ-002**, **FUZZ-003**, **FUZZ-004** immediately; all 4 patched, replayed cleanly, and passed 3.16M+ post-fix smoke executions with 0 hits. |
 | **Overnight Campaign #1** | 2026-12-01 | macOS `arm64`, coverage-guided (`trace-pc-guard`) + ASan+UBSan, 6 parallel workers (109 min checkpoint) | 436.8M+ (`fuzz_truetype` 7.1M, `fuzz_ni_importers` 32.7M, `fuzz_sampler_importers` 42.2M, `fuzz_markers_csv` 354.8M, plus 1.15M post-fix audio/data check) | Zero findings across `fuzz_truetype`, `fuzz_ni_importers`, `fuzz_sampler_importers`, and `fuzz_markers_csv`. Caught **FUZZ-005** (`FlacCodec` UB, 30/30 hits) and **FUZZ-006** (`JpegCodec` 2.13 GB allocation bomb, 30/30 hits), plus proactive **FUZZ-007** (`ImageCodec` PNG pixel cap). All 60 saved artifacts replayed cleanly after fixes. |
 | **Continuous Campaign #2** | 2026-12-01 | macOS `arm64`, coverage-guided (`trace-pc-guard`) + ASan+UBSan, 6 parallel workers (45 min) | 772.3M+ (`fuzz_data_formats` 548.5M, `fuzz_markers_csv` 120.3M, `fuzz_audio_codecs` 75.4M, `fuzz_ni_importers` 13.3M, `fuzz_sampler_importers` 12.0M, `fuzz_truetype` 2.8M) | Zero findings across 5 targets (`fuzz_data_formats`, `fuzz_truetype`, `fuzz_ni_importers`, `fuzz_sampler_importers`, `fuzz_markers_csv`). Caught **FUZZ-008** (`FlacCodec` stereo decorrelation signed overflow & shift UB on a 225-byte input after 64.5M audio-codec execs); fixed, replayed cleanly, and passed `TorqCoreTests` (205/205). |
-| **Continuous Campaign #3** | 2026-12-01 | macOS `arm64`, coverage-guided (`trace-pc-guard`) + ASan+UBSan, 6 parallel workers (`--forever`) | 980.0M+ and climbing | Running continuously on all 6 freshly patched targets, carrying forward all accumulated corpus seeds. Current findings: **0**. |
+| **Continuous Campaign #3** | 2026-12-01 | macOS `arm64`, coverage-guided (`trace-pc-guard`) + ASan+UBSan, 6 parallel workers (`--forever`) | 1.49B+ and climbing | Running continuously on all 6 freshly patched targets, carrying forward all accumulated corpus seeds. Current findings: **0**. |
 <!-- fuzz-live:end -->
 
 ---
