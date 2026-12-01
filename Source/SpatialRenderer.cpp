@@ -290,9 +290,11 @@ namespace
 
         normaliseEnergy (out, rig.numChannels);
 
-        // Interior room diffusion + explicit object size divergence (energy-conserving)
+        // Interior room diffusion (only near exact center dead-zone) + explicit object size divergence
         const float sz = torq::jlimit (0.0f, 1.0f, std::isfinite (size) ? size : 0.0f);
-        const float diffuse = torq::jlimit (0.0f, 1.0f, sz + (1.0f - radial * radial) * (1.0f - sz));
+        const float centerNorm = torq::jlimit (0.0f, 1.0f, 1.0f - radial / 0.35f);
+        const float centerDiffusion = centerNorm * centerNorm;
+        const float diffuse = torq::jlimit (0.0f, 1.0f, sz + centerDiffusion * (1.0f - sz));
 
         if (diffuse > 1.0e-5f && ! rig.speakers.empty())
         {
@@ -580,12 +582,12 @@ BinauralProcessor::HeadShadow BinauralProcessor::makeHeadShadow (double sr, doub
     HeadShadow h;
     constexpr double headRadius = 0.0875;
     constexpr double cSound = 343.0;
-    constexpr double alphaMin = 0.14;
+    constexpr double alphaMin = 0.08;
     constexpr double thetaMin = 150.0 * torq::MathConstants<double>::pi / 180.0;
 
     const double clamped = torq::jlimit (0.0, torq::MathConstants<double>::pi, angleToEarRad);
     const double alpha = (1.0 + alphaMin * 0.5) + (1.0 - alphaMin * 0.5) * std::cos (torq::jmin (clamped, thetaMin) * torq::MathConstants<double>::pi / thetaMin);
-    const double w0 = 2.0 * cSound / headRadius;   // ~7840 rad/s
+    const double w0 = 1.4 * cSound / headRadius;   // ~5488 rad/s (~873 Hz head+torso diffraction corner)
     const double k = w0 / (2.0 * torq::jmax (8000.0, sr));
 
     // Bilinear transform of H(s) = (1 + alpha * s / w0) / (1 + s / w0)
@@ -618,9 +620,9 @@ void BinauralProcessor::EarlyReflections::tick (float inL, float inR, float wetG
     {
         const float l = bufL[(size_t) ((writePos - tapsL[t]) & kMask)];
         const float r = bufR[(size_t) ((writePos - tapsR[t]) & kMask)];
-        // Cross-coupled reflections create natural room spaciousness
-        sumL += (l * 0.72f + r * 0.28f) * tapG[t];
-        sumR += (r * 0.72f + l * 0.28f) * tapG[t];
+        // Subtle cross-coupled reflections preserve room space without washing hard-panned objects
+        sumL += (l * 0.85f + r * 0.15f) * tapG[t];
+        sumR += (r * 0.85f + l * 0.15f) * tapG[t];
     }
 
     writePos = (writePos + 1) & kMask;
@@ -698,11 +700,20 @@ void BinauralProcessor::prepare (double sr)
             earR[(size_t) ch].pinna2 = Biquad {};
         }
 
-        // Mild ILD broadband gain shaping (far ear attenuated cleanly alongside head shadow)
-        const float nearGain = 0.78f;
+        // Physically calibrated broadband ILD shaping (paired with HeadShadow HF attenuation):
+        // At +-90 deg hard side (sideRatio = +-1), far ear sits -16.5 dB broadband (and ~-28 dB in highs)
+        // while near ear gets +1.5 dB diffraction lift -> ~18 dB broadband / ~30 dB HF lateral separation.
+        const float baseGain = 0.78f;
         const float sideRatio = torq::jlimit (-1.0f, 1.0f, sp.x);
-        earL[(size_t) ch].gain = nearGain * (1.0f - 0.28f * torq::jmax (0.0f,  sideRatio));
-        earR[(size_t) ch].gain = nearGain * (1.0f - 0.28f * torq::jmax (0.0f, -sideRatio));
+        const float leftNear  = torq::jmax (0.0f, -sideRatio);
+        const float leftFar   = torq::jmax (0.0f,  sideRatio);
+        const float rightNear = torq::jmax (0.0f,  sideRatio);
+        const float rightFar  = torq::jmax (0.0f, -sideRatio);
+
+        const float gainDbL = 1.5f * leftNear  - 16.5f * std::pow (leftFar,  1.15f);
+        const float gainDbR = 1.5f * rightNear - 16.5f * std::pow (rightFar, 1.15f);
+        earL[(size_t) ch].gain = baseGain * torq::Decibels::decibelsToGain (gainDbL);
+        earR[(size_t) ch].gain = baseGain * torq::Decibels::decibelsToGain (gainDbR);
     }
 
     roomNear.prepare (sampleRate);
@@ -766,8 +777,8 @@ void BinauralProcessor::process (const float* const* rigNear12,
             // Feed room reflections proportional to each distance bus (L/R polarity by channel side)
             const bool leftSide = (ch == 0 || ch == 4 || ch == 6 || ch == 8 || ch == 10);
             const bool rightSide = (ch == 1 || ch == 5 || ch == 7 || ch == 9 || ch == 11);
-            const float wL = leftSide ? 0.85f : rightSide ? 0.25f : 0.6f;
-            const float wR = rightSide ? 0.85f : leftSide ? 0.25f : 0.6f;
+            const float wL = leftSide ? 0.92f : rightSide ? 0.10f : 0.65f;
+            const float wR = rightSide ? 0.92f : leftSide ? 0.10f : 0.65f;
 
             nearRoomL += sn * wL; nearRoomR += sn * wR;
             midRoomL  += sm * wL; midRoomR  += sm * wR;
@@ -779,10 +790,10 @@ void BinauralProcessor::process (const float* const* rigNear12,
         sumL += lfeOut;
         sumR += lfeOut;
 
-        // Distance virtual-room early reflections: Near (-18 dB), Mid (-13 dB), Far (-9 dB)
-        roomNear.tick (nearRoomL, nearRoomR, 0.125f, sumL, sumR);
-        roomMid.tick  (midRoomL,  midRoomR,  0.224f, sumL, sumR);
-        roomFar.tick  (farRoomL,  farRoomR,  0.355f, sumL, sumR);
+        // Distance virtual-room early reflections: Near (-22 dB), Mid (-15 dB), Far (-10 dB)
+        roomNear.tick (nearRoomL, nearRoomR, 0.080f, sumL, sumR);
+        roomMid.tick  (midRoomL,  midRoomR,  0.180f, sumL, sumR);
+        roomFar.tick  (farRoomL,  farRoomR,  0.320f, sumL, sumR);
 
         outL[i] = sumL;
         outR[i] = sumR;

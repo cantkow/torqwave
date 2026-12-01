@@ -136,9 +136,10 @@ void runSpatialAdmTests (AudioEngine& engine)
             if (! std::isfinite (leftBuf.getSample (0, i)) || ! std::isfinite (leftBuf.getSample (1, i)))
                 finiteOk = false;
 
-        // Left object is louder in L ear, Right object is louder in R ear, Far adds cross-room reflections vs Off dry bypass
-        check (finiteOk && lL > lR * 1.15f && rR > rL * 1.15f && farR > offR + 1.0e-3f,
-               "binaural renderer: clean-room ITD/ILD lateralization, virtual room Near/Mid/Far vs Off bypass, and finite audio");
+        // Left object is strongly lateralized in L ear (>= 15.5 dB ILD at 1.2 kHz), symmetrical on Right,
+        // and Far adds cross-room reflections vs Off dry bypass
+        check (finiteOk && lL > lR * 6.0f && rR > rL * 6.0f && farR > offR + 1.0e-3f,
+               "binaural renderer: strong ITD/ILD lateralization (>= 15.5 dB at +-90 deg), virtual room Near/Mid/Far vs Off bypass, and finite audio");
     }
 
     // 4. Session XML Round-Trip for Spatial Mode, Object Roles, BinauralMode, Z & Size Envelopes
