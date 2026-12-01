@@ -77,7 +77,8 @@ namespace
 
         const int bytesPerSample = (bitsPerSample + 7) / 8;
         if (numChannels <= 0 || sampleRate <= 0.0 || bitsPerSample <= 0 || bytesPerSample <= 0
-            || blockAlign == 0 || blockAlign < static_cast<uint16_t> (numChannels * bytesPerSample))
+            || blockAlign == 0
+            || static_cast<uint32_t> (blockAlign) < static_cast<uint32_t> (numChannels) * static_cast<uint32_t> (bytesPerSample))
             return false;
 
         audioFormat = fmtTag;
@@ -470,7 +471,7 @@ namespace
                 return static_cast<bool> (out);
 
             const int bps = (bitsPerSample + 7) / 8;
-            std::vector<uint8_t> buf (static_cast<size_t> (numSamples * numChannels * bps));
+            std::vector<uint8_t> buf (static_cast<size_t> (numSamples) * static_cast<size_t> (numChannels) * static_cast<size_t> (bps));
             uint8_t* dst = buf.data();
 
             for (int i = 0; i < numSamples; ++i)

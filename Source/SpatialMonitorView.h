@@ -6,9 +6,9 @@
 /** Dockable / floating 3D Spatial Renderer & ADM BWF Monitor panel (Window > Spatial Monitor).
     Displays a real-time orbitable 3D room cube with the 7.1.2 bed speakers and moving 3D objects,
     camera presets (3D, Top, Front, Side) plus free Right/Alt-drag orbit, monitoring format selector
-    (Binaural, Stereo, 5.1, 7.1, 7.1.2, 7.1.4, 9.1.6), selected-track Bed/Object & Elevation Z / Size /
-    Binaural Distance controls, live Atmos delivery metering (-18 LUFS / -1.0 dBTP), and one-click
-    ADM BWF export & import. */
+    (Binaural, Stereo, 5.1, 5.1.4, 7.1, 7.1.2, 7.1.4, 9.1.6), selected-track Bed/Object & Elevation Z / Size /
+    session-local Binaural Distance controls, live 5.1 BS.1770-5 loudness & true-peak metering
+    (-18.0 LKFS / -1.0 dBTP target), and one-click ADM BWF export & import. */
 class SpatialMonitorView final : public torq::Component,
                                  private torq::Timer
 {

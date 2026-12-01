@@ -457,6 +457,7 @@ namespace
             // Track 0: 7.1 wide track with unique DC/constant value per WAV channel:
             // WAV 7.1 order: 0=L(0.1), 1=R(0.2), 2=C(0.3), 3=LFE(0.4), 4=Lrs(0.5), 5=Rrs(0.6), 6=Lss(0.7), 7=Rss(0.8)
             auto& wideTr = s.addTrack();
+            const auto wideTrId = wideTr.id;
             wideTr.sevenOne = true;
             wideTr.gainDb = -6.0206f; // ~0.5 linear gain
             torq::AudioBuffer<float> w71 (8, 2048);
@@ -467,14 +468,15 @@ namespace
 
             // Track 1: dummy stereo track feeding a bus with 64-sample latency so wideTr gets held > 0!
             auto& bus = s.addBus();
+            const auto busId = bus.id;
             auto& dummy = s.addTrack();
-            SessionEdits::setSend (s, wideTr.id, { bus.id, -60.0f, false }); // makes wideTr aheadOf >= 64 -> held == 64!
+            SessionEdits::setSend (s, wideTrId, { busId, -60.0f, false }); // makes wideTr aheadOf >= 64 -> held == 64!
             torq::ignoreUnused (dummy);
             s.addMaster();
 
             TrackEffects inserts;
             inserts.prepare (48000.0);
-            inserts.add (bus.id, std::make_unique<TestPlugins::DelayPlugin> (64, 1.0f));
+            inserts.add (busId, std::make_unique<TestPlugins::DelayPlugin> (64, 1.0f));
 
             const auto out = renderAtBlockSize (s, 1024, 256, &inserts);
             // After latency settles (frame 512), 7.1.2 order is:

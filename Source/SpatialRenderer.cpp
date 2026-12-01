@@ -1536,6 +1536,20 @@ void Engine::prepare (double sr, int maxBlockSize)
     liveMeter51.prepare (sampleRate, Surround::Layout::fiveOne);
     pendingTelemetry = {};
     meter51Active = false;
+
+    // Pre-warm immutable layout tables off the audio thread so the first process callback never lazily allocates
+    (void) getAlloLayout (Surround::Layout::mono);
+    (void) getAlloLayout (Surround::Layout::stereo);
+    (void) getAlloLayout (Surround::Layout::fiveOne);
+    (void) getAlloLayout (Surround::Layout::fiveOneFour);
+    (void) getAlloLayout (Surround::Layout::sevenOne);
+    (void) getAlloLayout (Surround::Layout::sevenOneTwo);
+    (void) getAlloLayout (Surround::Layout::sevenOneFour);
+    (void) getAlloLayout (Surround::Layout::nineOneSix);
+    (void) getRig514();
+    (void) getRig712();
+    (void) getRig714();
+    (void) getRig916();
 }
 
 void Engine::reset() noexcept

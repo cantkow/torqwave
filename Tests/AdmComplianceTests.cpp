@@ -859,10 +859,20 @@ void runAdmComplianceTests (AudioEngine& engine)
         writeLE32 (dataBeforeFmt.data() + 4, (uint32_t) (dataBeforeFmt.size() - 8));
         const bool dataBeforeFmtRejected = (wavCodec->openMemory (dataBeforeFmt) == nullptr);
 
+        // Crafted 16-bit blockAlign truncation (numChannels=16384 * 4 bytes = 65536 -> 0 mod 65536) must be rejected (BW64-006)
+        std::vector<uint8_t> overflowBlockAlign = { 'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'A', 'V', 'E' };
+        uint8_t fmtOverflow[16] {};
+        writeLE16 (fmtOverflow + 0, 1); writeLE16 (fmtOverflow + 2, 16384); writeLE32 (fmtOverflow + 4, 48000);
+        writeLE32 (fmtOverflow + 8, 48000); writeLE16 (fmtOverflow + 12, 1); writeLE16 (fmtOverflow + 14, 32);
+        appendChunk (overflowBlockAlign, "fmt ", fmtOverflow, 16);
+        appendChunk (overflowBlockAlign, "data", pcm3, 4);
+        writeLE32 (overflowBlockAlign.data() + 4, (uint32_t) (overflowBlockAlign.size() - 8));
+        const bool overflowBlockAlignRejected = (wavCodec->openMemory (overflowBlockAlign) == nullptr);
+
         check (gainUnclamped && rBase.ok && ! rBadLabel.ok && ! rBadProf.ok
                && rGoodZone.ok && ! rBadZone.ok
                && unusedZeroOk && dirtyUnusedRejected && dirtyPadRejected
-               && rf64NoDs64Rejected && dataBeforeFmtRejected,
-               "DOLBY-002/011/012 / ADM-009 / BW64-002/006/008/009: unclamped linear gain >1.0, Dolby whitelist & zoneExclusion checks, chna unused-slot/pad rules, and WavCodec header ordering checks");
+               && rf64NoDs64Rejected && dataBeforeFmtRejected && overflowBlockAlignRejected,
+               "DOLBY-002/011/012 / ADM-009 / BW64-002/006/008/009: unclamped linear gain >1.0, Dolby whitelist & zoneExclusion checks, chna unused-slot/pad rules, and WavCodec header/overflow checks");
     }
 }

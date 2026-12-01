@@ -4204,7 +4204,8 @@ bool setTrackSpatialRole (SessionState& s, torq::uint32 trackId, SpatialRole rol
 {
     auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
 
-    if (track == s.tracks.end() || track->isMaster || track->isControl() || track->spatialRole == role)
+    if (track == s.tracks.end() || track->isMaster || track->isControl()
+        || (track->isBus && role == SpatialRole::object) || track->spatialRole == role)
         return false;
 
     track->spatialRole = role;

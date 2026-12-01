@@ -613,7 +613,7 @@ struct SessionTrack
     /** In a 3D Spatial (ADM BWF) session: routes into the shared 7.1.2 bed or renders/exports as a discrete 3D object. */
     SpatialRole spatialRole = SpatialRole::bed;
 
-    /** Headphone binaural virtualization distance mode (Off / Near / Mid / Far), stored in ADM metadata. */
+    /** Headphone binaural virtualization distance mode (Off / Near / Mid / Far), stored in the Torqwave session for live headphone monitoring (not written to ADM <axml> or proprietary <dbmd>). */
     BinauralMode binauralMode = BinauralMode::mid;
 
     /** When spatialRole == object, stereo tracks export as a stereo-linked pair of objects when true, or mono when false. */

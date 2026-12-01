@@ -560,7 +560,7 @@ namespace
            #else
             gmtime_r (&now, &tmBuf);
            #endif
-            char dateStr[16], timeStr[16];
+            char dateStr[40], timeStr[32];
             std::snprintf (dateStr, sizeof (dateStr), "%04d-%02d-%02d", tmBuf.tm_year + 1900, tmBuf.tm_mon + 1, tmBuf.tm_mday);
             std::snprintf (timeStr, sizeof (timeStr), "%02d:%02d:%02d", tmBuf.tm_hour, tmBuf.tm_min, tmBuf.tm_sec);
             copyStr (320, 10, originationDateOverride.isNotEmpty() ? originationDateOverride : torq::String (dateStr));
