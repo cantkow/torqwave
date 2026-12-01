@@ -490,6 +490,45 @@ namespace torq
         virtual bool readSamples (int* const* destChannels, int numDestChannels, int startOffsetInDestBuffer,
                                   int64 startSampleInFile, int numSamples) = 0;
 
+        static void clearSamplesBeyondAvailableLength (int* const* destChannels, int numDestChannels,
+                                                       int& startOffsetInDestBuffer, int64& startSampleInFile,
+                                                       int& numSamples, int64 fileLengthInSamples) noexcept
+        {
+            if (destChannels == nullptr || numDestChannels <= 0 || numSamples <= 0)
+            {
+                numSamples = 0;
+                return;
+            }
+            auto zeroRange = [&] (int offset, int count) noexcept {
+                if (count <= 0) return;
+                for (int c = 0; c < numDestChannels; ++c)
+                    if (destChannels[c] != nullptr)
+                        std::memset (destChannels[c] + offset, 0, static_cast<size_t> (count) * sizeof (int));
+            };
+            if (startSampleInFile < 0)
+            {
+                const int lead = static_cast<int> (jmin<int64> (numSamples, -startSampleInFile));
+                zeroRange (startOffsetInDestBuffer, lead);
+                startOffsetInDestBuffer += lead;
+                startSampleInFile += lead;
+                numSamples -= lead;
+            }
+            if (numSamples <= 0) return;
+            if (startSampleInFile >= fileLengthInSamples)
+            {
+                zeroRange (startOffsetInDestBuffer, numSamples);
+                numSamples = 0;
+                return;
+            }
+            const int64 avail = fileLengthInSamples - startSampleInFile;
+            if (numSamples > avail)
+            {
+                const int keep = static_cast<int> (avail);
+                zeroRange (startOffsetInDestBuffer + keep, numSamples - keep);
+                numSamples = keep;
+            }
+        }
+
         virtual bool readFloatSamples (AudioBuffer<float>&, int, int, int64) { return false; }
 
         bool read (AudioBuffer<float>* buffer, int startSampleInDestBuffer, int numSamples,
