@@ -32,7 +32,7 @@
 <text x="58.0" y="218.0" font-size="24" fill="#dce3ee" text-anchor="start" font-weight="400">TorqCore: 100% Clean-Room Zero-JUCE C++20 Engine Rewrite · 100% Bit-Identity · Zero Telemetry</text>
 <rect x="56.0" y="246.0" width="338.0" height="38.0" rx="19" fill="#121a2a" stroke="#24344d" stroke-width="1.1"/>
 <circle cx="74.0" cy="265" r="4.5" fill="#ff5c1f"/>
-<text x="88.0" y="270.0" font-size="16" fill="#f8fafc" text-anchor="start" font-weight="600">0 JUCE Modules (47k LOC C++20)</text>
+<text x="88.0" y="270.0" font-size="16" fill="#f8fafc" text-anchor="start" font-weight="600">0 JUCE Modules (51k LOC C++20)</text>
 <rect x="408.0" y="246.0" width="308.6" height="38.0" rx="19" fill="#121a2a" stroke="#24344d" stroke-width="1.1"/>
 <circle cx="426.0" cy="265" r="4.5" fill="#34e8a8"/>
 <text x="440.0" y="270.0" font-size="16" fill="#f8fafc" text-anchor="start" font-weight="600">100% WaveSynth Bit-Identity</text>
@@ -52,7 +52,7 @@
 <line x1="109.0" y1="353.0" x2="109.0" y2="375.0" stroke="#6b4738" stroke-width="2"/>
 <circle cx="109" cy="357" r="3.4" fill="#ff5c1f"/>
 <text x="134.0" y="372.0" font-size="23" fill="#f8fafc" text-anchor="start" font-weight="700" letter-spacing="-0.01em">TorqCore Zero-JUCE Rewrite</text>
-<text x="82.0" y="422.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">47,197 LOC clean-room C++20 replacing</text>
+<text x="82.0" y="422.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">51,176 LOC clean-room C++20 replacing</text>
 <text x="82.0" y="452.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">all 13 JUCE modules with zero</text>
 <text x="82.0" y="482.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">third-party runtime</text>
 <rect x="560.0" y="316.0" width="480.0" height="244.0" rx="16" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
@@ -118,8 +118,8 @@
 <circle cx="1117" cy="625" r="3.4" fill="#ff5c1f"/>
 <text x="1142.0" y="640.0" font-size="23" fill="#f8fafc" text-anchor="start" font-weight="700" letter-spacing="-0.01em">Universal &amp; Formally Verified</text>
 <text x="1090.0" y="690.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">Apple Silicon + Intel Rosetta: 205</text>
-<text x="1090.0" y="720.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">TorqCore, 65 GUI/visual parity &amp; 19</text>
-<text x="1090.0" y="750.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">commercial plug-in tests</text>
+<text x="1090.0" y="720.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">TorqCore, 86 GUI/visual parity &amp;</text>
+<text x="1090.0" y="750.0" font-size="19" fill="#929eb3" text-anchor="start" font-weight="400">1,050-plug-in audit</text>
 <line x1="56.0" y1="844.0" x2="1544.0" y2="844.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
 <text x="56.0" y="876.0" font-size="16" fill="#dce3ee" text-anchor="start" font-weight="500">bobclawblaw.github.io/torqwave  ·  Zero telemetry &amp; tracking  ·  No account, no subscription</text>
 <text x="1544.0" y="876.0" font-size="15" fill="#68758c" text-anchor="end" font-weight="normal">Released 2026-11-30 · AGPL-3.0</text>

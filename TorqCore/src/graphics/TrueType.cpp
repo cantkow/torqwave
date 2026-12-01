@@ -721,10 +721,47 @@ void Canvas::drawText (const FontFace& font, float fontSizePx, std::string_view 
 
             float penPx = startPt.x;
             const float advScale = sc * physScale;
+            auto drawPuppyEmoji = [&] (float lx, float baseY, float sz)
+            {
+                const float r = sz * 0.44f;
+                const float cx = lx + sz * 0.54f;
+                const float cy = baseY - sz * 0.36f;
+                const auto savedCol = state.colour;
+                const bool savedGrad = state.useGradient;
+                state.useGradient = false;
+                // Floppy warm brown ears
+                setColour (Colour (0xff8c4f20u));
+                fillEllipse ({ cx - r * 1.12f, cy - r * 0.55f, r * 0.58f, r * 1.18f });
+                fillEllipse ({ cx + r * 0.54f, cy - r * 0.55f, r * 0.58f, r * 1.18f });
+                // Warm amber/tan puppy face
+                setColour (Colour (0xffdfa055u));
+                fillEllipse ({ cx - r * 0.88f, cy - r * 0.85f, r * 1.76f, r * 1.66f });
+                // Cream muzzle
+                setColour (Colour (0xfff6dfc0u));
+                fillEllipse ({ cx - r * 0.52f, cy - r * 0.04f, r * 1.04f, r * 0.78f });
+                // Pink tongue
+                setColour (Colour (0xffe86b86u));
+                fillEllipse ({ cx - r * 0.16f, cy + r * 0.40f, r * 0.32f, r * 0.36f });
+                // Dark eyes & nose
+                setColour (Colour (0xff1e1812u));
+                fillEllipse ({ cx - r * 0.42f, cy - r * 0.30f, r * 0.24f, r * 0.26f });
+                fillEllipse ({ cx + r * 0.18f, cy - r * 0.30f, r * 0.24f, r * 0.26f });
+                fillEllipse ({ cx - r * 0.20f, cy + r * 0.06f, r * 0.40f, r * 0.26f });
+                state.colour = savedCol;
+                state.useGradient = savedGrad;
+            };
             size_t pos = 0;
             while (pos < utf8.size())
             {
                 const uint32_t cp = nextUtf8Codepoint (utf8, pos);
+                if (cp == 0x1F436u)
+                {
+                    const float adv = physPx * 1.12f;
+                    if (penPx + adv >= static_cast<float> (state.clip.getX()) && penPx < static_cast<float> (state.clip.getRight()))
+                        drawPuppyEmoji ((penPx - xf.m02) / physScale, baselineY, fontSizePx);
+                    penPx += adv;
+                    continue;
+                }
                 const FontFace* resolved = &font;
                 uint16_t gid = 0;
                 font.resolveGlyph (cp, resolved, gid);
@@ -757,6 +794,11 @@ void Canvas::drawText (const FontFace& font, float fontSizePx, std::string_view 
     while (pos < utf8.size())
     {
         const uint32_t cp = nextUtf8Codepoint (utf8, pos);
+        if (cp == 0x1F436u)
+        {
+            penX += fontSizePx * 1.12f;
+            continue;
+        }
         const FontFace* resolved = &font;
         uint16_t gid = 0;
         font.resolveGlyph (cp, resolved, gid);

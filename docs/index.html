@@ -26,8 +26,8 @@ wide: true
 </div>
 
 <figure>
-  <img src="screenshots/editor.png" alt="Torqwave 0.25.0 running on TorqCore (Zero JUCE): stereo waveform over its spectrogram, markers and regions, loaded Effects Rack (Parametric EQ, Compressor, Maximizer), transport, and stereo level meters" width="1600" height="990">
-  <figcaption>The 0.25.0 TorqCore editor: waveform over spectrogram with markers, loaded Effects Rack, and live stereo level meters, rendered 100% without JUCE.</figcaption>
+  <img src="screenshots/editor.png" alt="Torqwave 0.25.0 running on TorqCore (Zero JUCE): Files panel docked on the left, stereo waveform over its spectrogram, markers and regions, loaded Effects Rack (Parametric EQ, Compressor, Maximizer), transport, and stereo level meters" width="1600" height="990">
+  <figcaption>The 0.25.0 TorqCore editor: Files panel docked on the left, waveform over spectrogram with markers, loaded Effects Rack, and live stereo level meters, rendered 100% without JUCE.</figcaption>
 </figure>
 
 <section id="hear">
@@ -49,7 +49,7 @@ wide: true
   </figure>
   <div class="numbers">
     <div><b>0</b><span>JUCE dependencies, telemetry, tracking, accounts, or background calls</span></div>
-    <div><b>47k</b><span>LOC of clean-room C++20 in TorqCore replacing all 13 JUCE modules</span></div>
+    <div><b>51k</b><span>LOC of clean-room C++20 in TorqCore replacing all 13 JUCE modules</span></div>
     <div><b>100%</b><span>WaveSynth sample-for-sample bit-identity across all 3,627 patches</span></div>
     <div><b>36</b><span>built-in live audio FX, MIDI FX &amp; instruments</span></div>
     <div><b>48 / 53</b><span>comparison matrix rows covered (+Notation &amp; MusicXML)</span></div>
@@ -73,7 +73,7 @@ wide: true
   <h2>Built on TorqCore: Zero-JUCE Clean-Room Engine</h2>
   <p class="lede">Every layer below the DAW (audio I/O, codecs, DSP, plug-in hosting, 2D graphics, typography, and native windowing) is Torqwave's own C++20 code, with zero framework lock-in and zero third-party runtime bloat.</p>
   <div class="grid">
-    <div class="card"><h3>Zero JUCE, Zero Third-Party Runtime</h3><p>87 files and 47,723 lines of clean-room C++20 inside <code>TorqCore/</code> replace all 13 JUCE modules. Verified by automated audit: <strong>0 JUCE includes</strong> and <strong>0 <code>juce::</code> symbols</strong> across all 331,121 LOC of the codebase. On macOS, the universal app links exclusively against Apple OS system frameworks.</p></div>
+    <div class="card"><h3>Zero JUCE, Zero Third-Party Runtime</h3><p>87 files and 51,176 lines of clean-room C++20 inside <code>TorqCore/</code> replace all 13 JUCE modules. Verified by automated audit: <strong>0 JUCE includes</strong> and <strong>0 <code>juce::</code> symbols</strong> across all 336,039 LOC of the codebase. On macOS, the universal app links exclusively against Apple OS system frameworks.</p></div>
     <div class="card"><h3>Verified 100% DSP Bit-Identity</h3><p>Running <code>TorqwaveTests --synth-identity</code> on an optimized Release build confirms sample-for-sample bit-identity across all 3,627 existing WaveSynth patches, 1,024 sequence presets, 74 reference renders, and 3 saved sessions compared to the previous JUCE engine.</p></div>
     <div class="card"><h3>Four Clean-Room Plug-in Hosts (1,050-Plug-in Audit)</h3><p>Native clean-room ABI implementations for <strong>VST3</strong> (deferred window-attached <code>IPlugView</code>, <code>IMessage</code>, <code>IPlugFrame</code>, <code>IMidiMapping</code>, 8-byte aligned <code>VstEvent</code>, <code>.vstpreset</code> &amp; NI <code>PCHK</code> state, multi-bus &amp; sidechain), <strong>Audio Units</strong> (async <code>AudioComponentInstantiate</code> + post-init params), <strong>LV2</strong> (built-in Turtle parser), and <strong>CLAP 1.2</strong> (with native Cocoa GUIs). Audited across <strong>1,050 installed plug-ins (954 working, 0 VST3/CLAP crashes)</strong> and <strong>83 flagship native-GUI &amp; audio torture tests</strong>.</p></div>
     <div class="card"><h3>Design G1 Retina Graphics &amp; TrueType</h3><p>Unified software 2D rasterizer with analytic anti-aliasing, continuous clockwise vector strokes, offscreen premultiplied Porter-Duff transparency layers, clean-room TrueType outline rendering with multi-font Unicode symbol fallback (<strong>0 missing glyphs</strong> across all real app editors), and multi-run rich <code>TextLayout</code>.</p></div>

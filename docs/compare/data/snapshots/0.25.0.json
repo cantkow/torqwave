@@ -1,8 +1,8 @@
 {
  "schema": 1,
  "release": "0.25.0",
- "previous": "0.24.3",
- "previous_note": "0.25.0 (forthcoming preview) is set against 0.24.3.",
+ "previous": "0.24.1",
+ "previous_note": "0.25.0 (forthcoming preview) is set against 0.24.1.",
  "status": "preview",
  "as_of": "2026-11-30",
  "release_numbers": [
@@ -16,7 +16,7 @@
   {
    "label": "TorqCore LOC",
    "prev": 0,
-   "now": 47,
+   "now": 51,
    "note": "k LOC zero-third-party engine (87 files)",
    "source": "Scripts/audit_juce_deps.py"
   },
@@ -30,7 +30,7 @@
   {
    "label": "GUI parity tests",
    "prev": 0,
-   "now": 65,
+   "now": 86,
    "note": "interactive desktop GUI & visual parity checks on arm64 & x86_64",
    "source": "Tests/DesktopGuiInteractionTests.cpp"
   },
@@ -6281,7 +6281,7 @@
  },
  "hero_tagline": "TorqCore: 100% Clean-Room Zero-JUCE C++20 Engine Rewrite · 100% Bit-Identity · Zero Telemetry",
  "hero_pills": [
-  "0 JUCE Modules (50k LOC C++20)",
+  "0 JUCE Modules (51k LOC C++20)",
   "100% WaveSynth Bit-Identity",
   "VST3 · AU · LV2 · CLAP 1.2",
   "48/53 Matrix · 36 Built-In FX"
@@ -6289,7 +6289,7 @@
  "hero_cards": [
   {
    "title": "TorqCore Zero-JUCE Rewrite",
-   "body": "50,866 LOC clean-room C++20 replacing all 13 JUCE modules with zero third-party runtime"
+   "body": "51,176 LOC clean-room C++20 replacing all 13 JUCE modules with zero third-party runtime"
   },
   {
    "title": "100% DSP Bit-Identity",
@@ -6309,7 +6309,7 @@
   },
   {
    "title": "Universal & Formally Verified",
-   "body": "Apple Silicon + Intel Rosetta: 205 TorqCore, 65 GUI/visual parity & 19 commercial plug-in tests"
+   "body": "Apple Silicon + Intel Rosetta: 205 TorqCore, 86 GUI/visual parity & 1,050-plug-in audit"
   }
  ]
 }

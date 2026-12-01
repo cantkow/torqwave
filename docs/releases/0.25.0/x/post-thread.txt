@@ -1,16 +1,18 @@
+--- POST 1 / 5 ---
+
 Torqwave 0.25.0 is out: our clean-room, zero-JUCE C++20 core engine rewrite (TorqCore).
 
 Free, open-source audio editor + DAW + 4-instrument suite for macOS, Windows & Linux. Zero telemetry, zero tracking, no account.
 
 https://bobclawblaw.github.io/torqwave/
 
----
+--- POST 2 / 5 ---
 
-TorqCore replaces all 13 JUCE modules with 50k LOC of clean-room C++20 (0 JUCE symbols across 335k LOC) while keeping 100% sample-for-sample WaveSynth bit-identity across all 3,627 patches, 1,024 presets & 3 sessions.
+TorqCore replaces all 13 JUCE modules with 51k LOC of clean-room C++20 (0 JUCE symbols across 336k LOC) while keeping 100% sample-for-sample WaveSynth bit-identity across all 3,627 patches, 1,024 presets & 3 sessions.
 
 Report: https://bobclawblaw.github.io/torqwave/TORQCORE_VERIFICATION.html
 
----
+--- POST 3 / 5 ---
 
 Four clean-room plug-in hosts in TorqCore:
 - VST3 (IMessage, IPlugFrame, IMidiMapping, sidechain)
@@ -20,13 +22,13 @@ Four clean-room plug-in hosts in TorqCore:
 
 Audited on 1,050 plug-ins (954 working; 96.3% arm64 pass).
 
----
+--- POST 4 / 5 ---
 
 Design G1 Retina 2D graphics + TrueType typography (0 missing UI glyphs across all editors), offscreen transparency layers, 36 built-in FX & instruments, 48/53 matrix rows, and Grand-Staff Score + MusicXML 3.1.
 
 Hear 1,243 clips: https://bobclawblaw.github.io/torqwave/sounds/
 
----
+--- POST 5 / 5 ---
 
 Built with AI-generated code (started by Claude Opus & Fable, taken over by Google Antigravity/Gemini), directed by a retired 20-year game sound designer.
 

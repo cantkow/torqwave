@@ -141,7 +141,7 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
  <h1 style="top:154px;--hs:114px">Edit it.<br>Design it.<br><em>Produce it.</em></h1>
  <div class="sub" style="top:520px">Audio editor, spectral repair &amp; full DAW on <b>TorqCore</b>: clean-room, zero-JUCE C++20. Zero telemetry, no account.</div>
  <div class="chips" style="top:644px">
-  <div class="chip"><b>0</b> JUCE modules (47k LOC)</div>
+  <div class="chip"><b>0</b> JUCE modules (51k LOC)</div>
   <div class="chip"><b>{plugin_count}</b> built-in FX &amp; instruments</div>
   <div class="chip"><b>Zero</b> telemetry &amp; tracking</div>
  </div>
@@ -155,14 +155,14 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
  <div class="grid"></div>
  <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">ZERO-JUCE ENGINE</div></div>
  <h1 style="top:150px;--hs:92px">Built on <em>TorqCore</em>.<br>Zero JUCE.</h1>
- <div class="sub" style="top:368px">47,197 LOC of clean-room C++20 replacing all 13 JUCE modules while keeping 100% DSP bit-identity.</div>
+ <div class="sub" style="top:368px">51,176 LOC of clean-room C++20 replacing all 13 JUCE modules while keeping 100% DSP bit-identity.</div>
  <div class="cards" style="top:492px">
   <div class="card"><h3>{escape(c0_t)}</h3><p>{escape(c0_b)}</p></div>
   <div class="card"><h3>{escape(c1_t)}</h3><p>{escape(c1_b)}</p></div>
  </div>
  <img class="shot" src="{rel_shots}/guide-synth.png" style="left:68px;top:790px;width:1280px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
  <div class="fade" style="height:180px"></div>
- <div class="foot"><span>0 JUCE SYMBOLS ACROSS 328K LOC</span><div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div></div>
+ <div class="foot"><span>0 JUCE SYMBOLS ACROSS 336K LOC</span><div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div></div>
 </section>
 
 <!-- Slide 3: Four Clean-Room Plug-in Hosts -->
@@ -170,7 +170,7 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
  <div class="grid"></div>
  <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">CLEAN-ROOM HOSTING</div></div>
  <h1 style="top:150px;--hs:92px">Four <em>plug-in hosts</em>,<br>zero SDK lock-in.</h1>
- <div class="sub" style="top:372px">{escape(c2_b)}. Verified across 19 commercial VST3 &amp; AU plug-ins.</div>
+ <div class="sub" style="top:372px">{escape(c2_b)}. Audited across 1,050 installed plug-ins (954 working).</div>
  <div class="chips" style="top:518px">
   <div class="chip"><b>VST3</b> IMessage + Multi-Bus</div>
   <div class="chip"><b>AudioUnit</b> Async AUv2/v3</div>

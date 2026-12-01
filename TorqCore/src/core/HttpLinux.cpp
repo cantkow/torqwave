@@ -28,6 +28,9 @@ namespace
     constexpr int kCurlOptNoSignal        = 99;
     constexpr int kCurlOptFollowLocation  = 52;
     constexpr int kCurlOptCustomRequest   = 10036;
+    constexpr int kCurlOptNoProgress      = 43;
+    constexpr int kCurlOptXferInfoFn      = 20219;
+    constexpr int kCurlOptXferInfoData    = 10057;
     constexpr int kCurlInfoResponseCode   = 0x200002;
 
     struct CurlApi
@@ -88,6 +91,12 @@ struct HttpStream::Impl
     bool headersReady = false;
     bool finished = false;
     std::atomic<bool> cancelled { false };
+
+    static int onProgress (void* userdata, int64_t, int64_t, int64_t, int64_t)
+    {
+        auto* self = static_cast<Impl*> (userdata);
+        return (self && self->cancelled.load()) ? 1 : 0;
+    }
 
     static size_t onHeader (char* ptr, size_t size, size_t nmemb, void* userdata)
     {
@@ -169,6 +178,9 @@ bool HttpStream::connect()
             api.easySetopt (curl, kCurlOptHeaderData, impl.get());
             api.easySetopt (curl, kCurlOptWriteFunction, &Impl::onWrite);
             api.easySetopt (curl, kCurlOptWriteData, impl.get());
+            api.easySetopt (curl, kCurlOptNoProgress, 0L);
+            api.easySetopt (curl, kCurlOptXferInfoFn, &Impl::onProgress);
+            api.easySetopt (curl, kCurlOptXferInfoData, impl.get());
 
             if (impl->req.method != "GET")
                 api.easySetopt (curl, kCurlOptCustomRequest, impl->req.method.c_str());

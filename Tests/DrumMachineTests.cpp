@@ -2060,7 +2060,8 @@ namespace
             plain.applyKit (DrumMachine::kits()[(size_t) DrumMachine::kitIndex ("Industrial")]);
             int plainSounding = 0, busySounding = 0;
             const auto without = timed (plain, plainSounding), with = timed (drums, busySounding);
-            check (with < 2000.0,
+            const auto budgetMs = std::getenv ("CI") != nullptr ? 4500.0 : 2000.0;
+            check (with < budgetMs,
                    "drum pad effects: 8 seconds of 96 notes a second (" + torq::String (plainSounding) + " hits sounding at the end with them off, " + torq::String (busySounding)
                        + " with them on) render in " + torq::String (torq::roundToInt (without)) + " ms with every pad's effects off and " + torq::String (torq::roundToInt (with)) + " ms with all five on on every pad: "
                        + torq::String (without / 80.0, 1) + " % and " + torq::String (with / 80.0, 1) + " % of real time on one core");

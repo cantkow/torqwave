@@ -21,9 +21,9 @@ Verified automatically by `python3 Scripts/audit_juce_deps.py` across the entire
 | Directory | Files | Lines of Code | Files with JUCE `#include` | `juce::` Tokens | Unique JUCE Symbols |
 |---|---:|---:|---:|---:|---:|
 | `Source/` | 432 | 203,619 | **0** | **0** | **0** |
-| `Tests/` | 267 | 81,243 | **0** | **0** | **0** |
-| `TorqCore/` | 87 | 50,866 | **0** | **0** | **0** |
-| **Total** | **786** | **335,728** | **0** | **0** | **0** |
+| `Tests/` | 267 | 81,244 | **0** | **0** | **0** |
+| `TorqCore/` | 87 | 51,176 | **0** | **0** | **0** |
+| **Total** | **786** | **336,039** | **0** | **0** | **0** |
 
 Command registry integrity verified by `python3 Scripts/check_commands.py`:
 - **390** registered application commands, each described, performed, and mapped in menus.

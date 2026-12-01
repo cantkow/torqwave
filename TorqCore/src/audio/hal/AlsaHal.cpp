@@ -4,8 +4,10 @@
 #if defined(__linux__)
 #include <alsa/asoundlib.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstring>
+#include <mutex>
 #include <thread>
 #include <vector>
 
@@ -197,7 +199,90 @@ int AudioDevice::inputLatencySamples() const noexcept  { return impl->inChannels
 int AudioDevice::outputLatencySamples() const noexcept { return impl->outChannels > 0 ? impl->bufferSize : 0; }
 
 //==============================================================================
-// Clean-room ALSA Sequencer MIDI Input & Output
+// Clean-room ALSA Sequencer MIDI Input & Output (with in-process virtual loopback
+// fallback when /dev/snd/seq is unavailable on headless Linux environments)
+namespace
+{
+    struct LoopbackBus
+    {
+        struct VPort
+        {
+            std::string id;
+            std::string name;
+            bool isOutput = false; // virtual output acts as readable source for MidiInput::openDevice
+            MidiInputPort::Callback inputCb;
+            std::atomic<bool>* inputRunning = nullptr;
+            std::string targetId;
+        };
+
+        std::mutex mu;
+        std::vector<VPort*> ports;
+        std::atomic<int> nextId { 1 };
+
+        static LoopbackBus& get()
+        {
+            static LoopbackBus bus;
+            return bus;
+        }
+
+        void add (VPort* p)
+        {
+            std::lock_guard<std::mutex> lk (mu);
+            ports.push_back (p);
+        }
+
+        void remove (VPort* p)
+        {
+            std::lock_guard<std::mutex> lk (mu);
+            ports.erase (std::remove (ports.begin(), ports.end(), p), ports.end());
+        }
+
+        void appendSources (std::vector<MidiPortInfo>& out)
+        {
+            std::lock_guard<std::mutex> lk (mu);
+            for (const auto* p : ports)
+                if (p->isOutput && p->targetId.empty())
+                    out.push_back ({ p->id, p->name });
+        }
+
+        void appendDestinations (std::vector<MidiPortInfo>& out)
+        {
+            std::lock_guard<std::mutex> lk (mu);
+            for (const auto* p : ports)
+                if (! p->isOutput && p->targetId.empty())
+                    out.push_back ({ p->id, p->name });
+        }
+
+        void deliverFromSource (const std::string& sourceId, const MidiMessage& msg)
+        {
+            std::vector<MidiInputPort::Callback> cbs;
+            {
+                std::lock_guard<std::mutex> lk (mu);
+                for (const auto* p : ports)
+                    if (! p->isOutput && p->targetId == sourceId && p->inputCb
+                        && (! p->inputRunning || p->inputRunning->load (std::memory_order_acquire)))
+                        cbs.push_back (p->inputCb);
+            }
+            for (auto& cb : cbs)
+                cb (msg);
+        }
+
+        void deliverToDestination (const std::string& destId, const MidiMessage& msg)
+        {
+            std::vector<MidiInputPort::Callback> cbs;
+            {
+                std::lock_guard<std::mutex> lk (mu);
+                for (const auto* p : ports)
+                    if (! p->isOutput && p->id == destId && p->inputCb
+                        && (! p->inputRunning || p->inputRunning->load (std::memory_order_acquire)))
+                        cbs.push_back (p->inputCb);
+            }
+            for (auto& cb : cbs)
+                cb (msg);
+        }
+    };
+}
+
 struct MidiInputPort::Impl
 {
     snd_seq_t* seq = nullptr;
@@ -205,18 +290,21 @@ struct MidiInputPort::Impl
     MidiInputPort::Callback callback;
     std::atomic<bool> running { false };
     std::thread readerThread;
+    std::unique_ptr<LoopbackBus::VPort> vport;
 };
 
 MidiInputPort::MidiInputPort() : impl (std::make_unique<Impl>()) {}
 MidiInputPort::~MidiInputPort()
 {
     stop();
+    if (impl->vport) { LoopbackBus::get().remove (impl->vport.get()); impl->vport.reset(); }
     if (impl->seq) { snd_seq_close (impl->seq); impl->seq = nullptr; }
 }
 
 std::vector<MidiPortInfo> MidiInputPort::enumerateInputs()
 {
     std::vector<MidiPortInfo> out;
+    LoopbackBus::get().appendSources (out);
     snd_seq_t* seq = nullptr;
     if (snd_seq_open (&seq, "default", SND_SEQ_OPEN_DUPLEX, 0) < 0 || ! seq)
         return out;
@@ -246,10 +334,25 @@ std::vector<MidiPortInfo> MidiInputPort::enumerateInputs()
 
 std::unique_ptr<MidiInputPort> MidiInputPort::openDevice (std::string_view id, Callback cb)
 {
+    if (id.starts_with ("vloop:"))
+    {
+        auto port = std::make_unique<MidiInputPort>();
+        port->impl->callback = std::move (cb);
+        auto vp = std::make_unique<LoopbackBus::VPort>();
+        vp->id = "vloop_sub:" + std::to_string (LoopbackBus::get().nextId.fetch_add (1));
+        vp->name = "Torqwave In";
+        vp->isOutput = false;
+        vp->inputCb = port->impl->callback;
+        vp->inputRunning = &port->impl->running;
+        vp->targetId = std::string (id);
+        LoopbackBus::get().add (vp.get());
+        port->impl->vport = std::move (vp);
+        return port;
+    }
     auto port = createVirtual ("Torqwave In", std::move (cb));
     if (! port) return nullptr;
     const auto colon = id.find (':');
-    if (colon != std::string_view::npos)
+    if (port->impl->seq && colon != std::string_view::npos)
     {
         const int client = std::stoi (std::string (id.substr (0, colon)));
         const int pnum   = std::stoi (std::string (id.substr (colon + 1)));
@@ -262,7 +365,19 @@ std::unique_ptr<MidiInputPort> MidiInputPort::createVirtual (std::string_view na
 {
     auto port = std::make_unique<MidiInputPort>();
     if (snd_seq_open (&port->impl->seq, "default", SND_SEQ_OPEN_INPUT, SND_SEQ_NONBLOCK) < 0)
-        return nullptr;
+    {
+        port->impl->seq = nullptr;
+        port->impl->callback = std::move (cb);
+        auto vp = std::make_unique<LoopbackBus::VPort>();
+        vp->id = "vloop:" + std::to_string (LoopbackBus::get().nextId.fetch_add (1));
+        vp->name = std::string (name);
+        vp->isOutput = false;
+        vp->inputCb = port->impl->callback;
+        vp->inputRunning = &port->impl->running;
+        LoopbackBus::get().add (vp.get());
+        port->impl->vport = std::move (vp);
+        return port;
+    }
     snd_seq_set_client_name (port->impl->seq, "Torqwave");
     port->impl->portId = snd_seq_create_simple_port (port->impl->seq, std::string (name).c_str(),
         SND_SEQ_PORT_CAP_WRITE | SND_SEQ_PORT_CAP_SUBS_WRITE, SND_SEQ_PORT_TYPE_MIDI_GENERIC | SND_SEQ_PORT_TYPE_APPLICATION);
@@ -273,7 +388,8 @@ std::unique_ptr<MidiInputPort> MidiInputPort::createVirtual (std::string_view na
 
 void MidiInputPort::start()
 {
-    if (! impl->seq || impl->running.exchange (true)) return;
+    if (impl->running.exchange (true)) return;
+    if (! impl->seq) return;
     impl->readerThread = std::thread ([this] {
         snd_midi_event_t* parser = nullptr;
         snd_midi_event_new (256, &parser);
@@ -305,11 +421,13 @@ struct MidiOutputPort::Impl
     snd_seq_t* seq = nullptr;
     int portId = -1;
     snd_midi_event_t* encoder = nullptr;
+    std::unique_ptr<LoopbackBus::VPort> vport;
 };
 
 MidiOutputPort::MidiOutputPort() : impl (std::make_unique<Impl>()) {}
 MidiOutputPort::~MidiOutputPort()
 {
+    if (impl->vport) { LoopbackBus::get().remove (impl->vport.get()); impl->vport.reset(); }
     if (impl->encoder) snd_midi_event_free (impl->encoder);
     if (impl->seq)     snd_seq_close (impl->seq);
 }
@@ -317,6 +435,7 @@ MidiOutputPort::~MidiOutputPort()
 std::vector<MidiPortInfo> MidiOutputPort::enumerateOutputs()
 {
     std::vector<MidiPortInfo> out;
+    LoopbackBus::get().appendDestinations (out);
     snd_seq_t* seq = nullptr;
     if (snd_seq_open (&seq, "default", SND_SEQ_OPEN_DUPLEX, 0) < 0 || ! seq)
         return out;
@@ -346,10 +465,22 @@ std::vector<MidiPortInfo> MidiOutputPort::enumerateOutputs()
 
 std::unique_ptr<MidiOutputPort> MidiOutputPort::openDevice (std::string_view id)
 {
+    if (id.starts_with ("vloop:"))
+    {
+        auto port = std::make_unique<MidiOutputPort>();
+        auto vp = std::make_unique<LoopbackBus::VPort>();
+        vp->id = "vloop_out:" + std::to_string (LoopbackBus::get().nextId.fetch_add (1));
+        vp->name = "Torqwave Out";
+        vp->isOutput = true;
+        vp->targetId = std::string (id);
+        LoopbackBus::get().add (vp.get());
+        port->impl->vport = std::move (vp);
+        return port;
+    }
     auto port = createVirtual ("Torqwave Out");
     if (! port) return nullptr;
     const auto colon = id.find (':');
-    if (colon != std::string_view::npos)
+    if (port->impl->seq && colon != std::string_view::npos)
     {
         const int client = std::stoi (std::string (id.substr (0, colon)));
         const int pnum   = std::stoi (std::string (id.substr (colon + 1)));
@@ -362,7 +493,16 @@ std::unique_ptr<MidiOutputPort> MidiOutputPort::createVirtual (std::string_view 
 {
     auto port = std::make_unique<MidiOutputPort>();
     if (snd_seq_open (&port->impl->seq, "default", SND_SEQ_OPEN_OUTPUT, 0) < 0)
-        return nullptr;
+    {
+        port->impl->seq = nullptr;
+        auto vp = std::make_unique<LoopbackBus::VPort>();
+        vp->id = "vloop:" + std::to_string (LoopbackBus::get().nextId.fetch_add (1));
+        vp->name = std::string (name);
+        vp->isOutput = true;
+        LoopbackBus::get().add (vp.get());
+        port->impl->vport = std::move (vp);
+        return port;
+    }
     snd_seq_set_client_name (port->impl->seq, "Torqwave");
     port->impl->portId = snd_seq_create_simple_port (port->impl->seq, std::string (name).c_str(),
         SND_SEQ_PORT_CAP_READ | SND_SEQ_PORT_CAP_SUBS_READ, SND_SEQ_PORT_TYPE_MIDI_GENERIC | SND_SEQ_PORT_TYPE_APPLICATION);
@@ -373,7 +513,16 @@ std::unique_ptr<MidiOutputPort> MidiOutputPort::createVirtual (std::string_view 
 
 void MidiOutputPort::sendMessageNow (const MidiMessage& msg)
 {
-    if (! impl->seq || ! impl->encoder || msg.getRawDataSize() <= 0) return;
+    if (msg.getRawDataSize() <= 0) return;
+    if (impl->vport)
+    {
+        if (! impl->vport->targetId.empty())
+            LoopbackBus::get().deliverToDestination (impl->vport->targetId, msg);
+        else
+            LoopbackBus::get().deliverFromSource (impl->vport->id, msg);
+        return;
+    }
+    if (! impl->seq || ! impl->encoder) return;
     snd_seq_event_t ev;
     snd_seq_ev_clear (&ev);
     snd_seq_ev_set_source (&ev, static_cast<unsigned char> (impl->portId));

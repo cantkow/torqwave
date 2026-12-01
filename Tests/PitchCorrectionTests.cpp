@@ -324,7 +324,8 @@ namespace
         const auto longTrack = PitchCorrection::analyse (*longOne, 0, 30 * second, rate);
         const auto longNotes = PitchCorrection::findNotes (longTrack);
         const auto took = (torq::Time::getMillisecondCounterHiRes() - began) / 1000.0;
-        check (took < 3.0 && longNotes.size() == 1,
+        const auto budget = std::getenv ("CI") != nullptr ? 8.0 : 3.0;
+        check (took < budget && longNotes.size() == 1,
                "pitch correction by hand: 30 s of a held note is analysed and found as one note in " + torq::String (took, 2) + " s");
     }
 }

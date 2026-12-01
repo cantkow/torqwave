@@ -340,8 +340,9 @@ void runLossyFilesTests()
             const auto e2 = write (*monoSnap, rate, fm, { kind, 128 });
             const auto d96 = decode (f96, formats);
             const auto dm = decode (fm, formats);
-            const auto lag = delayOf (mono, dm.audio);
-            const auto ratio = snr (mono, dm.audio, 0, lag, rate);
+            const auto hasMono = dm.audio.getNumChannels() > 0 && dm.audio.getNumSamples() > 0;
+            const auto lag = hasMono ? delayOf (mono, dm.audio) : -1;
+            const auto ratio = hasMono ? snr (mono, dm.audio, 0, lag, rate) : 0.0;
 
             check (e1.isEmpty() && std::abs (d96.rate - 48000.0) < 0.5 && d96.audio.getNumSamples() == 96000,
                    "lossy files: " + name + " from 96 kHz is written at 48 kHz, 2 s still 96,000 frames (" + torq::String (d96.audio.getNumSamples()) + ")");

@@ -3,7 +3,7 @@ Torqwave 0.25.0 is here: a major clean-room, zero-JUCE C++20 rewrite of the enti
 Free, open-source (AGPL-3.0) audio editor, spectral repair & mastering suite, multitrack DAW, and four-instrument synthesis workstation for macOS, Windows, and Linux. Zero telemetry, zero tracking, no account, no subscription: 100% offline-first.
 
 Swipe through to see what ships in 0.25.0:
-1. TorqCore: 50,866 LOC of clean-room C++20 replacing all 13 JUCE modules (0 JUCE symbols across 335k LOC).
+1. TorqCore: 51,176 LOC of clean-room C++20 replacing all 13 JUCE modules (0 JUCE symbols across 336k LOC).
 2. 100% DSP bit-identity verified across all 3,627 WaveSynth patches, 1,024 presets, 74 renders, and 3 sessions.
 3. Live selected-track Sequence Library auditioning directly through your active instrument track and FX chain.
 4. Four clean-room plug-in hosts (VST3, async AudioUnit, LV2 + Turtle, CLAP 1.2 native GUIs) verified on a 1,050-plug-in library audit (954 working).

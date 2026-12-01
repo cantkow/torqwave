@@ -2798,7 +2798,14 @@ void saveRelease025Pictures (AudioEngine& engine, const torq::File& folder)
         engine.clearRack();
         auto mixBuf = makeMusicBuffer (8, 128.0, 0);
         const auto lenFrames = (torq::int64) mixBuf.getNumSamples();
-        engine.document.reset (AudioEdits::fromBuffer (std::move (mixBuf)), rate, {}, 24);
+        OpenFiles openFiles (engine);
+        engine.document.reset (AudioEdits::fromBuffer (makeMusicBuffer (4, 128.0, 1)), rate, torq::File ("/tmp/Drum Bus.wav"), 24);
+        openFiles.prepareForAnother ({});
+        engine.document.reset (AudioEdits::fromBuffer (makeMusicBuffer (4, 128.0, 2)), rate, torq::File ("/tmp/Bass Stem.wav"), 24);
+        openFiles.prepareForAnother ({});
+        engine.document.reset (AudioEdits::fromBuffer (makeMusicBuffer (4, 128.0, 3)), rate, torq::File ("/tmp/Vocal Lead.wav"), 24);
+        openFiles.prepareForAnother ({});
+        engine.document.reset (AudioEdits::fromBuffer (std::move (mixBuf)), rate, torq::File ("/tmp/Demo Mix.wav"), 24);
         {
             Markers mk {
                 { 0, 0, "Intro", -1 },
@@ -2820,10 +2827,11 @@ void saveRelease025Pictures (AudioEngine& engine, const torq::File& folder)
 
         struct EditorShell final : public torq::Component
         {
-            explicit EditorShell (AudioEngine& e)
-                : wf (e), rack (e), bar (acm, { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 })
+            EditorShell (AudioEngine& e, OpenFiles& f)
+                : files (f), wf (e), rack (e), bar (acm, { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 })
             {
                 addAndMakeVisible (bar);
+                addAndMakeVisible (files);
                 addAndMakeVisible (wf);
                 addAndMakeVisible (rack);
                 addAndMakeVisible (levels);
@@ -2851,6 +2859,7 @@ void saveRelease025Pictures (AudioEngine& engine, const torq::File& folder)
                 g.drawText ("0.25.0 Preview  |  TorqCore (Zero JUCE)  |  Demo Mix.wav  (48.0 kHz, Stereo, 24-bit)", 132, 0, 760, 36, torq::Justification::centredLeft);
                 g.setColour (Theme::line);
                 g.fillRect (0, 35, getWidth(), 1);
+                g.fillRect (225, 76, 1, getHeight() - 148);
                 g.fillRect (getWidth() - 321, 76, 1, getHeight() - 148);
                 g.fillRect (0, getHeight() - 72, getWidth(), 1);
             }
@@ -2860,17 +2869,19 @@ void saveRelease025Pictures (AudioEngine& engine, const torq::File& folder)
                 r.removeFromTop (36);
                 bar.setBounds (r.removeFromTop (40));
                 levels.setBounds (r.removeFromBottom (72).reduced (8, 6));
+                files.setBounds (r.removeFromLeft (224).reduced (4, 4));
                 rack.setBounds (r.removeFromRight (320).reduced (4, 4));
                 wf.setBounds (r.reduced (4, 4));
             }
             torq::ApplicationCommandManager acm;
+            FilesPanel files;
             WaveformView wf;
             RackView rack;
             LevelsPanel levels;
             TransportBar::Bar bar;
         };
 
-        EditorShell shell (engine);
+        EditorShell shell (engine, openFiles);
         shell.setBounds (0, 0, 1600, 990);
         shell.setVisible (true);
         shell.resized();
@@ -2993,6 +3004,7 @@ void saveRelease025Pictures (AudioEngine& engine, const torq::File& folder)
                 lib.setGroup (SequenceLibrary::Group::style);
                 lib.setSearch ("dark floor");
                 mt.selectTrackWithId (selId);
+                mt.setTrackHeight (selId, 136);
                 bar.update (false, false, true, "1.1.1.0");
             }
             void paint (torq::Graphics& g) override
