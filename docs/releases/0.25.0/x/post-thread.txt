@@ -1,35 +1,26 @@
---- POST 1 / 5 ---
+--- POST 1 / 4 ---
 
-Torqwave 0.25.0 is out: our clean-room, zero-JUCE C++20 core engine rewrite (TorqCore).
+Torqwave 0.25.0 is out: JUCE is 100% gone, replaced by our clean-room TorqCore C++20 engine (51.4k LOC).
 
-Free, open-source audio editor + DAW + 4-instrument suite for macOS, Windows & Linux. Zero telemetry, zero tracking, no account.
+Heads up: expect this release to be VERY, VERY RAW. We will fix issues in TorqCore as we come across them.
 
 https://bobclawblaw.github.io/torqwave/
 
---- POST 2 / 5 ---
+--- POST 2 / 4 ---
 
-TorqCore replaces all 13 JUCE modules with 51k LOC of clean-room C++20 (0 JUCE symbols across 336k LOC) while keeping 100% sample-for-sample WaveSynth bit-identity across all 3,627 patches, 1,024 presets & 3 sessions.
+Verified before release on macOS Apple Silicon + Rosetta:
+- 0 JUCE symbols across 336k LOC
+- 100% WaveSynth bit-identity (3,627 patches)
+- 1,050-plug-in audit: 954 working, 0 VST3/CLAP crashes, 81/83 native GUIs
+- 29/29 video checks across 15 formats
 
-Report: https://bobclawblaw.github.io/torqwave/TORQCORE_VERIFICATION.html
+--- POST 3 / 4 ---
 
---- POST 3 / 5 ---
+Also new: Sequence Library audition now plays MIDI live through your selected track and active patch in Multitrack view, with automatic preset fallback.
 
-Four clean-room plug-in hosts in TorqCore:
-- VST3 (IMessage, IPlugFrame, IMidiMapping, sidechain)
-- Async AudioUnit v2/v3 + multi-channel fallback
-- LV2 + Turtle parser
-- CLAP 1.2 native GUIs
+Still 100% free (AGPL-3.0), offline-first, zero telemetry, zero tracking, no account, no subscription.
 
-Audited on 1,050 plug-ins (954 working; 96.3% arm64 pass).
+--- POST 4 / 4 ---
 
---- POST 4 / 5 ---
-
-Design G1 Retina 2D graphics + TrueType typography (0 missing UI glyphs across all editors), offscreen transparency layers, 36 built-in FX & instruments, 48/53 matrix rows, and Grand-Staff Score + MusicXML 3.1.
-
-Hear 1,243 clips: https://bobclawblaw.github.io/torqwave/sounds/
-
---- POST 5 / 5 ---
-
-Built with AI-generated code (started by Claude Opus & Fable, taken over by Google Antigravity/Gemini), directed by a retired 20-year game sound designer.
-
-Honest gaps: no Atmos/ARA 2/notarized installers; Win/Linux UI tested via headless CI. Zero telemetry. AGPL-3.0.
+Plain honesty: swapping out JUCE is huge, so expect rough edges and bugs. Windows/Linux desktop UIs and Intel Mac hardware are not hand-tested yet (CI runs headless). Hit a bug? Open a GitHub issue:
+https://github.com/BobClawblaw/torqwave/releases/tag/v0.25.0

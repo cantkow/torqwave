@@ -1,14 +1,18 @@
 ---
 layout: default
 title: "TorqCore 0.25.0: Clean-Room Engine Architecture & Formal Verification"
-description: "Formal verification report and complete 1,050-plug-in library audit for TorqCore, Torqwave 0.25.0's 100% clean-room, zero-JUCE C++20 core engine."
+description: "Release 0.25.0 formal verification report, complete 1,050-plug-in library audit, and 29-check video pipeline audit for TorqCore, Torqwave's 100% clean-room, zero-JUCE C++20 core engine."
 section: torqcore
 wide: true
 ---
 
-# TorqCore (0.25.0): Clean-Room Architecture & Formal Verification
+# TorqCore (Release 0.25.0): Clean-Room Architecture & Formal Verification
 
-Torqwave **0.25.0** replaces all 13 JUCE framework modules with **TorqCore**, Torqwave's own 100% clean-room, zero-third-party C++20 runtime (51,388 LOC across 87 files). Every audio engine path, DSP effect, synthesizer, sampler, sequencer, spectral repair tool, file format reader/writer, plug-in host (VST3, Audio Unit, LV2, CLAP 1.2 with native Cocoa GUIs across all three major formats), and Retina desktop UI now runs directly on TorqCore while preserving **100% sample-for-sample WaveSynth bit-identity**, introducing **live selected-track Sequence Library auditioning**, and keeping **Zero Telemetry & Zero Tracking**.
+<div class="raw-notice">
+  <strong>Heads up: Torqwave 0.25.0 is likely to be VERY, VERY RAW.</strong> Replacing all 13 JUCE modules with our own clean-room <strong>TorqCore</strong> C++20 runtime touches every layer of the application (audio I/O, codecs, plug-in hosting, 2D graphics, typography, windowing, and video). Passing the automated test suites, bit-identity checks, and plug-in sweeps below does <strong>not</strong> mean day-one studio sessions will be bug-free. Expect rough edges, layout quirks, and edge-case bugs in real use. We will address issues in TorqCore as we come across them. Please <a href="https://github.com/BobClawblaw/torqwave/issues">open a GitHub issue</a> whenever you hit something broken.
+</div>
+
+Torqwave **0.25.0** replaces all 13 JUCE framework modules with **TorqCore**, Torqwave's own 100% clean-room, zero-third-party C++20 runtime (51,388 LOC across 87 files). Every audio engine path, DSP effect, synthesizer, sampler, sequencer, spectral repair tool, file format reader/writer, plug-in host (VST3, Audio Unit, LV2, CLAP 1.2 with native Cocoa GUIs across all three major formats), video panel, and Retina desktop UI now runs directly on TorqCore while preserving **100% sample-for-sample WaveSynth bit-identity**, introducing **live selected-track Sequence Library auditioning**, and keeping **Zero Telemetry & Zero Tracking**.
 
 ---
 
@@ -410,6 +414,7 @@ As a transparent historical reference of the models used across Torqwave's devel
 ## 9. Honest Limitations & What Has Not Been Tested by Hand
 
 In keeping with Torqwave's honesty standard:
-- **macOS Apple Silicon (`arm64`):** Built, signed, formally tested across all automated suites, visually audited across 16 rendered real-app views, scanned across **1,050 installed VST3, Audio Unit, and CLAP plug-ins (954 working / 96 not working)**, and deep-tested across **83 flagship plug-ins (81/83 passed with native Cocoa UIs) + 9 built-in kit/patch audio imports**.
+- **Expect 0.25.0 to be VERY, VERY RAW:** This is the very first release running 100% on TorqCore with JUCE completely removed. Even where automated tests pass, deep real-world studio sessions will surface UI quirks, plug-in edge cases, keyboard/focus glitches, and platform bugs. We will fix issues in TorqCore as we come across them, and bug reports on [GitHub Issues](https://github.com/BobClawblaw/torqwave/issues) directly drive those fixes.
+- **macOS Apple Silicon (`arm64`):** Built, signed, formally tested across all automated suites, visually audited across 16 rendered real-app views, scanned across **1,050 installed VST3, Audio Unit, and CLAP plug-ins (954 working / 96 not working)**, deep-tested across **83 flagship plug-ins (81/83 passed with native Cocoa UIs) + 9 built-in kit/patch audio imports**, and verified across **29 multi-codec video pipeline checks**.
 - **macOS Intel (`x86_64`):** Verified via the full `TorqCoreTests`, `--gui-interaction`, and `--headless` suites under Rosetta 2 on Apple Silicon, not yet run on physical Intel Mac hardware.
 - **Windows (`x64`) & Linux (`x86_64`):** Compiled and verified automatically via `TorqwaveTests --headless` on GitHub Actions (`windows-2025` and `ubuntu-24.04` via `xvfb-run`), while the Win32 and X11 desktop GUIs (including native Win32/X11 third-party plug-in editor windows) and packaged installers for `0.25.0` have not yet been tested by hand on physical Windows or Linux machines.

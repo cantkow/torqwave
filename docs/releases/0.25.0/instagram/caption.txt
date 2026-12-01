@@ -1,17 +1,15 @@
-Torqwave 0.25.0 is here: a major clean-room, zero-JUCE C++20 rewrite of the entire core engine (TorqCore).
+Torqwave 0.25.0 is out: JUCE is 100% gone, replaced by TorqCore, our clean-room C++20 engine.
 
-Free, open-source (AGPL-3.0) audio editor, spectral repair & mastering suite, multitrack DAW, and four-instrument synthesis workstation for macOS, Windows, and Linux. Zero telemetry, zero tracking, no account, no subscription: 100% offline-first.
+Heads up before you dive in: expect 0.25.0 to be VERY, VERY RAW. Removing all 13 JUCE modules and moving an entire audio editor, DAW, plug-in host, video panel, and Retina UI onto a brand-new runtime is huge. Even with thousands of automated tests passing, daily studio use will turn up rough edges and bugs. We will fix issues in TorqCore as we come across them, so please report anything broken on GitHub Issues (v0.24.3 remains on Releases if you need the last JUCE build).
 
-Swipe through to see what ships in 0.25.0:
-1. TorqCore: 51,176 LOC of clean-room C++20 replacing all 13 JUCE modules (0 JUCE symbols across 336k LOC).
-2. 100% DSP bit-identity verified across all 3,627 WaveSynth patches, 1,024 presets, 74 renders, and 3 sessions.
-3. Live selected-track Sequence Library auditioning directly through your active instrument track and FX chain.
-4. Four clean-room plug-in hosts (VST3, async AudioUnit, LV2 + Turtle, CLAP 1.2 native GUIs) verified on a 1,050-plug-in library audit (954 working).
-5. Design G1 Retina 2D graphics, silky continuous vector strokes, offscreen transparency layers, and 0 missing UI glyphs.
-6. 36 built-in FX & instruments, 48 of 53 comparison matrix rows, Grand-Staff Score + MusicXML 3.1, and Maschine/MPC/Battery/SF2/SFZ import.
+What ships in 0.25.0:
+- TorqCore: 51,388 LOC clean-room C++20 (0 JUCE symbols across 336k LOC)
+- 100% WaveSynth sample-for-sample bit-identity across all 3,627 patches
+- 1,050-plug-in library audit: 954 working (96.3% Apple Silicon), 0 VST3/CLAP crashes, 81/83 flagship native Cocoa GUIs
+- Live Selected-Track Sequence Library auditioning (plays MIDI live through your active track & patch)
+- 29/29 multi-codec video checks across 15 formats (4K, ProRes 422, HEVC, 5.1, MKV/Opus)
+- Zero telemetry, zero tracking, no account, no subscription (AGPL-3.0)
 
-Built with AI-generated code (started by Claude Opus & Fable, taken over by Google Antigravity/Gemini) directed by a retired 20-year video game sound designer.
+Free download, searchable 1,050-plug-in audit & verification report: link in bio (bobclawblaw.github.io/torqwave).
 
-Hear 1,243 built-in clips, read the formal verification report, and download free at bobclawblaw.github.io/torqwave (link in bio).
-
-#Torqwave #TorqCore #OpenSourceAudio #FreeDAW #AudioEditor #SoundDesign #MusicProduction #Synth #VST3 #CLAP #ZeroTelemetry #Cpp20
+#torqwave #torqcore #musicproduction #sounddesign #audioediting #daw #synthesizer #opensource #indiedev #cpp #audioengineering #zerotelemetry

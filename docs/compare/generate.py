@@ -327,6 +327,12 @@ class Svg:
 
     def icon(self, kind, cx, cy):
         # Minimal crisp geometric vector badges for the hero cards (warm studio ember badge)
+        if kind == "warn":
+            self.rect(cx - 20, cy - 20, 40, 40, "#2b210e", 10, "#9e711a", sw=1.2)
+            self.raw(f'<polygon points="{cx},{cy-11} {cx+12},{cy+10} {cx-12},{cy+10}" fill="none" stroke="{WARN}" stroke-width="2.2" stroke-linejoin="round"/>')
+            self.line(cx, cy - 4, cx, cy + 3, WARN, 2.2)
+            self.raw(f'<circle cx="{cx}" cy="{cy + 7}" r="1.4" fill="{WARN}"/>')
+            return
         self.rect(cx - 20, cy - 20, 40, 40, "#241611", 10, "#5e301e", sw=1.1)
         if kind == "fx":
             # Three equalizer sliders
@@ -380,7 +386,7 @@ def graphic_hero(defs, snap):
     s.text(294, 174, "WAVE", 86, "url(#kpiText)", weight="800", ls="-0.03em")
     s.text(562, 174, snap["release"], 86, DIM, weight="300", ls="-0.02em")
 
-    tagline = snap.get("hero_tagline", "An audio editor and DAW in one — spectral repair, mastering, instruments & multitrack")
+    tagline = snap.get("hero_tagline", "An audio editor and DAW in one  -  spectral repair, mastering, instruments & multitrack")
     s.text(58, 218, tagline, 24, TEXT, weight="400")
 
     # 4 Hero KPI pills strip (dynamically read from release_numbers when present)
@@ -392,7 +398,7 @@ def graphic_hero(defs, snap):
     plugin_count = num_map.get("built-in plug-ins", 36)
     checks_count = num_map.get("automated checks", 2816)
     if "hero_pills" in snap:
-        palette = [BRAND, GOOD, BRAND_HI, GOOD]
+        palette = [BRAND, GOOD, BRAND_HI, WARN]
         chips = [(p, palette[i % len(palette)]) for i, p in enumerate(snap["hero_pills"][:4])]
     else:
         chips = [
@@ -404,9 +410,10 @@ def graphic_hero(defs, snap):
     cx = 56
     for txt, dot_col in chips:
         cw = len(txt) * 9.8 + 44
-        s.rect(cx, 246, cw, 38, "#121a2a", 19, "#24344d", sw=1.1)
+        is_warn_pill = (dot_col == WARN)
+        s.rect(cx, 246, cw, 38, "#261d0e" if is_warn_pill else "#121a2a", 19, "#9e711a" if is_warn_pill else "#24344d", sw=1.2 if is_warn_pill else 1.1)
         s.raw(f'<circle cx="{cx + 18:.1f}" cy="265" r="4.5" fill="{dot_col}"/>')
-        s.text(cx + 32, 270, txt, 16, WHITE, weight="600")
+        s.text(cx + 32, 270, txt, 16, WARN if is_warn_pill else WHITE, weight="700" if is_warn_pill else "600")
         cx += cw + 14
 
     # 2x3 Bento Grid of feature pillars
@@ -419,14 +426,15 @@ def graphic_hero(defs, snap):
         col, row = i % 3, i // 3
         x = gx0 + col * (cw + gap_x)
         y = gy0 + row * (ch + gap_y)
-        s.rect(x, y, cw, ch, "url(#cardGrad)", 16, LINE, sw=1.2)
+        is_warn = card.get("style") == "warn"
+        s.rect(x, y, cw, ch, "#1c160d" if is_warn else "url(#cardGrad)", 16, "#b68222" if is_warn else LINE, sw=1.5 if is_warn else 1.2)
         # Subtle top luminous edge
-        s.rect(x + 18, y, 96, 3, "url(#accentH)", 1.5)
+        s.rect(x + 18, y, 96, 3, WARN if is_warn else "url(#accentH)", 1.5)
         s.icon(card.get("icon", "fx"), x + 44, y + 48)
-        s.text(x + 78, y + 56, card["title"], 23, WHITE, weight="700", ls="-0.01em")
+        s.text(x + 78, y + 56, card["title"], 23, WARN if is_warn else WHITE, weight="700", ls="-0.01em")
         lines = wrap_lines(card["body"], 38, max_lines=4)
         for j, ln in enumerate(lines):
-            s.text(x + 26, y + 106 + j * 30, ln, 19, DIM, weight="400")
+            s.text(x + 26, y + 106 + j * 30, ln, 19, TEXT if is_warn else DIM, weight="400")
 
     # Bottom footer callout
     s.line(56, H - 56, W - 56, H - 56, LINE, 1, 0.7)
@@ -454,7 +462,9 @@ def graphic_numbers(defs, snap):
             pw = max(54, len(d) * 9.5 + 22)
             s.rect(x + tw - pw - 18, y + 20, pw, 28, "url(#deltaBg)", 14, "#279e78", sw=1)
             s.text(x + tw - pw / 2 - 18, y + 39, d, 15, GOOD, "middle", "700")
-        s.text(x + 24, y + 114, fmt(n["now"]), 78, "url(#kpiText)", weight="800", ls="-0.03em")
+        num_str = fmt(n["now"])
+        kpi_size = 58 if len(num_str) >= 6 else (68 if len(num_str) == 5 else 78)
+        s.text(x + 24, y + 114, num_str, kpi_size, "url(#kpiText)", weight="800", ls="-0.03em")
         s.text(x + 24, y + 158, n["label"], 25, WHITE, weight="700")
         s.text(x + 24, y + 190, f'{snap["previous"]}: {fmt(n["prev"])}', 18, DIM, weight="500")
         s.line(x + 24, y + 208, x + tw - 24, y + 208, LINE, 1, 0.7)
