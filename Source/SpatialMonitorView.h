@@ -34,6 +34,10 @@ public:
     float getCameraYaw() const noexcept   { return camYaw; }
     float getCameraPitch() const noexcept { return camPitch; }
 
+    /** When false (default), dragging left rotates the room left; when true, reverses left/right rotation. */
+    void setReverseHorizontalOrbit (bool reverse) noexcept { reverseHorizontalOrbit = reverse; }
+    bool isReverseHorizontalOrbit() const noexcept         { return reverseHorizontalOrbit; }
+
 private:
     static constexpr float defaultYaw   = -0.38f;
     static constexpr float defaultPitch =  0.48f;
@@ -83,6 +87,7 @@ private:
 
     float camYaw = defaultYaw;
     float camPitch = defaultPitch;
+    bool reverseHorizontalOrbit = false;
     bool orbitingCamera = false;
     bool draggingObject = false;
     torq::Point<float> orbitStartMouse;

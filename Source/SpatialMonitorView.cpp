@@ -308,7 +308,8 @@ void SpatialMonitorView::mouseDrag (const torq::MouseEvent& e)
     if (orbitingCamera)
     {
         const auto delta = e.position - orbitStartMouse;
-        setCameraAngles (orbitStartYaw - delta.x * 0.011f, orbitStartPitch + delta.y * 0.009f);
+        const float dir = reverseHorizontalOrbit ? -1.0f : 1.0f;
+        setCameraAngles (orbitStartYaw + dir * delta.x * 0.011f, orbitStartPitch + delta.y * 0.009f);
         return;
     }
 
@@ -335,7 +336,8 @@ void SpatialMonitorView::mouseWheelMove (const torq::MouseEvent& e, const torq::
 
     if (e.mods.isAltDown())
     {
-        setCameraAngles (camYaw - wheel.deltaX * 0.45f, camPitch + wheel.deltaY * 0.35f);
+        const float dir = reverseHorizontalOrbit ? -1.0f : 1.0f;
+        setCameraAngles (camYaw + dir * wheel.deltaX * 0.45f, camPitch + wheel.deltaY * 0.35f);
         return;
     }
 

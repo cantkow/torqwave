@@ -355,12 +355,16 @@ void runSpatialAdmTests (AudioEngine& engine)
         view.resetCamera();
         const bool resetOk = std::abs (view.getCameraYaw() - defYaw) < 1e-4f
                           && std::abs (view.getCameraPitch() - defPitch) < 1e-4f;
+        const bool defaultRevOff = ! view.isReverseHorizontalOrbit();
+        view.setReverseHorizontalOrbit (true);
+        const bool revOnOk = view.isReverseHorizontalOrbit();
+        view.setReverseHorizontalOrbit (false);
 
         torq::Image img (torq::Image::ARGB, 720, 420, true);
         torq::Graphics g (img);
         view.paintEntireComponent (g, true);
-        check (view.getWidth() == 720 && view.getHeight() == 420 && rotatedOk && clampedOk && resetOk,
-               "SpatialMonitorView UI: lays out, orbits/clamps/resets 3D room camera, and paints 7.1.2 speakers, controls, and Atmos meter cleanly");
+        check (view.getWidth() == 720 && view.getHeight() == 420 && rotatedOk && clampedOk && resetOk && defaultRevOff && revOnOk,
+               "SpatialMonitorView UI: lays out, orbits/clamps/resets 3D room camera (with horizontal reverse toggle), and paints 7.1.2 speakers, controls, and Atmos meter cleanly");
     }
 
     // 9. Track Right-Click Context Menus expose Automation & 3D Spatial directly
