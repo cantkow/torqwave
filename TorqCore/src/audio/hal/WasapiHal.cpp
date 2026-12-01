@@ -308,7 +308,7 @@ std::string AudioDevice::open (std::string_view outputDeviceId, std::string_view
                     IMMDevice* d = nullptr;
                     if (SUCCEEDED (col->Item (i, &d)) && d)
                     {
-                        if (getFriendlyName (d) == inputDeviceId)
+                        if (deviceFriendlyName (d) == inputDeviceId)
                             impl->captureDev = d;
                         else
                             d->Release();
