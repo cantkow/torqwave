@@ -161,7 +161,7 @@ elseif(WIN32)
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/Scripts/Torqwave.rc.in" "${CMAKE_BINARY_DIR}/Torqwave.rc" @ONLY)
     add_executable(Torqwave WIN32 "${CMAKE_BINARY_DIR}/Torqwave.rc")
     if(MSVC)
-        target_link_options(Torqwave PRIVATE /ENTRY:mainCRTStartup)
+        target_link_options(Torqwave PRIVATE /ENTRY:mainCRTStartup /STACK:8388608)
     endif()
     set_target_properties(Torqwave PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/Torqwave_artefacts/$<IF:$<BOOL:$<CONFIG>>,$<CONFIG>,Release>")
@@ -703,3 +703,6 @@ target_compile_definitions(TorqwaveTests PRIVATE TORQWAVE_APP_EXECUTABLE="$<TARG
 target_compile_definitions(TorqwaveTests PRIVATE TORQWAVE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 
 target_link_libraries(TorqwaveTests PRIVATE TorqwaveLib)
+if(MSVC)
+    target_link_options(TorqwaveTests PRIVATE /STACK:8388608)
+endif()
