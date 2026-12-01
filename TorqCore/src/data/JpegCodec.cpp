@@ -284,9 +284,9 @@ namespace
 
     inline int extendSign (int v, int bits) noexcept
     {
-        if (bits == 0) return 0;
+        if (bits <= 0 || bits > 15) return 0;
         const int vt = 1 << (bits - 1);
-        return v < vt ? v + ((-1 << bits) + 1) : v;
+        return v < vt ? v + (-(1 << bits) + 1) : v;
     }
 
     // Encoder Huffman table
@@ -549,7 +549,8 @@ std::optional<ImageBuffer> decodeJpeg (std::span<const uint8_t> jpegBytes, std::
             height = ByteOrder::readBE16 (seg + 1);
             width  = ByteOrder::readBE16 (seg + 3);
             const uint8_t numComps = seg[5];
-            if (precision != 8 || width <= 0 || height <= 0 || width > 32768 || height > 32768
+            if (precision != 8 || width <= 0 || height <= 0 || width > 16384 || height > 16384
+                || static_cast<uint64_t> (width) * static_cast<uint64_t> (height) > 33554432ULL
                 || (numComps != 1 && numComps != 3) || segPayload < static_cast<size_t> (6 + numComps * 3))
             {
                 if (errorOut) *errorOut = "Unsupported JPEG SOF0 parameters";
@@ -631,6 +632,16 @@ std::optional<ImageBuffer> decodeJpeg (std::span<const uint8_t> jpegBytes, std::
     const int mcuH = maxV * 8;
     const int mcusX = (width  + mcuW - 1) / mcuW;
     const int mcusY = (height + mcuH - 1) / mcuH;
+
+    // Each baseline DCT MCU encodes at least 1 Huffman DC symbol (>= 1 bit per component).
+    // Reject truncated/forged headers claiming millions of MCUs before allocating the RGBA buffer.
+    const uint64_t totalMcus = static_cast<uint64_t> (mcusX) * static_cast<uint64_t> (mcusY);
+    const uint64_t scanBytes = (sosDataPos <= jpegBytes.size()) ? static_cast<uint64_t> (jpegBytes.size() - sosDataPos) : 0ULL;
+    if (totalMcus == 0 || totalMcus > scanBytes * 8ULL + 16ULL)
+    {
+        if (errorOut) *errorOut = "Truncated JPEG scan data for declared image dimensions";
+        return std::nullopt;
+    }
 
     ImageBuffer out;
     out.width  = width;

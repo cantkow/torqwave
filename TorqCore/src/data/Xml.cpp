@@ -258,6 +258,8 @@ namespace
             while (pos < src.size())
             {
                 skipWhitespace();
+                if (pos >= src.size())
+                    return fail (errorOut, "Unexpected end of XML opening tag");
                 if (startsWith ("/>"))
                 {
                     pos += 2;

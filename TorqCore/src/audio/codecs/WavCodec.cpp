@@ -62,11 +62,19 @@ namespace
             count = static_cast<int> (min (static_cast<int64_t> (count), lengthInSamples - srcStart));
             const int bytesPerSample = bitsPerSample / 8;
             const int copyCh = min (numDestChannels, numChannels);
+            if (bytesPerSample <= 0 || copyCh <= 0)
+                return true;
+
+            const size_t minFrameBytes = max (static_cast<size_t> (blockAlign),
+                                              static_cast<size_t> (copyCh) * static_cast<size_t> (bytesPerSample));
 
             for (int i = 0; i < count; ++i)
             {
-                const size_t frameOff = dataOffset + static_cast<size_t> (srcStart + i) * blockAlign;
-                if (frameOff + blockAlign > fileData.size())
+                const size_t frameIndex = static_cast<size_t> (srcStart + i);
+                if (frameIndex > (fileData.size() - dataOffset) / blockAlign)
+                    break;
+                const size_t frameOff = dataOffset + frameIndex * blockAlign;
+                if (frameOff > fileData.size() || minFrameBytes > fileData.size() - frameOff)
                     break;
 
                 for (int ch = 0; ch < copyCh; ++ch)

@@ -293,13 +293,19 @@ Markers fromMetadata (const torq::StringPairArray& metadata, torq::int64 numFram
     auto value = [&] (const torq::String& key) { return metadata.getValue (key, {}); };
 
     // Labels and regions refer to cue points by identifier.
+    // Clamp counts against metadata size so forged headers cannot trigger quadratic/cubic DoS.
+    const int maxEntries = std::min (10000, metadata.size());
+    const int numLabels  = torq::jlimit (0, maxEntries, value ("NumCueLabels").getIntValue());
+    const int numRegions = torq::jlimit (0, maxEntries, value ("NumCueRegions").getIntValue());
+    const int numCues    = torq::jlimit (0, maxEntries, value ("NumCuePoints").getIntValue());
+
     std::map<int, torq::String> labels;
     std::map<int, std::pair<torq::int64, torq::String>> regions;
 
-    for (int i = 0; i < value ("NumCueLabels").getIntValue(); ++i)
+    for (int i = 0; i < numLabels; ++i)
         labels[value ("CueLabel" + torq::String (i) + "Identifier").getIntValue()] = clean (value ("CueLabel" + torq::String (i) + "Text"));
 
-    for (int i = 0; i < value ("NumCueRegions").getIntValue(); ++i)
+    for (int i = 0; i < numRegions; ++i)
     {
         const auto prefix = "CueRegion" + torq::String (i);
         regions[value (prefix + "Identifier").getIntValue()] = { (torq::int64) value (prefix + "SampleLength").getLargeIntValue(),
@@ -308,7 +314,7 @@ Markers fromMetadata (const torq::StringPairArray& metadata, torq::int64 numFram
 
     Markers markers;
 
-    for (int i = 0; i < value ("NumCuePoints").getIntValue(); ++i)
+    for (int i = 0; i < numCues; ++i)
     {
         const auto prefix = "Cue" + torq::String (i);
         const auto id = value (prefix + "Identifier").getIntValue();

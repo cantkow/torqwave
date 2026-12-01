@@ -267,9 +267,14 @@ struct FontFace::Impl
 
             std::vector<uint16_t> endPts (static_cast<size_t> (numContours));
             for (int i = 0; i < numContours; ++i)
+            {
                 endPts[static_cast<size_t> (i)] = u16 (endsOff + static_cast<uint32_t> (i) * 2u);
+                if (i > 0 && endPts[static_cast<size_t> (i)] < endPts[static_cast<size_t> (i - 1)])
+                    return;
+            }
 
-            const int numPts = endPts.back() + 1;
+            const int numPts = static_cast<int> (endPts.back()) + 1;
+            if (numPts <= 0 || numPts > 65536) return;
             const uint16_t instrLen = u16 (endsOff + static_cast<uint32_t> (numContours) * 2u);
             uint32_t p = endsOff + static_cast<uint32_t> (numContours) * 2u + 2u + instrLen;
             if (p > off + len) return;

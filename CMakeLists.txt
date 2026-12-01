@@ -706,3 +706,8 @@ target_link_libraries(TorqwaveTests PRIVATE TorqwaveLib)
 if(MSVC)
     target_link_options(TorqwaveTests PRIVATE /STACK:8388608)
 endif()
+
+option(TORQWAVE_BUILD_FUZZERS "Build ASan/UBSan parser fuzzing targets (see Scripts/fuzz.sh)" OFF)
+if(TORQWAVE_BUILD_FUZZERS)
+    add_subdirectory(Fuzz)
+endif()

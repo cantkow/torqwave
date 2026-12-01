@@ -2,6 +2,9 @@ build/
 build-release/
 build-debug/
 build-asan/
+build-fuzz/
+build-torqcore/
+build-universal/
 dist/
 .DS_Store
 build-win/
