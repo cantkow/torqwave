@@ -57,6 +57,7 @@
 #include "Analysis.h"
 #include "Surround.h"
 #include "AdmBwf.h"
+#include "FlpImport.h"
 #include "SpatialMonitorView.h"
 #include "Video.h"
 #include "Picture.h"
@@ -228,6 +229,7 @@ namespace
         cmdSamplerFromSelection,
         cmdSpatialMaster, cmdShowSpatialMonitor, cmdReverseSpatialOrbit, cmdExportAdmBwf, cmdExportAdmBwfItu, cmdImportAdmBwf,
         cmdShowPatternEditor, cmdShowPatternPicker, cmdTogglePatternPlayMode, cmdAddPatternTrack,
+        cmdImportFlp,
         cmdCount   // one past the last command: every id before it is registered
     };
 
@@ -282,6 +284,13 @@ namespace
     void showNote (const torq::String& title, const torq::String& message)
     {
         torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::InfoIcon, title, message);
+    }
+
+    bool isFlpProjectFile (const torq::File& file)
+    {
+        return file.existsAsFile()
+            && file.hasFileExtension ("flp;zip")
+            && FlpImport::isFlpOrZipProject (file);
     }
 
     /** What Adaptive Noise Reduction says when sound stood clear of the tracked noise in under a
@@ -2684,6 +2693,9 @@ void MainComponent::describeCommand (torq::CommandID id, torq::ApplicationComman
                             info.addDefaultKeypress ('n', cmd | shift); break;
         case cmdOpenSession: info.setInfo ("Open Session...", "Open a multitrack session", "File", 0);
                             info.addDefaultKeypress ('o', cmd | shift); break;
+        case cmdImportFlp:  info.setInfo ("Import FL Studio Project...",
+                                          "Import an FL Studio project (.flp) or zipped loop package (.zip) as a new session", "File", 0);
+                            info.setActive (backgroundJob == nullptr && ! isRecording()); break;
         case cmdImportToSession: info.setInfo ("Import Audio...", "Add audio files to the session, each on a new track, at the cursor", "Multitrack", 0);
                             info.addDefaultKeypress ('i', cmd); info.setActive (multitrackMode); break;
         case cmdAddInstrumentTrack: info.setInfo ("Add Instrument Track...", "Add a track with an instrument plug-in (chosen from a menu), named after it, for note clips and live MIDI to play", "Multitrack", 0);
@@ -3671,6 +3683,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case cmdNewFile:    askToNewFile(); break;
         case cmdNewSession: confirmDiscardSession ([this] { newSession(); }); break;
         case cmdOpenSession: confirmDiscardSession ([this] { chooseSession(); }); break;
+        case cmdImportFlp:  chooseFlpProject(); break;
         case cmdImportToSession: chooseFilesForSession(); break;
         case cmdTrackToolSelect: case cmdTrackToolDraw: case cmdTrackToolSplit: case cmdTrackToolStretch: case cmdTrackToolGlue: case cmdTrackToolRange: case cmdTrackToolMute:
             multitrack.setTool ((MultitrackView::Tool) (info.commandID - cmdTrackToolSelect));
@@ -4108,7 +4121,7 @@ torq::PopupMenu MainComponent::getMenuForIndex (int index, const torq::String&)
         case 0:
             add ({ cmdNewFile, cmdNewFromClipboard, cmdOpen });
             menu.addSubMenu ("Open Recent", RecentFiles::createMenu (recentFiles, recentBaseId, [this] (const torq::File& f) { return isThere (f); }), recentFiles.getNumFiles() > 0 && ! isRecording());
-            add ({ cmdContinueLeftOff, cmdCloseFile, cmdBackToClip, cmdNextFile, cmdPreviousFile, 0, cmdSave, cmdSaveAs, cmdSaveSelection, cmdSaveRegions, cmdSavePieces, cmdSaveChannels, cmdSamplerFromSelection, cmdExportLossy, cmdExportFfmpeg, 0, cmdAttachVideo, cmdVideoStart, cmdDetachVideo, cmdSaveIntoVideo, 0, cmdBatchProcess, cmdNewFromChannels, 0, cmdFileInfo, cmdSettings, 0, cmdOpenProject, cmdSaveProject, cmdSaveProjectAs, cmdKeepProjectHistory, 0, cmdNewSession, cmdOpenSession, cmdSaveCopyWithAudio, 0, cmdExportMarkers, cmdImportMarkers, cmdExportClips }); break;
+            add ({ cmdContinueLeftOff, cmdCloseFile, cmdBackToClip, cmdNextFile, cmdPreviousFile, 0, cmdSave, cmdSaveAs, cmdSaveSelection, cmdSaveRegions, cmdSavePieces, cmdSaveChannels, cmdSamplerFromSelection, cmdExportLossy, cmdExportFfmpeg, 0, cmdAttachVideo, cmdVideoStart, cmdDetachVideo, cmdSaveIntoVideo, 0, cmdBatchProcess, cmdNewFromChannels, 0, cmdFileInfo, cmdSettings, 0, cmdOpenProject, cmdSaveProject, cmdSaveProjectAs, cmdKeepProjectHistory, 0, cmdNewSession, cmdOpenSession, cmdImportFlp, cmdSaveCopyWithAudio, 0, cmdExportMarkers, cmdImportMarkers, cmdExportClips }); break;
         case 1: add ({ cmdUndo, cmdRedo, cmdUndoHistory, cmdRepeatLast, 0, cmdCut, cmdCopy, cmdPaste, cmdPasteMix, cmdPasteFill, cmdDelete, cmdRepeatSelection, 0, cmdSelectAll, cmdSelectAudible, cmdSetSelection, cmdStepSelectionEarlier, cmdStepSelectionLater, cmdDoubleSelection, cmdHalveSelection, cmdNudgeStartEarlier, cmdNudgeStartLater, cmdNudgeEndEarlier, cmdNudgeEndLater, cmdSelectionToZero, cmdSelectZeroCrossings, cmdCopySelectionTime, cmdFindClipping, cmdFindSilence, cmdNextSound, cmdPreviousSound, cmdSelectTrackClips, cmdSelectClipsAfter, cmdSelectClipsInRange, cmdSelectClipsInRegion, cmdNextClip, cmdPreviousClip, cmdCrop, cmdCropMargins, 0, cmdTimeTool, cmdBoxTool, cmdLassoTool, cmdBrushTool, cmdHandTool, cmdBrushLarger, cmdBrushSmaller, cmdBrushLighter, cmdBrushHeavier, 0, cmdConvertRate, 0, cmdAskTorqwave }); break;
         case 2:
         {
@@ -4174,7 +4187,7 @@ torq::PopupMenu MainComponent::getMenuForIndex (int index, const torq::String&)
         }
         case 4:
             // The panels and Import at the top; the rest in groups by what they do.
-            add ({ cmdMixer, cmdTrackInspector, cmdClipProperties, cmdClipList, cmdMarkerList, cmdSessionNotes, 0, cmdImportToSession, cmdImportMidi, cmdImportAdmBwf, 0 });
+            add ({ cmdMixer, cmdTrackInspector, cmdClipProperties, cmdClipList, cmdMarkerList, cmdSessionNotes, 0, cmdImportToSession, cmdImportMidi, cmdImportAdmBwf, cmdImportFlp, 0 });
             group ("Tracks", { cmdAddTrack, cmdAddInstrumentTrack, cmdAddPatternTrack, cmdOpenTrackInstrument, cmdAddBus, cmdAddFolder, cmdTakeOutOfFolder, cmdAddVca, cmdAddFromTemplate, cmdSaveTrackTemplate, cmdSaveInstrumentPreset, 0, cmdDuplicateTrack, cmdDeleteTrack, cmdMoveTrackUp, cmdMoveTrackDown, cmdHideTrack,
                                0, cmdTrackAbove, cmdTrackBelow, 0, cmdUnsoloAll, cmdUnmuteAll });
             group ("Tools", { cmdTrackToolSelect, cmdTrackToolDraw, cmdTrackToolSplit, cmdTrackToolStretch, cmdTrackToolGlue, cmdTrackToolRange, cmdTrackToolMute });
@@ -4821,6 +4834,132 @@ void MainComponent::openSession (const torq::File& file, std::optional<torq::Fil
         if (errors.isNotEmpty())
             showError ("Track effects", "Some track effects could not be loaded:\n\n" + errors);
     });
+}
+
+void MainComponent::chooseFlpProject()
+{
+    const auto start = engine.session.getFile() != torq::File()
+                           ? engine.session.getFile().getParentDirectory()
+                           : torq::File::getSpecialLocation (torq::File::userMusicDirectory);
+
+    chooser = std::make_unique<torq::FileChooser> ("Import FL Studio project", start, "*.flp;*.zip");
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles,
+                          [this] (const torq::FileChooser& fc)
+                          {
+                              const auto file = fc.getResult();
+                              if (file.existsAsFile())
+                                  confirmDiscardSession ([this, file] { importFlpProject (file); });
+                          });
+}
+
+void MainComponent::importFlpProject (const torq::File& file)
+{
+    if (! file.existsAsFile())
+        return;
+
+    if (isRecording())
+    {
+        showError ("Can't import FL Studio project", "Stop recording first.");
+        return;
+    }
+
+    FlpImport::Options opts;
+    const auto rate = engine.session.getSampleRate();
+    opts.sampleRate = rate > 0.0 ? rate : 48000.0;
+
+    auto result = FlpImport::importFile (file, engine.formatManager, opts);
+
+    if (! result.ok())
+    {
+        showError ("Can't import FL Studio project", result.loaded.error);
+        return;
+    }
+
+    engine.getPlayer().pause();
+    engine.clearTrackEffects();
+    engine.session.reset (std::move (result.loaded.state), torq::File());
+    engine.session.ensureMaster();
+    engine.session.markUnsaved();
+
+    multitrack.setCursor (0);
+    setMultitrack (true);
+    multitrack.zoomToFit();
+    refreshTitle();
+
+    engine.loadTrackEffects (std::move (result.loaded.effects), [this] (const torq::String& errors)
+    {
+        engine.session.sendChangeMessage();   // the track headers show the effects
+
+        if (errors.isNotEmpty())
+            showError ("Track effects", "Some track effects could not be loaded:\n\n" + errors);
+    });
+
+    showFlpImportReport (result.report.summaryText(), file);
+}
+
+void MainComponent::showFlpImportReport (const torq::String& summary, const torq::File& sourceFile)
+{
+    const auto subtitle = sourceFile != torq::File()
+                              ? "Imported " + sourceFile.getFileName() + " into an unsaved session. Save as a Torqwave session (.tqsession) to keep your changes."
+                              : torq::String ("Imported into an unsaved session. Save as a Torqwave session (.tqsession) to keep your changes.");
+
+    auto* box = new torq::AlertWindow ("FL Studio Import Report", subtitle, torq::MessageBoxIconType::NoIcon, this);
+    auto text = std::make_shared<torq::TextEditor>();
+    text->setMultiLine (true);
+    text->setReadOnly (true);
+    text->setScrollbarsShown (true);
+    text->setText (summary, false);
+    text->setSize (560, 320);
+    box->addCustomComponent (text.get());
+    box->addButton ("Save Report...", 1);
+    box->addButton ("OK", 0, torq::KeyPress (torq::KeyPress::returnKey), torq::KeyPress (torq::KeyPress::escapeKey));
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, text, summary, sourceFile] (int result)
+    {
+        if (result != 1)
+            return;
+
+        const auto start = sourceFile != torq::File()
+                               ? sourceFile.getSiblingFile (sourceFile.getFileNameWithoutExtension() + " Import Report.txt")
+                               : torq::File::getSpecialLocation (torq::File::userMusicDirectory).getChildFile ("FL Studio Import Report.txt");
+        chooser = std::make_unique<torq::FileChooser> ("Save FL Studio import report", start, "*.txt");
+        chooser->launchAsync (torq::FileBrowserComponent::saveMode | torq::FileBrowserComponent::canSelectFiles
+                                  | torq::FileBrowserComponent::warnAboutOverwriting,
+                              [summary] (const torq::FileChooser& fc)
+                              {
+                                  const auto file = fc.getResult();
+
+                                  if (file != torq::File() && ! file.replaceWithText (summary + "\n"))
+                                      showError ("FL Studio Import Report", "Could not write " + file.getFullPathName());
+                              });
+    }), true);
+}
+
+bool MainComponent::isInterestedInFileDrag (const torq::StringArray& files)
+{
+    if (isRecording() || backgroundJob != nullptr)
+        return false;
+
+    for (const auto& path : files)
+        if (isFlpProjectFile (torq::File (path)))
+            return true;
+
+    return false;
+}
+
+void MainComponent::filesDropped (const torq::StringArray& files, int, int)
+{
+    if (isRecording() || backgroundJob != nullptr)
+        return;
+
+    for (const auto& path : files)
+    {
+        const torq::File file (path);
+        if (isFlpProjectFile (file))
+        {
+            confirmDiscardSession ([this, file] { importFlpProject (file); });
+            return;
+        }
+    }
 }
 
 void MainComponent::saveSession (std::function<void (bool)> done)
@@ -7950,6 +8089,8 @@ void MainComponent::openDocument (const torq::File& file)
         confirmDiscardSession ([this, file] { openSession (file); });
     else if (Project::isProject (file))
         openProject (file);
+    else if (isFlpProjectFile (file))
+        confirmDiscardSession ([this, file] { importFlpProject (file); });
     else
         openFile (file);
 }
@@ -7964,7 +8105,7 @@ void MainComponent::openDocuments (const torq::Array<torq::File>& chosen)
         if (! file.existsAsFile())
             continue;
 
-        if (RecentFiles::isSession (file) || Project::isProject (file))
+        if (RecentFiles::isSession (file) || Project::isProject (file) || isFlpProjectFile (file))
         {
             openDocument (file);   // a session or project takes the place of the rest
             return;
