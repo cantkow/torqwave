@@ -63,6 +63,7 @@ public:
     std::function<void (const torq::PluginDescription&)> onAddInstrumentTrack;
     std::function<void (torq::uint32 patternId)> onSavePatternToLibrary;
     std::function<void (torq::uint32 patternId, torq::uint32 trackId)> onSaveChannelToLibrary;
+    std::function<void (torq::uint32 patternId)> onQuickRenderPattern;
     std::function<void (torq::uint32 patternId)> onPlacePatternAtCursor;
     std::function<void (bool patMode)> onPlayModeChanged;
     std::function<void()> onTogglePlay;
@@ -78,6 +79,11 @@ public:
 
     void paint (torq::Graphics&) override;
     void resized() override;
+    bool keyPressed (const torq::KeyPress&) override;
+
+    /** Jumps to an existing empty pattern, or creates a new empty pattern and selects it (FL F4). */
+    void selectNextEmptyPattern();
+    void stepActivePattern (int delta);
 
 private:
     class RackContent;
@@ -112,6 +118,7 @@ private:
     torq::TextButton backToRackButton { "< Rack" };
     torq::ComboBox channelBox;
     torq::TextButton modeToggleButton { "SONG" }, playButton { "Play" };
+    torq::TextButton prevPatButton { "<" }, nextPatButton { ">" };
     torq::ComboBox patternBox;
     torq::TextButton allPatternsButton { "All" }, newButton { "+ New" }, placeButton { "Place" }, moreButton { "More..." };
     torq::ComboBox barsBox, stepsBox;

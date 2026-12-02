@@ -614,6 +614,7 @@ target_sources(TorqwaveTests PRIVATE
     Tests/InstrumentTests.cpp
     Tests/SwarmGuitarTests.cpp
     Tests/PatternEditorTests.cpp
+    Tests/Vst2HostTests.cpp
     Tests/SamplerTests.cpp
     Tests/SamplerContent.cpp
     Tests/InstrumentKeysTests.cpp
@@ -703,6 +704,22 @@ if(NOT WIN32)
     configure_file(Tests/TestLv2Gain/gain.ttl "${test_lv2_bundle}/gain.ttl" COPYONLY)
     add_dependencies(TorqwaveTests TorqwaveTestGain)
 endif()
+
+# A clean-room 64-bit VST2 test fixture plugin for TorqwaveTests (--vst2 / --headless).
+add_library(TorqwaveTestVst2Gain MODULE Tests/TestVst2Gain/TestVst2Gain.cpp)
+set_target_properties(TorqwaveTestVst2Gain PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+if(APPLE)
+    set_target_properties(TorqwaveTestVst2Gain PROPERTIES BUNDLE TRUE BUNDLE_EXTENSION vst
+                          LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/TestBundles")
+elseif(WIN32)
+    set_target_properties(TorqwaveTestVst2Gain PROPERTIES PREFIX "" SUFFIX ".dll"
+                          LIBRARY_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/TestBundles>"
+                          RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/TestBundles>")
+else()
+    set_target_properties(TorqwaveTestVst2Gain PROPERTIES PREFIX "" SUFFIX ".so"
+                          LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/TestBundles")
+endif()
+add_dependencies(TorqwaveTests TorqwaveTestVst2Gain)
 
 target_compile_definitions(HangingBundle PRIVATE TEST_BUNDLE_HANGS=1)
 target_compile_definitions(CrashingBundle PRIVATE TEST_BUNDLE_CRASHES=1)

@@ -5344,6 +5344,61 @@ void MultitrackView::showNoteClipMenu (torq::uint32 clipId)
                     safe->onOpenPattern (newPatId);
             }
         });
+
+        // Count selected linked pattern clips for Merge Selected Pattern Clips
+        std::vector<torq::uint32> selectedPatClips;
+        if (isNoteClipSelected (clipId))
+        {
+            for (auto cid : selectedNoteClips)
+                if (const auto w = shown().findNoteClip (cid); w.has_value()
+                    && shown().tracks[(size_t) w->first].noteClips[(size_t) w->second].isPattern())
+                    selectedPatClips.push_back (cid);
+        }
+        const auto nextPatId = [&] () -> torq::uint32
+        {
+            const auto candidate = nextNoteClip (clipId);
+            if (candidate == 0)
+                return 0;
+            if (const auto w = shown().findNoteClip (candidate); w.has_value()
+                && shown().tracks[(size_t) w->first].noteClips[(size_t) w->second].isPattern())
+                return candidate;
+            return 0;
+        }();
+
+        if (selectedPatClips.size() >= 2)
+        {
+            menu.addItem ("Merge Selected Pattern Clips (" + torq::String ((int) selectedPatClips.size()) + ")", true, false,
+                          [safe, ids = std::move (selectedPatClips)]
+            {
+                if (safe == nullptr)
+                    return;
+
+                auto next = *safe->engine.session.getState();
+                const auto [newPat, newClip] = SessionEdits::mergePatternClips (next, ids);
+                if (newPat != 0 && newClip != 0)
+                {
+                    safe->engine.session.apply (std::move (next), "Merge Pattern Clips");
+                    safe->selectNoteClip (newClip, false);
+                }
+            });
+        }
+        else
+        {
+            menu.addItem ("Merge with Next Pattern Clip", nextPatId != 0, false, [safe, clipId, nextPatId]
+            {
+                if (safe == nullptr || nextPatId == 0)
+                    return;
+
+                auto next = *safe->engine.session.getState();
+                const auto [newPat, newClip] = SessionEdits::mergePatternClips (next, { clipId, nextPatId });
+                if (newPat != 0 && newClip != 0)
+                {
+                    safe->engine.session.apply (std::move (next), "Merge Pattern Clips");
+                    safe->selectNoteClip (newClip, false);
+                }
+            });
+        }
+
         menu.addItem ("Split Pattern by Channel", true, false, [safe, patId]
         {
             if (safe == nullptr)
@@ -5362,6 +5417,8 @@ void MultitrackView::showNoteClipMenu (torq::uint32 clipId)
             if (SessionEdits::unlinkPatternClip (next, clipId))
                 safe->engine.session.apply (std::move (next), "Unlink Pattern Clip");
         });
+        menu.addItem ("Quick Render as Audio Clip", onQuickRenderPatternClip != nullptr, false,
+                      [safe, clipId] { if (safe != nullptr && safe->onQuickRenderPatternClip != nullptr) safe->onQuickRenderPatternClip (clipId); });
         menu.addItem ("Save Pattern to Sequence Library...", onSavePatternToLibrary != nullptr, false,
                       [safe, patId] { if (safe != nullptr && safe->onSavePatternToLibrary != nullptr) safe->onSavePatternToLibrary (patId); });
         menu.addSeparator();

@@ -20,6 +20,23 @@ namespace Bounce
         Returns the new track's id, or 0 when the source track is no longer there. */
     torq::uint32 land (SessionState&, torq::uint32 trackId, const torq::File&, AudioDocument::Snapshot, torq::int64 position);
 
+    /** The session with only this placed pattern clip and the instrument tracks (plus their buses,
+        VCAs, and sidechain keys) that its pattern plays, unmuted and unsoloed, ready for offline
+        Quick Render to audio. */
+    SessionState isolatePatternClip (const SessionState&, torq::uint32 clipId);
+
+    /** The session with a single synthetic placement of `patternId` at frame 0 plus its active
+        instrument tracks (and buses/VCAs/keys), ready for offline Quick Render from the Pattern
+        Editor or Pattern Picker. */
+    SessionState isolatePattern (const SessionState&, torq::uint32 patternId);
+
+    /** Lands a quick-rendered pattern audio file onto a new Audio Track (right after sourceClipId's
+        track when given, else at the end), optionally muting the source pattern clip. Returns the
+        new audio track's id. */
+    torq::uint32 landPatternRender (SessionState&, torq::uint32 sourceClipId, const torq::String& name,
+                                    const torq::File&, AudioDocument::Snapshot, torq::int64 position,
+                                    bool muteSourceClip = true);
+
     /** The tracks (not buses) that have clips, audio or note clips, in the session's order: what Export Stems writes. */
     std::vector<torq::uint32> stemTracks (const SessionState&);
 

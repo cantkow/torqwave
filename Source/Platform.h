@@ -32,16 +32,15 @@ namespace Platform
        #endif
     }
 
-    /** The plug-in formats Torqwave hosts here, as a phrase: "VST3, Audio Unit and LV2" on the Mac,
-        "VST3 and LV2" on Linux, "VST3" on Windows. */
+    /** The plug-in formats Torqwave hosts here, as a phrase. */
     inline torq::String pluginFormats()
     {
        #if TORQ_MAC
-        return "VST3, Audio Unit and LV2";
+        return "VST3, CLAP, Audio Unit, VST2 and LV2";
        #elif TORQ_WINDOWS
-        return "VST3";
+        return "VST3, CLAP and VST2";
        #else
-        return "VST3 and LV2";
+        return "VST3, CLAP, VST2 and LV2";
        #endif
     }
 

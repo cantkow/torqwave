@@ -90,6 +90,135 @@ torq::uint32 land (SessionState& s, torq::uint32 trackId, const torq::File& file
     return id;
 }
 
+namespace
+{
+SessionState buildIsolatedPatternSession (const SessionState& s, const SessionPattern& pat, const NoteClip& patClip)
+{
+    auto alone = s;
+    alone.tracks.clear();
+
+    // Collect active instrument track IDs referenced by non-muted channels of this pattern.
+    std::vector<torq::uint32> wantedIds;
+    auto wantTrack = [&] (torq::uint32 id)
+    {
+        if (id != 0 && std::find (wantedIds.begin(), wantedIds.end(), id) == wantedIds.end())
+            wantedIds.push_back (id);
+    };
+
+    for (const auto& ch : pat.channels)
+        if (! ch.muted && (! ch.notes.empty() || ! ch.lanes.empty()))
+            wantTrack (ch.trackId);
+
+    // Transitively include any buses those tracks feed via outputBusId or sends.
+    for (size_t i = 0; i < wantedIds.size(); ++i)
+    {
+        if (const auto* tr = s.findTrack (wantedIds[i]))
+        {
+            if (tr->outputBusId != 0)
+                wantTrack (tr->outputBusId);
+            for (const auto& send : tr->sends)
+                wantTrack (send.busId);
+            if (tr->folderId != 0)
+                wantTrack (tr->folderId);
+        }
+    }
+
+    for (const auto& tr : s.tracks)
+    {
+        if (std::find (wantedIds.begin(), wantedIds.end(), tr.id) == wantedIds.end())
+            continue;
+
+        auto copy = tr;
+        copy.clips.clear();
+        copy.noteClips.clear(); // only the target pattern clip should drive these instruments
+        copy.mute = false;
+        copy.solo = false;
+        copy.deviceOutput = -1;
+        alone.tracks.push_back (std::move (copy));
+    }
+
+    // Add a clean Pattern Track carrying only the target pattern clip (unmuted).
+    auto& patTrack = alone.addPatternTrack ("Pattern Render");
+    patTrack.mute = false;
+    patTrack.solo = false;
+    auto clipCopy = patClip;
+    clipCopy.muted = false;
+    patTrack.noteClips.push_back (std::move (clipCopy));
+
+    addVcas (s, alone, true);
+    SessionEdits::addKeys (s, alone);
+    return alone;
+}
+}
+
+SessionState isolatePatternClip (const SessionState& s, torq::uint32 clipId)
+{
+    const auto where = s.findNoteClip (clipId);
+    if (! where.has_value())
+        return {};
+
+    const auto& clip = s.tracks[(size_t) where->first].noteClips[(size_t) where->second];
+    if (! clip.isPattern())
+        return {};
+
+    const auto* pat = s.findPattern (clip.patternId);
+    if (pat == nullptr)
+        return {};
+
+    return buildIsolatedPatternSession (s, *pat, clip);
+}
+
+SessionState isolatePattern (const SessionState& s, torq::uint32 patternId)
+{
+    const auto* pat = s.findPattern (patternId);
+    if (pat == nullptr)
+        return {};
+
+    const auto patLen = torq::jmax ((torq::int64) 1, pat->lengthFrames (s.tempoMap()));
+    NoteClip synthetic;
+    synthetic.id = s.nextId;
+    synthetic.name = pat->name;
+    synthetic.patternId = pat->id;
+    synthetic.position = 0;
+    synthetic.offset = 0;
+    synthetic.length = patLen;
+    synthetic.loopLength = patLen;
+    synthetic.colour = pat->colour;
+    return buildIsolatedPatternSession (s, *pat, synthetic);
+}
+
+torq::uint32 landPatternRender (SessionState& s, torq::uint32 sourceClipId, const torq::String& name,
+                                const torq::File& file, AudioDocument::Snapshot audio, torq::int64 position,
+                                bool muteSourceClip)
+{
+    int insertAfter = (int) s.tracks.size() - 1;
+    torq::uint32 folderId = 0;
+
+    if (sourceClipId != 0)
+    {
+        if (const auto where = s.findNoteClip (sourceClipId); where.has_value())
+        {
+            insertAfter = where->first;
+            folderId = s.tracks[(size_t) where->first].folderId;
+            if (muteSourceClip)
+                s.tracks[(size_t) where->first].noteClips[(size_t) where->second].muted = true;
+        }
+    }
+
+    auto& added = s.addTrack();
+    added.name = name.isNotEmpty() ? name : torq::String ("Pattern Audio");
+    const auto newId = added.id;
+    SessionEdits::addClip (s, (int) s.tracks.size() - 1, file, std::move (audio), torq::jmax ((torq::int64) 0, position));
+
+    if (folderId != 0)
+        SessionEdits::setTrackFolder (s, newId, folderId);
+
+    if (insertAfter >= 0 && insertAfter + 1 < (int) s.tracks.size() - 1)
+        std::rotate (s.tracks.begin() + insertAfter + 1, s.tracks.end() - 1, s.tracks.end());
+
+    return newId;
+}
+
 SessionState isolateFolder (const SessionState& s, torq::uint32 folderId)
 {
     auto alone = s;

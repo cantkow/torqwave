@@ -686,8 +686,8 @@ std::vector<Workspace::UiEntry> Workspace::defaultUiCatalog()
           "Central preferences window with sections for General, Audio, Recording, Appearance/Theme, Sound Library, and AI (Ask Torq server URL, API key, and model selection).", "settings", true, false },
         { "settings", "Window > Audio Settings... (Audio/MIDI Devices & Buffer Size)", "",
           "Choose audio input/output devices, sample rate, buffer size, channel routing (up to 16 outputs for 9.1.6 spatial), and MIDI input/output ports.", "audioSettings", true, false },
-        { "settings", "Window > Plug-ins... (VST3, AU, CLAP 1.2 & LV2 Scanner)", "",
-          "Scan and manage third-party VST3, Audio Unit, CLAP 1.2, and LV2 plug-ins out of process, view plug-in catalogue, and inspect failed plug-ins.", "plugins", true, false },
+        { "settings", "Window > Plug-ins... (VST3, VST2, AU, CLAP 1.2 & LV2 Scanner)", "",
+          "Scan and manage third-party VST3, 64-bit VST2, Audio Unit, CLAP 1.2, and LV2 plug-ins out of process, view plug-in catalogue, and inspect failed plug-ins.", "plugins", true, false },
         { "settings", "Window > Keyboard Shortcuts... (Customize Key Bindings)", "",
           "View and customize keyboard shortcuts for all Torqwave commands.", "shortcuts", true, false }
     };
@@ -1454,7 +1454,7 @@ std::optional<torq::PluginDescription> Workspace::findPlugin (const torq::String
     // The same plug-in in several formats: the built-in, then VST3, then the rest.
     if (! matches.isEmpty() && std::all_of (matches.begin(), matches.end(), [&] (const torq::PluginDescription& d) { return d.name == matches.getFirst().name; }))
     {
-        for (auto* format : { "Torqwave", "VST3", "AudioUnit", "LV2" })
+        for (auto* format : { "Torqwave", "VST3", "CLAP", "AudioUnit", "VST2", "LV2" })
             for (auto& d : matches)
                 if (d.pluginFormatName == format)
                     return d;

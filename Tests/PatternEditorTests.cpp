@@ -11,6 +11,9 @@
 #include "../Source/SequenceLibraryView.h"
 #include "../Source/ClipProperties.h"
 #include "../Source/MultitrackView.h"
+#include "../Source/Bounce.h"
+#include "../Source/OfflineRender.h"
+#include "../Source/AudioEdits.h"
 #include "../Source/AiWorkspace.h"
 #include "../Source/Theme.h"
 
@@ -578,6 +581,96 @@ void runPatternEditorTests (AudioEngine& engine)
         const auto infoText = props.getInfoText();
         check (infoText.contains ("Pattern: 2 ch") && infoText.contains ("Drums") && infoText.contains ("Bass") && infoText.contains ("4 notes"),
                "clip properties for PAT clip: reports real channel names and note count (" + infoText + ")");
+    }
+
+    // 10. FL Pattern Polish: Merge Pattern Clips, per-step Pitch & Pan graph edits, Quick Render isolation & landing, F4 Next Empty Pattern.
+    {
+        SessionState s = SessionState::newEmpty (rate);
+        s.tempo = 120.0;
+        const auto drumsId = [&] { auto& t = s.addInstrumentTrack(); t.name = "Drums"; t.drumGrid = true; return t.id; }();
+        const auto bassId  = [&] { auto& t = s.addInstrumentTrack(); t.name = "Bass"; return t.id; }();
+        s.addPatternTrack ("Pattern Track 1");
+
+        const auto pA = SessionEdits::addPattern (s, "Part A", 1, 16);
+        const auto pB = SessionEdits::addPattern (s, "Part B", 1, 16);
+        const auto barLen = s.findPattern (pA)->lengthFrames (s.tempoMap());
+
+        SessionEdits::setPatternStep (s, pA, drumsId, 0, true, 36, 0.9f);
+        SessionEdits::setPatternStep (s, pA, bassId, 4, true, 48, 0.85f);
+        SessionEdits::setPatternStep (s, pB, drumsId, 0, true, 38, 0.9f);
+        SessionEdits::setPatternStep (s, pB, bassId, 8, true, 55, 0.85f);
+
+        // Per-step Pitch and Pan edits
+        const bool pitchEdited = SessionEdits::setPatternStepPitch (s, pA, bassId, 4, 53);
+        const bool panEdited   = SessionEdits::setPatternStepPan (s, pA, bassId, 4, 0.25f)
+                              && SessionEdits::setPatternStepPan (s, pA, bassId, 4, 0.80f);
+        const auto* bassCh = s.findPattern (pA)->findChannel (bassId);
+        const bool pitchOk = pitchEdited && bassCh != nullptr && bassCh->notes.size() == 1 && bassCh->notes[0].pitch == 53;
+        const bool panOk = panEdited && bassCh != nullptr && bassCh->lanes.size() == 1
+                        && bassCh->lanes[0].controller == 10
+                        && bassCh->lanes[0].envelope.points.size() == 1
+                        && std::abs (bassCh->lanes[0].envelope.points[0].value - 0.80f) < 1.0e-5f;
+        check (pitchOk && panOk, "pattern step graph: setPatternStepPitch & setPatternStepPan (CC 10) update cleanly");
+
+        // Place Part A at bar 0 and Part B at bar 1, then Merge Pattern Clips into 1 combined 2-bar pattern
+        const auto clipA = SessionEdits::placePattern (s, pA, 2, 0, 1);
+        const auto clipB = SessionEdits::placePattern (s, pB, 2, barLen, 1);
+        const auto [mergedPatId, mergedClipId] = SessionEdits::mergePatternClips (s, { clipA, clipB });
+
+        const auto* mergedPat = s.findPattern (mergedPatId);
+        const auto mergedWhere = s.findNoteClip (mergedClipId);
+        const bool mergeOk = mergedPat != nullptr && mergedPat->bars == 2
+                          && ! s.findNoteClip (clipA).has_value() && ! s.findNoteClip (clipB).has_value()
+                          && mergedWhere.has_value()
+                          && s.tracks[(size_t) mergedWhere->first].noteClips[(size_t) mergedWhere->second].position == 0
+                          && s.tracks[(size_t) mergedWhere->first].noteClips[(size_t) mergedWhere->second].length == barLen * 2
+                          && mergedPat->findChannel (drumsId) != nullptr && mergedPat->findChannel (drumsId)->notes.size() == 2
+                          && mergedPat->findChannel (bassId) != nullptr && mergedPat->findChannel (bassId)->notes.size() == 2
+                          && mergedPat->findChannel (bassId)->lanes.size() == 1;
+        check (mergeOk, "pattern polish: mergePatternClips combines multi-channel notes, lanes, and removes source clips");
+
+        // Quick Render isolation & landing
+        auto isolatedClip = Bounce::isolatePatternClip (s, mergedClipId);
+        auto isolatedPat  = Bounce::isolatePattern (s, pA);
+        check (! isolatedClip.tracks.empty() && ! isolatedPat.tracks.empty(),
+               "pattern polish: Bounce::isolatePatternClip and Bounce::isolatePattern build isolated sessions");
+
+        TrackEffects fx;
+        fx.prepare (rate);
+        torq::String err;
+        auto synthInst = engine.pluginFormatManager.createPluginInstance (builtInDesc (BuiltInEffects::basicSynthId), rate, 256, err);
+        auto drumInst  = engine.pluginFormatManager.createPluginInstance (builtInDesc (BuiltInEffects::basicDrumsId), rate, 256, err);
+        if (synthInst != nullptr) fx.add (bassId, std::move (synthInst));
+        if (drumInst != nullptr)  fx.add (drumsId, std::move (drumInst));
+
+        torq::AudioBuffer<float> rendered;
+        const bool mixed = OfflineRender::mixSession (isolatedPat, torq::Range<torq::int64> (0, barLen), rendered, &fx, [] (float) { return true; });
+        float peak = 0.0f;
+        for (int c = 0; c < rendered.getNumChannels(); ++c)
+            peak = torq::jmax (peak, rendered.getMagnitude (c, 0, rendered.getNumSamples()));
+        check (mixed && peak > 0.01f, "pattern polish: OfflineRender::mixSession on isolated pattern produces real instrument audio");
+
+        const auto snap = AudioEdits::fromBuffer (std::move (rendered));
+        const auto landedTrackId = Bounce::landPatternRender (s, mergedClipId, "Merged Audio", torq::File(), snap, 0, true);
+        const auto* landedTrack = s.findTrack (landedTrackId);
+        const auto srcWhereAfter = s.findNoteClip (mergedClipId);
+        const bool landedOk = landedTrack != nullptr && ! landedTrack->isInstrument && landedTrack->clips.size() == 1
+                           && srcWhereAfter.has_value()
+                           && s.tracks[(size_t) srcWhereAfter->first].noteClips[(size_t) srcWhereAfter->second].muted;
+        check (landedOk, "pattern polish: Bounce::landPatternRender creates Audio Track and mutes source PAT clip");
+
+        // PatternEditorView prev/next navigation and F4 selectNextEmptyPattern
+        engine.session.reset (std::move (s), {});
+        PatternEditorView editor (engine);
+        editor.setActivePattern (pA);
+        editor.stepActivePattern (1);
+        const auto afterStep = editor.getActivePatternId();
+        editor.selectNextEmptyPattern();
+        const auto emptyPatId = editor.getActivePatternId();
+        const auto sAfter = engine.session.getState();
+        const auto* emptyPat = sAfter != nullptr ? sAfter->findPattern (emptyPatId) : nullptr;
+        check (afterStep != pA && emptyPat != nullptr && emptyPat->channels.empty(),
+               "pattern polish: PatternEditorView stepActivePattern and selectNextEmptyPattern (F4) work");
     }
 }
 

@@ -118,6 +118,7 @@ namespace tq
         }
         virtual void resizeNativeEditorView (int /*width*/, int /*height*/) {}
         virtual void setNativeEditorResizeCallback (std::function<void (int, int)>) {}
+        virtual void idleNativeEditor() {}
         virtual void destroyNativeEditorView (void* view) { (void) view; }
 
         [[nodiscard]] const std::vector<std::unique_ptr<AudioParameter>>& parameters() const noexcept { return params; }
@@ -278,4 +279,39 @@ namespace tq
                                                                          int maxBlockSize,
                                                                          std::string* errorOut = nullptr);
     void shutdownVst3Modules();
+
+    //==========================================================================
+    /** Clean-room 64-bit VST 2.4 binary ABI descriptor & host (zero third-party SDK code). */
+    struct Vst2PluginInfo
+    {
+        int32_t uniqueId = 0;
+        int32_t shellPluginId = 0;
+        int32_t version = 0;
+        std::string name;
+        std::string vendor;
+        std::string category;
+        bool isInstrument = false;
+        int numInputs = 2;
+        int numOutputs = 2;
+        int numParams = 0;
+        bool hasEditor = false;
+        bool usesChunks = false;
+        std::filesystem::path binaryPath;
+    };
+
+    [[nodiscard]] std::vector<Vst2PluginInfo> scanVst2Plugin (const std::filesystem::path& pluginPath,
+                                                              std::string* errorOut = nullptr);
+
+    [[nodiscard]] std::unique_ptr<AudioProcessor> instantiateVst2Plugin (const Vst2PluginInfo& info,
+                                                                         double sampleRate,
+                                                                         int maxBlockSize,
+                                                                         std::string* errorOut = nullptr);
+
+    /** Instantiates a 64-bit VST2 plugin directly from an in-process entry function (for testing). */
+    [[nodiscard]] std::unique_ptr<AudioProcessor> instantiateVst2FromEntry (void* entryPointFn,
+                                                                            int32_t shellPluginId,
+                                                                            double sampleRate,
+                                                                            int maxBlockSize,
+                                                                            std::string* errorOut = nullptr);
+    void shutdownVst2Modules();
 }

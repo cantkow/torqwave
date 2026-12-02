@@ -1529,6 +1529,7 @@ MainComponent::MainComponent()
         }
     };
     multitrack.onSavePatternToLibrary = [this] (torq::uint32 patternId) { savePatternToSequenceLibrary (patternId); };
+    multitrack.onQuickRenderPatternClip = [this] (torq::uint32 clipId) { quickRenderPatternClip (clipId); };
     multitrack.onOpenNotes = [this] (torq::uint32 clipId)
     {
         multitrack.selectNoteClip (clipId);
@@ -5699,6 +5700,149 @@ void MainComponent::bounceTrackById (torq::uint32 trackId, torq::Range<torq::int
 
             if (warnings->isNotEmpty())
                 showError ("Bounce Track", file.getFileName() + " was bounced without these effects, which could not be loaded:\n" + *warnings);
+        });
+    backgroundJob->launchThread();
+    commands.commandStatusChanged();
+}
+
+void MainComponent::quickRenderPatternClip (torq::uint32 clipId)
+{
+    const auto state = engine.session.getState();
+    if (state == nullptr || backgroundJob != nullptr)
+        return;
+
+    const auto where = state->findNoteClip (clipId);
+    if (! where.has_value())
+        return;
+
+    const auto& clip = state->tracks[(size_t) where->first].noteClips[(size_t) where->second];
+    if (! clip.isPattern() || clip.length <= 0)
+        return;
+
+    const auto* pat = state->findPattern (clip.patternId);
+    const torq::String label = pat != nullptr ? pat->name : (clip.name.isNotEmpty() ? clip.name : torq::String ("Pattern"));
+    auto alone = std::make_shared<SessionState> (Bounce::isolatePatternClip (*state, clipId));
+    if (alone->tracks.empty())
+        return;
+
+    const auto range = torq::Range<torq::int64> (clip.position, clip.getEnd());
+    const auto rate = engine.session.getSampleRate();
+    const auto file = recordingsFolder().getNonexistentChildFile (torq::File::createLegalFileName (label) + " Render "
+                                                                      + torq::Time::getCurrentTime().formatted ("%Y-%m-%d %H%M%S"),
+                                                                  ".wav", false);
+
+    auto effects = std::make_shared<std::map<torq::uint32, std::unique_ptr<torq::XmlElement>>>();
+    for (auto& t : alone->tracks)
+        if (auto xml = engine.getTrackEffects().createXml (t.id))
+            (*effects)[t.id] = std::move (xml);
+
+    auto inserts = std::make_shared<TrackEffects>();
+    auto audio = std::make_shared<AudioDocument::Snapshot>();
+    auto error = std::make_shared<torq::String>();
+    auto warnings = std::make_shared<torq::String>();
+
+    backgroundJob = std::make_unique<BackgroundJob> (*this, "Rendering " + label + "...",
+        [this, alone, effects, inserts, audio, error, warnings, file, rate, range] (const std::function<bool (float)>& progress)
+        {
+            *warnings = OfflineRender::loadTrackEffects (*effects, engine.pluginFormatManager, rate, *inserts);
+            torq::AudioBuffer<float> mix;
+
+            if (! OfflineRender::mixSession (*alone, range, mix, inserts.get(), progress))
+                return false;
+
+            *audio = AudioEdits::fromBuffer (std::move (mix));
+
+            if (! file.getParentDirectory().createDirectory())
+                *error = "Could not make the folder " + file.getParentDirectory().getFullPathName();
+            else
+                *error = AudioFileIO::save (**audio, rate, file, 32, engine.formatManager);
+
+            return true;
+        },
+        [this, audio, error, warnings, file, clipId, label, range]
+        {
+            if (error->isNotEmpty())
+            {
+                showError ("Quick Render Pattern", *error);
+                return;
+            }
+
+            auto next = *engine.session.getState();
+            Bounce::landPatternRender (next, clipId, label + " Audio", file, *audio, range.getStart(), true);
+            engine.session.apply (std::move (next), "Quick Render Pattern as Audio Clip");
+
+            if (warnings->isNotEmpty())
+                showError ("Quick Render Pattern", file.getFileName() + " was rendered without these effects:\n" + *warnings);
+        });
+    backgroundJob->launchThread();
+    commands.commandStatusChanged();
+}
+
+void MainComponent::quickRenderPattern (torq::uint32 patternId)
+{
+    const auto state = engine.session.getState();
+    if (state == nullptr || backgroundJob != nullptr)
+        return;
+
+    const auto* pat = state->findPattern (patternId);
+    if (pat == nullptr)
+        return;
+
+    const torq::String label = pat->name.isNotEmpty() ? pat->name : torq::String ("Pattern");
+    const auto patLen = torq::jmax ((torq::int64) 1, pat->lengthFrames (state->tempoMap()));
+    auto alone = std::make_shared<SessionState> (Bounce::isolatePattern (*state, patternId));
+    if (alone->tracks.empty())
+        return;
+
+    const auto range = torq::Range<torq::int64> (0, patLen);
+    const auto rate = engine.session.getSampleRate();
+    const auto cursorPos = torq::jmax ((torq::int64) 0, multitrack.getCursor());
+    const auto file = recordingsFolder().getNonexistentChildFile (torq::File::createLegalFileName (label) + " Render "
+                                                                      + torq::Time::getCurrentTime().formatted ("%Y-%m-%d %H%M%S"),
+                                                                  ".wav", false);
+
+    auto effects = std::make_shared<std::map<torq::uint32, std::unique_ptr<torq::XmlElement>>>();
+    for (auto& t : alone->tracks)
+        if (auto xml = engine.getTrackEffects().createXml (t.id))
+            (*effects)[t.id] = std::move (xml);
+
+    auto inserts = std::make_shared<TrackEffects>();
+    auto audio = std::make_shared<AudioDocument::Snapshot>();
+    auto error = std::make_shared<torq::String>();
+    auto warnings = std::make_shared<torq::String>();
+
+    backgroundJob = std::make_unique<BackgroundJob> (*this, "Rendering " + label + "...",
+        [this, alone, effects, inserts, audio, error, warnings, file, rate, range] (const std::function<bool (float)>& progress)
+        {
+            *warnings = OfflineRender::loadTrackEffects (*effects, engine.pluginFormatManager, rate, *inserts);
+            torq::AudioBuffer<float> mix;
+
+            if (! OfflineRender::mixSession (*alone, range, mix, inserts.get(), progress))
+                return false;
+
+            *audio = AudioEdits::fromBuffer (std::move (mix));
+
+            if (! file.getParentDirectory().createDirectory())
+                *error = "Could not make the folder " + file.getParentDirectory().getFullPathName();
+            else
+                *error = AudioFileIO::save (**audio, rate, file, 32, engine.formatManager);
+
+            return true;
+        },
+        [this, audio, error, warnings, file, label, cursorPos]
+        {
+            if (error->isNotEmpty())
+            {
+                showError ("Quick Render Pattern", *error);
+                return;
+            }
+
+            auto next = *engine.session.getState();
+            Bounce::landPatternRender (next, 0, label + " Audio", file, *audio, cursorPos, false);
+            engine.session.apply (std::move (next), "Quick Render Pattern as Audio Clip");
+
+            if (warnings->isNotEmpty())
+                showError ("Quick Render Pattern", file.getFileName() + " was rendered without these effects:\n" + *warnings);
         });
     backgroundJob->launchThread();
     commands.commandStatusChanged();
@@ -17523,6 +17667,7 @@ torq::Component* MainComponent::getPanel (const torq::String& id)
         };
         panel->onSavePatternToLibrary = [this] (torq::uint32 patId) { savePatternToSequenceLibrary (patId); };
         panel->onSaveChannelToLibrary = [this] (torq::uint32 patId, torq::uint32 trackId) { savePatternChannelToSequenceLibrary (patId, trackId); };
+        panel->onQuickRenderPattern = [this] (torq::uint32 patId) { quickRenderPattern (patId); };
         panel->onPlacePatternAtCursor = [this] (torq::uint32 patId) { placePatternAtCursor (patId); };
         panel->onPlayModeChanged = [this] (bool) { commands.commandStatusChanged(); };
         panel->onTogglePlay = [this]
@@ -17564,6 +17709,7 @@ torq::Component* MainComponent::getPanel (const torq::String& id)
         panel->onOpenPatternEditor = [this] (torq::uint32 patId) { openPatternInEditor (patId); };
         panel->onPlacePatternAtCursor = [this] (torq::uint32 patId) { placePatternAtCursor (patId); };
         panel->onSavePatternToLibrary = [this] (torq::uint32 patId) { savePatternToSequenceLibrary (patId); };
+        panel->onQuickRenderPattern = [this] (torq::uint32 patId) { quickRenderPattern (patId); };
         panel->onImportSequenceAsPattern = [this] (const torq::File& file) { importSequenceAsPattern (file); };
         panel->onBrushChanged = [this] (bool armed, torq::uint32 patId)
         {

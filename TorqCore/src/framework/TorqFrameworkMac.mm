@@ -2063,7 +2063,7 @@ AudioProcessorEditor* createNativeHostedPluginEditor (AudioPluginInstance& owner
         h = jmax (100, h);
         [container setFrame:NSMakeRect (0, 0, w, h)];
 
-        class NativeMacPluginEditor final : public AudioProcessorEditor
+        class NativeMacPluginEditor final : public AudioProcessorEditor, private Timer
         {
         public:
             NativeMacPluginEditor (AudioPluginInstance& proc, tq::AudioProcessor& tqProc,
@@ -2094,9 +2094,11 @@ AudioProcessorEditor* createNativeHostedPluginEditor (AudioPluginInstance& owner
                         top->setSize (nw, nh);
                     safe->inPluginResize = false;
                 });
+                startTimerHz (30);
             }
             ~NativeMacPluginEditor() override
             {
+                stopTimer();
                 innerProc.setNativeEditorResizeCallback (nullptr);
                 if (nativeHandle)
                 {
@@ -2149,6 +2151,11 @@ AudioProcessorEditor* createNativeHostedPluginEditor (AudioPluginInstance& owner
                 tryAttachToWindow();
                 if (! inPluginResize && attachedToWindow)
                     innerProc.resizeNativeEditorView (getWidth(), getHeight());
+            }
+            void timerCallback() override
+            {
+                if (attachedToWindow && nativeHandle != nullptr)
+                    innerProc.idleNativeEditor();
             }
         private:
             tq::AudioProcessor& innerProc;
@@ -2490,6 +2497,7 @@ int TorqApplication::runMain (int argc, char** argv, std::function<std::unique_p
         [NSApp setDelegate:nil];
         app->shutdown();
         tq::shutdownVst3Modules();
+        tq::shutdownVst2Modules();
         desktopGuiActive() = false;
     }
 

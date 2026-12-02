@@ -72,6 +72,7 @@ add_library(TorqCore STATIC
     src/plugins/TurtleParser.cpp
     src/plugins/Lv2Host.cpp
     src/plugins/Vst3Host.cpp
+    src/plugins/Vst2Host.cpp
     src/framework/TorqFramework.cpp
     ${TORQCORE_PLATFORM_SOURCES}
 )

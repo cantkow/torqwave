@@ -163,6 +163,17 @@ namespace tq
                     }
                 }
             }
+            else if (desc.pluginFormatName == "VST2")
+            {
+                Vst2PluginInfo info;
+                info.binaryPath = std::filesystem::path (desc.fileOrIdentifier.toStdString());
+                info.name = desc.name.toStdString();
+                info.uniqueId = desc.uniqueId;
+                info.isInstrument = desc.isInstrument;
+                auto inst = instantiateVst2Plugin (info, sampleRate, blockSize, &err);
+                if (! inst) errorMessage = String (err);
+                return inst;
+            }
             else if (desc.pluginFormatName == "LV2")
             {
                 const auto found = scanLv2Bundle (std::filesystem::path (desc.fileOrIdentifier.toStdString()), &err);

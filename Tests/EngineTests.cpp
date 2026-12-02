@@ -40,6 +40,7 @@
 #include "../Source/DrumMachine.h"
 #include "SwarmGuitarTests.h"
 #include "PatternEditorTests.h"
+#include "Vst2HostTests.h"
 #include "SamplerTests.h"
 #include "SamplerContent.h"
 #include "InstrumentKeysTests.h"
@@ -1234,6 +1235,14 @@ int main (int argc, char* argv[])
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
+    if (args.contains ("--vst2"))
+    {
+        AudioEngine engine;
+        runVst2HostTests (engine);
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
+        return TestUtils::failures == 0 ? 0 : 1;
+    }
+
     if (args.contains ("--sampler"))
     {
         AudioEngine engine;
@@ -1658,6 +1667,7 @@ int main (int argc, char* argv[])
         suites.emplace_back ([] { runWaveSynthBankTests(); });
         suites.emplace_back ([&] { runSwarmGuitarTests (engine); });
         suites.emplace_back ([&] { runPatternEditorTests (engine); });
+        suites.emplace_back ([&] { runVst2HostTests (engine); });
         suites.emplace_back ([&] { runSamplerTests (engine); });
         suites.emplace_back ([&] { runDrumMachineTests (engine); });
         suites.emplace_back ([] { runSoundControlsTests(); });
