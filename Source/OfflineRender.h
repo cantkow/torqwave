@@ -34,6 +34,12 @@ namespace OfflineRender
                                    double sampleRate,
                                    TrackEffects& into);
 
+    /** Runs `fn` on the message thread when instantiating or restoring state on third-party
+        plug-ins from a background thread, so JUCE/VST3/AU plug-ins bind their UI/MessageManager
+        state to the main thread and never deadlock on teardown. Built-in plug-ins and callers
+        already on the message thread execute directly. Returns false if cancelled before running. */
+    bool runOnMessageThreadForPlugin (bool isBuiltIn, std::function<void()> fn);
+
     /** Mixes session frames [range.start, range.end) into dest as playback would, primed for the
         range's start so effects and their delay compensation are already in time: resized to two
         channels, or six (L R C LFE Ls Rs) for a 5.1 master. What plays out of interface pairs is

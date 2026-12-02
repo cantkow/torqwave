@@ -235,6 +235,7 @@ namespace tq
             return true;
         }
 
+        static Thread* getCurrentThread() noexcept;
         static void sleep (int milliseconds);
         static void yield();
 

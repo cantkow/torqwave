@@ -1,6 +1,7 @@
 #include "Instrument.h"
 
 #include "BuiltInEffects.h"
+#include "OfflineRender.h"
 #include "PluginMenu.h"
 
 namespace Instrument
@@ -362,13 +363,29 @@ torq::String render (torq::AudioPluginFormatManager& formats, const torq::Plugin
 {
     out.setSize (0, 0);
     torq::String error;
-    auto instrument = formats.createPluginInstance (description, sampleRate, blockSize, error);
+    const bool isBuiltIn = description.pluginFormatName == BuiltInEffects::formatName;
+    std::shared_ptr<torq::AudioPluginInstance> instrument;
+    const torq::ScopeGuard destroyOnMessageThread { [&instrument, isBuiltIn]
+    {
+        if (instrument == nullptr || isBuiltIn || torq::MessageManager::existsAndIsCurrentThread())
+            return;
+        torq::MessageManager::callAsync ([doomed = std::move (instrument)] {});
+    } };
+
+    if (! OfflineRender::runOnMessageThreadForPlugin (isBuiltIn, [&]
+    {
+        auto created = formats.createPluginInstance (description, sampleRate, blockSize, error);
+        if (created != nullptr)
+        {
+            if (! state.isEmpty())
+                created->setStateInformation (state.getData(), (int) state.getSize());
+            instrument = std::move (created);
+        }
+    }))
+        return "Stopped.";
 
     if (instrument == nullptr)
         return error.isNotEmpty() ? error : description.name + " could not be created.";
-
-    if (! state.isEmpty())
-        instrument->setStateInformation (state.getData(), (int) state.getSize());
 
     return render (*instrument, phrase, sampleRate, numChannels, out, progress);
 }

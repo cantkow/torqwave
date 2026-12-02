@@ -487,6 +487,16 @@ bool TemporaryFile::overwriteTargetFileWithTemporary()
 //==============================================================================
 Thread::Thread (std::string threadName) : name (std::move (threadName)) {}
 
+namespace
+{
+    thread_local Thread* currentTqThread = nullptr;
+}
+
+Thread* Thread::getCurrentThread() noexcept
+{
+    return currentTqThread;
+}
+
 Thread::~Thread()
 {
     stopThread (4000);
@@ -501,6 +511,7 @@ void Thread::startThread (int priority)
     shouldExit.store (false, std::memory_order_release);
     running.store (true, std::memory_order_release);
     worker = std::thread ([this, priority] {
+        currentTqThread = this;
        #if defined(__APPLE__)
         pthread_setname_np (name.substr (0, 63).c_str());
         if (priority >= 4)
@@ -525,6 +536,7 @@ void Thread::startThread (int priority)
         (void) priority;
        #endif
         run();
+        currentTqThread = nullptr;
         running.store (false, std::memory_order_release);
     });
 }

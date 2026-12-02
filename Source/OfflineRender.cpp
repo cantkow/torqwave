@@ -6,6 +6,82 @@
 
 namespace OfflineRender
 {
+bool runOnMessageThreadForPlugin (bool isBuiltIn, std::function<void()> fn)
+{
+    if (! fn)
+        return true;
+
+    if (isBuiltIn || torq::MessageManager::existsAndIsCurrentThread())
+    {
+        fn();
+        return true;
+    }
+
+    struct Sync
+    {
+        std::function<void()> task;
+        std::atomic<bool> done { false };
+        std::atomic<bool> started { false };
+        std::atomic<bool> abandoned { false };
+        std::mutex mtx;
+        std::condition_variable cv;
+    };
+
+    auto sync = std::make_shared<Sync>();
+    sync->task = std::move (fn);
+
+    torq::MessageManager::callAsync ([sync]
+    {
+        bool expected = false;
+        if (sync->abandoned.load (std::memory_order_acquire)
+            || ! sync->started.compare_exchange_strong (expected, true, std::memory_order_acq_rel))
+            return;
+
+        sync->task();
+        sync->task = {};
+
+        {
+            std::lock_guard<std::mutex> lock (sync->mtx);
+            sync->done.store (true, std::memory_order_release);
+        }
+        sync->cv.notify_all();
+    });
+
+    std::unique_lock<std::mutex> lock (sync->mtx);
+    while (! sync->done.load (std::memory_order_acquire))
+    {
+        sync->cv.wait_for (lock, std::chrono::milliseconds (20));
+        if (sync->done.load (std::memory_order_acquire))
+            break;
+
+        const bool jobExit = []
+        {
+            if (auto* j = torq::ThreadPoolJob::getCurrentThreadPoolJob())
+                return j->shouldExit();
+            return false;
+        }();
+        const bool threadExit = []
+        {
+            if (auto* t = torq::Thread::getCurrentThread())
+                return t->threadShouldExit();
+            return false;
+        }();
+        if (jobExit || threadExit || tq::MessageLoop::instance().quitRequested())
+        {
+            // Only abandon if the message thread has not already started executing the task
+            // (so we never destroy stack references held by `task` while it runs).
+            if (! sync->started.load (std::memory_order_acquire))
+            {
+                sync->abandoned.store (true, std::memory_order_release);
+                if (! sync->started.load (std::memory_order_acquire))
+                    return false;
+            }
+        }
+    }
+
+    return true;
+}
+
 namespace
 {
     constexpr int blockSize = 1024;
@@ -205,20 +281,34 @@ torq::String processThroughRack (const torq::XmlElement& rackXml,
 
         PreviousName::upgrade (description);
 
-        auto plugin = formats.createPluginInstance (description, sampleRate, blockSize, error);
+        const bool isBuiltIn = description.pluginFormatName == BuiltInEffects::formatName;
+        std::unique_ptr<torq::AudioPluginInstance> plugin;
+        const bool ran = runOnMessageThreadForPlugin (isBuiltIn, [&]
+        {
+            plugin = formats.createPluginInstance (description, sampleRate, blockSize, error);
+
+            if (plugin == nullptr)
+                return;
+
+            if (auto* stateXml = slotXml.getChildByName ("STATE"))
+            {
+                torq::MemoryBlock state;
+
+                if (state.fromBase64Encoding (stateXml->getAllSubText()))
+                    plugin->setStateInformation (state.getData(), (int) state.getSize());
+            }
+        });
+
+        if (! ran)
+        {
+            error = "Cancelled.";
+            return nullptr;
+        }
 
         if (plugin == nullptr)
         {
             error = description.name + ": " + (error.isNotEmpty() ? error : torq::String ("could not be created."));
             return nullptr;
-        }
-
-        if (auto* stateXml = slotXml.getChildByName ("STATE"))
-        {
-            torq::MemoryBlock state;
-
-            if (state.fromBase64Encoding (stateXml->getAllSubText()))
-                plugin->setStateInformation (state.getData(), (int) state.getSize());
         }
 
         slots.push_back ({ std::move (plugin), description.name });
@@ -289,12 +379,16 @@ torq::String loadTrackEffects (const std::map<torq::uint32, std::unique_ptr<torq
     into.prepare (sampleRate);
     into.makeCopy = [&formats, sampleRate] (const torq::PluginDescription& d)
     {
-        torq::String error;
-        auto copy = formats.createPluginInstance (d, sampleRate, TrackEffects::maxBlock, error);
+        const bool isBuiltIn = d.pluginFormatName == BuiltInEffects::formatName;
+        std::unique_ptr<torq::AudioPluginInstance> copy;
+        runOnMessageThreadForPlugin (isBuiltIn, [&]
+        {
+            torq::String error;
+            copy = formats.createPluginInstance (d, sampleRate, TrackEffects::maxBlock, error);
 
-        if (copy != nullptr)
-            copy->setNonRealtime (true);
-
+            if (copy != nullptr)
+                copy->setNonRealtime (true);
+        });
         return copy;
     };
 
@@ -315,30 +409,42 @@ torq::String loadTrackEffects (const std::map<torq::uint32, std::unique_ptr<torq
 
             PreviousName::upgrade (description);
 
+            const bool isBuiltIn = description.pluginFormatName == BuiltInEffects::formatName;
             torq::String error;
-            auto plugin = formats.createPluginInstance (description, sampleRate, TrackEffects::maxBlock, error);
-
-            if (plugin == nullptr)
+            bool created = false;
+            const bool ran = runOnMessageThreadForPlugin (isBuiltIn, [&]
             {
+                auto plugin = formats.createPluginInstance (description, sampleRate, TrackEffects::maxBlock, error);
+
+                if (plugin == nullptr)
+                    return;
+
+                created = true;
+                // State after preparing, as the live chains are restored.
+                auto* instance = plugin.get();
+                instance->setNonRealtime (true);
+                into.add (trackId, std::move (plugin), (torq::uint32) slotXml->getIntAttribute ("id"));
+                into.setBypassed (trackId, into.getNumSlots (trackId) - 1, slotXml->getBoolAttribute ("bypassed"));
+
+                if (auto* stateXml = slotXml->getChildByName ("STATE"))
+                {
+                    torq::MemoryBlock state;
+
+                    if (state.fromBase64Encoding (stateXml->getAllSubText()))
+                        instance->setStateInformation (state.getData(), (int) state.getSize());
+                }
+
+                into.refreshCopies (*instance);
+            });
+
+            if (! ran)
+            {
+                errors.add ("Cancelled.");
+                return errors.joinIntoString ("\n");
+            }
+
+            if (! created)
                 errors.add (description.name + ": " + (error.isNotEmpty() ? error : torq::String ("could not be created.")));
-                continue;
-            }
-
-            // State after preparing, as the live chains are restored.
-            auto* instance = plugin.get();
-            instance->setNonRealtime (true);
-            into.add (trackId, std::move (plugin), (torq::uint32) slotXml->getIntAttribute ("id"));
-            into.setBypassed (trackId, into.getNumSlots (trackId) - 1, slotXml->getBoolAttribute ("bypassed"));
-
-            if (auto* stateXml = slotXml->getChildByName ("STATE"))
-            {
-                torq::MemoryBlock state;
-
-                if (state.fromBase64Encoding (stateXml->getAllSubText()))
-                    instance->setStateInformation (state.getData(), (int) state.getSize());
-            }
-
-            into.refreshCopies (*instance);
         }
     }
 

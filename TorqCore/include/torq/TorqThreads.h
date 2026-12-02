@@ -83,7 +83,14 @@ namespace torq
         [[nodiscard]] bool shouldExit() const noexcept { return exitFlag.load (std::memory_order_acquire); }
         void signalJobShouldExit() noexcept { exitFlag.store (true, std::memory_order_release); }
         [[nodiscard]] const String& getJobName() const noexcept { return jobName; }
+        [[nodiscard]] static ThreadPoolJob* getCurrentThreadPoolJob() noexcept { return currentJobSlot(); }
     private:
+        friend class ThreadPool;
+        static ThreadPoolJob*& currentJobSlot() noexcept
+        {
+            static thread_local ThreadPoolJob* current = nullptr;
+            return current;
+        }
         String jobName;
         std::atomic<bool> exitFlag { false };
     };
@@ -135,6 +142,9 @@ namespace torq
                 if (t.job && t.deleteWhenDone) delete t.job;
             }
             tasks.clear();
+            if (interruptRunning)
+                for (auto* j : activeJobs)
+                    if (j) j->signalJobShouldExit();
         }
         [[nodiscard]] int getNumJobs() const
         {
@@ -147,6 +157,7 @@ namespace torq
         mutable std::mutex mu;
         std::condition_variable cv;
         std::deque<Task> tasks;
+        std::vector<ThreadPoolJob*> activeJobs;
         std::vector<std::thread> workers;
         std::atomic<bool> stop { false };
         std::atomic<int> activeCount { 0 };
@@ -165,6 +176,7 @@ namespace torq
                             if (stop.load() && tasks.empty()) return;
                             task = std::move (tasks.front());
                             tasks.pop_front();
+                            if (task.job) activeJobs.push_back (task.job);
                         }
                         ++activeCount;
                         if (task.fn)
@@ -173,8 +185,14 @@ namespace torq
                         }
                         else if (task.job)
                         {
+                            ThreadPoolJob::currentJobSlot() = task.job;
                             while (! stop.load() && ! task.job->shouldExit()
                                    && task.job->runJob() == ThreadPoolJob::jobNeedsRunningAgain) {}
+                            ThreadPoolJob::currentJobSlot() = nullptr;
+                            {
+                                std::lock_guard<std::mutex> lock (mu);
+                                activeJobs.erase (std::remove (activeJobs.begin(), activeJobs.end(), task.job), activeJobs.end());
+                            }
                             if (task.deleteWhenDone) delete task.job;
                         }
                         --activeCount;
@@ -187,6 +205,8 @@ namespace torq
             {
                 std::lock_guard<std::mutex> lock (mu);
                 stop.store (true);
+                for (auto* j : activeJobs)
+                    if (j) j->signalJobShouldExit();
             }
             cv.notify_all();
             for (auto& w : workers) if (w.joinable()) w.join();
