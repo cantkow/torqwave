@@ -5394,7 +5394,7 @@ bool setPatternStep (SessionState& s, torq::uint32 patternId, torq::uint32 track
     ClipNote note;
     note.pitch = torq::jlimit (0, 127, pitch);
     note.start = frame;
-    note.length = torq::jmax ((torq::int64) 1, (dur * 85) / 100);
+    note.length = dur;
     note.velocity = torq::jlimit (0.05f, 1.0f, velocity);
     ch.notes.push_back (note);
     sortNotes (ch.notes);

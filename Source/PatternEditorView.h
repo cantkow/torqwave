@@ -19,6 +19,7 @@ class AudioEngine;
       expandable per-step Velocity Graph drawer, and 1-click Piano Roll (NoteEditor) with
       ghost notes from all other channels in the same pattern. */
 class PatternEditorView final : public torq::Component,
+                                public torq::DragAndDropTarget,
                                 private torq::Timer
 {
 public:
@@ -34,6 +35,15 @@ public:
     void closePianoRoll();
     bool isPianoRollOpen() const noexcept            { return pianoRollTrackId != 0; }
     torq::uint32 getPianoRollTrackId() const noexcept { return pianoRollTrackId; }
+
+    /** Collapsible pattern folds & unused-track folds in the Channel Rack composer view. */
+    void setShowAllPatterns (bool showAll);
+    bool isShowingAllPatterns() const noexcept       { return showAllPatterns; }
+    void setPatternFoldCollapsed (torq::uint32 patternId, bool collapsed);
+    bool isPatternFoldCollapsed (torq::uint32 patternId) const;
+    void setUnusedTracksExpanded (torq::uint32 patternId, bool expanded);
+    bool isUnusedTracksExpanded (torq::uint32 patternId) const;
+    int getVisibleChannelRowCount() const;
 
     /** Switches transport between PAT mode (loops active pattern) and SONG mode. */
     void setPatternPlayMode (bool patMode);
@@ -52,6 +62,13 @@ public:
     std::function<void()> onTogglePlay;
     std::function<torq::Array<torq::PluginDescription>()> getInstruments;
     std::function<void (torq::uint32 trackId, int pitch, float velocity)> onAuditionNote;
+    std::function<void (const torq::File& file, torq::uint32 patternId, torq::uint32 trackId)> onDropSequenceOnChannel;
+
+    // Accepts .tqseq drops from SequenceLibraryView onto a channel row (or onto the rack)
+    bool isInterestedInDragSource (const SourceDetails&) override;
+    void itemDragMove (const SourceDetails&) override;
+    void itemDragExit (const SourceDetails&) override;
+    void itemDropped (const SourceDetails&) override;
 
     void paint (torq::Graphics&) override;
     void resized() override;
@@ -64,8 +81,11 @@ private:
     void ensureActivePatternExists();
     void configureNoteEditor();
     void showAddInstrumentMenu();
+    void showMoreMenu();
     void showSplitMenu();
     void fillSteps (torq::uint32 trackId, int everyN);
+    void auditionStepNote (torq::uint32 trackId, int pitch, float velocity);
+    void releaseStepAudition();
     int defaultPitchForTrack (const SessionTrack&) const noexcept;
 
     AudioEngine& engine;
@@ -74,25 +94,27 @@ private:
     torq::uint32 lastSessionVersion = 0;
     int lastStepHighlight = -1;
     bool updatingControls = false;
+    bool showAllPatterns = false;
+    torq::uint32 stepAuditionTrackId = 0;
+    int stepAuditionPitch = -1;
+    double stepAuditionReleaseMs = 0.0;
 
-    // Top transport & pattern toolbar
+    // Single compact top toolbar (adapts cleanly between Channel Rack and inline Piano Roll)
+    torq::TextButton backToRackButton { "< Rack" };
+    torq::ComboBox channelBox;
+    torq::TextButton modeToggleButton { "SONG" }, playButton { "Play" };
     torq::ComboBox patternBox;
-    torq::TextButton newButton { "+ New" }, cloneButton { "Clone" }, splitButton { "Split" },
-                     placeButton { "Place" }, saveSeqButton { "Save Seq" };
+    torq::TextButton allPatternsButton { "All" }, newButton { "+ New" }, placeButton { "Place" }, moreButton { "More..." };
     torq::ComboBox barsBox, stepsBox;
     torq::Label swingLabel { {}, "Swing" };
     torq::Slider swingSlider { torq::Slider::LinearHorizontal, torq::Slider::TextBoxRight };
-    torq::TextButton patModeButton { "PAT" }, songModeButton { "SONG" }, playButton { "Play" };
-
-    // Piano Roll sub-bar (shown when editing a channel in Piano Roll)
-    torq::TextButton backToRackButton { "< Channel Rack" };
-    torq::Label pianoRollTitle;
 
     // Rack viewport + inline NoteEditor
     std::unique_ptr<RackContent> rackContent;
     torq::Viewport rackViewport;
     NoteEditor noteEditor;
     torq::TextButton addInstrumentButton { "+ Add Instrument" };
+    torq::Label hintLabel;
 
     TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PatternEditorView)
 };

@@ -277,7 +277,9 @@ private:
     void openPatternInEditor (torq::uint32 patternId);
     void placePatternAtCursor (torq::uint32 patternId);
     void savePatternToSequenceLibrary (torq::uint32 patternId);
-    void importSequenceAsPattern (const torq::File& file);
+    void importSequenceAsPattern (const torq::File& file, int placeOnPatternTrack = -1, torq::int64 placeFrame = -1);
+    void loadSequenceIntoPatternChannel (const torq::File& file, torq::uint32 patternId, torq::uint32 trackId);
+    void importMidiFilesAsPattern (const torq::StringArray& files, int patternTrackIndex, torq::int64 frame);
     void addInstrumentTrackWithDescription (const torq::PluginDescription&);
     void exportLossy();
     void askLossySettings (const torq::File&, torq::Range<torq::int64> selection);

@@ -302,6 +302,7 @@ private:
     torq::Rectangle<float> box;
     bool dragged = false;
     int heard = -1;                        // the pitch sounding through `audition`, or -1
+    double auditionReleaseMs = 0.0;        // > 0 when a click-added note's brief audition is waiting to auto-release
 
     torq::ComboBox gridBox, laneBox, swingBox, channelBox;
     torq::TextButton drumsButton { "Drums" }, scoreButton { "Score" }, exportMusicXmlButton { "MusicXML..." }, toolsButton { "Tools" };

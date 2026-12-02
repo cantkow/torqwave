@@ -8,6 +8,7 @@
 #include "../Source/SwarmGuitar.h"
 #include "../Source/PatternEditorView.h"
 #include "../Source/PatternPickerView.h"
+#include "../Source/SequenceLibraryView.h"
 #include "../Source/MultitrackView.h"
 #include "../Source/AiWorkspace.h"
 #include "../Source/Theme.h"
@@ -75,10 +76,12 @@ void runPatternEditorTests (AudioEngine& engine)
 
         const auto pat1 = SessionEdits::addPattern (s, "Main Groove", 1, 16);
         const auto patLen = s.findPattern (pat1)->lengthFrames (s.tempoMap());
+        const auto expectedStepDur = s.findPattern (pat1)->stepDuration (s.tempoMap());
         const auto stepOk = SessionEdits::setPatternStep (s, pat1, drumsId, 0, true, 36, 0.9f)
                          && SessionEdits::setPatternStep (s, pat1, drumsId, 4, true, 36, 0.8f)
                          && SessionEdits::setPatternStep (s, pat1, bassId, 0, true, 48, 0.85f)
                          && SessionEdits::setPatternStep (s, pat1, bassId, 8, true, 55, 0.85f);
+        const bool exactStepLen = s.findPattern (pat1)->findChannel (drumsId)->notes.front().length == expectedStepDur;
 
         // Place onto the Pattern Track (track 2) AND verify passing an Instrument track (0) routes cleanly to the Pattern Track!
         const auto clipA = SessionEdits::placePattern (s, pat1, 2, 0, 2);
@@ -113,8 +116,8 @@ void runPatternEditorTests (AudioEngine& engine)
                           && s.tracks[0].noteClips.size() == 1 && ! s.tracks[0].noteClips[0].isPattern()
                           && s.tracks[1].noteClips.size() == 1 && ! s.tracks[1].noteClips[0].isPattern();
 
-        check (pat1 != 0 && stepOk && clipA != 0 && clipB != 0 && routedToPatternTrack && resized && syncedLengths && uniqueOk && splitOk && unlinked && noClipB,
-               "pattern editor (Option B model): dedicated Pattern Tracks, resize sync, Make Unique, Split by Channel onto Pattern Tracks, and Unlink to Instrument tracks all work");
+        check (pat1 != 0 && stepOk && exactStepLen && clipA != 0 && clipB != 0 && routedToPatternTrack && resized && syncedLengths && uniqueOk && splitOk && unlinked && noClipB,
+               "pattern editor (Option B model): dedicated Pattern Tracks, exact full-step length, resize sync, Make Unique, Split by Channel onto Pattern Tracks, and Unlink to Instrument tracks all work");
     }
 
     // 2. XML .tqsession save/load round-trip preserves multi-channel patterns, Pattern Track flag, track-ID links, CC lanes, and placed clip patternId.
@@ -413,6 +416,76 @@ void runPatternEditorTests (AudioEngine& engine)
                    + torq::String (b512, 4) + " vs steady " + torq::String (s512, 4) + "; 256: "
                    + torq::String (b256, 4) + " vs steady " + torq::String (s256, 4) + ")");
     }
+
+    // 7. Collapsible Pattern Folds, Unused-Track Folds, All-Patterns Composer Mode, and Sequence Drop onto Channel Row.
+    {
+        SessionState s = SessionState::newEmpty (rate);
+        s.tempo = 120.0;
+        const auto t1Id = [&] { auto& t = s.addInstrumentTrack(); t.name = "Drums"; t.drumGrid = true; return t.id; }();
+        const auto t2Id = [&] { auto& t = s.addInstrumentTrack(); t.name = "Bass"; return t.id; }();
+        const auto t3Id = [&] { auto& t = s.addInstrumentTrack(); t.name = "Lead"; return t.id; }();
+
+        // Pattern 1 uses only Drums (2 tracks unused -> folded by default).
+        const auto p1 = SessionEdits::addPattern (s, "Beat A", 1, 16);
+        SessionEdits::setPatternStep (s, p1, t1Id, 0, true, 36, 0.9f);
+
+        // Pattern 2 uses Drums + Bass (1 track unused).
+        const auto p2 = SessionEdits::addPattern (s, "Chorus B", 1, 16);
+        SessionEdits::setPatternStep (s, p2, t1Id, 0, true, 36, 0.9f);
+        SessionEdits::setPatternStep (s, p2, t2Id, 4, true, 48, 0.85f);
+
+        // Pattern 3 is brand-new / empty -> shows all 3 tracks directly so user can click right away.
+        const auto p3 = SessionEdits::addPattern (s, "Empty C", 1, 16);
+
+        engine.session.reset (std::move (s), {});
+
+        PatternEditorView editor (engine);
+        editor.setBounds (0, 0, 960, 360);
+        editor.setActivePattern (p1);
+        editor.refreshNow();
+
+        const int p1ActiveOnly = editor.getVisibleChannelRowCount();          // 1 (Drums; Bass & Lead folded)
+        editor.setUnusedTracksExpanded (p1, true);
+        const int p1ExpandedUnused = editor.getVisibleChannelRowCount();      // 3
+        editor.setUnusedTracksExpanded (p1, false);
+        editor.setPatternFoldCollapsed (p1, true);
+        const int p1Collapsed = editor.getVisibleChannelRowCount();           // 0
+        editor.setPatternFoldCollapsed (p1, false);
+
+        editor.setActivePattern (p3);
+        const int p3EmptyShowsAll = editor.getVisibleChannelRowCount();       // 3 (brand-new empty pattern)
+
+        editor.setActivePattern (p1);
+        editor.setShowAllPatterns (true);
+        const int allExpanded = editor.getVisibleChannelRowCount();           // p1(1) + p2(2) + p3(3) = 6
+        editor.setPatternFoldCollapsed (p2, true);
+        const int allWithP2Collapsed = editor.getVisibleChannelRowCount();    // p1(1) + p2(0) + p3(3) = 4
+        editor.setPatternFoldCollapsed (p2, false);
+        editor.setShowAllPatterns (false);
+
+        // Sequence Library drop onto Pattern Editor channel row dispatches (file, patternId, trackId).
+        const auto fakeSeq = torq::File::getSpecialLocation (torq::File::tempDirectory).getChildFile ("test_drop.tqseq");
+        torq::File droppedFile;
+        torq::uint32 droppedPat = 0, droppedTrk = 0;
+        editor.onDropSequenceOnChannel = [&] (const torq::File& f, torq::uint32 pid, torq::uint32 tid)
+        {
+            droppedFile = f;
+            droppedPat = pid;
+            droppedTrk = tid;
+        };
+
+        const auto seqDesc = SequenceLibraryView::dragDescriptionFor (fakeSeq);
+        // Channel row 0 starts below top bar (44) + ruler (20) + margin (6) + pattern fold (30) = ~100 -> y = 116 hits Drums row.
+        torq::DragAndDropTarget::SourceDetails seqDetails (seqDesc, &editor, { 160, 116 });
+        const bool acceptsSeq = editor.isInterestedInDragSource (seqDetails);
+        editor.itemDropped (seqDetails);
+
+        check (p1ActiveOnly == 1 && p1ExpandedUnused == 3 && p1Collapsed == 0 && p3EmptyShowsAll == 3
+                   && allExpanded == 6 && allWithP2Collapsed == 4
+                   && acceptsSeq && droppedFile == fakeSeq && droppedPat == p1 && droppedTrk == t1Id
+                   && t3Id != 0,
+               "pattern editor folds & sequence drop: unused-track folding (1->3), pattern collapse (0), empty pattern shows all (3), All-patterns folds (6->4), and .tqseq drop targets exact channel");
+    }
 }
 
 void savePatternEditorSnapshots (AudioEngine& engine, const torq::File& folder)
@@ -464,5 +537,17 @@ void savePatternEditorSnapshots (AudioEngine& engine, const torq::File& folder)
 
         writeSnap (editor, "pattern-editor");
         writeSnap (picker, "pattern-picker");
+
+        editor.setBounds (0, 0, 960, 380);
+        editor.setShowAllPatterns (true);
+        editor.refreshNow();
+        writeSnap (editor, "pattern-editor-folds");
+        editor.setShowAllPatterns (false);
+        editor.setBounds (0, 0, 960, 300);
+
+        editor.openPianoRoll (bassId);
+        editor.refreshNow();
+        writeSnap (editor, "pattern-editor-roll");
+        editor.closePianoRoll();
     }
 }

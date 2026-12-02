@@ -1,4 +1,5 @@
 #include "PatternEditorView.h"
+#include "SequenceLibraryView.h"
 #include "AudioEngine.h"
 #include "Theme.h"
 #include "TrackColours.h"
@@ -14,11 +15,22 @@ namespace
             engine.session.apply (std::move (next), desc);
     }
 
-    constexpr int headerWidth = 228;
+    constexpr int headerWidth = 250;
+    constexpr int rulerHeight = 20;
+    constexpr int foldHeaderHeight = 26;
+    constexpr int unusedFoldHeight = 22;
     constexpr int rowHeight = 42;
     constexpr int velDrawerHeight = 56;
     constexpr int padGap = 3;
     constexpr int groupGap = 7;
+
+    bool patternUsesTrack (const SessionPattern& pat, torq::uint32 trackId) noexcept
+    {
+        if (const auto* ch = pat.findChannel (trackId))
+            return ! ch->notes.empty() || ! ch->lanes.empty();
+
+        return false;
+    }
 
     torq::Colour patternColour (int index)
     {
@@ -80,6 +92,19 @@ namespace
 class PatternEditorView::RackContent final : public torq::Component
 {
 public:
+    struct Item
+    {
+        enum class Kind { patternFold, unusedFold, channelRow };
+        Kind kind = Kind::channelRow;
+        torq::uint32 patternId = 0;
+        torq::uint32 trackId = 0;
+        int y = 0;
+        int h = rowHeight;
+        int count = 0;       // active track count (patternFold) or unused count (unusedFold)
+        bool expanded = true;
+        bool unused = false; // channelRow from the unused fold
+    };
+
     explicit RackContent (PatternEditorView& o) : owner (o) {}
 
     void setPlayheadStep (int step)
@@ -91,27 +116,154 @@ public:
         }
     }
 
+    void setDropHighlight (torq::uint32 patId, torq::uint32 trkId)
+    {
+        if (dropPatternId != patId || dropTrackId != trkId)
+        {
+            dropPatternId = patId;
+            dropTrackId = trkId;
+            repaint();
+        }
+    }
+
+    std::pair<torq::uint32, torq::uint32> channelAtY (int yPos) const
+    {
+        for (auto& it : items)
+            if (it.kind == Item::Kind::channelRow && yPos >= it.y && yPos < it.y + it.h)
+                return { it.patternId, it.trackId };
+
+        return { owner.activePatternId, 0u };
+    }
+
+    void setPatternCollapsed (torq::uint32 patternId, bool collapsed)
+    {
+        if (collapsed)
+            collapsedPatterns.insert (patternId);
+        else
+            collapsedPatterns.erase (patternId);
+        rebuildLayout();
+    }
+
+    bool isPatternCollapsed (torq::uint32 patternId) const
+    {
+        return collapsedPatterns.count (patternId) > 0;
+    }
+
+    void setUnusedExpanded (torq::uint32 patternId, bool expanded)
+    {
+        if (expanded)
+            expandedUnused.insert (patternId);
+        else
+            expandedUnused.erase (patternId);
+        rebuildLayout();
+    }
+
+    bool isUnusedExpanded (torq::uint32 patternId) const
+    {
+        return expandedUnused.count (patternId) > 0;
+    }
+
+    int visibleChannelRows() const
+    {
+        int n = 0;
+        for (auto& it : items)
+            if (it.kind == Item::Kind::channelRow)
+                ++n;
+        return n;
+    }
+
     void rebuildLayout()
     {
         const auto state = owner.engine.session.getState();
-        rows.clear();
+        allInstrumentTracks.clear();
+        items.clear();
 
         if (state != nullptr)
         {
             for (auto& t : state->tracks)
                 if (t.isInstrument && ! t.isBus && ! t.isControl())
-                    rows.push_back (t.id);
+                    allInstrumentTracks.push_back (t.id);
         }
 
-        int totalH = 8;
+        int y = rulerHeight + 6;
+        int maxSteps = 16;
 
-        for (auto id : rows)
-            totalH += rowHeight + (expandedVelocity.count (id) ? velDrawerHeight : 0) + 4;
+        auto appendPatternSection = [&] (const SessionPattern* pat, bool drawPatternFold)
+        {
+            const torq::uint32 patId = pat != nullptr ? pat->id : 0u;
+            if (pat != nullptr)
+                maxSteps = torq::jmax (maxSteps, pat->totalSteps());
 
-        totalH = torq::jmax (totalH + 44, (getParentComponent() != nullptr ? getParentComponent()->getHeight() : 200));
-        const auto pat = currentPattern();
-        const int steps = pat != nullptr ? pat->totalSteps() : 16;
-        const int minW = headerWidth + 16 + steps * 26 + (steps / 4) * groupGap;
+            std::vector<torq::uint32> activeTracks, unusedTracks;
+            for (auto tid : allInstrumentTracks)
+            {
+                if (pat != nullptr && patternUsesTrack (*pat, tid))
+                    activeTracks.push_back (tid);
+                else
+                    unusedTracks.push_back (tid);
+            }
+
+            const bool patExpanded = patId == 0 || collapsedPatterns.count (patId) == 0;
+
+            if (drawPatternFold && pat != nullptr)
+            {
+                items.push_back ({ Item::Kind::patternFold, patId, 0u, y, foldHeaderHeight, (int) activeTracks.size(), patExpanded, false });
+                y += foldHeaderHeight + 4;
+            }
+
+            if (! patExpanded)
+                return;
+
+            // If a pattern has no notes yet, show all instrument tracks directly so the user can
+            // start clicking steps immediately; once >= 1 track has notes, fold unused tracks!
+            const bool foldUnused = pat != nullptr && ! activeTracks.empty() && ! unusedTracks.empty();
+            const auto& shownActive = foldUnused ? activeTracks : allInstrumentTracks;
+
+            for (auto tid : shownActive)
+            {
+                const auto velKey = std::pair<torq::uint32, torq::uint32> { patId, tid };
+                const bool velOpen = expandedVelocity.count (velKey) > 0;
+                items.push_back ({ Item::Kind::channelRow, patId, tid, y, rowHeight, 0, velOpen, false });
+                y += rowHeight + 4 + (velOpen ? velDrawerHeight : 0);
+            }
+
+            if (foldUnused)
+            {
+                const bool unExpanded = expandedUnused.count (patId) > 0;
+                items.push_back ({ Item::Kind::unusedFold, patId, 0u, y, unusedFoldHeight, (int) unusedTracks.size(), unExpanded, true });
+                y += unusedFoldHeight + 4;
+
+                if (unExpanded)
+                {
+                    for (auto tid : unusedTracks)
+                    {
+                        const auto velKey = std::pair<torq::uint32, torq::uint32> { patId, tid };
+                        const bool velOpen = expandedVelocity.count (velKey) > 0;
+                        items.push_back ({ Item::Kind::channelRow, patId, tid, y, rowHeight, 0, velOpen, true });
+                        y += rowHeight + 4 + (velOpen ? velDrawerHeight : 0);
+                    }
+                }
+            }
+        };
+
+        if (state != nullptr && ! allInstrumentTracks.empty())
+        {
+            if (owner.showAllPatterns && ! state->patterns.empty())
+            {
+                for (auto& p : state->patterns)
+                    appendPatternSection (&p, true);
+            }
+            else
+            {
+                const auto* pat = state->findPattern (owner.activePatternId);
+                // Show collapsible pattern header whenever the session has patterns, so the user can
+                // fold/unfold even the active pattern cleanly.
+                appendPatternSection (pat, pat != nullptr);
+            }
+        }
+
+        const int totalH = torq::jmax (y + 44, (getParentComponent() != nullptr ? getParentComponent()->getHeight() : 200));
+        const int minW = headerWidth + 16 + maxSteps * 26 + (maxSteps / 4) * groupGap;
         setSize (torq::jmax (minW, (getParentComponent() != nullptr ? getParentComponent()->getWidth() : 600)), totalH);
         repaint();
     }
@@ -124,11 +276,11 @@ public:
         if (state == nullptr)
             return;
 
-        const auto* pat = state->findPattern (owner.activePatternId);
+        const auto* activePat = state->findPattern (owner.activePatternId);
         const auto map = state->tempoMap();
-        const int totalSteps = pat != nullptr ? pat->totalSteps() : 16;
+        const int rulerSteps = activePat != nullptr ? activePat->totalSteps() : 16;
 
-        if (rows.empty())
+        if (allInstrumentTracks.empty())
         {
             g.setColour (Theme::dimText);
             g.setFont (torq::FontOptions (13.0f));
@@ -137,42 +289,147 @@ public:
             return;
         }
 
-        int y = 6;
-
-        for (size_t ri = 0; ri < rows.size(); ++ri)
+        // Beat & bar ruler aligned directly over the step pads
         {
-            const auto trackId = rows[ri];
-            const auto* track = state->findTrack (trackId);
+            const int beatsPerBar = torq::jmax (1, state->beatsPerBar);
+            const int spb = activePat != nullptr ? activePat->stepsPerBar : 16;
+            const int stepsPerBeat = torq::jmax (1, spb / beatsPerBar);
+            g.setColour (Theme::surface.withAlpha (0.65f));
+            g.fillRect (0, 0, getWidth(), rulerHeight);
+            g.setColour (Theme::line);
+            g.fillRect (0, rulerHeight - 1, getWidth(), 1);
 
+            g.setColour (Theme::dimText);
+            g.setFont (torq::FontOptions (10.5f, torq::Font::bold));
+            g.drawText (owner.showAllPatterns ? "PATTERNS & CHANNELS" : "CHANNELS", 14, 0, headerWidth - 20, rulerHeight, torq::Justification::centredLeft);
+
+            for (int s = 0; s < rulerSteps; ++s)
+            {
+                const auto pad = stepPadRect (0, s, rulerSteps);
+                const bool isBeat = (s % stepsPerBeat) == 0;
+                const bool isBar = (s % spb) == 0;
+                const bool isNow = s == playheadStep;
+
+                if (isBeat)
+                {
+                    const int barNum = (s / spb) + 1;
+                    const int beatNum = ((s % spb) / stepsPerBeat) + 1;
+                    const torq::String lbl = (activePat != nullptr && activePat->bars > 1)
+                                               ? (beatNum == 1 ? torq::String (barNum) : (torq::String (barNum) + "." + torq::String (beatNum)))
+                                               : torq::String (beatNum);
+                    g.setColour (isNow ? Theme::brandOrange() : (isBar ? Theme::textStrong : Theme::dimText));
+                    g.setFont (torq::FontOptions (isBar ? 11.0f : 10.5f, isBar ? torq::Font::bold : torq::Font::plain));
+                    g.drawText (lbl, pad.getX(), 0, torq::jmax (pad.getWidth() + 8, 22), rulerHeight, torq::Justification::centredLeft, false);
+                }
+                else if (isNow)
+                {
+                    g.setColour (Theme::brandOrange());
+                    g.fillEllipse ((float) pad.getCentreX() - 2.5f, (float) rulerHeight * 0.5f - 2.5f, 5.0f, 5.0f);
+                }
+            }
+        }
+
+        for (const auto& item : items)
+        {
+            if (item.kind == Item::Kind::patternFold)
+            {
+                const auto* pat = state->findPattern (item.patternId);
+                if (pat == nullptr)
+                    continue;
+
+                const bool isActive = pat->id == owner.activePatternId;
+                const auto col = patternColour (pat->colour);
+                const auto bar = torq::Rectangle<int> (6, item.y, getWidth() - 12, item.h);
+                g.setColour (isActive ? Theme::surface.interpolatedWith (col, 0.14f) : Theme::surface.withAlpha (0.85f));
+                g.fillRoundedRectangle (bar.toFloat(), 4.5f);
+                g.setColour (isActive ? col.withAlpha (0.75f) : Theme::line);
+                g.drawRoundedRectangle (bar.toFloat().reduced (0.5f), 4.5f, isActive ? 1.2f : 1.0f);
+
+                g.setColour (col);
+                g.fillRoundedRectangle ((float) bar.getX() + 1.0f, (float) bar.getY() + 3.0f, 4.0f, (float) bar.getHeight() - 6.0f, 2.0f);
+
+                // Disclosure triangle
+                const auto tri = torq::Rectangle<float> ((float) bar.getX() + 12.0f, (float) bar.getCentreY() - 4.0f, 8.0f, 8.0f);
+                torq::Path p;
+                if (item.expanded)
+                    p.addTriangle (tri.getTopLeft(), tri.getTopRight(), { tri.getCentreX(), tri.getBottom() });
+                else
+                    p.addTriangle (tri.getTopLeft(), tri.getBottomLeft(), { tri.getRight(), tri.getCentreY() });
+                g.setColour (Theme::textStrong);
+                g.fillPath (p);
+
+                g.setColour (Theme::textStrong);
+                g.setFont (torq::FontOptions (12.0f, torq::Font::bold));
+                g.drawText (pat->name, bar.getX() + 26, bar.getY(), 190, bar.getHeight(), torq::Justification::centredLeft, true);
+
+                const torq::String meta = torq::String (pat->bars) + (pat->bars == 1 ? " bar  |  " : " bars  |  ")
+                                        + torq::String (item.count) + (item.count == 1 ? " active track" : " active tracks");
+                g.setColour (Theme::dimText);
+                g.setFont (torq::FontOptions (11.0f));
+                g.drawText (meta, bar.getX() + 220, bar.getY(), torq::jmax (80, bar.getWidth() - 240), bar.getHeight(), torq::Justification::centredLeft, true);
+                continue;
+            }
+
+            if (item.kind == Item::Kind::unusedFold)
+            {
+                const auto bar = torq::Rectangle<int> (16, item.y, getWidth() - 28, item.h);
+                g.setColour (Theme::inset.withAlpha (0.75f));
+                g.fillRoundedRectangle (bar.toFloat(), 4.0f);
+                g.setColour (Theme::line.withAlpha (0.75f));
+                g.drawRoundedRectangle (bar.toFloat().reduced (0.5f), 4.0f, 1.0f);
+
+                const auto tri = torq::Rectangle<float> ((float) bar.getX() + 8.0f, (float) bar.getCentreY() - 3.5f, 7.0f, 7.0f);
+                torq::Path p;
+                if (item.expanded)
+                    p.addTriangle (tri.getTopLeft(), tri.getTopRight(), { tri.getCentreX(), tri.getBottom() });
+                else
+                    p.addTriangle (tri.getTopLeft(), tri.getBottomLeft(), { tri.getRight(), tri.getCentreY() });
+                g.setColour (Theme::dimText);
+                g.fillPath (p);
+
+                g.setFont (torq::FontOptions (11.0f));
+                const torq::String lbl = (item.expanded ? "Hide unused tracks (" : "Unused tracks (")
+                                       + torq::String (item.count) + ") - click to " + (item.expanded ? "collapse" : "expand & add steps");
+                g.drawText (lbl, bar.getX() + 22, bar.getY(), bar.getWidth() - 30, bar.getHeight(), torq::Justification::centredLeft, true);
+                continue;
+            }
+
+            // Channel row
+            const auto trackId = item.trackId;
+            const auto* track = state->findTrack (trackId);
             if (track == nullptr)
                 continue;
 
+            const auto* pat = state->findPattern (item.patternId);
+            const int totalSteps = pat != nullptr ? pat->totalSteps() : 16;
             const auto* ch = pat != nullptr ? pat->findChannel (trackId) : nullptr;
             const auto chMuted = ch != nullptr && ch->muted;
             const auto trackCol = track->colour >= 0 && track->colour < (int) TrackColours::palette.size()
                                     ? torq::Colour (TrackColours::palette[(size_t) track->colour].argb)
-                                    : torq::Colour (TrackColours::palette[ri % TrackColours::palette.size()].argb);
+                                    : torq::Colour (TrackColours::palette[trackId % TrackColours::palette.size()].argb);
+            const int y = item.y;
+            const bool isDropTarget = (item.patternId == dropPatternId && trackId == dropTrackId);
 
             const auto rowRect = torq::Rectangle<int> (6, y, getWidth() - 12, rowHeight);
-            g.setColour (Theme::surface);
+            g.setColour (item.unused ? Theme::surface.withAlpha (0.62f) : Theme::surface);
             g.fillRoundedRectangle (rowRect.toFloat(), 5.0f);
-            g.setColour (Theme::line);
-            g.drawRoundedRectangle (rowRect.toFloat().reduced (0.5f), 5.0f, 1.0f);
+            g.setColour (isDropTarget ? Theme::brandOrange() : Theme::line);
+            g.drawRoundedRectangle (rowRect.toFloat().reduced (0.5f), 5.0f, isDropTarget ? 1.8f : 1.0f);
 
             // Track colour bar on left
-            g.setColour (chMuted ? trackCol.withAlpha (0.3f) : trackCol);
+            g.setColour ((chMuted || item.unused) ? trackCol.withAlpha (0.35f) : trackCol);
             g.fillRoundedRectangle ((float) rowRect.getX() + 1.0f, (float) rowRect.getY() + 3.0f, 4.0f, (float) rowRect.getHeight() - 6.0f, 2.0f);
 
             // Mute LED
             const auto led = muteLedRect (y);
-            g.setColour (chMuted ? Theme::inset : torq::Colour (0xff38d96c));
+            g.setColour (chMuted ? Theme::inset : (item.unused ? torq::Colour (0xff38d96c).withAlpha (0.45f) : torq::Colour (0xff38d96c)));
             g.fillEllipse (led.toFloat());
             g.setColour (Theme::lineStrong);
             g.drawEllipse (led.toFloat(), 1.0f);
 
             // Track name + instrument label
             const auto nameRect = nameButtonRect (y);
-            g.setColour (chMuted ? Theme::dimText : Theme::textStrong);
+            g.setColour ((chMuted || item.unused) ? Theme::dimText : Theme::textStrong);
             g.setFont (torq::FontOptions (12.5f, torq::Font::bold));
             g.drawText (track->name, nameRect.withHeight (20).translated (0, 2), torq::Justification::centredLeft, true);
 
@@ -184,18 +441,18 @@ public:
             g.setFont (torq::FontOptions (10.5f));
             g.drawText (instName, nameRect.withTrimmedTop (19), torq::Justification::centredLeft, true);
 
-            // PR / Vel / Clear mini buttons
-            drawMiniButton (g, prButtonRect (y), "PR", false, Theme::accent);
-            drawMiniButton (g, velButtonRect (y), "Vel", expandedVelocity.count (trackId) > 0, Theme::brandOrange());
+            // Roll / Drums + Vel + Clear mini buttons
+            drawMiniButton (g, prButtonRect (y), track->drumGrid ? "Drums" : "Roll", false, Theme::accent);
+            drawMiniButton (g, velButtonRect (y), "Vel", item.expanded, Theme::brandOrange());
             drawMiniButton (g, clearButtonRect (y), "x", false, Theme::dimText);
 
             // Step pads or Melodic Piano Roll preview
             const auto grid = stepGridRect (y);
             const auto melodic = pat != nullptr && channelHasMelodicNotes (ch, *pat, map);
+            const bool showPlayhead = (item.patternId == owner.activePatternId);
 
             if (melodic && pat != nullptr && ch != nullptr)
             {
-                // Sleek FL-style mini piano roll preview strip
                 g.setColour (Theme::inset);
                 g.fillRoundedRectangle (grid.toFloat(), 4.0f);
                 g.setColour (Theme::line);
@@ -210,7 +467,6 @@ public:
                 }
                 const int span = torq::jmax (12, maxP - minP + 2);
 
-                // Beat grid dividers
                 for (int s = 4; s < totalSteps; s += 4)
                 {
                     const float gx = grid.getX() + (float) grid.getWidth() * ((float) s / (float) totalSteps);
@@ -218,8 +474,7 @@ public:
                     g.drawVerticalLine ((int) gx, (float) grid.getY() + 2.0f, (float) grid.getBottom() - 2.0f);
                 }
 
-                // Playhead line
-                if (playheadStep >= 0 && playheadStep < totalSteps)
+                if (showPlayhead && playheadStep >= 0 && playheadStep < totalSteps)
                 {
                     const float px = grid.getX() + (float) grid.getWidth() * ((float) playheadStep / (float) totalSteps);
                     g.setColour (Theme::brandOrange().withAlpha (0.75f));
@@ -244,7 +499,7 @@ public:
                     const auto vel = pat != nullptr ? stepVelocityAt (ch, *pat, map, s) : std::nullopt;
                     const bool active = vel.has_value();
                     const bool altGroup = ((s / 4) & 1) == 1;
-                    const bool isNow = s == playheadStep;
+                    const bool isNow = showPlayhead && s == playheadStep;
 
                     torq::Colour fill;
                     if (active)
@@ -274,12 +529,20 @@ public:
                 }
             }
 
-            y += rowHeight + 4;
+            if (isDropTarget)
+            {
+                g.setColour (Theme::brandOrange().withAlpha (0.16f));
+                g.fillRoundedRectangle (grid.toFloat(), 4.0f);
+                g.setColour (torq::Colours::white);
+                g.setFont (torq::FontOptions (11.5f, torq::Font::bold));
+                g.drawText ("Drop sequence onto " + track->name, grid, torq::Justification::centred);
+            }
 
             // Expandable per-step Velocity Graph drawer
-            if (expandedVelocity.count (trackId) > 0)
+            if (item.expanded)
             {
-                const auto drawer = torq::Rectangle<int> (grid.getX(), y - 2, grid.getWidth(), velDrawerHeight - 2);
+                const int dy = y + rowHeight + 4;
+                const auto drawer = torq::Rectangle<int> (grid.getX(), dy - 2, grid.getWidth(), velDrawerHeight - 2);
                 g.setColour (Theme::inset);
                 g.fillRoundedRectangle (drawer.toFloat(), 4.0f);
                 g.setColour (Theme::line);
@@ -287,11 +550,11 @@ public:
 
                 g.setColour (Theme::dimText);
                 g.setFont (torq::FontOptions (10.0f));
-                g.drawText ("Velocity", torq::Rectangle<int> (16, y + 14, headerWidth - 24, 18), torq::Justification::centredRight);
+                g.drawText ("Velocity", torq::Rectangle<int> (16, dy + 14, headerWidth - 24, 18), torq::Justification::centredRight);
 
                 for (int s = 0; s < totalSteps; ++s)
                 {
-                    const auto barCol = stepPadRect (y, s, totalSteps).withY (drawer.getY() + 4).withHeight (drawer.getHeight() - 8);
+                    const auto barCol = stepPadRect (dy, s, totalSteps).withY (drawer.getY() + 4).withHeight (drawer.getHeight() - 8);
                     const auto vel = pat != nullptr ? stepVelocityAt (ch, *pat, map, s) : std::nullopt;
 
                     if (vel.has_value())
@@ -307,8 +570,6 @@ public:
                         g.fillRect (barCol.getX(), barCol.getBottom() - 2, barCol.getWidth(), 2);
                     }
                 }
-
-                y += velDrawerHeight;
             }
         }
     }
@@ -322,31 +583,58 @@ public:
         if (state == nullptr)
             return;
 
-        const auto* pat = state->findPattern (owner.activePatternId);
-        const int totalSteps = pat != nullptr ? pat->totalSteps() : 16;
-        int y = 6;
-
-        for (auto trackId : rows)
+        for (const auto& item : items)
         {
-            const auto* track = state->findTrack (trackId);
+            if (item.kind == Item::Kind::patternFold)
+            {
+                const auto bar = torq::Rectangle<int> (6, item.y, getWidth() - 12, item.h);
+                if (bar.contains (pos))
+                {
+                    owner.setActivePattern (item.patternId);
+                    setPatternCollapsed (item.patternId, ! isPatternCollapsed (item.patternId));
+                    return;
+                }
+                continue;
+            }
 
+            if (item.kind == Item::Kind::unusedFold)
+            {
+                const auto bar = torq::Rectangle<int> (16, item.y, getWidth() - 28, item.h);
+                if (bar.contains (pos))
+                {
+                    setUnusedExpanded (item.patternId, ! isUnusedExpanded (item.patternId));
+                    return;
+                }
+                continue;
+            }
+
+            const auto patId = item.patternId;
+            const auto trackId = item.trackId;
+            const auto* track = state->findTrack (trackId);
             if (track == nullptr)
                 continue;
 
+            const auto* pat = state->findPattern (patId);
+            const int totalSteps = pat != nullptr ? pat->totalSteps() : 16;
+            const int y = item.y;
             const auto rowRect = torq::Rectangle<int> (6, y, getWidth() - 12, rowHeight);
 
             if (rowRect.contains (pos))
             {
+                if (patId != 0 && patId != owner.activePatternId)
+                    owner.setActivePattern (patId);
+
                 if (muteLedRect (y).expanded (4).contains (pos))
                 {
                     owner.ensureActivePatternExists();
+                    const auto usePatId = patId != 0 ? patId : owner.activePatternId;
                     const auto sNow = owner.engine.session.getState();
-                    const auto* pNow = sNow->findPattern (owner.activePatternId);
+                    const auto* pNow = sNow->findPattern (usePatId);
                     const auto* ch = pNow != nullptr ? pNow->findChannel (trackId) : nullptr;
                     const bool nextMuted = !(ch != nullptr && ch->muted);
                     editSession (owner.engine, "Mute Pattern Channel", [&] (SessionState& s)
                     {
-                        return SessionEdits::setPatternChannelMute (s, owner.activePatternId, trackId, nextMuted);
+                        return SessionEdits::setPatternChannelMute (s, usePatId, trackId, nextMuted);
                     });
                     return;
                 }
@@ -354,16 +642,19 @@ public:
                 if (prButtonRect (y).contains (pos))
                 {
                     owner.ensureActivePatternExists();
+                    if (patId != 0)
+                        owner.setActivePattern (patId);
                     owner.openPianoRoll (trackId);
                     return;
                 }
 
                 if (velButtonRect (y).contains (pos))
                 {
-                    if (expandedVelocity.count (trackId) > 0)
-                        expandedVelocity.erase (trackId);
+                    const auto velKey = std::pair<torq::uint32, torq::uint32> { patId, trackId };
+                    if (expandedVelocity.count (velKey) > 0)
+                        expandedVelocity.erase (velKey);
                     else
-                        expandedVelocity.insert (trackId);
+                        expandedVelocity.insert (velKey);
 
                     rebuildLayout();
                     return;
@@ -371,11 +662,12 @@ public:
 
                 if (clearButtonRect (y).contains (pos))
                 {
-                    if (owner.activePatternId != 0)
+                    const auto usePatId = patId != 0 ? patId : owner.activePatternId;
+                    if (usePatId != 0)
                     {
                         editSession (owner.engine, "Clear Pattern Channel", [&] (SessionState& s)
                         {
-                            return SessionEdits::clearPatternChannel (s, owner.activePatternId, trackId);
+                            return SessionEdits::clearPatternChannel (s, usePatId, trackId);
                         });
                     }
                     return;
@@ -383,6 +675,7 @@ public:
 
                 if (nameButtonRect (y).contains (pos))
                 {
+                    const auto usePatId = patId != 0 ? patId : owner.activePatternId;
                     if (e.mods.isPopupMenu())
                     {
                         torq::PopupMenu menu;
@@ -394,8 +687,10 @@ public:
                         menu.addItem (5, "Fill Each 8 Steps");
                         menu.addSeparator();
                         menu.addItem (6, "Clear Channel");
-                        menu.showMenuAsync (torq::PopupMenu::Options(), [this, trackId] (int id)
+                        menu.showMenuAsync (torq::PopupMenu::Options(), [this, trackId, usePatId] (int id)
                         {
+                            if (usePatId != 0)
+                                owner.setActivePattern (usePatId);
                             if (id == 1) { owner.ensureActivePatternExists(); owner.openPianoRoll (trackId); }
                             else if (id == 2 && owner.onOpenTrackInstrument != nullptr) owner.onOpenTrackInstrument (trackId);
                             else if (id == 3) owner.fillSteps (trackId, 2);
@@ -424,6 +719,8 @@ public:
 
                     if (melodic && ! e.mods.isPopupMenu())
                     {
+                        if (patId != 0)
+                            owner.setActivePattern (patId);
                         owner.openPianoRoll (trackId);
                         return;
                     }
@@ -432,53 +729,53 @@ public:
                     if (step >= 0)
                     {
                         owner.ensureActivePatternExists();
+                        const auto usePatId = patId != 0 ? patId : owner.activePatternId;
                         const auto sNow = owner.engine.session.getState();
-                        const auto* pNow = sNow->findPattern (owner.activePatternId);
+                        const auto* pNow = sNow->findPattern (usePatId);
                         const auto* chNow = pNow != nullptr ? pNow->findChannel (trackId) : nullptr;
                         const bool currentlyOn = pNow != nullptr && stepVelocityAt (chNow, *pNow, sNow->tempoMap(), step).has_value();
                         const bool paintOn = e.mods.isRightButtonDown() ? false : ! currentlyOn;
 
                         dragMode = DragMode::steps;
+                        dragPatternId = usePatId;
                         dragTrackId = trackId;
                         dragPaintOn = paintOn;
                         dragLastStep = step;
 
                         editSession (owner.engine, paintOn ? "Add Pattern Step" : "Remove Pattern Step", [&] (SessionState& s)
                         {
-                            return SessionEdits::setPatternStep (s, owner.activePatternId, trackId, step, paintOn, defaultPitch, 0.85f);
+                            return SessionEdits::setPatternStep (s, usePatId, trackId, step, paintOn, defaultPitch, 0.85f);
                         });
 
-                        if (paintOn && owner.onAuditionNote != nullptr)
-                            owner.onAuditionNote (trackId, defaultPitch, 0.85f);
+                        if (paintOn)
+                            owner.auditionStepNote (trackId, defaultPitch, 0.85f);
                     }
                     return;
                 }
             }
 
-            y += rowHeight + 4;
-
-            if (expandedVelocity.count (trackId) > 0)
+            if (item.expanded)
             {
-                const auto grid = stepGridRect (y);
-                const auto drawer = torq::Rectangle<int> (grid.getX(), y - 2, grid.getWidth(), velDrawerHeight - 2);
+                const int dy = y + rowHeight + 4;
+                const auto grid = stepGridRect (dy);
+                const auto drawer = torq::Rectangle<int> (grid.getX(), dy - 2, grid.getWidth(), velDrawerHeight - 2);
 
                 if (drawer.contains (pos))
                 {
                     dragMode = DragMode::velocity;
+                    dragPatternId = patId != 0 ? patId : owner.activePatternId;
                     dragTrackId = trackId;
                     dragDrawerRect = drawer;
                     applyVelocityDrag (pos, totalSteps);
                     return;
                 }
-
-                y += velDrawerHeight;
             }
         }
     }
 
     void mouseDrag (const torq::MouseEvent& e) override
     {
-        if (dragMode == DragMode::none || owner.activePatternId == 0)
+        if (dragMode == DragMode::none || dragPatternId == 0)
             return;
 
         const auto state = owner.engine.session.getState();
@@ -486,7 +783,7 @@ public:
         if (state == nullptr)
             return;
 
-        const auto* pat = state->findPattern (owner.activePatternId);
+        const auto* pat = state->findPattern (dragPatternId);
         const int totalSteps = pat != nullptr ? pat->totalSteps() : 16;
 
         if (dragMode == DragMode::steps)
@@ -500,7 +797,7 @@ public:
                 const int pitch = track != nullptr ? owner.defaultPitchForTrack (*track) : 60;
                 editSession (owner.engine, dragPaintOn ? "Paint Pattern Step" : "Erase Pattern Step", [&] (SessionState& s)
                 {
-                    return SessionEdits::setPatternStep (s, owner.activePatternId, dragTrackId, step, dragPaintOn, pitch, 0.85f);
+                    return SessionEdits::setPatternStep (s, dragPatternId, dragTrackId, step, dragPaintOn, pitch, 0.85f);
                 });
             }
         }
@@ -526,10 +823,10 @@ private:
     }
 
     torq::Rectangle<int> muteLedRect (int y) const       { return { 16, y + rowHeight / 2 - 5, 10, 10 }; }
-    torq::Rectangle<int> nameButtonRect (int y) const    { return { 32, y + 3, 106, rowHeight - 6 }; }
-    torq::Rectangle<int> prButtonRect (int y) const      { return { 140, y + 10, 28, 22 }; }
-    torq::Rectangle<int> velButtonRect (int y) const     { return { 171, y + 10, 28, 22 }; }
-    torq::Rectangle<int> clearButtonRect (int y) const   { return { 202, y + 10, 20, 22 }; }
+    torq::Rectangle<int> nameButtonRect (int y) const    { return { 32, y + 3, 114, rowHeight - 6 }; }
+    torq::Rectangle<int> prButtonRect (int y) const      { return { 148, y + 10, 42, 22 }; }
+    torq::Rectangle<int> velButtonRect (int y) const     { return { 193, y + 10, 28, 22 }; }
+    torq::Rectangle<int> clearButtonRect (int y) const   { return { 224, y + 10, 20, 22 }; }
     torq::Rectangle<int> stepGridRect (int y) const      { return { headerWidth + 6, y + 5, torq::jmax (100, getWidth() - headerWidth - 18), rowHeight - 10 }; }
 
     torq::Rectangle<int> stepPadRect (int y, int step, int totalSteps) const
@@ -563,7 +860,7 @@ private:
         const float vel = torq::jlimit (0.05f, 1.0f, norm);
         editSession (owner.engine, "Set Step Velocity", [&] (SessionState& s)
         {
-            return SessionEdits::setPatternStepVelocity (s, owner.activePatternId, dragTrackId, step, vel);
+            return SessionEdits::setPatternStepVelocity (s, dragPatternId, dragTrackId, step, vel);
         });
     }
 
@@ -579,11 +876,17 @@ private:
     }
 
     PatternEditorView& owner;
-    std::vector<torq::uint32> rows;
-    std::set<torq::uint32> expandedVelocity;
+    std::vector<torq::uint32> allInstrumentTracks;
+    std::vector<Item> items;
+    std::set<torq::uint32> collapsedPatterns;
+    std::set<torq::uint32> expandedUnused;
+    std::set<std::pair<torq::uint32, torq::uint32>> expandedVelocity;
     int playheadStep = -1;
     DragMode dragMode = DragMode::none;
+    torq::uint32 dragPatternId = 0;
     torq::uint32 dragTrackId = 0;
+    torq::uint32 dropPatternId = 0;
+    torq::uint32 dropTrackId = 0;
     bool dragPaintOn = true;
     int dragLastStep = -1;
     torq::Rectangle<int> dragDrawerRect;
@@ -593,6 +896,37 @@ private:
 PatternEditorView::PatternEditorView (AudioEngine& e) : engine (e)
 {
     setOpaque (true);
+
+    backToRackButton.setTooltip ("Return to the Channel Rack step sequencer");
+    backToRackButton.onClick = [this] { closePianoRoll(); };
+    addChildComponent (backToRackButton);
+
+    channelBox.setTooltip ("Switch the active instrument channel without leaving Piano Roll");
+    channelBox.onChange = [this]
+    {
+        if (updatingControls)
+            return;
+
+        const auto id = (torq::uint32) channelBox.getSelectedId();
+        if (id != 0 && id != pianoRollTrackId)
+            openPianoRoll (id);
+    };
+    addChildComponent (channelBox);
+
+    addAndMakeVisible (modeToggleButton);
+    modeToggleButton.setTooltip ("Toggle PAT mode (loop this pattern) vs SONG mode (play full Multitrack arrangement)");
+    modeToggleButton.onClick = [this] { setPatternPlayMode (! isPatternPlayMode()); };
+
+    addAndMakeVisible (playButton);
+    playButton.setTooltip ("Play or stop in the selected PAT or SONG mode");
+    playButton.onClick = [this]
+    {
+        if (isPatternPlayMode())
+            ensureActivePatternExists();
+
+        if (onTogglePlay != nullptr)
+            onTogglePlay();
+    };
 
     addAndMakeVisible (patternBox);
     patternBox.setTextWhenNoChoicesAvailable ("No patterns");
@@ -606,6 +940,10 @@ PatternEditorView::PatternEditorView (AudioEngine& e) : engine (e)
         if (id != 0)
             setActivePattern (id);
     };
+
+    addAndMakeVisible (allPatternsButton);
+    allPatternsButton.setTooltip ("Show all session patterns as collapsible folds (or show only the active pattern)");
+    allPatternsButton.onClick = [this] { setShowAllPatterns (! showAllPatterns); };
 
     addAndMakeVisible (newButton);
     newButton.setTooltip ("Create a new multi-channel pattern in this session");
@@ -622,30 +960,8 @@ PatternEditorView::PatternEditorView (AudioEngine& e) : engine (e)
             setActivePattern (created);
     };
 
-    addAndMakeVisible (cloneButton);
-    cloneButton.setTooltip ("Clone the active pattern into a new independent pattern");
-    cloneButton.onClick = [this]
-    {
-        if (activePatternId == 0)
-            return;
-
-        torq::uint32 cloned = 0;
-        editSession (engine, "Clone Pattern", [&] (SessionState& s)
-        {
-            cloned = SessionEdits::clonePattern (s, activePatternId);
-            return cloned != 0;
-        });
-
-        if (cloned != 0)
-            setActivePattern (cloned);
-    };
-
-    addAndMakeVisible (splitButton);
-    splitButton.setTooltip ("Split this multi-channel pattern into one pattern per channel");
-    splitButton.onClick = [this] { showSplitMenu(); };
-
     addAndMakeVisible (placeButton);
-    placeButton.setTooltip ("Place the active pattern onto the Multitrack timeline at the cursor");
+    placeButton.setTooltip ("Place the active pattern onto a Pattern Track at the cursor");
     placeButton.onClick = [this]
     {
         ensureActivePatternExists();
@@ -653,13 +969,9 @@ PatternEditorView::PatternEditorView (AudioEngine& e) : engine (e)
             onPlacePatternAtCursor (activePatternId);
     };
 
-    addAndMakeVisible (saveSeqButton);
-    saveSeqButton.setTooltip ("Export the active pattern to your Sequence Library");
-    saveSeqButton.onClick = [this]
-    {
-        if (activePatternId != 0 && onSavePatternToLibrary != nullptr)
-            onSavePatternToLibrary (activePatternId);
-    };
+    addAndMakeVisible (moreButton);
+    moreButton.setTooltip ("Clone, Split by Channel, Save to Sequence Library, or Delete pattern");
+    moreButton.onClick = [this] { showMoreMenu(); };
 
     for (int b : { 1, 2, 4, 8 })
         barsBox.addItem (torq::String (b) + (b == 1 ? " bar" : " bars"), b);
@@ -726,30 +1038,6 @@ PatternEditorView::PatternEditorView (AudioEngine& e) : engine (e)
     };
     addAndMakeVisible (swingSlider);
 
-    addAndMakeVisible (patModeButton);
-    patModeButton.setTooltip ("PAT mode: Play loops the active pattern through the session's real instruments");
-    patModeButton.onClick = [this] { setPatternPlayMode (true); };
-
-    addAndMakeVisible (songModeButton);
-    songModeButton.setTooltip ("SONG mode: Play runs the full Multitrack arrangement");
-    songModeButton.onClick = [this] { setPatternPlayMode (false); };
-
-    addAndMakeVisible (playButton);
-    playButton.setTooltip ("Play or stop in the selected PAT or SONG mode");
-    playButton.onClick = [this]
-    {
-        if (isPatternPlayMode())
-            ensureActivePatternExists();
-
-        if (onTogglePlay != nullptr)
-            onTogglePlay();
-    };
-
-    backToRackButton.onClick = [this] { closePianoRoll(); };
-    addChildComponent (backToRackButton);
-    pianoRollTitle.setFont (torq::FontOptions (13.0f, torq::Font::bold));
-    addChildComponent (pianoRollTitle);
-
     rackContent = std::make_unique<RackContent> (*this);
     rackViewport.setViewedComponent (rackContent.get(), false);
     rackViewport.setScrollBarsShown (true, true);
@@ -758,6 +1046,11 @@ PatternEditorView::PatternEditorView (AudioEngine& e) : engine (e)
     addInstrumentButton.setTooltip ("Add a new instrument track to the session and Channel Rack");
     addInstrumentButton.onClick = [this] { showAddInstrumentMenu(); };
     addAndMakeVisible (addInstrumentButton);
+
+    hintLabel.setText ("Left-drag: paint steps   |   Right-drag: erase   |   Click Roll/Drums or melodic strip: Piano Roll", torq::dontSendNotification);
+    hintLabel.setFont (torq::FontOptions (11.0f));
+    hintLabel.setJustificationType (torq::Justification::centredLeft);
+    addAndMakeVisible (hintLabel);
 
     configureNoteEditor();
     addChildComponent (noteEditor);
@@ -769,6 +1062,7 @@ PatternEditorView::PatternEditorView (AudioEngine& e) : engine (e)
 PatternEditorView::~PatternEditorView()
 {
     stopTimer();
+    releaseStepAudition();
 }
 
 void PatternEditorView::configureNoteEditor()
@@ -893,16 +1187,27 @@ void PatternEditorView::setActivePattern (torq::uint32 patternId)
 
 void PatternEditorView::openPianoRoll (torq::uint32 trackId)
 {
+    releaseStepAudition();
     pianoRollTrackId = trackId;
     const auto s = engine.session.getState();
     const auto* pat = s != nullptr ? s->findPattern (activePatternId) : nullptr;
-    const auto* tr = s != nullptr ? s->findTrack (trackId) : nullptr;
-    pianoRollTitle.setText ((pat != nullptr ? pat->name : "Pattern") + " : " + (tr != nullptr ? tr->name : "Track"), torq::dontSendNotification);
+
+    if (pat != nullptr && s != nullptr)
+    {
+        const int beatsPerBar = torq::jmax (1, s->beatsPerBar);
+        const int div = torq::jmax (1, pat->stepsPerBar / beatsPerBar);
+        noteEditor.setGridDivision (div);
+        noteEditor.setSwing (pat->swing);
+    }
+
     rackViewport.setVisible (false);
     addInstrumentButton.setVisible (false);
+    hintLabel.setVisible (false);
     backToRackButton.setVisible (true);
-    pianoRollTitle.setVisible (true);
+    channelBox.setVisible (true);
     noteEditor.setVisible (true);
+    syncFromSession();
+    noteEditor.showAnew();
     noteEditor.refresh();
     resized();
     repaint();
@@ -915,13 +1220,86 @@ void PatternEditorView::closePianoRoll()
 
     pianoRollTrackId = 0;
     backToRackButton.setVisible (false);
-    pianoRollTitle.setVisible (false);
+    channelBox.setVisible (false);
     noteEditor.setVisible (false);
     rackViewport.setVisible (true);
     addInstrumentButton.setVisible (true);
+    hintLabel.setVisible (true);
     rackContent->rebuildLayout();
     resized();
     repaint();
+}
+
+void PatternEditorView::setShowAllPatterns (bool showAll)
+{
+    if (showAllPatterns == showAll)
+        return;
+
+    showAllPatterns = showAll;
+    syncFromSession();
+}
+
+void PatternEditorView::setPatternFoldCollapsed (torq::uint32 patternId, bool collapsed)
+{
+    if (rackContent != nullptr)
+        rackContent->setPatternCollapsed (patternId, collapsed);
+}
+
+bool PatternEditorView::isPatternFoldCollapsed (torq::uint32 patternId) const
+{
+    return rackContent != nullptr && rackContent->isPatternCollapsed (patternId);
+}
+
+void PatternEditorView::setUnusedTracksExpanded (torq::uint32 patternId, bool expanded)
+{
+    if (rackContent != nullptr)
+        rackContent->setUnusedExpanded (patternId, expanded);
+}
+
+bool PatternEditorView::isUnusedTracksExpanded (torq::uint32 patternId) const
+{
+    return rackContent != nullptr && rackContent->isUnusedExpanded (patternId);
+}
+
+int PatternEditorView::getVisibleChannelRowCount() const
+{
+    return rackContent != nullptr ? rackContent->visibleChannelRows() : 0;
+}
+
+bool PatternEditorView::isInterestedInDragSource (const SourceDetails& details)
+{
+    return ! isPianoRollOpen() && SequenceLibraryView::fileOfDrag (details.description) != torq::File();
+}
+
+void PatternEditorView::itemDragMove (const SourceDetails& details)
+{
+    if (rackContent == nullptr || isPianoRollOpen())
+        return;
+
+    const auto localInRack = rackContent->getLocalPoint (this, details.localPosition);
+    const auto [patId, trkId] = rackContent->channelAtY (localInRack.y);
+    rackContent->setDropHighlight (patId, trkId);
+}
+
+void PatternEditorView::itemDragExit (const SourceDetails&)
+{
+    if (rackContent != nullptr)
+        rackContent->setDropHighlight (0u, 0u);
+}
+
+void PatternEditorView::itemDropped (const SourceDetails& details)
+{
+    if (rackContent != nullptr)
+        rackContent->setDropHighlight (0u, 0u);
+
+    const auto file = SequenceLibraryView::fileOfDrag (details.description);
+    if (file == torq::File() || onDropSequenceOnChannel == nullptr || rackContent == nullptr)
+        return;
+
+    const auto localInRack = rackContent->getLocalPoint (this, details.localPosition);
+    const auto [patId, trkId] = rackContent->channelAtY (localInRack.y);
+    ensureActivePatternExists();
+    onDropSequenceOnChannel (file, patId != 0 ? patId : activePatternId, trkId);
 }
 
 void PatternEditorView::setPatternPlayMode (bool patMode)
@@ -1006,6 +1384,81 @@ void PatternEditorView::fillSteps (torq::uint32 trackId, int everyN)
             changed = SessionEdits::setPatternStep (s, activePatternId, trackId, step, true, pitch, 0.85f) || changed;
 
         return changed;
+    });
+}
+
+void PatternEditorView::auditionStepNote (torq::uint32 trackId, int pitch, float velocity)
+{
+    releaseStepAudition();
+
+    if (trackId == 0 || onAuditionNote == nullptr)
+        return;
+
+    onAuditionNote (trackId, pitch, velocity);
+    stepAuditionTrackId = trackId;
+    stepAuditionPitch = pitch;
+    stepAuditionReleaseMs = torq::Time::getMillisecondCounterHiRes() + 160.0;
+}
+
+void PatternEditorView::releaseStepAudition()
+{
+    if (stepAuditionPitch >= 0 && onAuditionNote != nullptr)
+        onAuditionNote (stepAuditionTrackId, stepAuditionPitch, 0.0f);
+
+    stepAuditionTrackId = 0;
+    stepAuditionPitch = -1;
+    stepAuditionReleaseMs = 0.0;
+}
+
+void PatternEditorView::showMoreMenu()
+{
+    torq::PopupMenu menu;
+    const bool hasPat = activePatternId != 0;
+    menu.addItem (1, "Clone Active Pattern", hasPat);
+    menu.addItem (2, "Split by Channel (Keep Placed Clips)", hasPat);
+    menu.addItem (3, "Split by Channel & Replace Placed Clips", hasPat);
+    menu.addSeparator();
+    menu.addItem (4, "Save Pattern to Sequence Library...", hasPat);
+    menu.addSeparator();
+    menu.addItem (5, "Delete Active Pattern", hasPat);
+
+    menu.showMenuAsync (torq::PopupMenu::Options(), [this] (int id)
+    {
+        if (id == 1 && activePatternId != 0)
+        {
+            torq::uint32 cloned = 0;
+            editSession (engine, "Clone Pattern", [&] (SessionState& s)
+            {
+                cloned = SessionEdits::clonePattern (s, activePatternId);
+                return cloned != 0;
+            });
+            if (cloned != 0)
+                setActivePattern (cloned);
+        }
+        else if ((id == 2 || id == 3) && activePatternId != 0)
+        {
+            std::vector<torq::uint32> created;
+            editSession (engine, "Split Pattern by Channel", [&] (SessionState& s)
+            {
+                created = SessionEdits::splitPatternByChannel (s, activePatternId, id == 3);
+                return ! created.empty();
+            });
+            if (! created.empty())
+                setActivePattern (created.front());
+        }
+        else if (id == 4 && activePatternId != 0 && onSavePatternToLibrary != nullptr)
+        {
+            onSavePatternToLibrary (activePatternId);
+        }
+        else if (id == 5 && activePatternId != 0)
+        {
+            const auto doomed = activePatternId;
+            editSession (engine, "Delete Pattern", [doomed] (SessionState& s)
+            {
+                return SessionEdits::removePattern (s, doomed);
+            });
+            syncFromSession();
+        }
     });
 }
 
@@ -1105,6 +1558,14 @@ void PatternEditorView::syncFromSession()
         if (activePatternId != 0)
             patternBox.setSelectedId ((int) activePatternId, torq::dontSendNotification);
 
+        channelBox.clear (torq::dontSendNotification);
+        for (auto& t : s->tracks)
+            if (t.isInstrument && ! t.isBus && ! t.isControl())
+                channelBox.addItem (t.name, (int) t.id);
+
+        if (pianoRollTrackId != 0)
+            channelBox.setSelectedId ((int) pianoRollTrackId, torq::dontSendNotification);
+
         if (const auto* pat = s->findPattern (activePatternId))
         {
             barsBox.setSelectedId (pat->bars, torq::dontSendNotification);
@@ -1115,20 +1576,21 @@ void PatternEditorView::syncFromSession()
     }
 
     const bool patMode = isPatternPlayMode();
-    patModeButton.setColour (torq::TextButton::buttonColourId, patMode ? Theme::brandOrange() : Theme::inset);
-    patModeButton.setColour (torq::TextButton::textColourOffId, patMode ? torq::Colours::white : Theme::text);
-    songModeButton.setColour (torq::TextButton::buttonColourId, ! patMode ? Theme::accent : Theme::inset);
-    songModeButton.setColour (torq::TextButton::textColourOffId, ! patMode ? torq::Colours::white : Theme::text);
+    modeToggleButton.setButtonText (patMode ? "PAT" : "SONG");
+    modeToggleButton.setColour (torq::TextButton::buttonColourId, patMode ? Theme::brandOrange() : Theme::inset);
+    modeToggleButton.setColour (torq::TextButton::textColourOffId, patMode ? torq::Colours::white : Theme::text);
+    allPatternsButton.setColour (torq::TextButton::buttonColourId, showAllPatterns ? Theme::accent : Theme::inset);
+    allPatternsButton.setColour (torq::TextButton::textColourOffId, showAllPatterns ? torq::Colours::white : Theme::text);
     swingLabel.setColour (torq::Label::textColourId, Theme::text);
     swingSlider.setColour (torq::Slider::textBoxTextColourId, Theme::text);
     swingSlider.setColour (torq::Slider::textBoxBackgroundColourId, Theme::inset);
     swingSlider.setColour (torq::Slider::textBoxOutlineColourId, Theme::line);
+    swingSlider.lookAndFeelChanged();
+    hintLabel.setColour (torq::Label::textColourId, Theme::dimText);
     playButton.setButtonText (engine.getPlayer().isPlaying() ? "Stop" : "Play");
 
     const bool hasPat = activePatternId != 0;
-    cloneButton.setEnabled (hasPat);
-    splitButton.setEnabled (hasPat);
-    saveSeqButton.setEnabled (hasPat);
+    moreButton.setEnabled (hasPat);
     barsBox.setEnabled (hasPat);
     stepsBox.setEnabled (hasPat);
     swingSlider.setEnabled (hasPat);
@@ -1146,6 +1608,10 @@ void PatternEditorView::syncFromSession()
 
 void PatternEditorView::timerCallback()
 {
+    if (stepAuditionPitch >= 0 && stepAuditionReleaseMs > 0.0
+        && torq::Time::getMillisecondCounterHiRes() >= stepAuditionReleaseMs)
+        releaseStepAudition();
+
     if (engine.session.getVersion() != lastSessionVersion)
         syncFromSession();
 
@@ -1155,8 +1621,11 @@ void PatternEditorView::timerCallback()
         playButton.setButtonText (playText);
 
     const bool patMode = isPatternPlayMode();
-    patModeButton.setColour (torq::TextButton::buttonColourId, patMode ? Theme::brandOrange() : Theme::inset);
-    songModeButton.setColour (torq::TextButton::buttonColourId, ! patMode ? Theme::accent : Theme::inset);
+    const torq::String modeText = patMode ? "PAT" : "SONG";
+    if (modeToggleButton.getButtonText() != modeText)
+        modeToggleButton.setButtonText (modeText);
+    modeToggleButton.setColour (torq::TextButton::buttonColourId, patMode ? Theme::brandOrange() : Theme::inset);
+    modeToggleButton.setColour (torq::TextButton::textColourOffId, patMode ? torq::Colours::white : Theme::text);
 
     int stepNow = -1;
 
@@ -1196,38 +1665,73 @@ void PatternEditorView::resized()
 {
     auto r = getLocalBounds();
     auto top = r.removeFromTop (36).reduced (6, 5);
+    const bool inRoll = isPianoRollOpen();
 
-    patModeButton.setBounds (top.removeFromLeft (42));
-    top.removeFromLeft (2);
-    songModeButton.setBounds (top.removeFromLeft (48));
-    top.removeFromLeft (6);
-    playButton.setBounds (top.removeFromLeft (48));
-    top.removeFromLeft (10);
+    backToRackButton.setVisible (inRoll);
+    channelBox.setVisible (inRoll);
+    allPatternsButton.setVisible (! inRoll);
+    newButton.setVisible (! inRoll);
+    moreButton.setVisible (! inRoll);
+    stepsBox.setVisible (! inRoll);
 
-    patternBox.setBounds (top.removeFromLeft (150));
-    top.removeFromLeft (4);
-    newButton.setBounds (top.removeFromLeft (52));
-    top.removeFromLeft (4);
-    cloneButton.setBounds (top.removeFromLeft (48));
-    top.removeFromLeft (4);
-    splitButton.setBounds (top.removeFromLeft (44));
-    top.removeFromLeft (4);
-    placeButton.setBounds (top.removeFromLeft (48));
-    top.removeFromLeft (4);
-    saveSeqButton.setBounds (top.removeFromLeft (66));
-    top.removeFromLeft (10);
-
-    barsBox.setBounds (top.removeFromLeft (72));
-    top.removeFromLeft (4);
-    stepsBox.setBounds (top.removeFromLeft (96));
-    top.removeFromLeft (6);
-
-    if (top.getWidth() >= 110)
+    if (inRoll)
     {
-        swingLabel.setVisible (true);
-        swingSlider.setVisible (true);
-        swingLabel.setBounds (top.removeFromLeft (42));
-        swingSlider.setBounds (top.removeFromLeft (torq::jmin (120, top.getWidth())));
+        backToRackButton.setBounds (top.removeFromLeft (64));
+        top.removeFromLeft (6);
+        channelBox.setBounds (top.removeFromLeft (150));
+        top.removeFromLeft (10);
+    }
+
+    modeToggleButton.setBounds (top.removeFromLeft (48));
+    top.removeFromLeft (4);
+    playButton.setBounds (top.removeFromLeft (46));
+    top.removeFromLeft (10);
+
+    patternBox.setBounds (top.removeFromLeft (inRoll ? 128 : 136));
+    top.removeFromLeft (4);
+
+    if (! inRoll)
+    {
+        allPatternsButton.setBounds (top.removeFromLeft (36));
+        top.removeFromLeft (4);
+        newButton.setBounds (top.removeFromLeft (52));
+        top.removeFromLeft (4);
+    }
+
+    placeButton.setBounds (top.removeFromLeft (50));
+    top.removeFromLeft (4);
+
+    if (! inRoll)
+    {
+        moreButton.setBounds (top.removeFromLeft (56));
+        top.removeFromLeft (10);
+    }
+    else
+    {
+        top.removeFromLeft (6);
+    }
+
+    barsBox.setBounds (top.removeFromLeft (70));
+
+    if (! inRoll)
+    {
+        top.removeFromLeft (4);
+        stepsBox.setBounds (top.removeFromLeft (80));
+        top.removeFromLeft (10);
+
+        if (top.getWidth() >= 164)
+        {
+            swingLabel.setVisible (true);
+            swingSlider.setVisible (true);
+            swingLabel.setBounds (top.removeFromLeft (42));
+            top.removeFromLeft (6);
+            swingSlider.setBounds (top.removeFromLeft (torq::jmin (132, top.getWidth())));
+        }
+        else
+        {
+            swingLabel.setVisible (false);
+            swingSlider.setVisible (false);
+        }
     }
     else
     {
@@ -1235,18 +1739,17 @@ void PatternEditorView::resized()
         swingSlider.setVisible (false);
     }
 
-    if (isPianoRollOpen())
+    if (inRoll)
     {
-        auto sub = r.removeFromTop (28).reduced (6, 3);
-        backToRackButton.setBounds (sub.removeFromLeft (120));
-        sub.removeFromLeft (8);
-        pianoRollTitle.setBounds (sub);
+        // Zero secondary bar: NoteEditor takes the full remaining height immediately!
         noteEditor.setBounds (r);
     }
     else
     {
-        auto bottom = r.removeFromBottom (34).reduced (8, 4);
-        addInstrumentButton.setBounds (bottom.removeFromLeft (150));
+        auto bottom = r.removeFromBottom (32).reduced (8, 4);
+        addInstrumentButton.setBounds (bottom.removeFromLeft (140));
+        bottom.removeFromLeft (10);
+        hintLabel.setBounds (bottom);
         rackViewport.setBounds (r);
         if (rackContent != nullptr)
             rackContent->rebuildLayout();

@@ -6339,7 +6339,7 @@ void MainComponent::savePatternToSequenceLibrary (torq::uint32 patternId)
     showNote ("Save Pattern to Sequence Library", "Saved \"" + savedFile.getFileName() + "\" to your Sequence Library.");
 }
 
-void MainComponent::importSequenceAsPattern (const torq::File& file)
+void MainComponent::importSequenceAsPattern (const torq::File& file, int placeOnPatternTrack, torq::int64 placeFrame)
 {
     torq::String error;
     std::vector<SequenceFile::Sequence> parts;
@@ -6375,6 +6375,11 @@ void MainComponent::importSequenceAsPattern (const torq::File& file)
         setMultitrack (true);
 
     auto next = *engine.session.getState();
+
+    if (SequenceLibrary::transposesDrops())
+        for (auto& part : parts)
+            part = SequenceFile::transposedTo (part, next.musicalKey);
+
     double maxBars = 1.0;
     for (auto& part : parts)
         maxBars = torq::jmax (maxBars, part.bars());
@@ -6387,6 +6392,7 @@ void MainComponent::importSequenceAsPattern (const torq::File& file)
     {
         // Place onto a temporary track to convert beat-ticks cleanly to session frames, then move notes into the pattern channel.
         auto& tr = next.addInstrumentTrack();
+        const auto trId = tr.id;
         tr.name = part.name.isNotEmpty() ? part.name : patName;
         tr.drumGrid = part.role.equalsIgnoreCase ("Drums");
         const auto placed = SequenceFile::place (next, part, (int) next.tracks.size() - 1, 0, true);
@@ -6395,14 +6401,28 @@ void MainComponent::importSequenceAsPattern (const torq::File& file)
         {
             auto nc = next.tracks[(size_t) where->first].noteClips[(size_t) where->second];
             next.tracks[(size_t) where->first].noteClips.erase (next.tracks[(size_t) where->first].noteClips.begin() + where->second);
-            SessionEdits::setPatternChannelNotes (next, patId, tr.id, std::move (nc.notes), std::move (nc.lanes));
+            SessionEdits::setPatternChannelNotes (next, patId, trId, std::move (nc.notes), std::move (nc.lanes));
         }
 
         if (placed.effects != nullptr)
-            voicesToLoad[tr.id] = placed.effects;
+            voicesToLoad[trId] = placed.effects;
     }
 
-    engine.session.apply (std::move (next), "Import Sequence as Pattern");
+    torq::uint32 placedClipId = 0;
+    if (placeOnPatternTrack >= 0)
+        placedClipId = SessionEdits::placePattern (next, patId, placeOnPatternTrack, torq::jmax ((torq::int64) 0, placeFrame), 1);
+
+    engine.session.apply (std::move (next), placedClipId != 0 ? "Drop Sequence onto Pattern Track" : "Import Sequence as Pattern");
+
+    if (placedClipId != 0)
+    {
+        if (engine.getPlayer().getSoloPattern() != 0)
+        {
+            engine.getPlayer().setSoloPattern (0);
+            commands.commandStatusChanged();
+        }
+        multitrack.selectNoteClip (placedClipId, false);
+    }
 
     if (! voicesToLoad.empty())
     {
@@ -6414,6 +6434,113 @@ void MainComponent::importSequenceAsPattern (const torq::File& file)
         picker->setSelectedPattern (patId, false);
     if (auto* pe = dynamic_cast<PatternEditorView*> (getPanel (Panels::patternEditor)))
         pe->setActivePattern (patId);
+}
+
+void MainComponent::loadSequenceIntoPatternChannel (const torq::File& file, torq::uint32 patternId, torq::uint32 trackId)
+{
+    if (file.hasFileExtension (SequenceKit::extension) || trackId == 0 || patternId == 0)
+    {
+        importSequenceAsPattern (file);
+        return;
+    }
+
+    torq::String error;
+    auto q = SequenceFile::load (file, error);
+    if (! q.has_value())
+    {
+        showError ("Load Sequence into Pattern Channel", error);
+        return;
+    }
+
+    auto next = *engine.session.getState();
+    const auto* pat = next.findPattern (patternId);
+    const auto* tr = next.findTrack (trackId);
+    if (pat == nullptr || tr == nullptr)
+        return;
+
+    if (SequenceLibrary::transposesDrops() && ! tr->drumGrid)
+        q = SequenceFile::transposedTo (*q, next.musicalKey);
+
+    const int neededBars = torq::jlimit (1, 16, (int) std::ceil (q->bars()));
+    if (neededBars > pat->bars)
+        SessionEdits::setPatternGrid (next, patternId, neededBars, pat->stepsPerBar, pat->swing);
+
+    // Use a scratch instrument track to convert sequence beat-ticks into exact session-frame ClipNotes.
+    auto& scratch = next.addInstrumentTrack();
+    const auto scratchIdx = (int) next.tracks.size() - 1;
+    const auto placed = SequenceFile::place (next, *q, scratchIdx, 0, true);
+    NoteClip converted;
+    if (const auto where = next.findNoteClip (placed.clipId); where.has_value())
+        converted = next.tracks[(size_t) where->first].noteClips[(size_t) where->second];
+    next.tracks.erase (next.tracks.begin() + scratchIdx);
+
+    if (SessionEdits::setPatternChannelNotes (next, patternId, trackId, std::move (converted.notes), std::move (converted.lanes)))
+        engine.session.apply (std::move (next), "Load Sequence into Pattern Channel");
+}
+
+void MainComponent::importMidiFilesAsPattern (const torq::StringArray& files, int patternTrackIndex, torq::int64 frame)
+{
+    auto next = *engine.session.getState();
+    torq::StringArray errors;
+    torq::uint32 lastPatternId = 0, lastClipId = 0;
+    const auto map = next.tempoMap();
+    const double barFrames = (double) torq::jmax ((torq::int64) 1, map.frameAtBeatPosition ((double) torq::jmax (1, next.beatsPerBar)));
+
+    for (auto& path : files)
+    {
+        const torq::File midiFile (path);
+        auto imported = MidiIn::importFile (midiFile, next.sampleRate);
+
+        if (imported.error.isNotEmpty())
+        {
+            errors.add (imported.error);
+            continue;
+        }
+
+        if (imported.clips.empty())
+            continue;
+
+        torq::int64 maxLen = 0;
+        for (auto& c : imported.clips)
+            maxLen = torq::jmax (maxLen, c.length);
+
+        const int bars = torq::jlimit (1, 16, (int) std::ceil ((double) maxLen / barFrames));
+        const auto patId = SessionEdits::addPattern (next, midiFile.getFileNameWithoutExtension(), bars, 16);
+
+        for (auto& clip : imported.clips)
+        {
+            auto& tr = next.addInstrumentTrack();
+            const auto trId = tr.id;
+            tr.name = clip.name.isNotEmpty() ? clip.name : midiFile.getFileNameWithoutExtension();
+            tr.drumGrid = clip.channel == 10;
+            SessionEdits::setPatternChannelNotes (next, patId, trId, std::move (clip.notes), std::move (clip.lanes));
+        }
+
+        const auto cid = SessionEdits::placePattern (next, patId, patternTrackIndex, torq::jmax ((torq::int64) 0, frame), 1);
+        if (cid != 0)
+        {
+            lastPatternId = patId;
+            lastClipId = cid;
+        }
+    }
+
+    if (lastClipId != 0)
+    {
+        engine.session.apply (std::move (next), "Drop MIDI onto Pattern Track");
+        if (engine.getPlayer().getSoloPattern() != 0)
+        {
+            engine.getPlayer().setSoloPattern (0);
+            commands.commandStatusChanged();
+        }
+        multitrack.selectNoteClip (lastClipId, false);
+        if (auto* picker = dynamic_cast<PatternPickerView*> (getPanel (Panels::patternPicker)))
+            picker->setSelectedPattern (lastPatternId, false);
+        if (auto* pe = dynamic_cast<PatternEditorView*> (getPanel (Panels::patternEditor)))
+            pe->setActivePattern (lastPatternId);
+    }
+
+    if (! errors.isEmpty())
+        showError ("Import MIDI onto Pattern Track", errors.joinIntoString ("\n"));
 }
 
 void MainComponent::askToAddToSequenceLibrary (torq::uint32 noteClipId)
@@ -6617,6 +6744,15 @@ void MainComponent::sendIdeaBoardToSession (const IdeaBoard& board)
 
 void MainComponent::addSequenceToSession (const torq::File& file, int track, torq::int64 frame, bool onTrack)
 {
+    // Dropping a Sequence Library item (.tqseq or .tqkit) directly onto a Pattern Track imports it
+    // as a linked SessionPattern and places it right onto that Pattern Track lane.
+    if (const auto cur = engine.session.getState();
+        cur != nullptr && torq::isPositiveAndBelow (track, (int) cur->tracks.size()) && cur->tracks[(size_t) track].takesPatternClips())
+    {
+        importSequenceAsPattern (file, track, frame);
+        return;
+    }
+
     torq::String error;
 
     // A kit: a track for each part under a folder track, wherever it is dropped.
@@ -7523,7 +7659,11 @@ torq::int64 MainComponent::addFilesToSession (const torq::StringArray& files, in
     if (! midiFiles.isEmpty())
     {
         setMultitrack (true);
-        importMidiFiles (midiFiles, frame);
+        const auto cur = engine.session.getState();
+        if (cur != nullptr && torq::isPositiveAndBelow (track, (int) cur->tracks.size()) && cur->tracks[(size_t) track].takesPatternClips())
+            importMidiFilesAsPattern (midiFiles, track, frame);
+        else
+            importMidiFiles (midiFiles, frame);
     }
 
     return firstEnd;
@@ -17095,6 +17235,10 @@ torq::Component* MainComponent::getPanel (const torq::String& id)
                 live.setTrack (trackId);
                 live.addMessage (torq::MidiMessage::noteOn (1, pitch, velocity));
             }
+        };
+        panel->onDropSequenceOnChannel = [this] (const torq::File& file, torq::uint32 patternId, torq::uint32 trackId)
+        {
+            loadSequenceIntoPatternChannel (file, patternId, trackId);
         };
         made = std::move (panel);
     }
