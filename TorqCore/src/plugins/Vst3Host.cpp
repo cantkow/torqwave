@@ -1,5 +1,6 @@
 #include "tq/AudioGraph.h"
 #include "tq/Math.h"
+#include "tq/WireFormat.h"
 
 #include <algorithm>
 #include <array>
@@ -1860,110 +1861,6 @@ namespace
             continuousSamples += numSamples;
         }
 
-        static std::string b64Encode (const std::vector<uint8_t>& in)
-        {
-            static constexpr char tbl[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-            std::string out;
-            out.reserve (((in.size() + 2) / 3) * 4);
-            size_t i = 0;
-            while (i < in.size())
-            {
-                const uint32_t a = in[i++];
-                const bool hasB = (i < in.size());
-                const uint32_t b = hasB ? in[i++] : 0u;
-                const bool hasC = (i < in.size());
-                const uint32_t c = hasC ? in[i++] : 0u;
-                const uint32_t v = (a << 16) | (b << 8) | c;
-                out.push_back (tbl[(v >> 18) & 63u]);
-                out.push_back (tbl[(v >> 12) & 63u]);
-                out.push_back (hasB ? tbl[(v >> 6) & 63u] : '=');
-                out.push_back (hasC ? tbl[v & 63u] : '=');
-            }
-            return out;
-        }
-
-        static std::vector<uint8_t> b64Decode (std::string_view in)
-        {
-            auto val = [] (unsigned char ch) -> int
-            {
-                if (ch >= 'A' && ch <= 'Z') return ch - 'A';
-                if (ch >= 'a' && ch <= 'z') return ch - 'a' + 26;
-                if (ch >= '0' && ch <= '9') return ch - '0' + 52;
-                if (ch == '+') return 62;
-                if (ch == '/') return 63;
-                return -1;
-            };
-            std::vector<uint8_t> out;
-            out.reserve ((in.size() * 3) / 4);
-            uint32_t buf = 0;
-            int bits = 0;
-            for (unsigned char ch : in)
-            {
-                if (ch == '=') break;
-                const int d = val (ch);
-                if (d < 0) continue;
-                buf = (buf << 6) | static_cast<uint32_t> (d);
-                bits += 6;
-                if (bits >= 8)
-                {
-                    bits -= 8;
-                    out.push_back (static_cast<uint8_t> ((buf >> bits) & 0xffu));
-                }
-            }
-            return out;
-        }
-
-        static bool extractXmlTagBytes (std::string_view xml, const char* tag, std::vector<uint8_t>& out)
-        {
-            const std::string open = std::string ("<") + tag + ">";
-            const std::string close = std::string ("</") + tag + ">";
-            const size_t p0 = xml.find (open);
-            if (p0 == std::string_view::npos) return false;
-            const size_t p1 = xml.find (close, p0 + open.size());
-            if (p1 == std::string_view::npos) return false;
-            out = b64Decode (xml.substr (p0 + open.size(), p1 - (p0 + open.size())));
-            return true;
-        }
-
-        static bool parseVstPreset (std::span<const uint8_t> blob, std::vector<uint8_t>& compOut, std::vector<uint8_t>& ctrlOut)
-        {
-            // Steinberg .vstpreset header: "VST3"(4) + version(4) + classID(32) + listOffset(8) = 48 bytes
-            if (blob.size() < 48 || std::memcmp (blob.data(), "VST3", 4) != 0)
-                return false;
-            int64_t listOffset = 0;
-            std::memcpy (&listOffset, blob.data() + 40, 8);
-            if (listOffset < 48 || static_cast<size_t> (listOffset) + 8 > blob.size())
-                return false;
-            if (std::memcmp (blob.data() + listOffset, "List", 4) != 0)
-                return false;
-            int32_t count = 0;
-            std::memcpy (&count, blob.data() + listOffset + 4, 4);
-            if (count <= 0 || count > 64)
-                return false;
-            size_t pos = static_cast<size_t> (listOffset) + 8;
-            bool found = false;
-            for (int32_t i = 0; i < count && pos + 20 <= blob.size(); ++i, pos += 20)
-            {
-                char id[5] {};
-                std::memcpy (id, blob.data() + pos, 4);
-                int64_t off = 0, sz = 0;
-                std::memcpy (&off, blob.data() + pos + 4, 8);
-                std::memcpy (&sz, blob.data() + pos + 12, 8);
-                if (off < 0 || sz < 0 || static_cast<size_t> (off) + static_cast<size_t> (sz) > blob.size())
-                    continue;
-                if (std::memcmp (id, "Comp", 4) == 0)
-                {
-                    compOut.assign (blob.data() + off, blob.data() + off + sz);
-                    found = true;
-                }
-                else if (std::memcmp (id, "Cont", 4) == 0)
-                {
-                    ctrlOut.assign (blob.data() + off, blob.data() + off + sz);
-                }
-            }
-            return found;
-        }
-
         std::vector<uint8_t> getState() const override
         {
             if (! component) return {};
@@ -1978,9 +1875,9 @@ namespace
                 return compStream.data;
 
             std::string xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<VST3PluginState><IComponent>";
-            xml += b64Encode (compStream.data);
+            xml += WireFormat::encodeBase64 (compStream.data);
             xml += "</IComponent><IEditController>";
-            xml += b64Encode (ctrlStream.data);
+            xml += WireFormat::encodeBase64 (ctrlStream.data);
             xml += "</IEditController></VST3PluginState>";
             return std::vector<uint8_t> (xml.begin(), xml.end());
         }
@@ -1988,53 +1885,20 @@ namespace
         bool setState (std::span<const uint8_t> blob) override
         {
             if (! component) return false;
-            std::vector<uint8_t> compBytes, ctrlBytes;
-            bool hasCtrl = false;
-
-            // 1) Steinberg .vstpreset container ("VST3" header)
-            if (parseVstPreset (blob, compBytes, ctrlBytes))
-            {
-                hasCtrl = ! ctrlBytes.empty();
-            }
-            else
-            {
-                // 2) JUCE binary XML (magic 0x21 0x32 0x43 0x56 + 4-byte length + UTF-8 XML) or plain XML <VST3PluginState>
-                std::string_view xmlView;
-                if (blob.size() > 16 && blob[0] == 0x21 && blob[1] == 0x32 && blob[2] == 0x43 && blob[3] == 0x56)
-                {
-                    size_t xmlLen = blob.size() - 8;
-                    if (xmlLen > 0 && blob[8 + xmlLen - 1] == 0) --xmlLen;
-                    xmlView = std::string_view (reinterpret_cast<const char*> (blob.data() + 8), xmlLen);
-                }
-                else if (blob.size() > 16 && (blob[0] == '<' || blob[0] == ' ' || blob[0] == '\n' || blob[0] == '\r'))
-                {
-                    xmlView = std::string_view (reinterpret_cast<const char*> (blob.data()), blob.size());
-                }
-
-                if (! xmlView.empty() && xmlView.find ("<VST3PluginState") != std::string_view::npos
-                    && extractXmlTagBytes (xmlView, "IComponent", compBytes))
-                {
-                    hasCtrl = extractXmlTagBytes (xmlView, "IEditController", ctrlBytes) && ! ctrlBytes.empty();
-                }
-                else
-                {
-                    // 3) Raw IComponent state bytes (TorqCore native or NI PCHK payload)
-                    compBytes.assign (blob.begin(), blob.end());
-                }
-            }
+            auto parts = WireFormat::unpackVst3State (blob);
 
             MemoryBStream compStream;
-            compStream.data = std::move (compBytes);
+            compStream.data = std::move (parts.component);
             const TResult res = component->setState (&compStream);
             const bool ok = (res == kResultOk || res == kResultFalse);
             if (ok && controller)
             {
                 compStream.pos = 0;
                 controller->setComponentState (&compStream);
-                if (hasCtrl)
+                if (parts.hasController)
                 {
                     MemoryBStream ctrlStream;
-                    ctrlStream.data = std::move (ctrlBytes);
+                    ctrlStream.data = std::move (parts.controller);
                     controller->setState (&ctrlStream);
                 }
                 for (auto& p : params)

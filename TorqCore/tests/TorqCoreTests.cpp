@@ -119,6 +119,37 @@ namespace
         check (tq::WireFormat::encodeBase64 (asSpan ("foob")) == "Zm9vYg==", "wire: RFC 4648 'foob'");
         auto rfcDec = tq::WireFormat::decodeBase64 ("Zm9vYmFy");
         check (rfcDec.has_value() && std::string (rfcDec->begin(), rfcDec->end()) == "foobar", "wire: RFC 4648 decode");
+
+        // VST3 state envelope unpacking: legacy JUCE VC2! binary XML + "<len>.<6-bit-LE>" tags
+        const std::vector<uint8_t> compPayload { 'C', 'c', 'n', 'K', 0, 0, 0, 0, 'F', 'B', 'C', 'h', 'P', 'r', 'd', '3' };
+        const std::vector<uint8_t> ctrlPayload { 0x10, 0x20, 0x30, 0x40, 0x50 };
+        {
+            const std::string legacyXml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?> <VST3PluginState><IComponent>"
+                + tq::WireFormat::encodeLegacyBase64 (compPayload)
+                + "</IComponent><IEditController>"
+                + tq::WireFormat::encodeLegacyBase64 (ctrlPayload)
+                + "</IEditController></VST3PluginState>";
+            const auto vc2Blob = tq::WireFormat::wrapLegacyBinaryXml (legacyXml);
+            const auto unpacked = tq::WireFormat::unpackVst3State (vc2Blob);
+            check (unpacked.component == compPayload, "wire: unpackVst3State legacy VC2! IComponent");
+            check (unpacked.hasController && unpacked.controller == ctrlPayload, "wire: unpackVst3State legacy VC2! IEditController");
+        }
+        // Plain XML <VST3PluginState> with RFC 4648 Base64 tags (TorqCore native format)
+        {
+            const std::string rfcXml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<VST3PluginState><IComponent>"
+                + tq::WireFormat::encodeBase64 (compPayload)
+                + "</IComponent><IEditController>"
+                + tq::WireFormat::encodeBase64 (ctrlPayload)
+                + "</IEditController></VST3PluginState>";
+            const auto unpacked = tq::WireFormat::unpackVst3State (asSpan (rfcXml));
+            check (unpacked.component == compPayload, "wire: unpackVst3State RFC XML IComponent");
+            check (unpacked.hasController && unpacked.controller == ctrlPayload, "wire: unpackVst3State RFC XML IEditController");
+        }
+        // Raw IComponent passthrough
+        {
+            const auto unpacked = tq::WireFormat::unpackVst3State (compPayload);
+            check (unpacked.component == compPayload && ! unpacked.hasController, "wire: unpackVst3State raw passthrough");
+        }
     }
 
     void testXmlAndRealSessionFixtures()

@@ -10043,7 +10043,8 @@ bool MultitrackView::isInterestedInDragSource (const SourceDetails& details)
 {
     return FilesPanel::rowOfDrag (details.description) >= 0
         || SequenceLibraryView::fileOfDrag (details.description) != torq::File()
-        || PatternPickerView::patternIdOfDrag (details.description) != 0;
+        || PatternPickerView::patternIdOfDrag (details.description) != 0
+        || PatternPickerView::projectPatternOfDrag (details.description).isValid();
 }
 
 void MultitrackView::itemDragMove (const SourceDetails& details)
@@ -10098,6 +10099,14 @@ void MultitrackView::itemDropped (const SourceDetails& details)
                 selectNoteClip (id, false);
             }
         }
+        return;
+    }
+
+    if (const auto projPat = PatternPickerView::projectPatternOfDrag (details.description); projPat.isValid() && onProjectPatternDropped != nullptr)
+    {
+        const auto track = trackAt (details.localPosition.y);
+        const auto frame = x < listWidth ? 0 : snappedToGrid (torq::jmax ((torq::int64) 0, frameForX ((float) x)));
+        onProjectPatternDropped (projPat.sessionFile, projPat.patternIndex, track, frame);
         return;
     }
 

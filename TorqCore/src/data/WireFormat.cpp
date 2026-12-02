@@ -219,4 +219,107 @@ std::optional<std::vector<uint8_t>> decodeBase64 (std::string_view encoded)
 
     return out;
 }
+
+Vst3StateParts unpackVst3State (std::span<const uint8_t> blob)
+{
+    Vst3StateParts result;
+
+    // 1) Steinberg .vstpreset container ("VST3"(4) + version(4) + classID(32) + listOffset(8) = 48 bytes)
+    if (blob.size() >= 48 && std::memcmp (blob.data(), "VST3", 4) == 0)
+    {
+        int64_t listOffset = 0;
+        std::memcpy (&listOffset, blob.data() + 40, 8);
+        if (listOffset >= 48 && static_cast<size_t> (listOffset) + 8 <= blob.size()
+            && std::memcmp (blob.data() + listOffset, "List", 4) == 0)
+        {
+            int32_t count = 0;
+            std::memcpy (&count, blob.data() + listOffset + 4, 4);
+            if (count > 0 && count <= 64)
+            {
+                size_t pos = static_cast<size_t> (listOffset) + 8;
+                bool foundComp = false;
+                for (int32_t i = 0; i < count && pos + 20 <= blob.size(); ++i, pos += 20)
+                {
+                    char id[5] {};
+                    std::memcpy (id, blob.data() + pos, 4);
+                    int64_t off = 0, sz = 0;
+                    std::memcpy (&off, blob.data() + pos + 4, 8);
+                    std::memcpy (&sz, blob.data() + pos + 12, 8);
+                    if (off < 0 || sz < 0 || static_cast<size_t> (off) + static_cast<size_t> (sz) > blob.size())
+                        continue;
+                    if (std::memcmp (id, "Comp", 4) == 0)
+                    {
+                        result.component.assign (blob.data() + off, blob.data() + off + sz);
+                        foundComp = true;
+                    }
+                    else if (std::memcmp (id, "Cont", 4) == 0)
+                    {
+                        result.controller.assign (blob.data() + off, blob.data() + off + sz);
+                        result.hasController = ! result.controller.empty();
+                    }
+                }
+                if (foundComp)
+                    return result;
+            }
+        }
+    }
+
+    auto extractTag = [] (std::string_view xml, const char* tag, std::vector<uint8_t>& out) -> bool
+    {
+        const std::string open = std::string ("<") + tag + ">";
+        const std::string close = std::string ("</") + tag + ">";
+        const size_t p0 = xml.find (open);
+        if (p0 == std::string_view::npos)
+            return false;
+        const size_t p1 = xml.find (close, p0 + open.size());
+        if (p1 == std::string_view::npos)
+            return false;
+
+        std::string_view payload = xml.substr (p0 + open.size(), p1 - (p0 + open.size()));
+        while (! payload.empty() && std::isspace (static_cast<unsigned char> (payload.front())))
+            payload.remove_prefix (1);
+        while (! payload.empty() && std::isspace (static_cast<unsigned char> (payload.back())))
+            payload.remove_suffix (1);
+
+        if (auto legacy = decodeLegacyBase64 (payload))
+        {
+            out = std::move (*legacy);
+            return true;
+        }
+        if (auto rfc = decodeBase64 (payload))
+        {
+            out = std::move (*rfc);
+            return true;
+        }
+        return false;
+    };
+
+    // 2) Legacy JUCE binary XML ("VC2!" LE magic 0x21324356 + 4-byte LE length + UTF-8 XML)
+    //    or plain UTF-8 XML <VST3PluginState>
+    std::string unwrappedXml;
+    std::string_view xmlView;
+    if (auto xml = unwrapLegacyBinaryXml (blob))
+    {
+        unwrappedXml = std::move (*xml);
+        xmlView = unwrappedXml;
+    }
+    else if (blob.size() > 16 && (blob[0] == '<' || blob[0] == ' ' || blob[0] == '\n' || blob[0] == '\r'))
+    {
+        xmlView = std::string_view (reinterpret_cast<const char*> (blob.data()), blob.size());
+    }
+
+    if (! xmlView.empty() && xmlView.find ("<VST3PluginState") != std::string_view::npos
+        && extractTag (xmlView, "IComponent", result.component))
+    {
+        result.hasController = extractTag (xmlView, "IEditController", result.controller)
+                            && ! result.controller.empty();
+        return result;
+    }
+
+    // 3) Raw IComponent state bytes (TorqCore native or vendor chunk passthrough)
+    result.component.assign (blob.begin(), blob.end());
+    result.controller.clear();
+    result.hasController = false;
+    return result;
+}
 }

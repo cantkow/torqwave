@@ -100,6 +100,7 @@ public:
     std::function<void (torq::uint32 patternId)> onOpenPattern;
     std::function<void (torq::uint32 patternId, torq::uint32 trackId)> onOpenPatternChannel;
     std::function<void (torq::uint32 patternId, int track, torq::int64 frame)> onPatternDropped;
+    std::function<void (const torq::File& sessionFile, int patternIndex, int track, torq::int64 frame)> onProjectPatternDropped;
     std::function<void (torq::uint32 patternId)> onSavePatternToLibrary;
     std::function<void (torq::uint32 clipId)> onQuickRenderPatternClip;
 

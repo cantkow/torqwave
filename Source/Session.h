@@ -1932,4 +1932,50 @@ namespace SessionFile
     /** Sets the track's envelopes from from's ENVELOPE children, each point's frame times
         frameScale (rounded; for envelopes made at another sample rate). */
     void readEnvelopes (SessionState&, torq::uint32 trackId, const torq::XmlElement& from, double frameScale = 1.0);
+
+    /** Lightweight summary of one <PATTERN> stored inside a .tqsession file (XML-only). */
+    struct PatternSummary
+    {
+        int index = 0;
+        torq::String name;
+        int bars = 1;
+        int activeChannels = 0;
+        int colour = -1;
+        double tempo = 120.0;
+        double sampleRate = 48000.0;
+    };
+
+    /** Full pattern + channel track voice definitions extracted from another .tqsession (XML-only). */
+    struct ExtractedPattern
+    {
+        struct Channel
+        {
+            torq::String trackName;
+            bool drumGrid = false;
+            std::vector<DrumSound> drumMap;
+            int trackColour = -1;
+            int midiChannel = 1;
+            bool muted = false;
+            std::vector<ClipNote> notes;
+            std::vector<ControllerLane> lanes;
+            std::shared_ptr<torq::XmlElement> effects;
+        };
+
+        torq::String name;
+        int bars = 1;
+        int stepsPerBar = 16;
+        double swing = 0.5;
+        int colour = -1;
+        double sampleRate = 48000.0;
+        double tempo = 120.0;
+        int beatsPerBar = 4;
+        torq::String musicalKey;
+        std::vector<Channel> channels;
+    };
+
+    /** Lists every pattern stored in a .tqsession file without loading any external audio files. */
+    std::vector<PatternSummary> listPatterns (const torq::File&);
+
+    /** Extracts one pattern (with its channel notes, lanes, and track effects) from a .tqsession file. */
+    std::optional<ExtractedPattern> extractPattern (const torq::File&, int patternIndex);
 }

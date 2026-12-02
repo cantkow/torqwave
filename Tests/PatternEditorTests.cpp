@@ -1639,6 +1639,121 @@ void runPatternEditorTests (AudioEngine& engine)
             }
         }
     }
+
+    // 25. Cross-project Pattern Library tree in PatternPickerView + SessionFile::listPatterns/extractPattern
+    {
+        const auto tmpRoot = torq::File::getSpecialLocation (torq::File::tempDirectory)
+                                 .getChildFile ("torqwave-pat-tree-" + torq::String (torq::Time::currentTimeMillis()));
+        const auto userDir = tmpRoot.getChildFile ("UserLib");
+        const auto factDir = tmpRoot.getChildFile ("FactLib");
+        const auto projFile = tmpRoot.getChildFile ("Warehouse Groove.tqsession");
+        userDir.createDirectory();
+        factDir.createDirectory();
+        const torq::ScopeGuard cleanup { [tmpRoot] { tmpRoot.deleteRecursively(); } };
+
+        // Save a user sequence under Melody/Leads and a user kit under Kits
+        SequenceFile::Sequence leadSeq;
+        leadSeq.name = "Predator Lead 01";
+        leadSeq.role = "Melody";
+        leadSeq.subRole = "Leads";
+        leadSeq.style = "Techno/Dark";
+        leadSeq.key = "A minor";
+        leadSeq.length = 3840;
+        leadSeq.notes.push_back ({ 72, 0, 240, 0.8f });
+        const auto leadsDir = userDir.getChildFile ("Melody").getChildFile ("Leads");
+        leadsDir.createDirectory();
+        SequenceFile::save (leadSeq, leadsDir.getChildFile ("Predator Lead 01.tqseq"));
+
+        SequenceFile::Sequence drumSeq;
+        drumSeq.name = "Metal Hat Loop";
+        drumSeq.role = "Drums";
+        drumSeq.subRole = "Hats & Tops";
+        drumSeq.style = "Floor/Dark Floor";
+        drumSeq.length = 3840;
+        drumSeq.notes.push_back ({ 42, 0, 120, 0.9f });
+
+        SequenceKit::Kit factKit;
+        factKit.name = "Dark Floor Kit";
+        factKit.style = "Floor/Dark Floor";
+        factKit.key = "F minor";
+        factKit.parts = { drumSeq, leadSeq };
+        const auto factKitsDir = factDir.getChildFile ("Kits");
+        factKitsDir.createDirectory();
+        SequenceKit::save (factKit, factKitsDir.getChildFile ("Dark Floor Kit.tqkit"));
+
+        const auto factDrumsDir = factDir.getChildFile ("Drums").getChildFile ("Hats & Tops");
+        factDrumsDir.createDirectory();
+        SequenceFile::save (drumSeq, factDrumsDir.getChildFile ("Metal Hat Loop.tqseq"));
+
+        // Save another .tqsession containing a multi-channel pattern with notes & drumGrid metadata
+        SessionState other = SessionState::newEmpty (48000.0);
+        other.tempo = 130.0;
+        other.musicalKey = "C minor";
+        const auto dId = [&] { auto& t = other.addInstrumentTrack(); t.name = "Kick & Hat"; t.drumGrid = true; t.colour = 1; return t.id; }();
+        const auto bId = [&] { auto& t = other.addInstrumentTrack(); t.name = "Sub Bass"; t.colour = 4; return t.id; }();
+        const auto opId = SessionEdits::addPattern (other, "Warehouse Bassline", 2, 16);
+        SessionEdits::setPatternColour (other, opId, 2);
+        SessionEdits::setPatternStep (other, opId, dId, 0, true, 36, 0.95f);
+        SessionEdits::setPatternStep (other, opId, bId, 4, true, 40, 0.85f);
+        const auto saveErr = SessionFile::save (other, projFile);
+        check (saveErr.isEmpty(), "cross-project pattern: save sample .tqsession");
+
+        const auto listed = SessionFile::listPatterns (projFile);
+        check (listed.size() == 1 && listed[0].name == "Warehouse Bassline"
+                   && listed[0].bars == 2 && listed[0].activeChannels == 2 && listed[0].colour == 2,
+               "cross-project pattern: SessionFile::listPatterns reads pattern metadata without loading audio");
+
+        const auto extracted = SessionFile::extractPattern (projFile, 0);
+        check (extracted.has_value() && extracted->name == "Warehouse Bassline"
+                   && extracted->channels.size() == 2 && extracted->channels[0].drumGrid
+                   && extracted->channels[0].trackName == "Kick & Hat" && ! extracted->channels[0].notes.empty()
+                   && extracted->channels[1].trackName == "Sub Bass" && ! extracted->channels[1].notes.empty(),
+               "cross-project pattern: SessionFile::extractPattern preserves channels, notes, and track metadata");
+
+        // Project pattern drag description round-trip
+        const auto pDrag = PatternPickerView::projectPatternDragDescriptionFor (projFile, 0);
+        const auto pRef = PatternPickerView::projectPatternOfDrag (pDrag);
+        check (pRef.isValid() && pRef.patternIndex == 0 && pRef.sessionFile == projFile,
+               "PatternPickerView: project pattern drag description round-trips cleanly");
+
+        // PatternPickerView organized tree shows My Library, Other Projects, Factory Kits, and Factory Patterns
+        PatternPickerView picker (engine);
+        picker.setBounds (0, 0, 260, 560);
+        picker.getOtherProjectFiles = [projFile]
+        {
+            torq::Array<torq::File> files;
+            files.add (projFile);
+            return files;
+        };
+        picker.setLibraryFolder (userDir);
+        picker.setFactoryFolder (factDir);
+
+        const auto rolePaths = picker.shownLibraryPaths();
+        check (rolePaths.contains ("My Library > Melody > Leads > Predator Lead 01"),
+               "PatternPickerView tree: My Library organizes user patterns by Role > Sub-Role");
+        check (rolePaths.contains ("Other Projects > Warehouse Groove > Warehouse Bassline"),
+               "PatternPickerView tree: Other Projects exposes patterns from other .tqsession files");
+        check (rolePaths.contains ("Factory Kits > Floor > Dark Floor > Dark Floor Kit"),
+               "PatternPickerView tree: Factory Kits organizes multi-part kits by Style");
+        check (rolePaths.contains ("Factory Patterns > Drums > Hats & Tops > Metal Hat Loop"),
+               "PatternPickerView tree: Factory Patterns organizes single patterns by Role > Sub-Role");
+
+        // Switch grouping to Style
+        picker.setLibraryGroup (PatternPickerView::LibraryGroup::style);
+        const auto stylePaths = picker.shownLibraryPaths();
+        check (stylePaths.contains ("My Library > Techno > Dark > Melody > Predator Lead 01"),
+               "PatternPickerView tree: Style grouping organizes My Library by Style > Sub-Style > Role");
+        check (stylePaths.contains ("Factory Patterns > Floor > Dark Floor > Drums > Metal Hat Loop"),
+               "PatternPickerView tree: Style grouping organizes Factory Patterns by Style > Sub-Style > Role");
+
+        // Live search filters across all sections
+        picker.setSearch ("Warehouse");
+        const auto searchPaths = picker.shownLibraryPaths();
+        check (searchPaths.contains ("Other Projects > Warehouse Groove > Warehouse Bassline")
+                   && ! searchPaths.contains ("Factory Kits > Floor > Dark Floor > Dark Floor Kit"),
+               "PatternPickerView tree: search narrows tree across projects and libraries");
+        picker.setSearch ({});
+    }
 }
 
 void savePatternEditorSnapshots (AudioEngine& engine, const torq::File& folder)
@@ -1675,9 +1790,32 @@ void savePatternEditorSnapshots (AudioEngine& engine, const torq::File& folder)
     editor.setSelectedChannel (bassId, false);
 
     PatternPickerView picker (engine);
-    picker.setBounds (0, 0, 240, 360);
+    picker.setBounds (0, 0, 260, 560);
     picker.setSelectedPattern (p1, false);
     picker.setBrushArmed (true, false);
+
+    // Populate a temporary demo project file so the snapshot showcases Other Projects alongside My Library + Factory tree
+    const auto snapDemoProj = folder.getChildFile ("Club Sketch.tqsession");
+    {
+        SessionState demo = SessionState::newEmpty (48000.0);
+        demo.tempo = 128.0;
+        const auto kId = [&] { auto& t = demo.addInstrumentTrack(); t.name = "909 Kit"; t.drumGrid = true; return t.id; }();
+        const auto dp1 = SessionEdits::addPattern (demo, "Club Kick & Hat", 1, 16);
+        SessionEdits::setPatternColour (demo, dp1, 1);
+        SessionEdits::setPatternStep (demo, dp1, kId, 0, true, 36, 0.95f);
+        const auto dp2 = SessionEdits::addPattern (demo, "Acid Riser", 2, 16);
+        SessionEdits::setPatternColour (demo, dp2, 4);
+        SessionEdits::setPatternStep (demo, dp2, kId, 8, true, 48, 0.85f);
+        SessionFile::save (demo, snapDemoProj);
+    }
+    const torq::ScopeGuard removeDemoProj { [snapDemoProj] { snapDemoProj.deleteFile(); } };
+    picker.getOtherProjectFiles = [snapDemoProj]
+    {
+        torq::Array<torq::File> files;
+        files.add (snapDemoProj);
+        return files;
+    };
+    picker.refreshLibrary();
 
     MultitrackView mt (engine);
     mt.setBounds (0, 0, 1100, 420);
@@ -1685,6 +1823,8 @@ void savePatternEditorSnapshots (AudioEngine& engine, const torq::File& folder)
     for (auto theme : { "Dark", "Light" })
     {
         Theme::apply (Theme::make (theme, "Blue"));
+        editor.sendLookAndFeelChange();
+        picker.sendLookAndFeelChange();
         editor.refreshNow();
         picker.refreshNow();
 

@@ -8086,4 +8086,123 @@ Loaded load (const torq::File& file, torq::AudioFormatManager& formats)
     state.tidyMaster();
     return result;
 }
+
+std::vector<PatternSummary> listPatterns (const torq::File& file)
+{
+    std::vector<PatternSummary> out;
+    if (! file.existsAsFile())
+        return out;
+
+    auto root = torq::XmlDocument::parse (file);
+    if (root == nullptr || ! root->hasTagName ("TORQWAVE_SESSION"))
+        return out;
+
+    const double rate = torq::jlimit (8000.0, 384000.0, root->getDoubleAttribute ("sampleRate", 48000.0));
+    const double tempo = torq::jlimit (20.0, 400.0, root->getDoubleAttribute ("tempo", 120.0));
+
+    int idx = 0;
+    for (auto* patXml : root->getChildWithTagNameIterator ("PATTERN"))
+    {
+        PatternSummary s;
+        s.index = idx++;
+        s.name = patXml->getStringAttribute ("name", "Pattern " + torq::String (idx));
+        s.bars = torq::jlimit (1, SessionPattern::maxBars, patXml->getIntAttribute ("bars", 1));
+        s.colour = torq::jlimit (-1, (int) TrackColours::palette.size() - 1, patXml->getIntAttribute ("colour", -1));
+        s.tempo = tempo;
+        s.sampleRate = rate;
+
+        int active = 0;
+        for (auto* chXml : patXml->getChildWithTagNameIterator ("CHANNEL"))
+        {
+            if (chXml->getBoolAttribute ("muted"))
+                continue;
+            if (chXml->getChildByName ("NOTE") != nullptr || chXml->getChildByName ("LANE") != nullptr)
+                ++active;
+        }
+        s.activeChannels = active;
+        out.push_back (std::move (s));
+    }
+    return out;
+}
+
+std::optional<ExtractedPattern> extractPattern (const torq::File& file, int patternIndex)
+{
+    if (! file.existsAsFile() || patternIndex < 0)
+        return std::nullopt;
+
+    auto root = torq::XmlDocument::parse (file);
+    if (root == nullptr || ! root->hasTagName ("TORQWAVE_SESSION"))
+        return std::nullopt;
+
+    std::vector<const torq::XmlElement*> trackXmls;
+    for (auto* trackXml : root->getChildWithTagNameIterator ("TRACK"))
+        trackXmls.push_back (trackXml);
+
+    const torq::XmlElement* patXml = nullptr;
+    int idx = 0;
+    for (auto* candidate : root->getChildWithTagNameIterator ("PATTERN"))
+    {
+        if (idx++ == patternIndex)
+        {
+            patXml = candidate;
+            break;
+        }
+    }
+    if (patXml == nullptr)
+        return std::nullopt;
+
+    ExtractedPattern out;
+    out.sampleRate = torq::jlimit (8000.0, 384000.0, root->getDoubleAttribute ("sampleRate", 48000.0));
+    out.tempo = torq::jlimit (20.0, 400.0, root->getDoubleAttribute ("tempo", 120.0));
+    out.beatsPerBar = torq::jlimit (1, 16, root->getIntAttribute ("beatsPerBar", 4));
+    out.musicalKey = root->getStringAttribute ("key");
+    out.name = patXml->getStringAttribute ("name", "Pattern " + torq::String (patternIndex + 1));
+    out.bars = torq::jlimit (1, SessionPattern::maxBars, patXml->getIntAttribute ("bars", 1));
+    out.stepsPerBar = torq::jlimit (4, 64, patXml->getIntAttribute ("stepsPerBar", 16));
+    out.swing = torq::jlimit (0.5, NoteQuantize::maxSwing, patXml->getDoubleAttribute ("swing", 0.5));
+    out.colour = torq::jlimit (-1, (int) TrackColours::palette.size() - 1, patXml->getIntAttribute ("colour", -1));
+
+    for (auto* chXml : patXml->getChildWithTagNameIterator ("CHANNEL"))
+    {
+        const int place = chXml->getIntAttribute ("track", -1);
+        if (! torq::isPositiveAndBelow (place, (int) trackXmls.size()))
+            continue;
+
+        const auto* trackXml = trackXmls[(size_t) place];
+        ExtractedPattern::Channel ch;
+        ch.trackName = trackXml->getStringAttribute ("name", "Track " + torq::String (place + 1));
+        ch.drumGrid = trackXml->getBoolAttribute ("drumGrid");
+        if (auto* mapXml = trackXml->getChildByName ("DRUMMAP"))
+            ch.drumMap = DrumSound::read (*mapXml);
+        ch.trackColour = torq::jlimit (-1, (int) TrackColours::palette.size() - 1, trackXml->getIntAttribute ("colour", -1));
+        ch.midiChannel = torq::jlimit (1, 16, chXml->getIntAttribute ("channel", 1));
+        ch.muted = chXml->getBoolAttribute ("muted");
+
+        for (auto* noteXml : chXml->getChildWithTagNameIterator ("NOTE"))
+            ch.notes.push_back ({ noteXml->getIntAttribute ("pitch"),
+                                  noteXml->getStringAttribute ("start").getLargeIntValue(),
+                                  noteXml->getStringAttribute ("length").getLargeIntValue(),
+                                  (float) noteXml->getDoubleAttribute ("velocity", 0.8),
+                                  torq::jlimit (0.0f, 1.0f, (float) noteXml->getDoubleAttribute ("probability", 1.0)),
+                                  torq::jlimit (1, 8, noteXml->getIntAttribute ("ratchets", 1)),
+                                  noteXml->getIntAttribute ("microTiming", 0) });
+
+        for (auto* laneXml : chXml->getChildWithTagNameIterator ("LANE"))
+        {
+            ControllerLane lane;
+            lane.controller = laneXml->getIntAttribute ("controller", 1);
+            for (auto* pointXml : laneXml->getChildWithTagNameIterator ("POINT"))
+                lane.envelope.points.push_back ({ pointXml->getStringAttribute ("frame").getLargeIntValue(),
+                                                  (float) pointXml->getDoubleAttribute ("value") });
+            ch.lanes.push_back (std::move (lane));
+        }
+
+        if (auto* fx = trackXml->getChildByName ("EFFECTS"))
+            ch.effects = std::make_shared<torq::XmlElement> (*fx);
+
+        out.channels.push_back (std::move (ch));
+    }
+
+    return out;
+}
 }

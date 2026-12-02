@@ -27,4 +27,18 @@ namespace tq::WireFormat
     /** Standard RFC 4648 Base64 encode/decode. */
     [[nodiscard]] std::string encodeBase64 (std::span<const uint8_t> data);
     [[nodiscard]] std::optional<std::vector<uint8_t>> decodeBase64 (std::string_view encoded);
+
+    /** Decoded IComponent + optional IEditController streams from a VST3 plugin state blob. */
+    struct Vst3StateParts
+    {
+        std::vector<uint8_t> component;
+        std::vector<uint8_t> controller;
+        bool hasController = false;
+    };
+
+    /** Unpacks a VST3 state blob into raw IComponent (and optional IEditController) bytes.
+        Supports Steinberg .vstpreset containers ("VST3" + "List"), legacy JUCE binary XML
+        envelopes ("VC2!" LE magic 0x21324356) and plain UTF-8 <VST3PluginState> XML (with either
+        legacy "<len>.<6-bit-LE>" or standard RFC 4648 Base64 tags), plus raw passthrough. */
+    [[nodiscard]] Vst3StateParts unpackVst3State (std::span<const uint8_t> blob);
 }

@@ -283,13 +283,17 @@ private:
     void showNoteClipDialog (torq::uint32 trackId, torq::uint32 clipId);
     void openPatternInEditor (torq::uint32 patternId);
     void placePatternAtCursor (torq::uint32 patternId);
-    void savePatternToSequenceLibrary (torq::uint32 patternId);
+    void savePatternToSequenceLibrary (torq::uint32 patternId, const torq::StringArray& folderPath = {});
     void quickRenderPatternClip (torq::uint32 clipId);
     void quickRenderPattern (torq::uint32 patternId);
     void exportSessionMidi();
     void exportPatternMidi (torq::uint32 patternId);
     void savePatternChannelToSequenceLibrary (torq::uint32 patternId, torq::uint32 trackId);
     void importSequenceAsPattern (const torq::File& file, int placeOnPatternTrack = -1, torq::int64 placeFrame = -1);
+    void importProjectPattern (const torq::File& sessionFile, int patternIndex, int placeOnPatternTrack = -1, torq::int64 placeFrame = -1);
+    void saveProjectPatternToLibrary (const torq::File& sessionFile, int patternIndex);
+    void ensureSequencePreview();
+    torq::Array<torq::File> collectOtherProjectFiles() const;
     void loadSequenceIntoPatternChannel (const torq::File& file, torq::uint32 patternId, torq::uint32 trackId);
     void importMidiFilesAsPattern (const torq::StringArray& files, int patternTrackIndex, torq::int64 frame);
     void addInstrumentTrackWithDescription (const torq::PluginDescription&);
