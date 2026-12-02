@@ -309,9 +309,22 @@ void runBusTests()
     // Edits.
     {
         auto e = s;
-        check (! SessionEdits::setSend (e, e.tracks[2].id, { e.tracks[3].id, 0.0f, false })
-                   && ! SessionEdits::setSend (e, e.tracks[0].id, { e.tracks[1].id, 0.0f, false }),
-               "buses: only tracks send, and only to buses");
+        auto& folder = e.addFolder();
+        auto& vca = e.addVca();
+        auto& pat = e.addPatternTrack();
+        const auto folderId = folder.id, vcaId = vca.id, patId = pat.id;
+        check (! SessionEdits::setSend (e, e.tracks[0].id, { e.tracks[1].id, 0.0f, false })
+                   && ! SessionEdits::setSend (e, e.tracks[2].id, { e.tracks[2].id, 0.0f, false })
+                   && ! SessionEdits::setSend (e, folderId, { e.tracks[2].id, 0.0f, false })
+                   && ! SessionEdits::setSend (e, vcaId, { e.tracks[2].id, 0.0f, false })
+                   && ! SessionEdits::setSend (e, patId, { e.tracks[2].id, 0.0f, false })
+                   && SessionEdits::setSend (e, e.tracks[2].id, { e.tracks[3].id, -3.0f, false })
+                   && ! SessionEdits::setSend (e, e.tracks[3].id, { e.tracks[2].id, 0.0f, false }),
+               "buses: sends target buses only; folders, VCAs, pattern tracks and cycles refused; acyclic bus-to-bus sends allowed");
+        SessionEdits::removeSend (e, e.tracks[2].id, e.tracks[3].id);
+        SessionEdits::removeTrack (e, (int) e.tracks.size() - 1);
+        SessionEdits::removeTrack (e, (int) e.tracks.size() - 1);
+        SessionEdits::removeTrack (e, (int) e.tracks.size() - 1);
 
         SessionEdits::setSend (e, e.tracks[0].id, { e.tracks[2].id, -4.0f, true });
         check (e.tracks[0].sends.size() == 1 && e.tracks[0].sends[0].gainDb == -4.0f && e.tracks[0].sends[0].preFader,
@@ -728,5 +741,324 @@ void runBusTests()
         session.undo();
         check (session.getState()->findMaster() != nullptr && torq::exactlyEqual (session.getState()->findMaster()->gainDb, 0.0f),
                "master track: undo takes back its volume and keeps it");
+    }
+
+    // Acyclic bus-to-bus sends: post-fader, pre-fader, volume automation, topological ordering,
+    // solo/mute, cycle rejection, latency compensation across block sizes, XML round-trip, and MixScenes.
+    {
+        // 1. Post-fader and pre-fader bus-to-bus sends (with Bus A pan, polarity, volume, and folder).
+        SessionState bs;
+        bs.sampleRate = rate;
+        auto& t = bs.addTrack();
+        addNoiseClip (bs, t, 2, 100, 17);
+        auto& busA = bs.addBus();
+        busA.gainDb = -6.0f;
+        busA.pan = 0.35f;
+        auto& busB = bs.addBus();
+        busB.gainDb = -2.0f;
+        busB.pan = -0.25f;
+        auto& busC = bs.addBus();
+        busC.gainDb = -3.0f;
+
+        const auto tId = bs.tracks[0].id, aId = bs.tracks[1].id, bId = bs.tracks[2].id, cId = bs.tracks[3].id;
+        const auto tDry = alone (bs, 0, 0.0f);
+
+        // Route T exclusively into Bus A; Bus A sends post-fader (-4 dB) to Bus B and pre-fader (-5 dB) to Bus C.
+        const auto r1 = SessionEdits::setTrackOutput (bs, tId, aId);
+        const auto r2 = SessionEdits::setSend (bs, aId, { bId, -4.0f, false });
+        const auto r3 = SessionEdits::setSend (bs, aId, { cId, -5.0f, true });
+
+        const auto [al, ar] = SessionMixer::panGains (0.35f, 2);
+        const auto [bl, br] = SessionMixer::panGains (-0.25f, 2);
+        const auto gA = gain (-6.0f), gB = gain (-2.0f), gC = gain (-3.0f);
+        const auto sAB = gain (-4.0f), sAC = gain (-5.0f);
+
+        torq::AudioBuffer<float> expected (2, length);
+        expected.clear();
+        // Bus A direct to mix: tDry * panA * gA
+        add (expected, tDry, al * gA, ar * gA);
+        // Bus A post-fader send to Bus B -> mix: tDry * panA * gA * sAB * panB * gB
+        add (expected, tDry, al * gA * sAB * bl * gB, ar * gA * sAB * br * gB);
+        // Bus A pre-fader send to Bus C -> mix: tDry * panA * sAC * gC (no gA)
+        add (expected, tDry, al * sAC * gC, ar * sAC * gC);
+
+        const auto wDirect = worst (play (bs, 0, length, 512, nullptr), expected);
+
+        // Reverse bus order in state.tracks ([T, C, B, A]): topological sort must yield the exact same mix.
+        auto reversed = bs;
+        std::swap (reversed.tracks[1], reversed.tracks[3]);
+        const auto wReversed = worst (play (reversed, 0, length, 137, nullptr), expected);
+
+        // Changing Bus A's gainDb must affect its direct output and post-fader send (Bus B),
+        // while leaving its pre-fader send (Bus C) completely unchanged.
+        auto quietA = bs;
+        quietA.tracks[1].gainDb = -24.0f;
+        const auto gAq = gain (-24.0f);
+        torq::AudioBuffer<float> expectedQuiet (2, length);
+        expectedQuiet.clear();
+        add (expectedQuiet, tDry, al * gAq, ar * gAq);
+        add (expectedQuiet, tDry, al * gAq * sAB * bl * gB, ar * gAq * sAB * br * gB);
+        add (expectedQuiet, tDry, al * sAC * gC, ar * sAC * gC);
+        const auto wQuiet = worst (play (quietA, 0, length, 256, nullptr), expectedQuiet);
+
+        // Volume envelope on Bus A: pre-fader send to Bus C ignores envelope, post-fader send to Bus B follows it.
+        auto envA = bs;
+        Envelope volEnv;
+        volEnv.points = { { 0, -12.0f }, { length, 0.0f } };
+        SessionEdits::setEnvelope (envA, aId, AutomationParameter::volume, volEnv);
+        torq::AudioBuffer<float> expectedEnv (2, length);
+        expectedEnv.clear();
+
+        for (int i = 0; i < length; ++i)
+        {
+            const auto eg = gain (volEnv.valueAt (i));
+            const auto sl = tDry.getSample (0, i);
+            const auto sr = tDry.getSample (1, i);
+            expectedEnv.setSample (0, i, sl * (al * eg + al * eg * sAB * bl * gB + al * sAC * gC));
+            expectedEnv.setSample (1, i, sr * (ar * eg + ar * eg * sAB * br * gB + ar * sAC * gC));
+        }
+
+        const auto wEnv = worst (play (envA, 0, length, 193, nullptr), expectedEnv);
+
+        check (r1 && r2 && r3 && wDirect < 1.0e-6f && wReversed < 1.0e-6f && wQuiet < 1.0e-6f && wEnv < 1.0e-6f,
+               "bus-to-bus sends: post-fader, pre-fader, topological bus order, and volume envelope match hand sums (worst "
+                   + torq::String (torq::jmax (torq::jmax (wDirect, wReversed), torq::jmax (wQuiet, wEnv)), 9) + ")");
+
+        // 2. Solo and mute through bus-to-bus sends.
+        auto withOther = bs;
+        auto& other = withOther.addTrack();
+        addNoiseClip (withOther, other, 2, 500, 31);
+
+        // Soloing Bus B brings Bus A and Track T (upstream via send), leaves Bus C and Other silent.
+        auto soloB = withOther;
+        soloB.tracks[2].solo = true;
+        torq::AudioBuffer<float> expSoloB (2, length);
+        expSoloB.clear();
+        add (expSoloB, tDry, al * gA, ar * gA);
+        add (expSoloB, tDry, al * gA * sAB * bl * gB, ar * gA * sAB * br * gB);
+        const auto wSoloB = worst (play (soloB, 0, length, 256, nullptr), expSoloB);
+
+        // Soloing Track T brings Bus A, Bus B, and Bus C (downstream via bus sends), leaves Other silent.
+        auto soloT = withOther;
+        soloT.tracks[0].solo = true;
+        const auto wSoloT = worst (play (soloT, 0, length, 256, nullptr), expected);
+
+        // Soloing Bus A brings Track T, Bus B, and Bus C, leaves Other silent.
+        auto soloA = withOther;
+        soloA.tracks[1].solo = true;
+        const auto wSoloA = worst (play (soloA, 0, length, 256, nullptr), expected);
+
+        // Muting Bus A silences Bus A, Bus B, and Bus C.
+        auto muteA = bs;
+        muteA.tracks[1].mute = true;
+        const auto wMuteA = play (muteA, 0, length, 256, nullptr).getMagnitude (0, length);
+
+        check (wSoloB < 1.0e-6f && wSoloT < 1.0e-6f && wSoloA < 1.0e-6f && wMuteA == 0.0f,
+               "bus-to-bus sends: solo follows upstream and downstream bus sends; muting source bus silences sends (worst "
+                   + torq::String (torq::jmax (wSoloB, torq::jmax (wSoloT, wSoloA)), 9) + ")");
+
+        // 3. Cycle rejection (self, 2-bus, 3-bus, mixed send + output combinations) and duplicateTrack.
+        {
+            SessionState cyc;
+            cyc.sampleRate = rate;
+            const auto b1 = cyc.addBus().id;
+            const auto b2 = cyc.addBus().id;
+            const auto b3 = cyc.addBus().id;
+            const auto masterId = cyc.addMaster().id;
+
+            const auto selfRefused = ! SessionEdits::setSend (cyc, b1, { b1, 0.0f, false });
+            const auto masterRefused = ! SessionEdits::setSend (cyc, b1, { masterId, 0.0f, false })
+                                       && ! SessionEdits::setSend (cyc, masterId, { b1, 0.0f, false });
+            const auto abSend = SessionEdits::setSend (cyc, b1, { b2, -3.0f, false });
+            const auto baSendRefused = ! SessionEdits::setSend (cyc, b2, { b1, 0.0f, false });
+            const auto baOutRefused = ! SessionEdits::setTrackOutput (cyc, b2, b1);
+
+            // 3-bus cycle: b1 -send-> b2 -output-> b3, then b3 -> b1 refused via both send and output.
+            const auto bcOut = SessionEdits::setTrackOutput (cyc, b2, b3);
+            const auto caSendRefused = ! SessionEdits::setSend (cyc, b3, { b1, 0.0f, false });
+            const auto caOutRefused = ! SessionEdits::setTrackOutput (cyc, b3, b1);
+
+            // Also 3-bus pure send chain: b1 -send-> b2 -send-> b3, then b3 -> b1 refused.
+            auto pureSend = cyc;
+            SessionEdits::setTrackOutput (pureSend, b2, 0);
+            const auto bcSend = SessionEdits::setSend (pureSend, b2, { b3, -2.0f, true });
+            const auto pureCaSendRefused = ! SessionEdits::setSend (pureSend, b3, { b1, 0.0f, false });
+            const auto pureCaOutRefused = ! SessionEdits::setTrackOutput (pureSend, b3, b1);
+
+            // Duplicate bus keeps its sends cleanly.
+            const auto dupId = SessionEdits::duplicateTrack (pureSend, 0);
+            const auto* dup = pureSend.findTrack (dupId);
+            const auto dupOk = dup != nullptr && dup->isBus && dup->sends.size() == 1 && dup->sends[0].busId == b2;
+
+            check (selfRefused && masterRefused && abSend && baSendRefused && baOutRefused
+                       && bcOut && caSendRefused && caOutRefused && bcSend && pureCaSendRefused && pureCaOutRefused && dupOk,
+                   "bus-to-bus sends: self, 2-bus, 3-bus, and mixed output+send cycles rejected; master rejected; duplicateTrack preserves bus sends");
+        }
+
+        // 4. Latency compensation across block sizes 512, 64, and 37 (impulse alignment + bit-identical noise).
+        {
+            // Impulse test: single unit impulse at frame 1000 on Track T -> Bus A (120 frames) -> send -> Bus B (500 frames) -> Mix,
+            // plus Bus A -> Mix directly and Track T -> Mix directly, plus Master (40 frames).
+            SessionState imp;
+            imp.sampleRate = rate;
+            auto& track = imp.addTrack();
+            torq::AudioBuffer<float> pulseBuf (2, 4000);
+            pulseBuf.clear();
+            pulseBuf.setSample (0, 1000, 1.0f);
+            pulseBuf.setSample (1, 1000, 1.0f);
+            SessionClip clip;
+            clip.id = imp.nextId++;
+            clip.audio = std::make_shared<const AudioSnapshot> (
+                2, std::vector<AudioSnapshot::Segment> { { std::make_shared<const AudioBlock> (std::move (pulseBuf)), 0, 4000 } });
+            clip.position = 0;
+            clip.length = 4000;
+            track.clips.push_back (clip);
+
+            const auto trId = imp.tracks[0].id;
+            const auto bAId = imp.addBus().id;
+            const auto bBId = imp.addBus().id;
+            const auto bCId = imp.addBus().id;
+            const auto mId = imp.addMaster().id;
+
+            // T -> Mix + T -send-> Bus A; Bus A -> Mix + Bus A -send(post)-> Bus B + Bus A -send(pre)-> Bus C; Bus B -send-> Bus C.
+            SessionEdits::setSend (imp, trId, { bAId, 0.0f, false });
+            SessionEdits::setSend (imp, bAId, { bBId, 0.0f, false });
+            SessionEdits::setSend (imp, bAId, { bCId, 0.0f, true });
+            SessionEdits::setSend (imp, bBId, { bCId, 0.0f, false });
+
+            const auto dryImpulse = play (imp, 0, 4000, 4000, nullptr);
+            // Total paths reaching mix at frame 1000: T(1) + A(1) + B(1) + A->C(1) + B->C(1) = 5.0!
+            const auto dryPeakAt1000 = dryImpulse.getSample (0, 1000);
+
+            TrackEffects impFx;
+            impFx.prepare (rate);
+            impFx.add (trId, std::make_unique<DelayPlugin> (90, 1.0f));
+            impFx.add (bAId, std::make_unique<DelayPlugin> (120, 1.0f));
+            impFx.add (bBId, std::make_unique<DelayPlugin> (500, 1.0f));
+            impFx.add (bCId, std::make_unique<DelayPlugin> (75, 1.0f));
+            impFx.add (mId, std::make_unique<DelayPlugin> (40, 1.0f));
+
+            bool alignedAll = std::abs (dryPeakAt1000 - 5.0f) < 1.0e-5f;
+
+            for (const int blockSize : { 512, 64, 37 })
+            {
+                const auto out = play (imp, 0, 4000, blockSize, &impFx);
+                alignedAll = alignedAll && same (out, dryImpulse);
+            }
+
+            // Also test broadband noise with Bus A (120) -> Bus B (500) -> Bus C (75) and priming from 2500.
+            auto latentBus = bs;
+            const auto lmId = latentBus.addMaster().id;
+            const auto lbA = latentBus.tracks[1].id, lbB = latentBus.tracks[2].id, lbC = latentBus.tracks[3].id;
+            SessionEdits::setSend (latentBus, lbB, { lbC, -6.0f, false });
+            const auto dryNoise = play (latentBus, 0, length, length, nullptr);
+
+            TrackEffects noiseFx;
+            noiseFx.prepare (rate);
+            noiseFx.add (latentBus.tracks[0].id, std::make_unique<DelayPlugin> (300, 1.0f));
+            noiseFx.add (lbA, std::make_unique<DelayPlugin> (120, 1.0f));
+            noiseFx.add (lbB, std::make_unique<DelayPlugin> (500, 1.0f));
+            noiseFx.add (lbC, std::make_unique<DelayPlugin> (75, 1.0f));
+            noiseFx.add (lmId, std::make_unique<DelayPlugin> (40, 1.0f));
+
+            const auto noise512 = same (play (latentBus, 0, length, 512, &noiseFx), dryNoise);
+            const auto noise64 = same (play (latentBus, 0, length, 64, &noiseFx), dryNoise);
+            const auto noise37 = same (play (latentBus, 0, length, 37, &noiseFx), dryNoise);
+            const auto noisePrimed = same (play (latentBus, 2500, 4000, 64, &noiseFx), slice (dryNoise, 2500, 4000));
+
+            check (alignedAll && noise512 && noise64 && noise37 && noisePrimed,
+                   "bus-to-bus sends: impulse and noise mixes with cascaded latent buses (90/120/500/75/40 frames) align bit for bit at block sizes 512, 64, 37 and after priming");
+        }
+
+        // 5. SessionFile::save / SessionFile::load round-trip (including cycle rejection on load) and MixScene recall.
+        {
+            auto noClips = bs;
+            for (auto& tr : noClips.tracks)
+                tr.clips.clear();
+
+            // Put buses in reverse order [T, C, B, A] so forward-index send resolution is exercised on load.
+            std::swap (noClips.tracks[1], noClips.tracks[3]);
+            const auto revA = noClips.tracks[3].id;
+            const auto revB = noClips.tracks[2].id;
+            const auto revC = noClips.tracks[1].id;
+
+            // Store a MixScene before saving.
+            const auto sceneId = SessionEdits::storeScene (noClips, "Bus Sends Scene");
+
+            auto dir = torq::File::createTempFile ("bussends");
+            dir.createDirectory();
+            torq::AudioFormatManager formats;
+            AudioFileIO::registerFormats (formats);
+            const auto target = dir.getChildFile ("bussends.tqsession");
+            const auto saved = SessionFile::save (noClips, target).isEmpty();
+            const auto loaded = SessionFile::load (target, formats);
+            const auto& lt = loaded.state.tracks;
+            const auto fileOk = saved && loaded.error.isEmpty() && lt.size() == 4
+                                && lt[3].isBus && lt[3].sends.size() == 2
+                                && lt[3].sends[0].busId == lt[2].id && torq::exactlyEqual (lt[3].sends[0].gainDb, -4.0f) && ! lt[3].sends[0].preFader
+                                && lt[3].sends[1].busId == lt[1].id && torq::exactlyEqual (lt[3].sends[1].gainDb, -5.0f) && lt[3].sends[1].preFader
+                                && loaded.state.scenes.size() == 1;
+
+            // Inject a cycle directly into the XML (Bus B index 2 sends back to Bus A index 3) and verify load breaks it cleanly.
+            auto xml = torq::parseXML (target);
+            bool cycleDroppedOnLoad = false;
+
+            if (xml != nullptr)
+            {
+                int trackIdx = 0;
+
+                for (auto* trackXml : xml->getChildWithTagNameIterator ("TRACK"))
+                {
+                    if (trackIdx == 2)
+                    {
+                        auto* badSend = trackXml->createNewChildElement ("SEND");
+                        badSend->setAttribute ("bus", 3);
+                        badSend->setAttribute ("gainDb", 0.0);
+                        badSend->setAttribute ("preFader", false);
+                    }
+
+                    ++trackIdx;
+                }
+
+                const auto cyclicFile = dir.getChildFile ("cyclic.tqsession");
+                xml->writeTo (cyclicFile);
+                const auto cyclicLoaded = SessionFile::load (cyclicFile, formats);
+                const auto& ct = cyclicLoaded.state.tracks;
+                // Either Bus B -> Bus A was accepted first and Bus A -> Bus B dropped, or vice versa; never a cycle!
+                const bool hasCycle = ct.size() == 4
+                                      && cyclicLoaded.state.feeds (ct[2], ct[3].id)
+                                      && cyclicLoaded.state.feeds (ct[3], ct[2].id);
+                cycleDroppedOnLoad = cyclicLoaded.error.isEmpty() && ct.size() == 4 && ! hasCycle;
+            }
+
+            dir.deleteRecursively();
+
+            // MixScene recall: mutate bus sends (even reverse them!) and recall the stored scene.
+            auto recalled = noClips;
+            SessionEdits::removeSend (recalled, revA, revB);
+            SessionEdits::removeSend (recalled, revA, revC);
+            SessionEdits::setSend (recalled, revB, { revA, -1.0f, false });   // reversed send before recall
+            const auto recalledOk = SessionEdits::recallScene (recalled, sceneId);
+            const auto* busAAfter = recalled.findTrack (revA);
+            const auto* busBAfter = recalled.findTrack (revB);
+            const auto sceneRestored = recalledOk && ! SessionEdits::recallScene (recalled, sceneId)
+                                       && busAAfter != nullptr && busBAfter != nullptr
+                                       && busBAfter->sends.empty()
+                                       && busAAfter->sends.size() == 2
+                                       && busAAfter->sends[0].busId == revB && ! busAAfter->sends[0].preFader
+                                       && busAAfter->sends[1].busId == revC && busAAfter->sends[1].preFader;
+
+            // If Bus B's outputBusId was later routed to Bus A (not stored by MixScene), recall must not form a cycle.
+            auto rerouted = noClips;
+            SessionEdits::removeSend (rerouted, revA, revB);
+            SessionEdits::setTrackOutput (rerouted, revB, revA);
+            SessionEdits::recallScene (rerouted, sceneId);
+            const auto sceneAcyclic = ! rerouted.feeds (*rerouted.findTrack (revA), revB)
+                                      && rerouted.findTrack (revA)->sends.size() == 1
+                                      && rerouted.findTrack (revA)->sends[0].busId == revC;
+
+            check (fileOk && cycleDroppedOnLoad && sceneRestored && sceneAcyclic,
+                   "bus-to-bus sends: XML save/load round-trip preserves bus sends and drops cycles on load; MixScene recalls bus sends acyclically");
+        }
     }
 }

@@ -13,21 +13,22 @@
     its live input, no instrument) is panned with a constant-power law (-3 dB each side at the
     centre, so a mono clip at the centre plays at -3 dB each side, as before); a track with any
     stereo source by balance, so the centre leaves it as it is. Its sends take the signal before
-    the volume (pre-fader) or after it, to buses, which play it through their effects, volume and
-    pan (balance) into the mix. A track whose output is a bus goes there, after its volume, in
-    place of the mix; so does a bus whose output is another bus. Each bus is mixed before the
-    buses it plays into.
+    the volume (pre-fader) or after it, to buses, which play it through their effects, polarity,
+    pan (balance) and volume into the mix or into another bus (its output). Buses may also send
+    acyclically to other buses (pre-fader after their effects, polarity and pan, or post-fader
+    after their volume, VCA and folder gain). Each bus is mixed before every bus it plays or
+    sends into.
 
-    A volume or pan envelope takes over from the setting, sample by sample: a track's pan and
-    volume envelopes where its pan and volume are applied (after its effects, so pre-fader sends
-    don't follow the volume), and a bus's at its output.
+    A volume or pan envelope takes over from the setting, sample by sample: a track's or bus's pan
+    and volume envelopes where its pan and volume are applied (after its effects, so pre-fader
+    sends don't follow the volume).
     Envelopes on effect parameters are followed by the effects themselves (Inserts), given the
     session frame of the audio they process.
 
     Effects delay what passes through them. A track is read ahead by its effects' latency plus
-    the most latency of the paths it feeds (a bus's own, and that of the buses its output goes
-    through on the way to the mix), and each of its outputs is held back by what that path
-    lacks, so everything lines up without delaying the mix.
+    the most latency of the paths it feeds (a bus's own, and that of the buses its output and
+    sends go through on the way to the mix), and each track's and bus's outputs and sends are held
+    back by what each path lacks, so everything lines up without delaying the mix.
 
     A track ducking under another comes down while that key track's output (after its volume) is
     above the threshold, following the attack and release; it acts with the volume, so the
@@ -208,8 +209,8 @@ namespace SessionMixer
             int frames = 0, write = 0;
         };
 
-        std::map<std::pair<torq::uint32, torq::uint32>, Delay> delays;   // (track, destination: 0 = the mix or its output bus;
-                                                                          //  a key's, the track it ducks)
+        std::map<std::pair<torq::uint32, torq::uint32>, Delay> delays;   // (track or bus, destination: 0 = the mix, interface pair,
+                                                                          //  or output bus; bus id = a send; a key's, the track it ducks)
         Levels* levels = nullptr;          // metered when set
 
         /** Where a 5.1 or 7.1 master goes in dest: L and R in channels 0 and 1, and the rest (C, LFE,
@@ -239,7 +240,7 @@ namespace SessionMixer
         torq::AudioBuffer<float> keyHeld, duckGains;
         std::vector<int> order;            // the tracks in the order they are mixed: keys first
         std::vector<char> marks;
-        std::vector<std::pair<int, int>> busOrder;   // (minus depth, place): each bus before those it plays into
+        std::vector<std::pair<int, int>> busOrder;   // (minus depth, place): each bus before those it plays or sends into
 
         SpatialRenderer::Engine spatialEngine;
         SpatialRenderer::Telemetry* spatialTelemetry = nullptr;

@@ -350,27 +350,83 @@ bool SessionState::listensTo (const SessionTrack& track, torq::uint32 otherId) c
 
 bool SessionState::feeds (const SessionTrack& from, torq::uint32 busId) const
 {
-    // Down a chain of outputs from a bus: no longer than the session, so a loop can't hang it.
-    const auto reaches = [this, busId] (const SessionTrack* bus)
+    if (busId == 0 || from.isControl() || from.isMaster || from.isPattern)
+        return false;
+
+    const auto n = tracks.size();
+
+    if (n == 0)
+        return false;
+
+    // Depth-first traversal across both outputBusId and sends on tracks and buses.
+    // Uses fixed stack storage for sessions up to 256 tracks so calls from the audio thread
+    // (SessionMixer solo checks) never allocate on the heap.
+    auto search = [&] (auto& visited, auto& stack) -> bool
     {
-        for (size_t steps = 0; bus != nullptr && steps <= tracks.size(); ++steps, bus = outputBusOf (*bus))
+        size_t top = 0;
+
+        auto push = [&] (const SessionTrack* bus) -> bool
+        {
+            if (bus == nullptr || ! bus->takesBusInput())
+                return false;
+
             if (bus->id == busId)
                 return true;
+
+            const auto idx = (size_t) (bus - tracks.data());
+
+            if (bus >= tracks.data() && idx < n && ! visited[idx])
+            {
+                visited[idx] = 1;
+                stack[top++] = bus;
+            }
+
+            return false;
+        };
+
+        if (push (outputBusOf (from)))
+            return true;
+
+        for (auto& send : from.sends)
+        {
+            const auto* bus = findTrack (send.busId);
+
+            if (bus != nullptr && bus->id != from.id && push (bus))
+                return true;
+        }
+
+        while (top > 0)
+        {
+            const auto* cur = stack[--top];
+
+            if (push (outputBusOf (*cur)))
+                return true;
+
+            for (auto& send : cur->sends)
+            {
+                const auto* bus = findTrack (send.busId);
+
+                if (bus != nullptr && bus->id != cur->id && push (bus))
+                    return true;
+            }
+        }
 
         return false;
     };
 
-    if (reaches (outputBusOf (from)))
-        return true;
+    constexpr size_t stackCap = 256;
 
-    if (from.isBus)
-        return false;
-
-    return std::any_of (from.sends.begin(), from.sends.end(), [&] (auto& send)
+    if (n <= stackCap)
     {
-        const auto* bus = findTrack (send.busId);
-        return bus != nullptr && bus->takesBusInput() && reaches (bus);
-    });
+        std::array<uint8_t, stackCap> visited;
+        std::array<const SessionTrack*, stackCap> stack;
+        std::fill_n (visited.data(), n, (uint8_t) 0);
+        return search (visited, stack);
+    }
+
+    std::vector<uint8_t> visited (n, 0);
+    std::vector<const SessionTrack*> stack (n, nullptr);
+    return search (visited, stack);
 }
 
 bool SessionState::isShown (const SessionTrack& t) const
@@ -4275,7 +4331,7 @@ bool setTrackOutput (SessionState& s, torq::uint32 trackId, torq::uint32 busId)
         || (busId != 0 && (bus == nullptr || ! bus->takesBusInput() || track->isMaster)))
         return false;
 
-    // A bus may not play into itself, nor into a bus whose output leads back to it.
+    // A bus may not play into itself, nor into a bus that already feeds it (through outputs or sends).
     if (busId != 0 && track->isBus && (busId == trackId || s.feeds (*bus, trackId)))
         return false;
 
@@ -4467,7 +4523,12 @@ bool setSend (SessionState& s, torq::uint32 trackId, const SessionSend& send)
     const auto* bus = s.findTrack (send.busId);
     auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
 
-    if (bus == nullptr || ! bus->takesBusInput() || track == s.tracks.end() || track->isBus || track->isControl())
+    if (bus == nullptr || ! bus->takesBusInput() || track == s.tracks.end()
+        || track->isMaster || track->isControl() || track->isPattern)
+        return false;
+
+    // A bus may not send to itself, nor to any bus that already feeds it (through outputs or sends).
+    if (track->isBus && (send.busId == trackId || s.feeds (*bus, trackId)))
         return false;
 
     for (auto& existing : track->sends)
@@ -6649,6 +6710,9 @@ torq::String save (const SessionState& state, const torq::File& target,
 
         for (auto& send : t.sends)
         {
+            if (indexOf.count (send.busId) == 0)
+                continue;
+
             auto* sendXml = track->createNewChildElement ("SEND");
             sendXml->setAttribute ("bus", indexOf[send.busId]);
             sendXml->setAttribute ("gainDb", send.gainDb);
@@ -7518,7 +7582,7 @@ Loaded load (const torq::File& file, torq::AudioFormatManager& formats)
                                   torq::jlimit (0.0f, 1.0f, (float) stripXml->getDoubleAttribute ("surroundSize", 0.0)) };
 
             for (auto* sendXml : stripXml->getChildWithTagNameIterator ("SEND"))
-                if (const auto* bus = trackAt (sendXml->getIntAttribute ("bus", -1)); bus != nullptr && bus->takesBusInput())
+                if (const auto* bus = trackAt (sendXml->getIntAttribute ("bus", -1)); bus != nullptr && bus->takesBusInput() && bus->id != track->id)
                     strip.sends.push_back ({ bus->id, (float) sendXml->getDoubleAttribute ("gainDb"), sendXml->getBoolAttribute ("preFader") });
 
             scene.strips.push_back (std::move (strip));
@@ -7594,7 +7658,9 @@ Loaded load (const torq::File& file, torq::AudioFormatManager& formats)
     for (const auto& [index, instrument] : undecided)
         state.tracks[index].isInstrument = instrument || (state.tracks[index].clips.empty() && ! state.tracks[index].noteClips.empty());
 
-    // Indices to ids; sends and outputs to anything but a bus, and places in anything but a folder, are dropped.
+    // Indices to ids; clear every track's unresolved indices first so cycle checks in
+    // setTrackOutput and setSend only ever traverse resolved track ids. Sends and outputs
+    // to anything but a bus, cycles, and places in anything but a folder are dropped.
     const auto pending = state.tracks;
 
     for (size_t i = 0; i < pending.size(); ++i)
@@ -7606,7 +7672,10 @@ Loaded load (const torq::File& file, torq::AudioFormatManager& formats)
         state.tracks[i].outputBusId = 0;
         state.tracks[i].ducking = {};
         state.tracks[i].sidechains.clear();
+    }
 
+    for (size_t i = 0; i < pending.size(); ++i)
+    {
         if (pending[i].folderId < pending.size())
             SessionEdits::setTrackFolder (state, state.tracks[i].id, pending[pending[i].folderId].id);
 
