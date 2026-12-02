@@ -742,6 +742,31 @@ int main (int argc, char** argv)
     generateMarkerSeeds   (root / "fuzz_markers_csv");
     generateAdmBwfSeeds   (root / "fuzz_adm_bwf");
     generateFlpSeeds      (root / "fuzz_flp_import");
+    {
+        const auto sdir = root / "fuzz_session_patterns";
+        std::error_code ec;
+        fs::create_directories (sdir, ec);
+        // Seed 1: valid minimal Type 1 MIDI file
+        static const uint8_t kMidi[] = {
+            'M','T','h','d', 0,0,0,6, 0,1, 0,1, 0,96,
+            'M','T','r','k', 0,0,0,11, 0,0x90,60,100, 96,0x80,60,0, 0,0xFF,0x2F,0
+        };
+        writeFile (sdir / "valid_midi.seed", kMidi, sizeof (kMidi));
+        // Seed 2: valid envelope XML
+        static const char kEnv[] = "<TRACK><ENVELOPE param=\"0\"><PT f=\"0\" v=\"0.5\"/><PT f=\"48000\" v=\"1.0\"/></ENVELOPE></TRACK>";
+        writeFile (sdir / "valid_env_xml.seed", kEnv, sizeof (kEnv) - 1);
+        // Seed 3: compact binary opcode stream for SessionState/Pattern/Mixer mutations
+        static const uint8_t kOps[] = {
+            1, 80, 3, 2, 5, 1, 5, 2, 3, 4, 2, 4, 0, 12,
+            0, 0, 1, 0, 0, 1, 60, 200,
+            3, 1, 0, 0, 0, 1, 2,
+            4, 1, 0, 0,
+            6, 0, 2, 120, 1,
+            7, 0, 1, 100, 100, 20, 80,
+            11, 0, 0, 1, 128, 128, 128, 64, 64
+        };
+        writeFile (sdir / "session_ops.seed", kOps, sizeof (kOps));
+    }
     std::cout << "[fuzz-seeds] Generated seed corpora under " << root.string() << "\n";
     return 0;
 }

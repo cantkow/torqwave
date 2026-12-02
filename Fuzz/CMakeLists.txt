@@ -54,6 +54,7 @@ torqwave_add_fuzzer(fuzz_sampler_importers  FuzzSamplerImporters.cpp  TorqwaveLi
 torqwave_add_fuzzer(fuzz_markers_csv        FuzzMarkersCsv.cpp        TorqwaveLib)
 torqwave_add_fuzzer(fuzz_adm_bwf            FuzzAdmBwf.cpp            TorqwaveLib)
 torqwave_add_fuzzer(fuzz_flp_import         FuzzFlpImport.cpp         TorqwaveLib)
+torqwave_add_fuzzer(fuzz_session_patterns   FuzzSessionPatterns.cpp   TorqwaveLib)
 
 # Minimal valid seed generator for all 6 fuzz targets (uses TorqCore + Torqwave encoders)
 add_executable(torqwave_fuzz_seeds "${CMAKE_CURRENT_SOURCE_DIR}/SeedGenerator.cpp")
