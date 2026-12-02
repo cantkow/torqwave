@@ -245,6 +245,7 @@ add_library(TorqwaveLib OBJECT
     Source/Sf2Import.cpp
     Source/MassiveXImport.cpp
     Source/DrumKitImport.cpp
+    Source/FlpImport.cpp
     Source/EffectPresets.cpp
     Source/FactoryPresets.cpp
     Source/ParametricEq.cpp
@@ -624,6 +625,7 @@ target_sources(TorqwaveTests PRIVATE
     Tests/DrumMachineTests.cpp
     Tests/BatteryKitTests.cpp
     Tests/MaschineKitTests.cpp
+    Tests/FlpImportTests.cpp
     Tests/Release024Tests.cpp
     Tests/SoundControlsTests.cpp
     Tests/WaveSynthTests.cpp
