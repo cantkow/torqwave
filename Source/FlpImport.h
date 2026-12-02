@@ -8,6 +8,8 @@
 #include <span>
 #include <vector>
 
+class TrackEffects;
+
 /** Clean-room FL Studio (.flp and Zipped Loop Package .zip) importer.
     Structured as a two-stage pipeline:
     1) Stage 1 (parseBuffer / parseFile): pure binary decoder into plain C++ FlpProject structs.
@@ -19,6 +21,7 @@ namespace FlpImport
     inline constexpr size_t maxEventPayloadBytes = 64u * 1024u * 1024u;
     inline constexpr size_t maxChannels          = 2048u;
     inline constexpr size_t maxPatterns          = 4096u;
+    inline constexpr size_t maxArrangements      = 128u;
     inline constexpr size_t maxPlaylistItems     = 100000u;
     inline constexpr size_t maxNotesPerPattern   = 250000u;
     inline constexpr size_t maxEditEvents        = 250000u;
@@ -68,8 +71,11 @@ namespace FlpImport
         float sampleEndNorm = 1.0f;     // 0..1 normalized end offset (event 229)
         float trimThreshold = 0.0f;     // 0..1 trim amount (event 229)
 
-        // Raw plugin blob (event 213) preserved for Phase 2 wrapper / synth decoders
+        // Raw plugin blob (event 213) preserved for wrapper / synth decoders
         std::vector<uint8_t> pluginState;
+
+        // Layer channel child indices (event 96)
+        std::vector<int> layerChildren;
     };
 
     struct FlpNote
@@ -276,6 +282,7 @@ namespace FlpImport
         std::vector<FlpChannel> channels;
         std::vector<FlpPattern> patterns;
         std::vector<FlpArrangement> arrangements;
+        int activeArrangement = 0;      // active arrangement index (event 100)
         std::vector<FlpMixerInsert> mixerInserts;
         std::vector<FlpAutomationClip> automationClips;
         std::vector<FlpAutomationLink> automationLinks;
@@ -291,6 +298,37 @@ namespace FlpImport
 
     //==========================================================================
     // Public API (shared with UI layer)
+
+    struct ProjectPreview
+    {
+        torq::String title;
+        torq::String flVersion;
+        torq::StringArray arrangementNames;
+        int activeArrangement = 0;
+        torq::String error;
+        bool ok() const noexcept { return error.isEmpty(); }
+    };
+
+    struct MissingAudioPlacement
+    {
+        torq::uint32 trackId = 0;
+        torq::String clipName;
+        torq::String originalPath;      // raw FL sample path
+        torq::int64 position = 0;
+        torq::int64 offset = 0;
+        torq::int64 length = 0;
+        float gainDb = 0.0f;
+        bool muted = false;
+        int colour = -1;
+        double pitchSemitones = 0.0;
+    };
+
+    struct RelinkResult
+    {
+        int clipsRelinked = 0;
+        int samplerZonesRelinked = 0;
+        torq::StringArray stillMissing;
+    };
 
     struct Report
     {
@@ -313,9 +351,14 @@ namespace FlpImport
         int automationClipsBaked = 0;
         int editEventLanes = 0;
         int sidechainsWired = 0;
+        int arrangementsImported = 1;
+        int slidesConverted = 0;
+        int generatorsMapped = 0;
+        int layerChannelsExpanded = 0;
         torq::StringArray missingSamples;
         torq::StringArray unmappedPlugins;
         torq::StringArray warnings;
+        std::vector<MissingAudioPlacement> missingAudioClips;
 
         torq::String summaryText() const;
     };
@@ -326,6 +369,8 @@ namespace FlpImport
         torq::File extraSampleFolder;
         torq::File zipExtractFolder;
         const torq::KnownPluginList* knownPlugins = nullptr;
+        int arrangementIndex = -1;           // -1 = active/first, >= 0 = specific, -2 = all as ArrangerSections
+        bool convertMonophonicSlides = true; // synthesize ControllerLane::pitchBend for monophonic FL slide notes
     };
 
     struct Result
@@ -340,6 +385,9 @@ namespace FlpImport
 
     /** Returns true for .flp files and for .zip archives containing at least one safe .flp entry. */
     bool isFlpOrZipProject (const torq::File& file);
+
+    /** Fast inspection of an .flp or .zip project to list arrangements before full import. */
+    ProjectPreview inspectFile (const torq::File& file);
 
     /** Stage 1: Parse a raw .flp byte buffer into a plain FlpProject structure. */
     ParseResult parseBuffer (std::span<const uint8_t> data);
@@ -357,4 +405,11 @@ namespace FlpImport
     Result importFile (const torq::File& file,
                        torq::AudioFormatManager& formats,
                        const Options& options = {});
+
+    /** Scan searchFolder to restore missing Audio Clips and Sampler zones in place. */
+    RelinkResult relinkMissingSamples (SessionState& state,
+                                       TrackEffects& trackEffects,
+                                       torq::AudioFormatManager& formats,
+                                       const torq::File& searchFolder,
+                                       Report& report);
 }
