@@ -137,7 +137,7 @@ torq::String aboutThisRelease (bool withNotes)
 
     return line + " The user may be asking about the program, not for a change: then answer from these notes in a few lines, make no changes, and "
            "say the full list is the changelog at https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md. "
-           "New in 0.26.1 (Dogfooding & Studio Polish Pass under Feature Lock toward 1.0.0): "
+           "New in 0.26.1: Dogfooding & Studio Polish Pass under Feature Lock toward 1.0.0; "
            "Visual Track FX Rack popover on every track (matching Master Bus Effects with one-click bypass, Edit, reorder, sidechain key picker, remove, and + Add Effect) plus a PATTERN CHANNELS drill-in section on Pattern Tracks; "
            "full 3-row mix parity on Pattern Tracks (Volume, Pan, Sends, Automation, live metering, bus-to-bus sends, and Track Inspector sync backed by an auto-linked Pattern FX Bus) alongside collapsible pattern instrument lanes with live mirrored MIDI clips; "
            "dedicated 18px visual Loop Strip along the top of the timeline (click Loop ON/OFF, drag to draw loop brackets and auto-enable Loop Playback, double-click to clear, plus Loop This Clip / Loop This Pattern menu items); "

@@ -931,6 +931,8 @@ void DocumentPlayerProcessor::processBlock (torq::AudioBuffer<float>& buffer, to
     {
         if (monitoring)
         {
+            stopTailFrames = 0;
+            silentTailFrames = 0;
             sessionSource.renderLive (info);
         }
         else if (! scrubber.isSounding() && (liveMidi.getSoundingFrames() > 0 || (previewMidi != nullptr && previewMidi->isSounding())))
