@@ -102,6 +102,7 @@ namespace
         };
 
         makeAudioSeed (0, tq::createWavCodec(),  "sine.wav");
+        makeAudioSeed (0, tq::createWavCodec(),  "sine.bw64");
         makeAudioSeed (1, tq::createAiffCodec(), "sine.aiff");
         makeAudioSeed (2, tq::createFlacCodec(), "sine.flac");
 
@@ -266,32 +267,37 @@ namespace
         const fs::path tmpDir = dir / "_tmp";
         fs::create_directories (tmpDir);
 
-        auto writeAdmSeed = [&] (const std::string& name, bool forceRf64, bool useBw64)
+        auto writeAdmSeed = [&] (const std::string& name, bool forceRf64, bool useBw64,
+                                 AdmBwf::ExportProfile profile, bool stereoObj)
         {
             AdmBwf::Metadata meta;
             meta.programmeName = "FuzzSpatial";
             meta.sampleRate = 48000;
             meta.bitsPerSample = 24;
-            meta.numChannels = 11;
+            meta.numChannels = stereoObj ? 12 : 11;
             meta.numFrames = 32;
             meta.hasBed712 = true;
             meta.hasLoudness = true;
             meta.integratedLoudness = -18.5;
             meta.maxTruePeak = -1.2;
+            meta.profile = profile;
 
             AdmBwf::ObjectTrackDesc obj;
-            obj.name = "LeadObj";
+            obj.name = stereoObj ? "WidePad" : "LeadObj";
             obj.firstChannelIndex = 10;
-            obj.isStereoPair = false;
+            obj.isStereoPair = stereoObj;
             obj.keyframesL.push_back ({ 0.0, 0.00033, -0.5f, 0.5f, 0.25f, 0.1f, 1.0f });
             obj.keyframesL.push_back ({ 0.00033, 0.00034, 0.5f, -0.2f, 0.8f, 0.25f, 0.8f });
+            if (stereoObj)
+                obj.keyframesR = obj.keyframesL;
             meta.objects.push_back (std::move (obj));
 
             const fs::path tmp = tmpDir / name;
             AdmBwf::StreamingWriter writer;
-            if (writer.open (torq::File (tmp), 11, 48000, 24, 0, "FuzzSpatial", forceRf64, useBw64))
+            if (writer.open (torq::File (tmp), meta.numChannels, 48000, 24, 0, "FuzzSpatial",
+                             forceRf64, useBw64, profile, "2026-01-01", "00:00:00"))
             {
-                torq::AudioBuffer<float> buf (11, 32);
+                torq::AudioBuffer<float> buf (meta.numChannels, 32);
                 buf.clear();
                 for (int i = 0; i < 32; ++i)
                     buf.setSample (10, i, 0.25f * std::sin (2.0f * 3.14159265f * i / 16.0f));
@@ -303,9 +309,10 @@ namespace
                 writeFile (dir / (name + ".seed"), bytes.data(), bytes.size());
         };
 
-        writeAdmSeed ("spatial_riff.wav", false, false);
-        writeAdmSeed ("spatial_rf64.wav", true, false);
-        writeAdmSeed ("spatial_bw64.wav", true, true);
+        writeAdmSeed ("dolby_v1_1_riff.wav",   false, false, AdmBwf::ExportProfile::dolbyAtmosV1_1, false);
+        writeAdmSeed ("dolby_v1_1_rf64.wav",   true,  false, AdmBwf::ExportProfile::dolbyAtmosV1_1, true);
+        writeAdmSeed ("itu_bs2076_3_riff.wav", false, false, AdmBwf::ExportProfile::ituBs2076_3,    false);
+        writeAdmSeed ("itu_bs2076_3_bw64.wav", true,  true,  AdmBwf::ExportProfile::ituBs2076_3,    true);
 
         std::error_code ec;
         fs::remove_all (tmpDir, ec);

@@ -140,7 +140,7 @@ void DocumentSource::readWide (torq::AudioBuffer<float>& buffer, int destStart, 
 
         played->read (wide, 0, start + done, n);
 
-        if (first < 0 && Surround::isSurround (played->getNumChannels()) && buffer.getNumChannels() >= 2)
+        if (first < 0 && Surround::isMultichannelLayout (played->getNumChannels()) && buffer.getNumChannels() >= 2)
         {
             Surround::foldDown (wide.getArrayOfReadPointers(), played->getNumChannels(), buffer.getWritePointer (0, at), buffer.getWritePointer (1, at), n);
         }
@@ -1805,7 +1805,7 @@ int AudioEngine::extraChannels() const
     if (player->getMode() == DocumentPlayerProcessor::Mode::session)
         return session.getState()->masterChannels() - 2;
 
-    return torq::jlimit (0, 6, document.getNumChannels() - 2);
+    return torq::jlimit (0, Surround::maxPlayedChannels - 2, document.getNumChannels() - 2);
 }
 
 void AudioEngine::updateRackCopies()

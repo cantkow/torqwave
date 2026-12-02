@@ -6,7 +6,8 @@ namespace
     // Set while an effect is given a value from an envelope, so its echo isn't taken for a touch.
     thread_local bool followingEnvelope = false;
 
-    void release (std::array<std::unique_ptr<torq::AudioPluginInstance>, 3>& copies)
+    template <size_t N>
+    void release (std::array<std::unique_ptr<torq::AudioPluginInstance>, N>& copies)
     {
         for (auto& c : copies)
             if (c != nullptr)
@@ -787,8 +788,11 @@ void TrackEffects::process (const SessionTrack& track, torq::int64 frame, torq::
         return;
     }
 
-    // A 5.1 track's six channels go through as three pairs: L R, C LFE, Ls Rs; a 7.1 track's eight as four.
-    const auto pairs = track.isWide() && buffer.getNumChannels() >= track.wideChannels() ? track.wideChannels() / 2 : 1;
+    // Multichannel tracks (5.1/7.1) and multichannel/spatial masters (up to 9.1.6 = 16 ch) process
+    // as stereo pairs: L R, C LFE, ... using copies configured via setWideChannels().
+    const auto foundWide = wide.find (track.id);
+    const auto wideCh = track.isWide() ? track.wideChannels() : (foundWide != wide.end() ? foundWide->second : 2);
+    const auto pairs = wideCh > 2 && buffer.getNumChannels() >= wideCh ? wideCh / 2 : 1;
 
     // Steps line up with session time, so the result doesn't depend on how the mix is split into blocks.
     // In Off, the parameters keep their settings.

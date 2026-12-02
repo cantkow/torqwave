@@ -108,10 +108,17 @@ void SurroundPad::paint (torq::Graphics& g)
 
     if (spatialMode && pan.z > 0.01f)
     {
-        // Glowing orange height ring expands as object rises toward ceiling (z -> 1.0)
+        // Glowing orange height ring expands as object rises toward ceiling (z -> +1.0)
         const float zRing = 11.0f + pan.z * 12.0f;
         g.setColour (Theme::brandOrange().withAlpha (0.85f * alpha));
         g.drawEllipse (torq::Rectangle<float> (zRing, zRing).withCentre (point), 1.6f);
+    }
+    else if (spatialMode && pan.z < -0.01f)
+    {
+        // Distinct sub-ear floor ring indicates negative Z elevation (z -> -1.0)
+        const float zRing = 11.0f + (-pan.z) * 12.0f;
+        g.setColour (Theme::accentLight.withAlpha (0.85f * alpha));
+        g.drawEllipse (torq::Rectangle<float> (zRing, zRing).withCentre (point), 1.3f);
     }
 
     g.setColour ((spatialMode ? Theme::brandOrange() : Theme::accent).withAlpha (alpha));
@@ -180,7 +187,7 @@ void SurroundPad::mouseWheelMove (const torq::MouseEvent&, const torq::MouseWhee
     if (! spatialMode || ! isEnabled())
         return;
 
-    const float nextZ = torq::jlimit (0.0f, 1.0f, pan.z + wheel.deltaY * 0.25f);
+    const float nextZ = torq::jlimit (-1.0f, 1.0f, pan.z + wheel.deltaY * 0.25f);
     if (torq::exactlyEqual (nextZ, pan.z))
         return;
 

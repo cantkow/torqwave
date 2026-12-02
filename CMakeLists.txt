@@ -569,6 +569,9 @@ target_sources(TorqwaveTests PRIVATE
     Tests/SurroundSessionTests.cpp
     Tests/SurroundEffectsTests.cpp
     Tests/SpatialAdmTests.cpp
+    Tests/AdmComplianceTests.cpp
+    Tests/SpatialBaselineTests.cpp
+    Tests/SpatialRenderComplianceTests.cpp
     Tests/SessionScrubTests.cpp
     Tests/VideoTests.cpp
     Tests/ProjectTests.cpp
