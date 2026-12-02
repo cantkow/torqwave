@@ -1199,6 +1199,31 @@ void runPatternEditorTests (AudioEngine& engine)
                 const int finalSel = mt.getSelectedTrack();
                 check (finalSel == -1 || torq::isPositiveAndBelow (finalSel, (int) finalState->tracks.size()),
                        "crash torture (UI churn): MultitrackView, PatternEditorView, TrackInspector, and MixerView survived rapid lifecycle churn and selected-track deletion");
+
+                // SendsPanel sizing check: even with 0 buses, SendsPanel must size to full readable width/height (never 0x0 / squished 140x80)
+                {
+                    SessionState sp = SessionState::newEmpty (rate);
+                    const auto kId = [&] { auto& t = sp.addInstrumentTrack(); t.name = "Basic Drums"; return t.id; }();
+                    const auto tId = [&] { auto& t = sp.addInstrumentTrack(); t.name = "StringSwarm"; return t.id; }();
+                    engine.session.reset (sp, {});
+                    MultitrackView smt (engine);
+                    auto panel = smt.createSendsPanel (tId);
+                    const bool zeroBusSized = panel != nullptr && panel->getWidth() >= 400 && panel->getHeight() >= 220;
+                    const int h0 = panel != nullptr ? panel->getHeight() : 0;
+
+                    auto next = *engine.session.getState();
+                    const auto b1 = [&] { auto& b = next.addBus(); b.name = "Reverb Bus"; return b.id; }();
+                    const auto b2 = [&] { auto& b = next.addBus(); b.name = "Delay Bus"; return b.id; }();
+                    SessionEdits::setSend (next, tId, { b1, -6.0f, false });
+                    SessionEdits::setSend (next, tId, { b2, -12.0f, true });
+                    SessionEdits::setDucking (next, tId, { kId, -12.0f, -35.0f, 15.0f, 250.0f });
+                    engine.session.apply (std::move (next), "Add Sends & Ducking");
+                    torq::MessageManager::getInstance()->runDispatchLoopUntil (20);
+                    const bool grewWithBuses = panel != nullptr && panel->getHeight() > h0;
+
+                    check (zeroBusSized && grewWithBuses,
+                           "sends panel UI: sizes cleanly to full width/height with 0 buses and expands smoothly as buses are added");
+                }
             }
         }
     }
@@ -1272,6 +1297,20 @@ void savePatternEditorSnapshots (AudioEngine& engine, const torq::File& folder)
             mt.setPatternTrackCollapsed (ptId, false);
             torq::MessageManager::getInstance()->runDispatchLoopUntil (30);
             writeSnap (mt, "pattern-lanes-expanded");
+
+            // Also snapshot SendsPanel with 0 buses (default) and with active bus sends + ducking
+            if (auto spEmpty = mt.createSendsPanel (swarmId))
+                writeSnap (*spEmpty, "sends-panel-empty");
+
+            auto withBus = *engine.session.getState();
+            const auto revBus = [&] { auto& b = withBus.addBus(); b.name = "Hall Reverb"; return b.id; }();
+            const auto delBus = [&] { auto& b = withBus.addBus(); b.name = "Tape Delay"; return b.id; }();
+            SessionEdits::setSend (withBus, swarmId, { revBus, -6.5f, false });
+            SessionEdits::setDucking (withBus, swarmId, { drumsId, -12.0f, -32.0f, 15.0f, 250.0f });
+            engine.session.reset (withBus, {});
+            torq::MessageManager::getInstance()->runDispatchLoopUntil (20);
+            if (auto spActive = mt.createSendsPanel (swarmId))
+                writeSnap (*spActive, "sends-panel-active");
         }
 
         editor.setBounds (0, 0, 1040, 380);

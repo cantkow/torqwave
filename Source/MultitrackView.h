@@ -176,6 +176,7 @@ public:
     void setTrackMusical (torq::uint32 trackId, bool musical);
     void showInstrumentWindow (torq::uint32 trackId);
     void showEffectsMenu (torq::uint32 trackId, torq::Component& target);
+    std::unique_ptr<torq::Component> createSendsPanel (torq::uint32 trackId);
 
     /** Adds a track named after the instrument, selects it and gives it the instrument. */
     void addInstrumentTrack (const torq::PluginDescription&);
@@ -991,6 +992,7 @@ private:
         trackId inside, when it is a track or bus). */
     void addTrackItems (torq::PopupMenu&, torq::uint32 trackId = 0);
     void showSends (torq::uint32 trackId, torq::Component& target);
+    torq::Component::SafePointer<torq::CallOutBox> activeSendsBox;
     void showAutomationMenu (torq::uint32 trackId, torq::Component& target);
     void showClipMenu (torq::uint32 clipId, torq::PopupMenu first = {});   // first: items put at its top
     void editTrack (torq::uint32 trackId, const torq::String& description, bool merge,

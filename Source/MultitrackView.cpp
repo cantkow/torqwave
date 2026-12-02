@@ -240,9 +240,29 @@ public:
                                                            : torq::String (t.input.first + 1));
         sendsButton.setButtonText (isBus ? torq::String ("Output") : t.sends.empty() ? torq::String ("Sends") : "Sends " + torq::String ((int) t.sends.size()));
         sendsButton.setToggleState (! t.sends.empty() || t.outputBusId != 0 || t.deviceOutput >= 0 || t.ducking.isOn(), torq::dontSendNotification);
-        sendsButton.setTooltip (isBus ? "Play this bus into the mix, into another bus, or out of a pair of the interface's outputs"
-                                      : "Send this track to buses, play it into one or out of a pair of the interface's outputs in place of the mix, "
-                                        "or duck it under another track");
+        {
+            const auto& s = view.shown();
+            torq::String tip;
+            if (t.outputBusId != 0)
+            {
+                const auto* ob = s.findTrack (t.outputBusId);
+                tip << "Output: " << (ob != nullptr ? ob->name : torq::String ("Bus"));
+            }
+            else if (t.deviceOutput >= 0)
+                tip << "Output: Interface " << (t.deviceOutput + 1) << "/" << (t.deviceOutput + 2);
+            else
+                tip << "Output: " << (s.findMaster() != nullptr ? "Master (Default)" : "Mix (Default)");
+
+            if (! isBus && t.ducking.isOn())
+            {
+                const auto* kt = s.findTrack (t.ducking.keyTrackId);
+                tip << "  |  Duck under: " << (kt != nullptr ? kt->name : torq::String ("Track"));
+            }
+            if (! isBus && ! t.sends.empty())
+                tip << "  |  " << (int) t.sends.size() << (t.sends.size() == 1 ? " bus send" : " bus sends");
+
+            sendsButton.setTooltip (tip);
+        }
         effectsButton.setTooltip (t.isMaster ? "The master bus's effects: the whole mix goes through them, before the master volume"
                                   : isPattern ? "Pattern Track FX: add shared effects on a linked Pattern Bus, or open FX for any channel in this pattern"
                                   : isBus ? "This bus's effects" : "This track's effects");
@@ -964,39 +984,63 @@ class MultitrackView::SendsPanel final : public torq::Component,
 public:
     SendsPanel (AudioEngine& e, torq::uint32 id) : engine (e), trackId (id)
     {
-        newBus.onClick = [this]
+        titleLabel.setFont (torq::FontOptions (13.0f, torq::Font::bold));
+        addAndMakeVisible (titleLabel);
+        summaryLabel.setFont (torq::FontOptions (11.5f));
+        summaryLabel.setJustificationType (torq::Justification::centredRight);
+        Theme::follow (summaryLabel, torq::Label::textColourId, Theme::dimText);
+        addAndMakeVisible (summaryLabel);
+
+        const torq::Component::SafePointer<SendsPanel> safe (this);
+
+        closeButton.setTooltip ("Close Routing & Sends");
+        closeButton.onClick = [safe]
         {
-            auto next = *engine.session.getState();
+            if (safe == nullptr)
+                return;
+            if (auto* box = dynamic_cast<torq::CallOutBox*> (safe->getParentComponent()))
+                box->dismiss();
+        };
+        addAndMakeVisible (closeButton);
+
+        newBus.onClick = [safe]
+        {
+            if (safe == nullptr)
+                return;
+            auto next = *safe->engine.session.getState();
             const auto busId = next.addBus().id;
-            SessionEdits::setSend (next, trackId, { busId, 0.0f, false });
-            engine.session.apply (std::move (next), "Add Bus and Send");
+            SessionEdits::setSend (next, safe->trackId, { busId, 0.0f, false });
+            safe->engine.session.apply (std::move (next), "Add Bus and Send");
         };
 
-        output.onChange = [this]
+        output.onChange = [safe]
         {
-            const auto index = output.getSelectedId() - 1;
+            if (safe == nullptr)
+                return;
+            const auto index = safe->output.getSelectedId() - 1;
 
-            if (! torq::isPositiveAndBelow (index, (int) outputChoices.size()))
+            if (! torq::isPositiveAndBelow (index, (int) safe->outputChoices.size()))
                 return;
 
-            const auto [busId, pair] = outputChoices[(size_t) index];
-            auto next = *engine.session.getState();
+            const auto [busId, pair] = safe->outputChoices[(size_t) index];
+            auto next = *safe->engine.session.getState();
 
-            if (pair >= 0 ? SessionEdits::setTrackDeviceOutput (next, trackId, pair) : SessionEdits::setTrackOutput (next, trackId, busId))
-                engine.session.apply (std::move (next), "Track Output");
+            if (pair >= 0 ? SessionEdits::setTrackDeviceOutput (next, safe->trackId, pair)
+                          : SessionEdits::setTrackOutput (next, safe->trackId, busId))
+                safe->engine.session.apply (std::move (next), "Track Output");
         };
-        output.setTooltip ("Where it plays: the mix, a bus in its place, or a pair of the audio interface's outputs (past the rack, and left out of mixdowns)");
+        output.setTooltip ("Where this track plays: Master/Mix (Default), a bus, or a hardware output pair");
         addAndMakeVisible (outputLabel);
         addAndMakeVisible (output);
         outputLabel.setText ("Output", torq::dontSendNotification);
 
-        duckKey.setTooltip ("Bring this track down while another track is heard (music under a voice, say)");
-        duckKey.onChange = [this] { applyDucking ("Duck Under", false); };
+        duckKey.setTooltip ("Bring this track down while another track is heard (sidechain ducking)");
+        duckKey.onChange = [safe] { if (safe != nullptr) safe->applyDucking ("Duck Under", false); };
         duckLabel.setText ("Duck under", torq::dontSendNotification);
         addAndMakeVisible (duckLabel);
         addAndMakeVisible (duckKey);
 
-        const auto setUp = [this] (torq::Slider& s, double lo, double hi, double step, double mid, const torq::String& suffix, const torq::String& tip)
+        const auto setUp = [this, safe] (torq::Slider& s, double lo, double hi, double step, double mid, const torq::String& suffix, const torq::String& tip)
         {
             s.setSliderStyle (torq::Slider::LinearBar);
             s.setRange (lo, hi, step);
@@ -1004,7 +1048,7 @@ public:
             s.setTextValueSuffix (suffix);
             s.setTooltip (tip);
             Theme::follow (s, torq::Slider::trackColourId, Theme::lineStrong);
-            s.onValueChange = [this] { applyDucking ("Ducking", true); };
+            s.onValueChange = [safe] { if (safe != nullptr) safe->applyDucking ("Ducking", true); };
             addAndMakeVisible (s);
         };
 
@@ -1012,9 +1056,15 @@ public:
         setUp (duckThreshold, -80.0, 0.0, 0.5, -40.0, " dB key", "How loud the other track must be to bring it down");
         setUp (duckAttack, 1.0, 500.0, 1.0, 20.0, " ms attack", "How quickly it comes down");
         setUp (duckRelease, 10.0, 5000.0, 10.0, 400.0, " ms release", "How slowly it goes back up");
+
+        sendsHeading.setFont (torq::FontOptions (11.5f, torq::Font::bold));
+        sendsHeading.setText ("BUS SENDS", torq::dontSendNotification);
+        Theme::follow (sendsHeading, torq::Label::textColourId, Theme::dimText);
+        addAndMakeVisible (sendsHeading);
+
         addAndMakeVisible (newBus);
         addChildComponent (empty);
-        empty.setText ("No buses yet.", torq::dontSendNotification);
+        empty.setText ("No buses yet. Click + New Bus to add a send.", torq::dontSendNotification);
         Theme::follow (empty, torq::Label::textColourId, Theme::dimText);
         engine.session.addChangeListener (this);
         refresh();
@@ -1025,40 +1075,62 @@ public:
         engine.session.removeChangeListener (this);
     }
 
+    void paint (torq::Graphics& g) override
+    {
+        g.setColour (Theme::line.withAlpha (0.65f));
+        g.drawHorizontalLine (34, 8.0f, (float) getWidth() - 8.0f);
+        if (sendsHeading.isVisible())
+            g.drawHorizontalLine (sendsHeading.getY() - 5, 8.0f, (float) getWidth() - 8.0f);
+    }
+
     void resized() override
     {
-        auto r = getLocalBounds().reduced (8);
+        auto r = getLocalBounds().reduced (10, 8);
+        auto hdr = r.removeFromTop (24);
+        closeButton.setBounds (hdr.removeFromRight (22).reduced (0, 2));
+        hdr.removeFromRight (6);
+        summaryLabel.setBounds (hdr.removeFromRight (185));
+        titleLabel.setBounds (hdr);
+        r.removeFromTop (8);
+
         auto top = r.removeFromTop (rowHeight).reduced (0, 2);
-        outputLabel.setBounds (top.removeFromLeft (80));
+        outputLabel.setBounds (top.removeFromLeft (86));
         output.setBounds (top);
+
+        if (! duckKey.isVisible())
+            return;
+
+        r.removeFromTop (2);
         auto duck = r.removeFromTop (rowHeight).reduced (0, 2);
-        duckLabel.setBounds (duck.removeFromLeft (80));
+        duckLabel.setBounds (duck.removeFromLeft (86));
         duckKey.setBounds (duck);
 
         for (auto pair : { std::pair { &duckAmount, &duckThreshold }, std::pair { &duckAttack, &duckRelease } })
         {
-            auto line = r.removeFromTop (rowHeight).reduced (0, 2);
-            pair.first->setBounds (line.removeFromLeft (line.getWidth() / 2 - 2));
-            line.removeFromLeft (4);
+            auto line = r.removeFromTop (26).reduced (0, 2);
+            pair.first->setBounds (line.removeFromLeft (line.getWidth() / 2 - 3));
+            line.removeFromLeft (6);
             pair.second->setBounds (line);
         }
 
-        r.removeFromTop (6);
+        r.removeFromTop (12);
+        sendsHeading.setBounds (r.removeFromTop (18));
+        r.removeFromTop (2);
 
         for (auto* row : rows)
         {
             auto line = r.removeFromTop (rowHeight).reduced (0, 2);
-            row->on.setBounds (line.removeFromLeft (110));
+            row->on.setBounds (line.removeFromLeft (134));
             row->pre.setBounds (line.removeFromRight (44));
             line.removeFromRight (4);
             row->level.setBounds (line);
         }
 
         if (rows.isEmpty())
-            empty.setBounds (r.removeFromTop (rowHeight));
+            empty.setBounds (r.removeFromTop (24));
 
         r.removeFromTop (6);
-        newBus.setBounds (r.removeFromTop (24).removeFromLeft (120));
+        newBus.setBounds (r.removeFromTop (26).removeFromLeft (126));
     }
 
 private:
@@ -1070,7 +1142,10 @@ private:
         torq::TextButton pre { "Pre" };
     };
 
-    static constexpr int rowHeight = 28;
+    static constexpr int panelWidth = 420;
+    static constexpr int rowHeight = 30;
+    torq::Label titleLabel, summaryLabel, sendsHeading;
+    torq::TextButton closeButton { "x" };
     torq::Label outputLabel, duckLabel;
     torq::ComboBox output, duckKey;
     torq::Slider duckAmount, duckThreshold, duckAttack, duckRelease;
@@ -1111,10 +1186,24 @@ private:
         engine.session.apply (std::move (next), description, merge);
     }
 
+    void applySize (int w, int h)
+    {
+        if (getWidth() != w || getHeight() != h)
+        {
+            setSize (w, h);
+            if (auto* box = dynamic_cast<torq::CallOutBox*> (getParentComponent()))
+                box->setSize (w + 16, h + 16);
+        }
+        resized();
+    }
+
     void refresh()
     {
         const auto current = engine.session.getState();
         const auto* track = current->findTrack (trackId);
+        const torq::String defaultOutName = current->findMaster() != nullptr ? "Master (Default)" : "Mix (Default)";
+        titleLabel.setText (track != nullptr ? track->name : torq::String ("Track Routing"), torq::dontSendNotification);
+
         std::vector<const SessionTrack*> buses;
 
         for (auto& t : current->tracks)
@@ -1123,14 +1212,20 @@ private:
 
         output.clear (torq::dontSendNotification);
         outputChoices.assign (1, { 0u, -1 });
-        output.addItem (current->findMaster() != nullptr ? "Master" : "Mix", 1);
+        output.addItem (defaultOutName, 1);
 
         // A bus can't play into itself, nor into a bus that plays into it.
+        bool addedBusHeading = false;
         for (auto* bus : buses)
         {
             if (track != nullptr && track->isBus && (bus->id == trackId || current->feeds (*bus, trackId)))
                 continue;
 
+            if (! addedBusHeading)
+            {
+                output.addSectionHeading ("Buses");
+                addedBusHeading = true;
+            }
             outputChoices.push_back ({ bus->id, -1 });
             output.addItem (bus->name, (int) outputChoices.size());
         }
@@ -1140,7 +1235,9 @@ private:
         const auto names = engine.getDeviceOutputChannelNames();
         const auto pairs = torq::jmin (names.size() / 2, SessionTrack::maxDeviceOutputs / 2);
         const auto chosen = track != nullptr && track->outputBusId == 0 ? track->deviceOutput : -1;
-        output.addSectionHeading ("Interface outputs");
+
+        if (pairs > 0 || chosen >= 2 * pairs)
+            output.addSectionHeading ("Interface outputs");
 
         for (int p = 0; p < pairs; ++p)
         {
@@ -1148,7 +1245,7 @@ private:
             output.addItem (names[2 * p] + " / " + names[2 * p + 1], (int) outputChoices.size());
         }
 
-        if (chosen >= 2 * pairs)
+        if (chosen >= 2 * pairs && chosen >= 0)
         {
             outputChoices.push_back ({ 0u, chosen });
             output.addItem ("Out " + torq::String (chosen + 1) + "/" + torq::String (chosen + 2) + " (not on this interface)", (int) outputChoices.size());
@@ -1156,20 +1253,37 @@ private:
 
         const auto now = std::pair<torq::uint32, int> { track != nullptr ? track->outputBusId : 0u, track != nullptr && track->outputBusId == 0 ? track->deviceOutput : -1 };
         const auto out = std::find (outputChoices.begin(), outputChoices.end(), now);
-        output.setSelectedId (out == outputChoices.end() ? 1 : (int) (out - outputChoices.begin()) + 1, torq::dontSendNotification);
+        const int selectedOutId = out == outputChoices.end() ? 1 : (int) (out - outputChoices.begin()) + 1;
+        output.setSelectedId (selectedOutId, torq::dontSendNotification);
+
+        // Build a concise routing status label in the header so default vs custom routing is unmistakable.
+        torq::String outSummary;
+        if (selectedOutId == 1)
+            outSummary = "Out: " + defaultOutName;
+        else if (track != nullptr && track->outputBusId != 0)
+        {
+            const auto* outBus = current->findTrack (track->outputBusId);
+            outSummary = "Out: " + (outBus != nullptr ? outBus->name : torq::String ("Bus"));
+        }
+        else if (chosen >= 0)
+            outSummary = "Out: Ch " + torq::String (chosen + 1) + "/" + torq::String (chosen + 2);
 
         if (track != nullptr && track->isBus)
         {
-            for (auto* c : std::initializer_list<torq::Component*> { &duckLabel, &duckKey, &duckAmount, &duckThreshold, &duckAttack, &duckRelease, &newBus, &empty })
+            summaryLabel.setText (outSummary, torq::dontSendNotification);
+            for (auto* c : std::initializer_list<torq::Component*> { &duckLabel, &duckKey, &duckAmount, &duckThreshold, &duckAttack, &duckRelease, &sendsHeading, &newBus, &empty })
                 c->setVisible (false);
 
             rows.clear();
-            setSize (300, 16 + rowHeight);
+            applySize (panelWidth, 16 + 24 + 8 + rowHeight + 4);
             return;
         }
 
+        for (auto* c : std::initializer_list<torq::Component*> { &duckLabel, &duckKey, &duckAmount, &duckThreshold, &duckAttack, &duckRelease, &sendsHeading, &newBus })
+            c->setVisible (true);
+
         duckKey.clear (torq::dontSendNotification);
-        duckKey.addItem ("None", 1);
+        duckKey.addItem ("None (Off)", 1);
         keyChoices.clear();
 
         for (auto& t : current->tracks)
@@ -1190,7 +1304,15 @@ private:
         duckRelease.setValue (ducking.releaseMs, torq::dontSendNotification);
 
         for (auto* s : { &duckAmount, &duckThreshold, &duckAttack, &duckRelease })
+        {
             s->setEnabled (ducking.isOn());
+            s->setAlpha (ducking.isOn() ? 1.0f : 0.45f);
+        }
+
+        const int activeSends = track != nullptr ? (int) track->sends.size() : 0;
+        if (activeSends > 0)
+            outSummary << "  ·  " << activeSends << (activeSends == 1 ? " send" : " sends");
+        summaryLabel.setText (outSummary, torq::dontSendNotification);
 
         auto same = track != nullptr && (int) buses.size() == rows.size();
 
@@ -1252,11 +1374,9 @@ private:
                 for (auto* c : std::initializer_list<torq::Component*> { &row->on, &row->level, &row->pre })
                     addAndMakeVisible (c);
             }
-
-            empty.setVisible (rows.isEmpty());
-            setSize (360, 16 + 4 * rowHeight + 6 + torq::jmax (1, rows.size()) * rowHeight + 30);
-            resized();
         }
+
+        empty.setVisible (rows.isEmpty());
 
         for (auto* row : rows)
         {
@@ -1269,15 +1389,19 @@ private:
             if (! row->level.isMouseButtonDown())
                 row->level.setValue (send != nullptr ? send->gainDb : 0.0, torq::dontSendNotification);
 
-            row->level.setAlpha (send != nullptr ? 1.0f : 0.5f);
+            row->level.setAlpha (send != nullptr ? 1.0f : 0.45f);
         }
+
+        const int sendsBodyH = rows.isEmpty() ? 24 : rows.size() * rowHeight;
+        const int totalH = 16 + 24 + 8 + rowHeight + 2 + rowHeight + 52 + 12 + 18 + 2 + sendsBodyH + 6 + 26 + 4;
+        applySize (panelWidth, totalH);
     }
 
     AudioEngine& engine;
     const torq::uint32 trackId;
     torq::OwnedArray<Row> rows;
     torq::Label empty;
-    torq::TextButton newBus { "New Bus" };
+    torq::TextButton newBus { "+ New Bus" };
 };
 
 //==============================================================================
@@ -1310,9 +1434,19 @@ MultitrackView::~MultitrackView()
 }
 
 //==============================================================================
+std::unique_ptr<torq::Component> MultitrackView::createSendsPanel (torq::uint32 trackId)
+{
+    return std::make_unique<SendsPanel> (engine, trackId);
+}
+
 void MultitrackView::showSends (torq::uint32 trackId, torq::Component& target)
 {
-    torq::CallOutBox::launchAsynchronously (std::make_unique<SendsPanel> (engine, trackId), target.getScreenBounds(), nullptr);
+    if (activeSendsBox != nullptr)
+    {
+        activeSendsBox->dismiss();
+        activeSendsBox = nullptr;
+    }
+    activeSendsBox = &torq::CallOutBox::launchAsynchronously (createSendsPanel (trackId), target.getScreenBounds(), nullptr);
 }
 
 namespace

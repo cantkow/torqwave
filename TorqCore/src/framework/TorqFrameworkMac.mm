@@ -1226,6 +1226,17 @@ namespace
 }
 @end
 
+@interface TorqMacWindow : NSWindow
+{
+@public
+    BOOL torqCanBecomeKey;
+}
+@end
+
+@implementation TorqMacWindow
+- (BOOL) canBecomeKeyWindow { return torqCanBecomeKey || [super canBecomeKeyWindow]; }
+@end
+
 @interface TorqMacWindowDelegate : NSObject <NSWindowDelegate>
 {
 @public
@@ -1492,15 +1503,17 @@ namespace
                 const CGFloat scrH = primaryScreenHeight();
                 const NSRect rect = NSMakeRect (b.getX(), scrH - (b.getY() + h), w, h);
 
-                window = [[NSWindow alloc] initWithContentRect:rect
-                                                     styleMask:mask
-                                                       backing:NSBackingStoreBuffered
-                                                         defer:NO];
+                TorqMacWindow* torqWin = [[TorqMacWindow alloc] initWithContentRect:rect
+                                                                          styleMask:mask
+                                                                            backing:NSBackingStoreBuffered
+                                                                              defer:NO];
+                ignoresClicks = ((styleFlags & windowIgnoresMouseClicks) != 0);
+                torqWin->torqCanBecomeKey = ! ignoresClicks;
+                window = torqWin;
                 window.releasedWhenClosed = NO;
                 window.hasShadow = ((styleFlags & windowHasDropShadow) != 0) || ((styleFlags & windowHasTitleBar) != 0);
                 window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
                 window.acceptsMouseMovedEvents = YES;
-                ignoresClicks = ((styleFlags & windowIgnoresMouseClicks) != 0);
                 window.ignoresMouseEvents = ignoresClicks ? YES : NO;
                 if ((styleFlags & windowHasTitleBar) == 0
                     && (dynamic_cast<TooltipWindow*> (&owner) != nullptr
