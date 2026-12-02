@@ -514,6 +514,8 @@ void IdeaBoardView::headerMenu (bool scene, int index)
     const auto& names = scene ? board.scenes : board.parts;
     torq::PopupMenu menu;
     menu.addItem (1, scene ? "Launch" : "Stop");
+    if (scene && onSendSceneAsPattern != nullptr)
+        menu.addItem (4, "Send Scene as Pattern");
     menu.addItem (2, "Rename...");
     menu.addItem (3, scene ? "Remove Scene" : "Remove Part", names.size() > 1);
 
@@ -526,6 +528,8 @@ void IdeaBoardView::headerMenu (bool scene, int index)
 
         if (result == 1)
             scene ? self->clickScene (index) : self->clickPart (index);
+        else if (result == 4 && scene && self->onSendSceneAsPattern != nullptr)
+            self->onSendSceneAsPattern (self->board, index);
         else if (result == 3)
         {
             self->stopAll();

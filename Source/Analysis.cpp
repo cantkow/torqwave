@@ -1,4 +1,5 @@
 #include "Analysis.h"
+#include "EqDrawing.h"
 #include <tq/Fft.h>
 #include "Theme.h"
 
@@ -160,7 +161,19 @@ void SpectrumPanel::timerCallback()
 
 torq::Rectangle<float> SpectrumPanel::plotArea() const
 {
-    return getLocalBounds().toFloat().reduced (8.0f).withTrimmedLeft (26.0f).withTrimmedBottom (14.0f);
+    return getLocalBounds().toFloat().reduced (8.0f).withTrimmedLeft (26.0f).withTrimmedTop (EqDrawing::headerHeight).withTrimmedBottom (14.0f);
+}
+
+void SpectrumPanel::mouseDown (const torq::MouseEvent& e)
+{
+    if (! e.mods.isPopupMenu())
+        return;
+
+    torq::PopupMenu menu;
+    menu.addItem ("Heatmap + Curve", true, displayMode == 0, [this] { setDisplayMode (0); });
+    menu.addItem ("Heatmap Only",    true, displayMode == 1, [this] { setDisplayMode (1); });
+    menu.addItem ("Curve Only",      true, displayMode == 2, [this] { setDisplayMode (2); });
+    menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (this).withMousePosition());
 }
 
 void SpectrumPanel::paint (torq::Graphics& g)
@@ -170,6 +183,24 @@ void SpectrumPanel::paint (torq::Graphics& g)
 
     if (plot.getWidth() < 20.0f || plot.getHeight() < 20.0f)
         return;
+
+    const auto full = plot.withTop (plot.getY() - EqDrawing::headerHeight);
+    EqDrawing::paintWell (g, full);
+    {
+        torq::Graphics::ScopedSaveState clip (g);
+        g.reduceClipRegion (full.toNearestInt());
+        EqDrawing::paintSpectrumHeader (g, full.withHeight (EqDrawing::headerHeight));
+    }
+
+    if (! shown.empty() && rate > 0.0)
+    {
+        const auto style = displayMode == 1 ? EqDrawing::SpectrumStyle::heatmap
+                         : displayMode == 2 ? EqDrawing::SpectrumStyle::histogram
+                                            : EqDrawing::SpectrumStyle::heatHistogram;
+        torq::Graphics::ScopedSaveState clip (g);
+        g.reduceClipRegion (plot.toNearestInt());
+        EqDrawing::paintSpectrumLevels (g, plot, shown, rate, style, 3.0f, floorDb);
+    }
 
     const auto yFor = [&] (float db) { return plot.getY() + plot.getHeight() * torq::jlimit (0.0f, 1.0f, db / floorDb); };
     g.setFont (torq::FontOptions (10.0f));
@@ -197,65 +228,28 @@ void SpectrumPanel::paint (torq::Graphics& g)
                     torq::Rectangle<float> (x - 16.0f, plot.getBottom() + 1.0f, 32.0f, 12.0f), torq::Justification::centred);
     }
 
+    g.setColour (Theme::lineStrong.withAlpha (0.6f));
+    g.drawRoundedRectangle (full, 6.0f, 1.0f);
+
     if (shown.empty() || rate <= 0.0)
     {
         g.setColour (label);
         g.setFont (torq::FontOptions (13.0f));
-        g.drawText ("The spectrum of what plays shows here.", plot, torq::Justification::centred);
+        g.drawText ("The spectrum of what plays shows here. (Right-click for Heatmap / Curve view)", plot, torq::Justification::centred);
         return;
     }
-
-    // Each pixel shows the loudest bin it covers; where bins are wider than pixels (the low end),
-    // the level between the two nearest bins, so the curve doesn't step.
-    torq::Path line;
-    const auto bins = (int) shown.size();
-
-    for (int px = 0; px <= (int) plot.getWidth(); ++px)
-    {
-        const auto f0 = frequencyAt ((float) px, plot.getWidth()), f1 = frequencyAt ((float) px + 1.0f, plot.getWidth());
-        const auto at = f0 * fftSize / rate;
-        auto level = -150.0f;
-
-        if ((f1 - f0) * fftSize / rate < 1.0)
-        {
-            const auto below = torq::jlimit (0, bins - 1, (int) at), above = torq::jmin (bins - 1, below + 1);
-            level = torq::jmap ((float) (at - below), shown[(size_t) below], shown[(size_t) above]);
-        }
-        else
-        {
-            const auto from = torq::jlimit (0, bins - 1, (int) std::lround (at));
-            const auto to = torq::jlimit (from, bins - 1, (int) std::lround (f1 * fftSize / rate) - 1);
-
-            for (int i = from; i <= to; ++i)
-                level = torq::jmax (level, shown[(size_t) i]);
-        }
-
-        const auto point = torq::Point<float> (plot.getX() + (float) px, yFor (level));
-
-        if (px == 0)
-            line.startNewSubPath (point);
-        else
-            line.lineTo (point);
-    }
-
-    auto fill = line;
-    fill.lineTo (plot.getRight(), plot.getBottom());
-    fill.lineTo (plot.getX(), plot.getBottom());
-    fill.closeSubPath();
-    g.setGradientFill (torq::ColourGradient::vertical (curve.withAlpha (0.35f), plot.getY(), curve.withAlpha (0.05f), plot.getBottom()));
-    g.fillPath (fill);
-    g.setColour (curve);
-    g.strokePath (line, torq::PathStrokeType (1.5f));
 
     if (hover.has_value() && plot.contains (*hover))
     {
         const auto f = frequencyAt (hover->x - plot.getX(), plot.getWidth());
+        const auto note = EqDrawing::noteNameForFrequency (f);
         g.setColour (Theme::overlay.withAlpha (0.4f));
         g.fillRect (hover->x, plot.getY(), 1.0f, plot.getHeight());
         g.setColour (Theme::textStrong);
-        g.setFont (torq::FontOptions (12.0f));
-        g.drawText (frequencyText (f) + "   " + torq::String (levelAt (shown, f, rate), 1) + " dB",
-                    plot.withHeight (16.0f).reduced (4.0f, 0.0f), torq::Justification::centredRight);
+        g.setFont (torq::FontOptions (11.5f));
+        g.drawText (frequencyText (f) + (note.isNotEmpty() ? " (" + note + ")" : torq::String())
+                        + "   " + torq::String (levelAt (shown, f, rate), 1) + " dB",
+                    plot.withHeight (16.0f).reduced (6.0f, 2.0f), torq::Justification::centredRight);
     }
 }
 

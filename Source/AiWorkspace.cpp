@@ -625,6 +625,9 @@ std::pair<torq::String, torq::String> Workspace::resolvePanelName (const torq::S
     if (k == "sequencer")                                                                    return { "sequencer", "Sequencer" };
     if (k == "sequence_library")                                                             return { "sequenceLibrary", "Sequence Library" };
     if (k == "idea_board" || k == "ideaboard")                                               return { "ideaBoard", "Idea Board" };
+    if (k == "pattern_editor" || k == "patterneditor" || k == "channel_rack" || k == "channelrack" || k == "step_sequencer")
+                                                                                             return { "patternEditor", "Pattern Editor" };
+    if (k == "pattern_picker" || k == "patternpicker" || k == "patterns")                    return { "patternPicker", "Patterns" };
     if (k == "sound_library" || k == "soundlibrary")                                         return { "soundLibrary", "Sound Library" };
     if (k == "files" || k == "file_list")                                                    return { "files", "Files" };
     if (k == "levels" || k == "level_meter" || k == "meters")                                return { "levels", "Levels" };
@@ -671,6 +674,10 @@ std::vector<Workspace::UiEntry> Workspace::defaultUiCatalog()
           "Inspect selected track input/output routing, FX inserts, sends, Track-Level Modulators (tempo-synced/free LFOs and audio envelope followers targeting any plug-in parameter), and MIDI FX chain (Arpeggiator, Chord Trigger, Scale Lock, Note Echo).", "inspector", true, false },
         { "panel", "Window > Piano Roll (Note Editor, Ratchets, Grooves & Ghost Notes)", "",
           "Edit MIDI notes, velocity, per-note Ratchets (1x-8x), Micro-Timing offsets, Groove & Swing templates (MPC, Shuffle, extracted audio grooves), and cross-track Ghost Notes.", "pianoRoll", true, false },
+        { "panel", "Window > Sequencing & Libraries > Pattern Editor (Channel Rack & Step Sequencer)", "",
+          "FL-Studio-style multi-channel Pattern Editor (Channel Rack) with stacked instrument rows, beat-grouped step pads (8/12/16/32 steps per bar, 1-8 bars, swing), per-step velocity graph drawer, inline Piano Roll with sibling-channel ghost notes, PAT/SONG mode toggle, Split by Channel, and Save to Sequence Library.", "patternEditor", true, false },
+        { "panel", "Window > Sequencing & Libraries > Pattern Picker (Drag & Brush Patterns onto Multitrack)", "",
+          "Session Pattern Picker sidebar listing all multi-channel patterns with live note previews. Drag patterns onto Multitrack with live grid-snapped ghost previews, arm Pattern Brush to stamp linked clips across the timeline, right-click placed clips for Make Unique / Split by Channel / Unlink, or drag sequences from Sequence Library to import as patterns.", "patternPicker", true, false },
         { "panel", "Window > Score / Notation (Grand Staff & MusicXML)", "",
           "Grand-staff treble/bass notation editor with direct note editing and MusicXML 3.1 export.", "score", true, false },
         { "panel", "Multitrack > Controllers > Control Surface... (Hardware & MIDI Learn)", "",

@@ -83,6 +83,17 @@ public:
     /** Plays [start, end) over and over once it gets there (end <= start: no loop). */
     void setLoop (torq::int64 start, torq::int64 end)         { loopStart = start; loopEnd = end; }
 
+    /** PAT / SONG mode: 0 = SONG mode (plays full arrangement + placed pattern clips);
+        non-zero = PAT mode (loops only that SessionPattern through all real session instruments). */
+    void setSoloPattern (torq::uint32 patternId) noexcept
+    {
+        if (soloPatternId.exchange (patternId) != patternId)
+            patternPosition = 0;
+    }
+    torq::uint32 getSoloPattern() const noexcept               { return soloPatternId.load(); }
+    torq::int64 getPatternPlayheadFrame() const noexcept       { return patternPosition.load(); }
+    void resetPatternPlayhead() noexcept                       { patternPosition = 0; }
+
     /** Frames of silence played on past the end (see DocumentSource::setTail). */
     void setTail (torq::int64 frames)                         { tail = frames; }
 
@@ -142,7 +153,15 @@ public:
     void setNextReadPosition (torq::int64 frame) override    { position = frame; }
     torq::int64 getNextReadPosition() const override         { return position; }
     /** The session's length, or the stop frame when that is later (recording past the end). */
-    torq::int64 getTotalLength() const override              { return torq::jmax (session.getState()->getLength(), stopFrame.load()) + tail.load(); }
+    torq::int64 getTotalLength() const override
+    {
+        if (const auto patId = soloPatternId.load(); patId != 0)
+            if (const auto s = session.getState())
+                if (const auto* pat = s->findPattern (patId))
+                    return torq::jmax (pat->lengthFrames (s->tempoMap()), (torq::int64) 1) + tail.load();
+
+        return torq::jmax (session.getState()->getLength(), stopFrame.load()) + tail.load();
+    }
     bool isLooping() const override                           { return false; }
 
 private:
@@ -161,6 +180,8 @@ private:
     int chainEntry = -1;                   // the arrangement chain's entry playing (audio thread), or -1
     bool chainDone = false;                // played past the chain's last entry, until a jump
     std::atomic<torq::int64> position { 0 }, stopFrame { -1 }, loopStart { 0 }, loopEnd { 0 }, tail { 0 };
+    std::atomic<torq::uint32> soloPatternId { 0 };
+    std::atomic<torq::int64> patternPosition { 0 };
     std::atomic<int> surroundChannel { -1 };
 
     // Input monitoring (audio thread): a FIFO of input frames, and a block taken from it.
@@ -224,6 +245,10 @@ public:
     void setStandIn (AudioDocument::Snapshot s)            { source.setStandIn (std::move (s)); }
     bool hasStandIn() const noexcept                       { return source.hasStandIn(); }
     void clearLoop()                                       { setLoop (0, 0); }
+    void setSoloPattern (torq::uint32 patternId) noexcept  { sessionSource.setSoloPattern (patternId); }
+    torq::uint32 getSoloPattern() const noexcept           { return sessionSource.getSoloPattern(); }
+    torq::int64 getPatternPlayheadFrame() const noexcept   { return sessionSource.getPatternPlayheadFrame(); }
+    void resetPatternPlayhead() noexcept                   { sessionSource.resetPatternPlayhead(); }
     void pause()                                  { transport.stop(); }
     bool isPlaying() const                        { return transport.isPlaying(); }
     torq::int64 getPositionFrames() const;

@@ -455,13 +455,13 @@ namespace
             return sim.rootPointOf (editor, { r.getX() + 4.0f, r.getCentreY() });
         };
 
-        // 1) Click empty grid through top-level hit-test -> adds note + auditions through WaveSynth!
+        // 1) Click empty grid through top-level hit-test -> adds note + fires audible noteOn (released via timer, not killed in 0 ms)!
         auditionMidi.clear();
         sim.click (cellRoot (64, 6500));
-        const float rmsAud = renderSynthRms (synth, auditionMidi.empty() ? std::vector<torq::MidiMessage>{} : std::vector<torq::MidiMessage>{ auditionMidi.front() }, 6);
+        const float rmsAud = renderSynthRms (synth, auditionMidi, 6);
         check (shown.clip.notes.size() == 1 && shown.clip.notes[0].pitch == 64 && shown.clip.notes[0].start == 6000
-                   && auditionMidi.size() >= 2 && auditionMidi.front().isNoteOn() && auditionMidi.back().isNoteOff() && rmsAud > 0.01f,
-               "piano roll: top-level mouse click draws note (E4 @ step 1), fires audition noteOn/noteOff, and WaveSynth renders audio (RMS=" + torq::String (rmsAud, 4) + ")");
+                   && auditionMidi.size() == 1 && auditionMidi.front().isNoteOn() && rmsAud > 0.01f,
+               "piano roll: top-level mouse click draws note (E4 @ step 1), fires audible noteOn (not killed in 0 ms), and WaveSynth renders audio (RMS=" + torq::String (rmsAud, 4) + ")");
 
         // 2) Drag note body up 3 semitones & right 2 steps
         const auto startPt = cellRoot (64, 7000);

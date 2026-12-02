@@ -615,6 +615,7 @@ void ParametricEqProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq
         }
 
         linear.process (buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples());
+        outputTap.write (buffer);
         return;
     }
 
@@ -651,6 +652,14 @@ void ParametricEqProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq
 
         stage.process (buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples());
     }
+
+    outputTap.write (buffer);
+}
+
+double ParametricEqProcessor::copyRecentOutput (torq::AudioBuffer<float>& dest) const
+{
+    outputTap.copyRecent (dest);
+    return rate;
 }
 
 torq::AudioProcessorEditor* ParametricEqProcessor::createEditor()
@@ -745,6 +754,7 @@ ParametricEqEditor::ParametricEqEditor (ParametricEqProcessor& owner)
     shownLinear = eq.linearPhaseParameter().get();
     panel = std::make_unique<ParametricEq> (shown, rate);
     panel->setLinearPhase (shownLinear);
+    panel->readOutput = [this] (torq::AudioBuffer<float>& b) { return eq.copyRecentOutput (b); };
     panel->onChange = [this] { panelChanged(); };
     addAndMakeVisible (*panel);
     addAndMakeVisible (presets);

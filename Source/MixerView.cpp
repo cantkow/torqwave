@@ -668,10 +668,20 @@ void MixerView::rebuild()
 {
     const auto state = engine.session.getState();
     std::vector<std::pair<torq::uint32, bool>> tracks;
+    std::vector<int> indices;
 
-    // A strip for each track, bus and folder, in their order: strip i is track i.
-    for (auto& t : state->tracks)
+    // A strip for each audio/instrument track, bus, folder, and VCA (skipping dedicated Pattern tracks,
+    // which route MIDI to real instrument tracks and have no audio channel of their own).
+    for (size_t i = 0; i < state->tracks.size(); ++i)
+    {
+        const auto& t = state->tracks[i];
+        if (t.isPattern)
+            continue;
         tracks.emplace_back (t.id, t.isBus);
+        indices.push_back ((int) i);
+    }
+
+    stripTrackIndices = std::move (indices);
 
     // Strips are made again only when tracks come, go or move; otherwise they are just updated.
     if (tracks != shownTracks)
@@ -690,8 +700,12 @@ void MixerView::rebuild()
 
     const auto frame = engine.getPlayer().getPositionFrames();
 
-    for (size_t i = 0; i < strips.size(); ++i)
-        strips[i]->update (state->tracks[i], (int) i, frame);
+    for (size_t i = 0; i < strips.size() && i < stripTrackIndices.size(); ++i)
+    {
+        const auto ti = stripTrackIndices[i];
+        if (torq::isPositiveAndBelow (ti, (int) state->tracks.size()))
+            strips[i]->update (state->tracks[(size_t) ti], ti, frame);
+    }
 
     rebuildScenes (*state);
 
@@ -783,9 +797,9 @@ void MixerView::updateMeters()
 {
     auto& levels = engine.getPlayer().getLevels();
 
-    for (size_t i = 0; i < strips.size(); ++i)
+    for (size_t i = 0; i < strips.size() && i < stripTrackIndices.size(); ++i)
     {
-        const auto [left, right] = levels.take ((int) i);
+        const auto [left, right] = levels.take (stripTrackIndices[i]);
         strips[i]->meter.push (left, right);
     }
 
@@ -811,9 +825,13 @@ void MixerView::updateMeters()
         const auto state = engine.session.getState();
         const auto frame = engine.getPlayer().getPositionFrames();
 
-        for (size_t i = 0; i < strips.size() && i < state->tracks.size(); ++i)
-            if (! state->tracks[i].volumeEnvelope.isEmpty() || ! state->tracks[i].panEnvelope.isEmpty() || state->tracks[i].hasSurroundAutomation())
-                strips[i]->update (state->tracks[i], (int) i, frame);
+        for (size_t i = 0; i < strips.size() && i < stripTrackIndices.size(); ++i)
+        {
+            const auto ti = stripTrackIndices[i];
+            if (torq::isPositiveAndBelow (ti, (int) state->tracks.size())
+                && (! state->tracks[(size_t) ti].volumeEnvelope.isEmpty() || ! state->tracks[(size_t) ti].panEnvelope.isEmpty() || state->tracks[(size_t) ti].hasSurroundAutomation()))
+                strips[i]->update (state->tracks[(size_t) ti], ti, frame);
+        }
     }
 }
 

@@ -187,8 +187,8 @@ void runSwarmGuitarTests (AudioEngine& engine)
 
     check (guitar != nullptr && error.isEmpty() && description.isInstrument && description.numInputChannels == 0 && description.name == "StringSwarm"
                && guitar->acceptsMidi() && guitar->getTotalNumInputChannels() == 0 && guitar->getTotalNumOutputChannels() == 2
-               && guitar->getParameters().size() == 28,
-           "stringswarm: made from its description, an instrument with no audio input, a stereo output and 28 parameters");
+               && guitar->getParameters().size() == 29,
+           "stringswarm: made from its description, an instrument with no audio input, a stereo output and 29 parameters");
 
     if (guitar == nullptr)
         return;
@@ -554,6 +554,128 @@ void runSwarmGuitarTests (AudioEngine& engine)
                    + " dB through Crunch, and with no amp Velocity changes nothing (velocity already sets the level)");
     }
 
+    // Portamento in Strings mode: Poly glide, Legato slide/pull-off without re-plucking, Mono always-glide, MIDI CC 5/65, and block-size determinism.
+    {
+        // Strings Poly glide: A2 -> A3 over 600 ms starts near A2 and settles on A3, identical across block sizes 512, 64, and 37.
+        defaults (*guitar);
+        set (*guitar, "strings", 1.0f);
+        set (*guitar, "layers", 1.0f);
+        set (*guitar, "detune", 0.0f);
+        set (*guitar, "tuning", 0.0f);
+        set (*guitar, "amp", 2.0f);
+        set (*guitar, "sustain", 10.0f);
+        set (*guitar, "release", 20.0f);
+        set (*guitar, "glide", 600.0f);
+        set (*guitar, "portamentoMode", 0.0f);
+
+        const std::vector<Event> polyPart { on (0.0, 45), off (0.3, 45), on (0.4, 57), off (2.4, 57) };
+        const auto a = play (*guitar, polyPart, 2.5);
+        const auto small = play (*guitar, polyPart, 2.5, 64);
+        const auto odd = play (*guitar, polyPart, 2.5, 37);
+        const auto earlyHz = pitchOf (a, (int) (0.42 * rate), (int) (0.06 * rate), 125.0);
+        const auto lateHz = pitchOf (a, (int) (1.8 * rate), (int) (0.3 * rate), 220.0);
+        const auto click = ClickCheck::worst (a, rate, 0.03f);
+        check (same (a, small) && same (a, odd) && earlyHz > 95.0 && earlyHz < 165.0 && std::abs (centsOff (lateHz, 220.0)) < 15.0 && click.ratio <= 4.0f,
+               "stringswarm portamento (Strings Poly): glides from A2 (" + torq::String (earlyHz, 1) + " Hz early) to A3 (" + torq::String (lateHz, 1)
+                   + " Hz settled), identical across block sizes 512/64/37, click ratio " + torq::String (click.ratio, 1));
+    }
+
+    {
+        // Strings Legato: overlapping A2 -> A3 slides smoothly on a single voice without re-plucking, pull-off slides back to A2,
+        // and detached notes start directly at target pitch.
+        defaults (*guitar);
+        set (*guitar, "strings", 1.0f);
+        set (*guitar, "layers", 1.0f);
+        set (*guitar, "detune", 0.0f);
+        set (*guitar, "tuning", 0.0f);
+        set (*guitar, "amp", 2.0f);
+        set (*guitar, "sustain", 12.0f);
+        set (*guitar, "release", 20.0f);
+        set (*guitar, "glide", 350.0f);
+        set (*guitar, "portamentoMode", 1.0f);   // Legato
+
+        const std::vector<Event> legatoPart { on (0.0, 45), on (0.3, 57), off (1.3, 57), off (2.5, 45) };
+        const auto out = play (*guitar, legatoPart, 2.4);
+        const auto voicesAtOverlap = guitar->getNumSounding();
+        const auto lastAfterPullOff = guitar->getLastNote();
+        const auto small = play (*guitar, legatoPart, 2.4, 64);
+        const auto odd = play (*guitar, legatoPart, 2.4, 37);
+
+        const auto upSettled = pitchOf (out, (int) (1.0 * rate), (int) (0.25 * rate), 220.0);
+        const auto backSettled = pitchOf (out, (int) (2.05 * rate), (int) (0.25 * rate), 110.0);
+        const auto click = ClickCheck::worst (out, rate, 0.03f);
+
+        // Detached note in Legato starts straight on A3 without sliding from A2.
+        const auto detached = play (*guitar, { on (0.0, 45), off (0.2, 45), on (0.4, 57) }, 1.0);
+        const auto detachedEarly = pitchOf (detached, (int) (0.43 * rate), (int) (0.06 * rate), 220.0);
+
+        check (voicesAtOverlap == 1 && lastAfterPullOff == 45 && same (out, small) && same (out, odd)
+                   && std::abs (centsOff (upSettled, 220.0)) < 20.0 && std::abs (centsOff (backSettled, 110.0)) < 20.0
+                   && std::abs (centsOff (detachedEarly, 220.0)) < 20.0 && click.ratio <= 4.0f,
+               "stringswarm portamento (Strings Legato): single voice (" + torq::String (voicesAtOverlap) + "), slides to A3 (" + torq::String (upSettled, 1)
+                   + " Hz), pulls off back to A2 (" + torq::String (backSettled, 1) + " Hz, lastNote=" + torq::String (lastAfterPullOff)
+                   + "), detached starts on A3 (" + torq::String (detachedEarly, 1) + " Hz), deterministic 512/64/37, click ratio " + torq::String (click.ratio, 1));
+    }
+
+    {
+        // Strings Mono: glides even on detached notes, single active voice.
+        defaults (*guitar);
+        set (*guitar, "strings", 1.0f);
+        set (*guitar, "layers", 1.0f);
+        set (*guitar, "detune", 0.0f);
+        set (*guitar, "tuning", 0.0f);
+        set (*guitar, "amp", 2.0f);
+        set (*guitar, "sustain", 10.0f);
+        set (*guitar, "release", 20.0f);
+        set (*guitar, "glide", 600.0f);
+        set (*guitar, "portamentoMode", 2.0f);   // Mono
+
+        const auto monoDetached = play (*guitar, { on (0.0, 45), off (0.2, 45), on (0.4, 57) }, 2.2);
+        const auto monoEarly = pitchOf (monoDetached, (int) (0.42 * rate), (int) (0.06 * rate), 125.0);
+        const auto monoLate = pitchOf (monoDetached, (int) (1.7 * rate), (int) (0.3 * rate), 220.0);
+        check (guitar->getNumSounding() == 1 && monoEarly > 95.0 && monoEarly < 165.0 && std::abs (centsOff (monoLate, 220.0)) < 15.0,
+               "stringswarm portamento (Strings Mono): detached note glides from A2 (" + torq::String (monoEarly, 1) + " Hz) to A3 ("
+                   + torq::String (monoLate, 1) + " Hz) on 1 voice");
+    }
+
+    {
+        // Swarm Legato & Mono + MIDI CC 65 (Portamento Off/On) and CC 5 (Portamento Time).
+        swarm (*guitar);
+        set (*guitar, "strings", 1.0f);
+        set (*guitar, "tuning", 0.0f);
+        set (*guitar, "glide", 500.0f);
+        set (*guitar, "portamentoMode", 1.0f);   // Legato
+        set (*guitar, "release", 20.0f);
+
+        const std::vector<Event> swarmLegato { on (0.0, 45), on (0.3, 57), off (1.4, 57), off (2.5, 45) };
+        const auto leg = play (*guitar, swarmLegato, 2.4);
+        const auto legVoices = guitar->getNumSounding();
+        const auto legSmall = play (*guitar, swarmLegato, 2.4, 64);
+        const auto legOdd = play (*guitar, swarmLegato, 2.4, 37);
+        const auto legUp = pitchOf (leg, (int) (1.1 * rate), (int) (0.2 * rate), 220.0);
+        const auto legBack = pitchOf (leg, (int) (2.15 * rate), (int) (0.2 * rate), 110.0);
+
+        // CC 65 = 0 disables glide; CC 65 = 127 + CC 5 enables glide even with Glide knob at 0.
+        set (*guitar, "portamentoMode", 2.0f);   // Mono
+        const auto ccOff = play (*guitar, { { 0.0, torq::MidiMessage::controllerEvent (1, 65, 0) }, on (0.0, 45), off (0.2, 45), on (0.3, 57) }, 0.8);
+        const auto ccOffEarly = pitchOf (ccOff, (int) (0.32 * rate), (int) (0.06 * rate), 220.0);
+
+        set (*guitar, "glide", 0.0f);
+        const auto ccTime = play (*guitar, { { 0.0, torq::MidiMessage::controllerEvent (1, 65, 127) },
+                                             { 0.0, torq::MidiMessage::controllerEvent (1, 5, 80) },
+                                             on (0.0, 45), off (0.2, 45), on (0.3, 57) }, 2.6);
+        const auto ccTimeEarly = risings (ccTime, 0.305, 0.05);
+        const auto ccTimeLate = risings (ccTime, 2.3, 0.2);
+
+        check (legVoices == 1 && same (leg, legSmall) && same (leg, legOdd)
+                   && std::abs (centsOff (legUp, 220.0)) < 15.0 && std::abs (centsOff (legBack, 110.0)) < 15.0
+                   && std::abs (centsOff (ccOffEarly, 220.0)) < 15.0
+                   && ccTimeEarly >= 5 && ccTimeEarly <= 8 && std::abs (ccTimeLate - 44) <= 1,
+               "stringswarm portamento (Swarm Legato/Mono + CC 5/65): Legato 1 voice up (" + torq::String (legUp, 1) + " Hz) and pull-off ("
+                   + torq::String (legBack, 1) + " Hz), CC 65=0 instant (" + torq::String (ccOffEarly, 1) + " Hz), CC 5 glides ("
+                   + torq::String (ccTimeEarly) + " cycles early -> " + torq::String (ccTimeLate) + " cycles in 0.2 s settled)");
+    }
+
     // Its window: knobs in real units, the strings drawn with what each is tuned to, the guitars across the field.
     {
         // A new one, so no note has been played on it yet.
@@ -594,14 +716,16 @@ void runSwarmGuitarTests (AudioEngine& engine)
                                      && text ("Rate") == "8.0 /s" && text ("Drive") == "0 %";
 
             // The swarm chosen: the strings' knob counts oscillators, and the swarm's knobs read.
+            // Glide stays enabled in both Strings and Swarm modes so portamento is always accessible.
+            const auto glideEnabledInStrings = window->knob ("Glide") != nullptr && window->knob ("Glide")->isEnabled();
             set (fresh, "source", 1.0f);
             window->refreshNow();
             const auto swarmed = window->knob ("Oscillators") != nullptr && window->knob ("Strings") == nullptr && text ("Spread").contains ("30")
-                                     && text ("Cutoff") == "5.00 kHz";
+                                     && text ("Cutoff") == "5.00 kHz" && window->knob ("Glide")->isEnabled();
             set (fresh, "source", 0.0f);
             window->refreshNow();
 
-            check (sized && readings && before && named && follows && swarmed,
+            check (sized && readings && before && named && follows && glideEnabledInStrings && swarmed,
                    "stringswarm window: 900 by 690, its knobs reading 70 %, 4.50 kHz, 6 strings, Once, 6.00 s, -12.0 dB, 2 guitars and +7 ct as it comes; the strings "
                    "labelled by their place (oct down, note, oct up) and, once a D is played, D1, D2 and D3; a knob turned sets its parameter and 12 strings and 4 guitars are drawn when set; "
                    "with the swarm chosen its strings knob counts Oscillators and its swarm knobs read (30 ct, 5.00 kHz)");

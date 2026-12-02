@@ -22,6 +22,7 @@ public:
     ~IdeaBoardView() override;
 
     std::function<void (const IdeaBoard&)> onSendToSession;
+    std::function<void (const IdeaBoard&, int sceneIndex)> onSendSceneAsPattern;
     std::function<void (const torq::File&)> onEdit;                 // a cell's sequence, to open in the Sequencer
     std::function<void (torq::AudioProcessor*)> onPluginRemoved;   // its window to close
 

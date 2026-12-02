@@ -21,7 +21,8 @@ std::vector<EffectPresets::Factory> swarmGuitarPresets()
         for (auto x : values)
             v[ids[i++]] = x;
 
-        v["velocity"] = 70.0;   // added after the presets were written: each still sets every parameter
+        v["velocity"] = 70.0;        // added after the presets were written: each still sets every parameter
+        v["portamentoMode"] = 0.0;   // 0 Poly, 1 Legato, 2 Mono
 
         return EffectPresets::Factory { name, v, category };
     };

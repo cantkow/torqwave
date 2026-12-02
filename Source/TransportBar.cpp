@@ -215,9 +215,18 @@ Bar::Bar (torq::ApplicationCommandManager& c, Commands commandIds) : commands (c
     // Play and Record show their colour on the icon while off; the rest light up only when on.
     getButton (ids.playPause).tintedWhenOff = true;
     getButton (ids.record).tintedWhenOff = true;
+
+    if (ids.patternMode != 0)
+    {
+        patternButton = std::make_unique<torq::TextButton> ("SONG");
+        patternButton->setComponentID (torq::String (ids.patternMode));
+        patternButton->onClick = [this] { commands.invokeDirectly (ids.patternMode, true); };
+        addAndMakeVisible (*patternButton);
+    }
+
     commands.getKeyMappings()->addChangeListener (this);
     refreshTooltips();
-    update (false, false, false, "0:00.000");
+    update (false, false, false, "0:00.000", false);
 }
 
 Bar::~Bar()
@@ -241,9 +250,13 @@ void Bar::refreshTooltips()
     for (auto* group : { &transport, &zoom })
         for (auto* b : *group)
             b->setTooltip (tooltipFor (commands, b->getComponentID().getIntValue()));
+
+    if (patternButton != nullptr)
+        patternButton->setTooltip (tooltipFor (commands, ids.patternMode)
+                                   + " (PAT loops the active Pattern Editor pattern; SONG plays the full Multitrack arrangement)");
 }
 
-void Bar::update (bool playing, bool recording, bool looping, const torq::String& time)
+void Bar::update (bool playing, bool recording, bool looping, const torq::String& time, bool patternModeOn)
 {
     auto& play = getButton (ids.playPause);
 
@@ -268,6 +281,23 @@ void Bar::update (bool playing, bool recording, bool looping, const torq::String
         }
     }
 
+    if (patternButton != nullptr)
+    {
+        torq::ApplicationCommandInfo info (ids.patternMode);
+        const auto* target = commands.getTargetForCommand (ids.patternMode, info);
+        const bool enabled = target != nullptr && (info.flags & torq::ApplicationCommandInfo::isDisabled) == 0;
+        patternButton->setEnabled (enabled);
+
+        if (showingPatternMode != patternModeOn || patternButton->getButtonText() != (patternModeOn ? "PAT" : "SONG"))
+        {
+            showingPatternMode = patternModeOn;
+            patternButton->setButtonText (patternModeOn ? "PAT" : "SONG");
+        }
+
+        patternButton->setColour (torq::TextButton::buttonColourId, patternModeOn ? Theme::brandOrange() : Theme::line);
+        patternButton->setColour (torq::TextButton::textColourOffId, patternModeOn ? torq::Colours::white : Theme::text);
+    }
+
     if (time != timeText || recording != showingRecording)
     {
         timeText = time;
@@ -278,7 +308,7 @@ void Bar::update (bool playing, bool recording, bool looping, const torq::String
 
 int Bar::getIdealWidth() const
 {
-    return (transport.size() + zoom.size()) * (height + 4) + 8 + timeWidth + 12;
+    return (transport.size() + zoom.size()) * (height + 4) + (patternButton != nullptr ? 56 : 0) + 8 + timeWidth + 12;
 }
 
 void Bar::paint (torq::Graphics& g)
@@ -302,6 +332,13 @@ void Bar::resized()
     for (auto* b : transport)
     {
         b->setBounds (r.removeFromLeft (side));
+        r.removeFromLeft (4);
+    }
+
+    if (patternButton != nullptr)
+    {
+        r.removeFromLeft (4);
+        patternButton->setBounds (r.removeFromLeft (48));
         r.removeFromLeft (4);
     }
 

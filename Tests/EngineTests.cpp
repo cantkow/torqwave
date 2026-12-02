@@ -39,6 +39,7 @@
 #include "../Source/WaveSynth.h"
 #include "../Source/DrumMachine.h"
 #include "SwarmGuitarTests.h"
+#include "PatternEditorTests.h"
 #include "SamplerTests.h"
 #include "SamplerContent.h"
 #include "InstrumentKeysTests.h"
@@ -1153,6 +1154,13 @@ int main (int argc, char* argv[])
         return 0;
     }
 
+    if (const auto folder = valueOf ("--pattern-window"); folder.isNotEmpty())
+    {
+        AudioEngine snapEngine;
+        savePatternEditorSnapshots (snapEngine, torq::File (folder));
+        return 0;
+    }
+
     if (const auto folder = valueOf ("--sampler-window"); folder.isNotEmpty())
     {
         saveSamplerWindow (torq::File (folder));
@@ -1214,6 +1222,14 @@ int main (int argc, char* argv[])
     {
         AudioEngine engine;
         runSwarmGuitarTests (engine);
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
+        return TestUtils::failures == 0 ? 0 : 1;
+    }
+
+    if (args.contains ("--patterns"))
+    {
+        AudioEngine engine;
+        runPatternEditorTests (engine);
         std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
         return TestUtils::failures == 0 ? 0 : 1;
     }
@@ -1641,6 +1657,7 @@ int main (int argc, char* argv[])
         suites.emplace_back ([&] { runSynthClickTests (engine); });
         suites.emplace_back ([] { runWaveSynthBankTests(); });
         suites.emplace_back ([&] { runSwarmGuitarTests (engine); });
+        suites.emplace_back ([&] { runPatternEditorTests (engine); });
         suites.emplace_back ([&] { runSamplerTests (engine); });
         suites.emplace_back ([&] { runDrumMachineTests (engine); });
         suites.emplace_back ([] { runSoundControlsTests(); });

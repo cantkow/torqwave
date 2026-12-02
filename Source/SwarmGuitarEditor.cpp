@@ -336,7 +336,7 @@ SwarmGuitarEditor::SwarmGuitarEditor (SwarmGuitarProcessor& p)
     attach (width, layersPanel, "width", "How far the guitars are spread left and right");
     attach (spread, swarmPanel, "spread", "How far apart the swarm's oscillators are fanned, evenly, around the note: a few cents beat, an octave is a cloud");
     attach (converge, swarmPanel, "converge", "The swarm closing to one pitch over this time; below 0, opening from one pitch to the full Spread");
-    attach (glide, swarmPanel, "glide", "Each oscillator sliding from the last note to the new one, each at its own speed, so the swarm smears");
+    attach (glide, swarmPanel, "glide", "Portamento time: how long the strings slide from the previous note to the new one (0 ms for instant pitch)");
     attach (drift, swarmPanel, "drift", "Each oscillator wandering on its own slow course, up to 30 cents either way");
     attach (attack, envelopePanel, "attack", "How long a note takes to swell in");
     attach (decay, envelopePanel, "decay", "How long it takes to fall to the sustain level, and the filter to close");
@@ -366,6 +366,10 @@ SwarmGuitarEditor::SwarmGuitarEditor (SwarmGuitarProcessor& p)
     amp.setTooltip ("Fuzz (two stages), Crunch (one), or None: the strings alone, for your own amp after it");
     ampPanel.addAndMakeVisible (amp);
 
+    portamento.attach (guitar.portamentoParameter());
+    portamento.setTooltip ("Portamento mode: Poly plays chords and glides new notes; Legato slides overlapping notes without re-triggering; Mono always glides a single voice");
+    swarmPanel.addAndMakeVisible (portamento);
+
     addAndMakeVisible (presets);
     showSource (guitar.isSwarm());
 
@@ -389,13 +393,14 @@ Knob* SwarmGuitarEditor::knob (const torq::String& name)
 
 std::vector<Knob*> SwarmGuitarEditor::allKnobs()
 {
-    return { &count, &detune, &pick, &brightness, &drive, &tone, &level, &strum, &strumRate, &sustain, &release, &layers, &width,
+    return { &count, &detune, &pick, &brightness, &drive, &tone, &level, &velocity, &strum, &strumRate, &sustain, &release, &layers, &width,
              &spread, &converge, &glide, &drift, &attack, &decay, &hold, &cutoff, &resonance, &filterEnv };
 }
 
 void SwarmGuitarEditor::showSource (bool swarm)
 {
-    // What each plays: the swarm's knobs for the swarm, and the strings' own (the pick, how long they ring) for the strings.
+    // What each plays: the swarm's knobs for the swarm, the strings' own (the pick, how long they ring) for the strings,
+    // and Glide + Portamento active for both.
     swarmShown = swarm;
     stringsPanel.setTitle (swarm ? "Oscillators" : "Strings");
     count.setLabel (swarm ? "Oscillators" : "Strings");
@@ -403,6 +408,8 @@ void SwarmGuitarEditor::showSource (bool swarm)
     strum.setTooltip (swarm ? "The time between one oscillator's entry and the next" : "The time between one string and the next in a strum");
     strumRate.setTooltip (swarm ? "Fires the envelope and filter again and again while the key is down; at 0, once"
                                 : "Strums again and again while the key is down, down and up strokes in turn; at 0, once");
+    glide.setTooltip (swarm ? "Portamento time: each oscillator slides from the previous note to the new one, each at its own speed, so the swarm smears"
+                            : "Portamento time: how long the strings slide from the previous note to the new one (0 ms for instant pitch)");
 
     for (auto* k : { &pick, &sustain })
     {
@@ -410,12 +417,24 @@ void SwarmGuitarEditor::showSource (bool swarm)
         k->setAlpha (swarm ? 0.35f : 1.0f);
     }
 
-    for (auto* panel : { &swarmPanel, &envelopePanel })
+    swarmPanel.setDimmed (false);
+    swarmPanel.setEnabled (true);
+    swarmPanel.setAlpha (1.0f);
+
+    for (auto* k : { &spread, &converge, &drift })
     {
-        panel->setDimmed (! swarm);
-        panel->setEnabled (swarm);
-        panel->setAlpha (swarm ? 1.0f : 0.45f);
+        k->setEnabled (swarm);
+        k->setAlpha (swarm ? 1.0f : 0.35f);
     }
+
+    glide.setEnabled (true);
+    glide.setAlpha (1.0f);
+    portamento.setEnabled (true);
+    portamento.setAlpha (1.0f);
+
+    envelopePanel.setDimmed (! swarm);
+    envelopePanel.setEnabled (swarm);
+    envelopePanel.setAlpha (swarm ? 1.0f : 0.45f);
 }
 
 int SwarmGuitarEditor::getStringsShown() const                        { return strings->shown(); }
@@ -438,6 +457,7 @@ void SwarmGuitarEditor::timerCallback()
     strumRate.setEnabled (! synced);
     tuning.refresh();
     amp.refresh();
+    portamento.refresh();
     strings->advance();
     curve->advance();
     field->advance();
@@ -506,6 +526,7 @@ void SwarmGuitarEditor::resized()
     lower.removeFromLeft (10);
     envelopePanel.setBounds (lower);
     {
+        portamento.setBounds (swarmPanel.getHeaderBounds().removeFromRight (140).reduced (0, 1));
         auto c = swarmPanel.getContentBounds().reduced (6, 2);
         spread.setBounds (c.removeFromLeft (c.getWidth() * 34 / 100));
         const auto each = c.getWidth() / 3;

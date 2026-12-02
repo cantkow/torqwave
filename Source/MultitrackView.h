@@ -96,6 +96,15 @@ public:
     std::function<void (torq::uint32 clipId)> onOpenNotes;
     std::function<void (torq::uint32 clipId)> onOpenScore;
 
+    /** Multi-channel Pattern Editor & Picker hooks (Option B). */
+    std::function<void (torq::uint32 patternId)> onOpenPattern;
+    std::function<void (torq::uint32 patternId, int track, torq::int64 frame)> onPatternDropped;
+    std::function<void (torq::uint32 patternId)> onSavePatternToLibrary;
+
+    /** Arms or disarms Pattern Brush mode (non-zero = clicking/dragging empty timeline stamps linked pattern instances). */
+    void setPatternBrush (torq::uint32 patternId) noexcept { patternBrushId = patternId; repaint(); }
+    torq::uint32 getPatternBrush() const noexcept          { return patternBrushId; }
+
     /** The note clip clicked last, or 0: what the piano roll and Clip Properties follow. A plain
         click selects one clip, audio or notes, alone; Shift-click adds a clip of either kind to
         the selection or takes it out, so a selection can hold both kinds, moved, nudged,
@@ -797,6 +806,8 @@ public:
     bool isInterestedInFileDrag (const torq::StringArray&) override;
     void filesDropped (const torq::StringArray&, int x, int y) override;
     bool isInterestedInDragSource (const SourceDetails&) override;
+    void itemDragMove (const SourceDetails&) override;
+    void itemDragExit (const SourceDetails&) override;
     void itemDropped (const SourceDetails&) override;
 
     /** How much a clip's gain changes for each pixel it is Command-dragged. */
@@ -812,7 +823,7 @@ private:
     enum class Drag { none, range, move, trimStart, trimEnd, fadeIn, fadeOut, envelopePoint, marker, clipGain, clipGainPoint, scrub,
                       stretchStart, stretchEnd, moveNotes, trimNotesStart, trimNotesEnd, stretchNotesStart, stretchNotesEnd, drawNotes, rubberBand, listWidth,
                       loopNew, loopMove, loopStart, loopEnd, compTake, sectionNew, sectionMove, sectionStart, sectionEnd, warpMarker,
-                      crossfadeLength, crossfadeMove };
+                      crossfadeLength, crossfadeMove, brushPattern };
 
     /** The crossfade under p with the Select tool, neither of its clips locked, and what a press
         there does: near an edge it sets the length, elsewhere it moves the join. */
@@ -849,6 +860,12 @@ private:
     torq::int64 drawStart = 0, drawEnd = 0;   // while drawing a note clip: the frames it would span
     int drawTrack = -1;                       // the track it would go on (past the last: a new one)
     torq::Range<torq::int64> stretchTo;   // while Option-dragging a clip's edge: where it would play, stretched
+    torq::uint32 patternBrushId = 0;      // Pattern Brush mode: stamps linked pattern clips on click/drag
+    int brushTrack = -1;
+    torq::int64 brushLastFrame = -1;
+    torq::uint32 patternDropId = 0;       // live ghost preview while dragging a pattern from PatternPickerView
+    int patternDropTrack = -1;
+    torq::int64 patternDropFrame = 0;
 
     /** A point of a clip's gain line, or a place on it. */
     struct ClipGainHit

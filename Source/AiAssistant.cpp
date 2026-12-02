@@ -113,7 +113,7 @@ torq::String Turn::after() const
 
 torq::String releaseNotesFor()
 {
-    return "0.25.4";
+    return "0.26.0";
 }
 
 bool asksAboutRelease (const torq::String& request)
@@ -136,7 +136,11 @@ torq::String aboutThisRelease (bool withNotes)
 
     return line + " The user may be asking about the program, not for a change: then answer from these notes in a few lines, make no changes, and "
            "say the full list is the changelog at https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md. "
-           "New in 0.25.4: Clean-room ADM BWF and 3D spatial standards compliance pass audited against 83 normative requirements across ITU-R BS.2076-0/3, BS.2088-2, BS.2094-2, BS.2051-3, BS.2127-1, BS.1770-5, EBU Tech 3285/3306, and Dolby Atmos Master ADM Profile v1.1 (PR #100); "
+           "New in 0.26.0: FL-Studio-style multi-channel Pattern Editor (Channel Rack) and Pattern Picker with live Multitrack drag-and-drop and Pattern Brush painting (Option B true multi-channel SessionPatterns saved inside .tqsession, beat-grouped 8/12/16/32 step pads with swing, per-step velocity graph drawer, inline Piano Roll with sibling-channel ghost notes, PAT/SONG live audition mode through real session instruments, live grid-snapped drop ghost preview, linked PAT clips with Make Unique, Split by Channel, Unlink, and two-way Sequence Library bridge); "
+           "dual-layer thermal heatmap + frosted FFT histogram spectrum visualizer with C1-C9 octave and SUB/BASS/LOW MID/MID/HIGH MID/HIGH/PRESENCE mix-band header in Parametric EQ and Frequency Analysis; "
+           "StringSwarm Poly/Legato/Mono portamento across both Strings (32-sample deterministic fractional delay glide) and Swarm modes plus MIDI CC 5 and CC 65; "
+           "built on zero-JUCE TorqCore C++20 with zero telemetry. "
+           "0.25.4: Clean-room ADM BWF and 3D spatial standards compliance pass audited against 83 normative requirements across ITU-R BS.2076-0/3, BS.2088-2, BS.2094-2, BS.2051-3, BS.2127-1, BS.1770-5, EBU Tech 3285/3306, and Dolby Atmos Master ADM Profile v1.1 (PR #100); "
            "dual ADM export profiles (strict Dolby Atmos Master ADM Profile v1.1 with BS.2076-0 whitelist, custom RoomCentric 7.1.2 bed, AO_100b reservation, split stereo objects, mandatory jumpPosition, and RF64 >= 4 GiB; plus ITU-R BS.2076-3 / BW64 mode with BS.2094-2 Common Definitions and loudnessMetadata); "
            "BS.2127-1 Cartesian/allocentric 3D dual-balance point-source and extent panner, BS.2051-3 5.1.4 and +30 deg heights, block-size-invariant spatial automation, BinauralMode::off overwrite fix, wide-track delay aliasing fix, full Z in [-1, 1], 16-channel master metering and effects, BS.1770-5 9.1.6 weighting and >= 192 kHz true peak with 5.1 live and export Atmos QC, "
            "flipped default 3D room horizontal orbit with Reverse Left/Right 3D Room Rotation toggle (Multitrack > Surround and File > Settings > Multitrack), "

@@ -95,6 +95,57 @@ SwarmGuitarProcessor::SwarmGuitarProcessor()
 
     // How far a note's velocity sets its loudness after the amp (added last, so the order stays as it was).
     velocitySense = addFloat ("velocity", "Velocity", { 0.0f, 100.0f }, 70.0f, "%");
+
+    // Portamento mode for both Strings and Swarm (added last, so existing parameter order stays intact).
+    portamentoMode = addChoice ("portamentoMode", "Portamento", { "Poly", "Legato", "Mono" }, 0);
+}
+
+float SwarmGuitarProcessor::effectiveGlideMs() const noexcept
+{
+    if (! ccPortamentoOn)
+        return 0.0f;
+
+    if (ccPortamentoTime >= 0.0f)
+        return glideTime->convertFrom0to1 (ccPortamentoTime);
+
+    return glideTime->get();
+}
+
+float SwarmGuitarProcessor::stringGlideCoeff (float ms) const noexcept
+{
+    const auto seconds = (double) ms * 0.001 / 3.0;
+    return seconds <= 0.0 ? 1.0f : (float) (1.0 - std::exp (-32.0 / (seconds * rate)));
+}
+
+void SwarmGuitarProcessor::pushHeldNote (int note) noexcept
+{
+    removeHeldNote (note);
+
+    if (numHeldNotes >= (int) heldNotes.size())
+    {
+        for (int i = 1; i < numHeldNotes; ++i)
+            heldNotes[(size_t) (i - 1)] = heldNotes[(size_t) i];
+
+        --numHeldNotes;
+    }
+
+    heldNotes[(size_t) numHeldNotes++] = note;
+}
+
+void SwarmGuitarProcessor::removeHeldNote (int note) noexcept
+{
+    int out = 0;
+
+    for (int i = 0; i < numHeldNotes; ++i)
+        if (heldNotes[(size_t) i] != note)
+            heldNotes[(size_t) out++] = heldNotes[(size_t) i];
+
+    numHeldNotes = out;
+}
+
+void SwarmGuitarProcessor::clearHeldNotes() noexcept
+{
+    numHeldNotes = 0;
 }
 
 double SwarmGuitarProcessor::repeatEvery() const
@@ -187,6 +238,10 @@ void SwarmGuitarProcessor::reset()
 
     counter = 0;
     glideFrom = -1.0f;
+    clearHeldNotes();
+    ccPortamentoOn = true;
+    ccPortamentoTime = -1.0f;
+    lastGlideParam = -1.0f;
     lastSource = -1;
     amps = {};
     bend = 0.0f;
@@ -211,11 +266,17 @@ void SwarmGuitarProcessor::free (Voice& v)
     v.note = -1;
     v.down = v.held = v.dying = false;
     v.gain = 1.0f;
+    v.pitch = 60.0f;
+    v.glideCoeff = 1.0f;
+    v.gliding = false;
+    v.glideTick = 0;
+    v.velocity = v.targetVelocity = 0.0f;
 
     for (auto& layer : v.strings)
         for (auto& s : layer)
         {
             s.pluckIn = s.excite = -1;
+            s.delayStep = 0.0;
             s.lowpass = s.exciteLowpass = 0.0f;
             std::fill (s.line.begin(), s.line.end(), 0.0f);
         }
@@ -223,7 +284,7 @@ void SwarmGuitarProcessor::free (Voice& v)
     v.swarm = {};
 }
 
-void SwarmGuitarProcessor::tune (Voice& v)
+void SwarmGuitarProcessor::tune (Voice& v, bool snapDelay)
 {
     const auto count = stringCount();
     const auto sounding = v.down || v.held;
@@ -237,7 +298,7 @@ void SwarmGuitarProcessor::tune (Voice& v)
 
             // Each string a little off, each guitar a little off the others, the same every time.
             const auto cents = centsOf (l, n, detune->get());
-            auto hz = 440.0 * std::pow (2.0, ((double) v.note + bend + (double) octaveOf (tuning->getIndex(), torq::jmin (n, count - 1), count) + cents * 0.01 - 69.0) / 12.0);
+            auto hz = 440.0 * std::pow (2.0, ((double) v.pitch + bend + (double) octaveOf (tuning->getIndex(), torq::jmin (n, count - 1), count) + cents * 0.01 - 69.0) / 12.0);
 
             while (hz < lowestHz)
                 hz *= 2.0;
@@ -245,15 +306,74 @@ void SwarmGuitarProcessor::tune (Voice& v)
             while (hz > rate / 6.0)
                 hz *= 0.5;
 
-            // The loop is the delay line and its low-pass, whose delay at the string's pitch comes off the line's.
+            if (snapDelay)
+            {
+                // The loop is the delay line and its low-pass, whose delay at the string's pitch comes off the line's.
+                const auto w = torq::MathConstants<double>::twoPi * hz / rate;
+                const auto filterDelay = std::atan2 ((1.0 - c) * std::sin (w), 1.0 - (1.0 - c) * std::cos (w)) / w;
+
+                s.hz = hz;
+                s.delay = torq::jmax (1.0, rate / hz - filterDelay);
+                s.delayStep = 0.0;
+            }
+
+            s.coefficient = (float) c;
+            s.loss = (float) std::pow (10.0, -3.0 / (s.hz * seconds * torq::jmin (1.0, std::sqrt (220.0 / s.hz))));
+        }
+}
+
+void SwarmGuitarProcessor::steerStrings (Voice& v)
+{
+    const auto target = (float) v.note;
+    v.pitch += (target - v.pitch) * v.glideCoeff;
+    const auto pitchReached = std::abs (target - v.pitch) < 1.0e-4f;
+
+    if (pitchReached)
+        v.pitch = target;
+
+    const auto count = stringCount();
+    const auto sounding = v.down || v.held;
+    const auto seconds = sounding ? (double) sustain->get() : release->get() * 0.001;
+    const auto c = 0.3 + 0.0068 * brightness->get();
+    double maxDelayDiff = 0.0;
+
+    for (int l = 0; l < maxLayers; ++l)
+        for (int n = 0; n < maxStrings; ++n)
+        {
+            auto& s = v.strings[(size_t) l][(size_t) n];
+            const auto cents = centsOf (l, n, detune->get());
+            auto hz = 440.0 * std::pow (2.0, ((double) v.pitch + bend + (double) octaveOf (tuning->getIndex(), torq::jmin (n, count - 1), count) + cents * 0.01 - 69.0) / 12.0);
+
+            while (hz < lowestHz)
+                hz *= 2.0;
+
+            while (hz > rate / 6.0)
+                hz *= 0.5;
+
             const auto w = torq::MathConstants<double>::twoPi * hz / rate;
             const auto filterDelay = std::atan2 ((1.0 - c) * std::sin (w), 1.0 - (1.0 - c) * std::cos (w)) / w;
+            const auto targetDelay = torq::jmax (1.0, rate / hz - filterDelay);
 
             s.hz = hz;
-            s.delay = torq::jmax (1.0, rate / hz - filterDelay);
             s.coefficient = (float) c;
             s.loss = (float) std::pow (10.0, -3.0 / (hz * seconds * torq::jmin (1.0, std::sqrt (220.0 / hz))));
+
+            const auto diff = targetDelay - s.delay;
+            maxDelayDiff = torq::jmax (maxDelayDiff, std::abs (diff));
+            s.delayStep = diff / 32.0;
         }
+
+    if (pitchReached && maxDelayDiff < 1.0e-5)
+    {
+        for (auto& layer : v.strings)
+            for (auto& s : layer)
+            {
+                s.delay += s.delayStep * 32.0;
+                s.delayStep = 0.0;
+            }
+
+        v.gliding = false;
+    }
 }
 
 void SwarmGuitarProcessor::strum (Voice& v, int startingIn, bool repeated)
@@ -284,33 +404,8 @@ void SwarmGuitarProcessor::strum (Voice& v, int startingIn, bool repeated)
     v.sinceTouch = -startingIn;
 }
 
-void SwarmGuitarProcessor::noteOn (int note, float velocity)
+SwarmGuitarProcessor::Voice* SwarmGuitarProcessor::allocateVoice()
 {
-    // The same note again strums the guitar that is ringing.
-    for (auto& v : voices)
-        if (v.note == note && ! v.dying)
-        {
-            v.velocity = velocity;
-            v.down = true;
-            v.held = false;
-            v.age = ++counter;
-            v.upstroke = false;
-            v.played = 0;
-            v.strumAt = repeatEvery();
-
-            if (isSwarm())
-            {
-                startSwarm (v, false);
-            }
-            else
-            {
-                tune (v);
-                strum (v, 0, false);
-            }
-
-            return;
-        }
-
     // The oldest note gives way, fading, when six are sounding.
     Voice* oldest = nullptr;
     int live = 0;
@@ -350,14 +445,211 @@ void SwarmGuitarProcessor::noteOn (int note, float velocity)
                 use = &v;
 
         if (use == nullptr)
-            return;
+            return nullptr;
 
         free (*use);
     }
 
+    return use;
+}
+
+SwarmGuitarProcessor::Voice* SwarmGuitarProcessor::findNewestLiveVoice (bool fadeExtras)
+{
+    Voice* newest = nullptr;
+
+    for (auto& v : voices)
+        if (v.note >= 0 && ! v.dying)
+            if (newest == nullptr || v.age > newest->age)
+                newest = &v;
+
+    if (fadeExtras)
+        for (auto& v : voices)
+            if (v.note >= 0 && ! v.dying && &v != newest)
+            {
+                v.dying = true;
+
+                for (auto& layer : v.strings)
+                    for (auto& s : layer)
+                        s.pluckIn = -1;
+            }
+
+    return newest;
+}
+
+void SwarmGuitarProcessor::noteOn (int note, float velocity)
+{
+    const auto mode = portamentoMode->getIndex();   // 0 Poly, 1 Legato, 2 Mono
+    const auto glideMs = effectiveGlideMs();
+    const auto wasHeld = numHeldNotes > 0;
+    pushHeldNote (note);
+
+    const auto startStrings = [&] (Voice& v, bool allowGlide)
+    {
+        v.pitch = allowGlide && glideMs > 0.0f && glideFrom >= 0.0f ? glideFrom : (float) v.note;
+        v.glideCoeff = stringGlideCoeff (glideMs);
+        v.gliding = allowGlide && v.glideCoeff < 1.0f && std::abs ((float) v.note - v.pitch) > 1.0e-4f;
+        v.glideTick = 0;
+        glideFrom = (float) v.note;
+        tune (v, true);
+        strum (v, 0, false);
+    };
+
+    if (mode != 0)
+    {
+        auto* active = findNewestLiveVoice (true);
+
+        // Legato overlap: slide the ringing voice without re-plucking or re-triggering the envelope.
+        if (mode == 1 && wasHeld && active != nullptr)
+        {
+            active->note = note;
+            active->down = true;
+            active->held = false;
+            active->age = ++counter;
+            active->targetVelocity = velocity;
+            glideFrom = (float) note;
+
+            if (isSwarm())
+            {
+                glideSwarm (*active, false);
+            }
+            else
+            {
+                active->velocity = velocity;
+                active->glideCoeff = stringGlideCoeff (glideMs);
+                active->glideTick = 0;
+                active->gliding = std::abs ((float) active->note - active->pitch) > 1.0e-4f;
+                active->sinceTouch = 0;
+
+                if (! active->gliding)
+                    tune (*active, true);
+            }
+
+            return;
+        }
+
+        // Mono with an active voice: reuse it to slide smoothly while re-triggering the attack.
+        if (mode == 2 && active != nullptr)
+        {
+            const auto sameNote = active->note == note;
+
+            if (isSwarm())
+            {
+                active->note = note;
+                active->velocity = active->targetVelocity = velocity;
+                active->down = true;
+                active->held = false;
+                active->age = ++counter;
+                active->upstroke = false;
+                active->played = 0;
+                active->strumAt = repeatEvery();
+                glideFrom = (float) note;
+                glideSwarm (*active, true);
+                return;
+            }
+
+            if (glideMs > 0.0f || sameNote)
+            {
+                active->note = note;
+                active->velocity = active->targetVelocity = velocity;
+                active->down = true;
+                active->held = false;
+                active->age = ++counter;
+                active->upstroke = false;
+                active->played = 0;
+                active->strumAt = repeatEvery();
+                active->glideCoeff = stringGlideCoeff (glideMs);
+                active->glideTick = 0;
+                active->gliding = glideMs > 0.0f && std::abs ((float) active->note - active->pitch) > 1.0e-4f;
+                glideFrom = (float) note;
+
+                if (! active->gliding)
+                    tune (*active, true);
+
+                strum (*active, 0, false);
+                return;
+            }
+        }
+
+        // Detached Legato (or Mono with 0 ms Strings jump): reuse same pitch if steady, otherwise fade old tail and start fresh.
+        if (active != nullptr)
+        {
+            if (active->note == note && ! active->gliding)
+            {
+                active->velocity = active->targetVelocity = velocity;
+                active->down = true;
+                active->held = false;
+                active->age = ++counter;
+                active->upstroke = false;
+                active->played = 0;
+                active->strumAt = repeatEvery();
+
+                if (isSwarm())
+                    startSwarm (*active, false, mode == 2);
+                else
+                    startStrings (*active, mode == 2);
+
+                return;
+            }
+
+            active->dying = true;
+
+            for (auto& layer : active->strings)
+                for (auto& s : layer)
+                    s.pluckIn = -1;
+        }
+
+        auto* use = allocateVoice();
+
+        if (use == nullptr)
+            return;
+
+        auto& v = *use;
+        v.note = note;
+        v.velocity = v.targetVelocity = velocity;
+        v.down = true;
+        v.held = v.dying = false;
+        v.gain = 1.0f;
+        v.age = ++counter;
+        v.upstroke = false;
+        v.played = 0;
+        v.strumAt = repeatEvery();
+
+        if (isSwarm())
+            startSwarm (v, true, mode == 2);
+        else
+            startStrings (v, mode == 2);
+
+        return;
+    }
+
+    // Poly mode: the same note again strums the guitar that is ringing.
+    for (auto& v : voices)
+        if (v.note == note && ! v.dying)
+        {
+            v.velocity = v.targetVelocity = velocity;
+            v.down = true;
+            v.held = false;
+            v.age = ++counter;
+            v.upstroke = false;
+            v.played = 0;
+            v.strumAt = repeatEvery();
+
+            if (isSwarm())
+                startSwarm (v, false, true);
+            else
+                startStrings (v, true);
+
+            return;
+        }
+
+    auto* use = allocateVoice();
+
+    if (use == nullptr)
+        return;
+
     auto& v = *use;
     v.note = note;
-    v.velocity = velocity;
+    v.velocity = v.targetVelocity = velocity;
     v.down = true;
     v.held = v.dying = false;
     v.gain = 1.0f;
@@ -367,18 +659,68 @@ void SwarmGuitarProcessor::noteOn (int note, float velocity)
     v.strumAt = repeatEvery();
 
     if (isSwarm())
-    {
-        startSwarm (v, true);
-    }
+        startSwarm (v, true, true);
     else
-    {
-        tune (v);
-        strum (v, 0, false);
-    }
+        startStrings (v, true);
 }
 
 void SwarmGuitarProcessor::noteOff (int note)
 {
+    removeHeldNote (note);
+    const auto mode = portamentoMode->getIndex();
+
+    if (mode != 0)
+    {
+        for (auto& v : voices)
+            if (v.note == note && v.down && ! v.dying)
+            {
+                if (numHeldNotes > 0)
+                {
+                    const auto backTo = heldNotes[(size_t) (numHeldNotes - 1)];
+                    const auto glideMs = effectiveGlideMs();
+                    v.note = backTo;
+                    v.down = true;
+                    v.held = false;
+                    v.age = ++counter;
+                    glideFrom = (float) backTo;
+                    lastNote.store (backTo, std::memory_order_relaxed);
+
+                    if (isSwarm())
+                    {
+                        glideSwarm (v, mode == 2);
+                    }
+                    else
+                    {
+                        v.glideCoeff = stringGlideCoeff (glideMs);
+                        v.glideTick = 0;
+                        v.gliding = std::abs ((float) v.note - v.pitch) > 1.0e-4f;
+                        v.sinceTouch = 0;
+
+                        if (! v.gliding)
+                            tune (v, true);
+
+                        if (mode == 2)
+                            strum (v, 0, false);
+                    }
+                }
+                else
+                {
+                    v.down = false;
+                    v.held = pedal;
+
+                    if (! pedal)
+                    {
+                        v.sinceTouch = 0;
+
+                        if (! isSwarm())
+                            tune (v, ! v.gliding);
+                    }
+                }
+            }
+
+        return;
+    }
+
     for (auto& v : voices)
         if (v.note == note && v.down && ! v.dying)
         {
@@ -388,13 +730,17 @@ void SwarmGuitarProcessor::noteOff (int note)
             if (! pedal)
             {
                 v.sinceTouch = 0;
-                tune (v);
+
+                if (! isSwarm())
+                    tune (v, ! v.gliding);
             }
         }
 }
 
 void SwarmGuitarProcessor::allOff (bool fade)
 {
+    clearHeldNotes();
+
     for (auto& v : voices)
     {
         if (v.note < 0)
@@ -412,7 +758,9 @@ void SwarmGuitarProcessor::allOff (bool fade)
         {
             v.down = v.held = false;
             v.sinceTouch = 0;
-            tune (v);
+
+            if (! isSwarm())
+                tune (v, ! v.gliding);
         }
     }
 
@@ -426,9 +774,10 @@ void SwarmGuitarProcessor::controller (const torq::MidiMessage& m)
     {
         bend = (float) (m.getPitchWheelValue() - 8192) / 8192.0f * 2.0f;
 
-        for (auto& v : voices)
-            if (v.note >= 0)
-                tune (v);
+        if (! isSwarm())
+            for (auto& v : voices)
+                if (v.note >= 0)
+                    tune (v, ! v.gliding);
 
         return;
     }
@@ -437,6 +786,7 @@ void SwarmGuitarProcessor::controller (const torq::MidiMessage& m)
 
     switch (m.getControllerNumber())
     {
+        case 5:     ccPortamentoTime = value; break;
         case 7:     volume = value * value; break;
         case 11:    expression = value * value; break;
 
@@ -449,8 +799,14 @@ void SwarmGuitarProcessor::controller (const torq::MidiMessage& m)
                     {
                         v.held = false;
                         v.sinceTouch = 0;
-                        tune (v);
+
+                        if (! isSwarm())
+                            tune (v, ! v.gliding);
                     }
+            break;
+
+        case 65:
+            ccPortamentoOn = m.getControllerValue() >= 64;
             break;
 
         default:    break;
@@ -555,35 +911,80 @@ void SwarmGuitarProcessor::renderStrings (int from, int count)
             ends = true;
         }
 
-        for (int l = 0; l < guitars; ++l)
+        if (v.gliding)
         {
-            auto* out = buses[(size_t) l].data() + from;
-            auto* much = heard[(size_t) l].data() + from;
-            auto* byVelocity = heardByVelocity[(size_t) l].data() + from;
+            std::array<float, maxStrings> most {};
+            auto gain = v.gain;
 
-            for (int n = 0; n < perGuitar; ++n)
+            for (int i = 0; i < mine; ++i)
             {
-                auto& s = v.strings[(size_t) l][(size_t) n];
-                auto gain = v.gain;
-                auto most = 0.0f;
+                if (v.gliding && (v.glideTick % 32) == 0)
+                    steerStrings (v);
 
-                for (int i = 0; i < mine; ++i)
+                ++v.glideTick;
+
+                for (int l = 0; l < guitars; ++l)
                 {
-                    const auto y = tick (s) * gain;
-                    out[i] += y;
-                    most = torq::jmax (most, std::abs (y));
-                    much[i] += std::abs (y);
-                    byVelocity[i] += std::abs (y) * v.velocity;
-                    gain *= step;
+                    auto* out = buses[(size_t) l].data() + from;
+                    auto* much = heard[(size_t) l].data() + from;
+                    auto* byVelocity = heardByVelocity[(size_t) l].data() + from;
+
+                    for (int n = 0; n < perGuitar; ++n)
+                    {
+                        auto& s = v.strings[(size_t) l][(size_t) n];
+
+                        if (s.delayStep != 0.0)
+                            s.delay = torq::jmax (1.0, s.delay + s.delayStep);
+
+                        const auto y = tick (s) * gain;
+                        out[i] += y;
+                        most[(size_t) n] = torq::jmax (most[(size_t) n], std::abs (y));
+                        much[i] += std::abs (y);
+                        byVelocity[i] += std::abs (y) * v.velocity;
+                    }
                 }
 
-                blockPeaks[(size_t) n] = torq::jmax (blockPeaks[(size_t) n], most);
+                gain *= step;
             }
-        }
 
-        if (v.dying)
-            for (int i = 0; i < mine; ++i)
-                v.gain *= step;
+            for (int n = 0; n < perGuitar; ++n)
+                blockPeaks[(size_t) n] = torq::jmax (blockPeaks[(size_t) n], most[(size_t) n]);
+
+            if (v.dying)
+                v.gain = gain;
+        }
+        else
+        {
+            for (int l = 0; l < guitars; ++l)
+            {
+                auto* out = buses[(size_t) l].data() + from;
+                auto* much = heard[(size_t) l].data() + from;
+                auto* byVelocity = heardByVelocity[(size_t) l].data() + from;
+
+                for (int n = 0; n < perGuitar; ++n)
+                {
+                    auto& s = v.strings[(size_t) l][(size_t) n];
+                    auto gain = v.gain;
+                    auto most = 0.0f;
+
+                    for (int i = 0; i < mine; ++i)
+                    {
+                        const auto y = tick (s) * gain;
+                        out[i] += y;
+                        most = torq::jmax (most, std::abs (y));
+                        much[i] += std::abs (y);
+                        byVelocity[i] += std::abs (y) * v.velocity;
+                        gain *= step;
+                    }
+
+                    blockPeaks[(size_t) n] = torq::jmax (blockPeaks[(size_t) n], most);
+                }
+            }
+
+            if (v.dying)
+                for (int i = 0; i < mine; ++i)
+                    v.gain *= step;
+        }
 
         v.sinceTouch += count;
 
@@ -593,11 +994,12 @@ void SwarmGuitarProcessor::renderStrings (int from, int count)
 }
 
 //==============================================================================
-void SwarmGuitarProcessor::startSwarm (Voice& v, bool fresh)
+void SwarmGuitarProcessor::startSwarm (Voice& v, bool fresh, bool allowGlide)
 {
     auto& w = v.swarm;
     const auto count = stringCount();
-    const auto from = glideTime->get() > 0.0f && glideFrom >= 0.0f ? glideFrom : (float) v.note;
+    const auto glideMs = allowGlide ? effectiveGlideMs() : 0.0f;
+    const auto from = glideMs > 0.0f && glideFrom >= 0.0f ? glideFrom : (float) v.note;
     const auto apart = strumTime->get() * 0.001 * rate;
 
     for (int l = 0; l < maxLayers; ++l)
@@ -607,7 +1009,7 @@ void SwarmGuitarProcessor::startSwarm (Voice& v, bool fresh)
             const auto key = (torq::uint32) (l * 64 + n) * 104729u;
 
             // Each oscillator glides at its own speed, between 0.55 and 1.45 of Glide, the same every time.
-            const auto seconds = glideTime->get() * 0.001 * (1.0 + 0.45 * scatter (key + 7u)) / 3.0;
+            const auto seconds = glideMs * 0.001 * (1.0 + 0.45 * scatter (key + 7u)) / 3.0;
             o.glide = seconds <= 0.0 ? 1.0f : (float) (1.0 - std::exp (-32.0 / (seconds * rate)));
 
             if (fresh)
@@ -629,9 +1031,13 @@ void SwarmGuitarProcessor::startSwarm (Voice& v, bool fresh)
                 if (o.startIn > 0)
                     o.phase = 0.5;
             }
-            else if (glideTime->get() > 0.0f)
+            else if (glideMs > 0.0f)
             {
                 o.pitch = from;
+            }
+            else
+            {
+                o.pitch = (float) v.note;
             }
         }
 
@@ -645,6 +1051,30 @@ void SwarmGuitarProcessor::startSwarm (Voice& v, bool fresh)
 
     glideFrom = (float) v.note;
     fire (v);
+    v.sinceTouch = 0;
+    steerSwarm (v);
+}
+
+void SwarmGuitarProcessor::glideSwarm (Voice& v, bool retrigger)
+{
+    auto& w = v.swarm;
+    const auto glideMs = effectiveGlideMs();
+
+    for (int l = 0; l < maxLayers; ++l)
+        for (int n = 0; n < maxStrings; ++n)
+        {
+            auto& o = w.oscillators[(size_t) l][(size_t) n];
+            const auto key = (torq::uint32) (l * 64 + n) * 104729u;
+            const auto seconds = glideMs * 0.001 * (1.0 + 0.45 * scatter (key + 7u)) / 3.0;
+            o.glide = seconds <= 0.0 ? 1.0f : (float) (1.0 - std::exp (-32.0 / (seconds * rate)));
+
+            if (glideMs <= 0.0f)
+                o.pitch = (float) v.note;
+        }
+
+    if (retrigger)
+        fire (v);
+
     v.sinceTouch = 0;
     steerSwarm (v);
 }
@@ -703,7 +1133,8 @@ void SwarmGuitarProcessor::renderSwarm (Voice& v, int from, int count, int guita
     const auto c = converge->get();
     const auto fanStep = c == 0.0f ? 0.0f : (float) (1.0 - std::exp (-1.0 / (std::abs (c) * 0.001 * rate)));
     const auto fanTo = c < 0.0f ? 1.0f : c > 0.0f ? 0.0f : 1.0f;
-    const auto loudness = v.velocity * 0.9f / std::sqrt ((float) perGuitar);
+    const auto invSqrtPerGuitar = 0.9f / std::sqrt ((float) perGuitar);
+    const auto velStep = (float) (1.0 - std::exp (-1.0 / (0.02 * rate)));
     const auto repeat = repeatEvery();
     std::array<float, maxStrings> most {};
     auto ends = false;
@@ -728,6 +1159,14 @@ void SwarmGuitarProcessor::renderSwarm (Voice& v, int from, int count, int guita
 
         if (at % 32 == 0)
             steerSwarm (v);
+
+        if (! torq::exactlyEqual (v.velocity, v.targetVelocity))
+        {
+            v.velocity += velStep * (v.targetVelocity - v.velocity);
+
+            if (std::abs (v.targetVelocity - v.velocity) < 1.0e-5f)
+                v.velocity = v.targetVelocity;
+        }
 
         // The envelopes, a sample at a time: the level's up over Attack, down to Sustain Level over Decay, out over
         // Release; the filter's up with it and down to nothing.
@@ -756,7 +1195,7 @@ void SwarmGuitarProcessor::renderSwarm (Voice& v, int from, int count, int guita
         }
 
         w.fan += (fanTo - w.fan) * fanStep;
-        const auto gain = v.gain * w.envelope * loudness;
+        const auto gain = v.gain * w.envelope * (v.velocity * invSqrtPerGuitar);
 
         for (int l = 0; l < guitars; ++l)
         {
@@ -873,13 +1312,21 @@ void SwarmGuitarProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq:
             if (v.note >= 0)
                 free (v);
 
+        clearHeldNotes();
         lastSource = source->getIndex();
     }
+
+    const auto knobGlide = glideTime->get();
+
+    if (lastGlideParam >= 0.0f && ! torq::exactlyEqual (knobGlide, lastGlideParam))
+        ccPortamentoTime = -1.0f;
+
+    lastGlideParam = knobGlide;
 
     if (! isSwarm())
         for (auto& v : voices)
             if (v.note >= 0)
-                tune (v);
+                tune (v, ! v.gliding);
 
     setAmps();
     blockPeaks.fill (0.0f);

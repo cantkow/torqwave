@@ -302,7 +302,7 @@ namespace
 
         for (auto& t : state.tracks)
         {
-            if (t.isControl() || (! t.isBus && ! runsEffects (t)) || t.id == track.id)
+            if (t.isControl() || t.isPattern || (! t.isBus && ! runsEffects (t)) || t.id == track.id)
                 continue;
 
             for (auto& chain : t.sidechains)
@@ -797,7 +797,7 @@ namespace
         {
             const auto& other = state.tracks[k];
 
-            if (other.isBus || other.isControl() || other.id == t.id)
+            if (other.isBus || other.isControl() || other.isPattern || other.id == t.id)
                 continue;
 
             const auto isKey = (! t.isBus && t.ducking.isOn() && other.id == t.ducking.keyTrackId)
@@ -856,6 +856,7 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
     {
         inserts->setClipNotes (live == nullptr || live->clips);
         inserts->setTiming (state.tempoMap(), live == nullptr || live->clips);
+        inserts->setPatternSource (&state, buffers.soloPatternId);
     }
 
     grow (buffers.track, numFrames);
@@ -911,11 +912,13 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
     }
 
     // Tracks: into the mix and their buses.
+    const auto patternSolo = state.anyPatternSolo();
+
     for (const auto index : buffers.order)
     {
         const auto& track = state.tracks[(size_t) index];
 
-        if (track.isBus || ! plays (state, track))
+        if (track.isBus || track.isPattern || ! plays (state, track))
             continue;
 
         const auto own = latencyOf (inserts, track);
@@ -935,18 +938,30 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
         auto& wideFrom = fiveOne ? buffers.wide : buffers.track;
         torq::AudioBuffer<float> wide (wideFrom.getArrayOfWritePointers(), fiveOne ? width : 2, wideFrom.getNumSamples());
 
+        const auto playAudioClips = (live == nullptr || live->clips) && buffers.soloPatternId == 0 && ! (patternSolo && ! state.anySolo());
+
         if (track.isFrozen() && fiveOne)
-            readFrozenWide (track, start + ahead, wide, numFrames, buffers.wideClip);
+        {
+            if (playAudioClips)
+                readFrozenWide (track, start + ahead, wide, numFrames, buffers.wideClip);
+            else
+                wide.clear (0, numFrames);
+        }
         else if (track.isFrozen())
-            readFrozen (track, start + ahead, buffers.track, numFrames);
+        {
+            if (playAudioClips)
+                readFrozen (track, start + ahead, buffers.track, numFrames);
+            else
+                buffers.track.clear (0, numFrames);
+        }
         else if (fiveOne)
         {
-            if (live == nullptr || live->clips)
+            if (playAudioClips)
                 renderWide (track, start + own + ahead, wide, numFrames, buffers.wideClip, buffers.clipGains, buffers.comp, state.layerClips);
             else
                 wide.clear (0, numFrames);
         }
-        else if (live == nullptr || live->clips)
+        else if (playAudioClips)
             renderTrack (track, start + own + ahead, buffers.track, numFrames, buffers.clip, buffers.clipGains, buffers.comp, monoPlace, state.layerClips);
         else
             buffers.track.clear (0, numFrames);

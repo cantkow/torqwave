@@ -386,6 +386,7 @@ void SessionSource::renderLive (const torq::AudioSourceChannelInfo& info)
     }
 
     preparePreviewMidi (info.numSamples);
+    buffers.soloPatternId = 0;
     SessionMixer::render (*state, position.load(), *info.buffer, info.startSample, info.numSamples, buffers, &inserts, in);
     inserts.setPreviewMidi (0, nullptr);
     nextFrame = -1;     // playing from here starts in time, after a jump
@@ -404,6 +405,7 @@ void SessionSource::renderIdle (const torq::AudioSourceChannelInfo& info)
 
     static const SessionMixer::Live silent { {}, 0, nullptr, false };
     preparePreviewMidi (info.numSamples);
+    buffers.soloPatternId = 0;
     SessionMixer::render (*state, position.load(), *info.buffer, info.startSample, info.numSamples, buffers, &inserts, &silent);
     inserts.setPreviewMidi (0, nullptr);
     nextFrame = -1;
@@ -414,6 +416,50 @@ void SessionSource::getNextAudioBlock (const torq::AudioSourceChannelInfo& info)
 {
     ++blocksRead;
     refreshState();
+
+    const auto patId = soloPatternId.load();
+    buffers.soloPatternId = patId;
+
+    const auto wrapLoopTo = [&] (torq::int64 destFrame)
+    {
+        // Seamless loop wrap: end any MIDI notes still held into the loop boundary with clean
+        // note-offs instead of calling SessionMixer::prime() -> plugin->reset(), which would
+        // hard-zero active synth voices, amp filters, and reverb/delay tails in a single sample.
+        if (state != nullptr)
+            for (auto& t : state->tracks)
+                inserts.endHeldNotes (t.id);
+
+        nextFrame = destFrame;
+    };
+
+    if (patId != 0 && state != nullptr)
+    {
+        if (const auto* pat = state->findPattern (patId))
+        {
+            const auto patLen = torq::jmax ((torq::int64) 1, pat->lengthFrames (state->tempoMap()));
+            auto pStart = patternPosition.load();
+
+            if (pStart < 0 || pStart >= patLen)
+                pStart = 0;
+
+            for (int done = 0; done < info.numSamples;)
+            {
+                const auto n = (int) torq::jmin ((torq::int64) (info.numSamples - done), patLen - pStart);
+                renderRun (pStart, info, info.startSample + done, n);
+                done += n;
+                pStart += n;
+
+                if (pStart >= patLen)
+                {
+                    pStart = 0;
+                    wrapLoopTo (0);
+                }
+            }
+
+            patternPosition = pStart;
+            return;
+        }
+    }
 
     auto start = position.load();
     const auto from = loopStart.load(), to = loopEnd.load();
@@ -429,12 +475,12 @@ void SessionSource::getNextAudioBlock (const torq::AudioSourceChannelInfo& info)
             start += n;
 
             if (start >= to)
+            {
                 start = from;
+                wrapLoopTo (from);
+            }
         }
 
-        // Keep nextFrame at the last frame renderRun actually played: if the loop wrapped right
-        // on the block's end, the next block's start != nextFrame still catches the jump and
-        // ends notes held into the loop boundary.
         position = start;
         return;
     }
@@ -638,6 +684,7 @@ void DocumentPlayerProcessor::resetSource()
 void DocumentPlayerProcessor::play (torq::int64 startFrame, torq::int64 stopFrame)
 {
     transport.stop();
+    sessionSource.resetPatternPlayhead();
     setStopFrame (stopFrame);
     setPositionFrames (startFrame);
     startedAt = startFrame;
@@ -824,9 +871,10 @@ void DocumentPlayerProcessor::processBlock (torq::AudioBuffer<float>& buffer, to
     const auto blocksRead = sessionSource.getBlocksRead();
 
     // Live MIDI for the chosen track's instrument this block; while playing a session at the
-    // device's rate, its notes are captured at their session frames.
+    // device's rate, its notes are captured at their session frames (or pattern-loop frames in PAT mode).
     const auto liveAny = liveMidi.takeBlock (liveBlock, numFrames);
-    const auto blockFrame = sessionSource.getNextReadPosition();
+    const auto blockFrame = sessionSource.getSoloPattern() != 0 ? sessionSource.getPatternPlayheadFrame()
+                                                                : sessionSource.getNextReadPosition();
     inserts.setLiveMidi (liveMidi.getPlayingTrack(), &liveBlock);   // with the editor in front too: an instrument's window may be open over it
 
     const auto atSessionFrames = playing && mode == Mode::session && torq::exactlyEqual (sourceRate, deviceRate);

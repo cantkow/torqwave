@@ -158,6 +158,7 @@ public:
     void setLiveMidi (torq::uint32 trackId, const torq::MidiBuffer*) override;
     void setPreviewMidi (torq::uint32 trackId, const torq::MidiBuffer*) override;
     void setClipNotes (bool play) override   { clipNotes = play; }
+    void setPatternSource (const SessionState* s, torq::uint32 patId) override { patternState = s; soloPatternId = patId; }
     void setTiming (const Metronome::TempoMap& map, bool playing) override;
     void endNotes() override                 { ++notesEnded; }
     /** Audio thread: never waits for the lock. While the chains are being changed or read, true
@@ -171,7 +172,7 @@ public:
         not yet ended, at the start of their next block, before that block's notes (unlike
         endNotes(), which starts none in it), and nothing else: releases ring on. Never waits
         for the lock. */
-    void endHeldNotes (torq::uint32 trackId);
+    void endHeldNotes (torq::uint32 trackId) override;
     int getLatencyBefore (torq::uint32 trackId, torq::uint32 slotId) override;
     void process (const SessionTrack&, torq::int64 frame, torq::AudioBuffer<float>&, int numFrames,
                   const std::vector<SessionMixer::KeyAudio>& keys) override;
@@ -313,4 +314,6 @@ private:
     torq::uint32 missedPreviewTrack = 0;
     bool clipNotes = true;   // the audio thread's: false while the session is stopped (setClipNotes)
     int notesEnded = 0;      // the audio thread's: counts endNotes(), each instrument's slot catching up
+    const SessionState* patternState = nullptr;   // audio thread's current session state for multi-channel patterns
+    torq::uint32 soloPatternId = 0;               // 0 = SONG mode, non-zero = PAT mode looping that pattern
 };

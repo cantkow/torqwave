@@ -93,8 +93,33 @@ ParametricEq::ParametricEq (const Settings& initial, double rate)
             onChange();
     };
     addAndMakeVisible (linearPhase);
-    setSize (700, 246 + numBands * rowHeight);
-    startTimerHz (25);
+
+    spectrumLabel.setFont (torq::FontOptions (11.5f));
+    spectrumLabel.setColour (torq::Label::textColourId, Theme::dimText);
+    addAndMakeVisible (spectrumLabel);
+
+    spectrumStyleBox.addItem ("Heatmap + Curve", 1);
+    spectrumStyleBox.addItem ("Heatmap", 2);
+    spectrumStyleBox.addItem ("Curve", 3);
+    spectrumStyleBox.addItem ("Off", 4);
+    spectrumStyleBox.setSelectedId (1, torq::dontSendNotification);
+    spectrumStyleBox.onChange = [this]
+    {
+        const int idx = torq::jlimit (0, 3, spectrumStyleBox.getSelectedId() - 1);
+        spectrumStyle = (EqDrawing::SpectrumStyle) idx;
+        repaint();
+    };
+    addAndMakeVisible (spectrumStyleBox);
+
+    setSize (720, 296 + numBands * rowHeight);
+    startTimerHz (30);
+}
+
+void ParametricEq::setSpectrumStyle (EqDrawing::SpectrumStyle style)
+{
+    spectrumStyle = style;
+    spectrumStyleBox.setSelectedId ((int) style + 1, torq::dontSendNotification);
+    repaint();
 }
 
 torq::Colour ParametricEq::bandColour (int index)
@@ -182,7 +207,8 @@ double ParametricEq::responseDb (double frequency) const
 
 torq::Rectangle<float> ParametricEq::getCurveArea() const
 {
-    return getLocalBounds().removeFromTop (getHeight() - numBands * rowHeight - 34).reduced (8).toFloat();
+    auto well = getLocalBounds().removeFromTop (getHeight() - numBands * rowHeight - 34).reduced (8).toFloat();
+    return well.withTrimmedTop (EqDrawing::headerHeight);
 }
 
 float ParametricEq::xForFrequency (double frequency) const
@@ -263,7 +289,12 @@ void ParametricEq::mouseMove (const torq::MouseEvent& e)
     const auto now = on >= 0 ? on : offBandAt (e.position);
     setMouseCursor (on >= 0 ? torq::MouseCursor::DraggingHandCursor : torq::MouseCursor::NormalCursor);
 
-    if (now != hovered)
+    const auto inArea = getCurveArea().contains (e.position);
+    const auto nextHover = inArea ? std::optional<torq::Point<float>> (e.position) : std::nullopt;
+    const bool moved = nextHover != hoverPos;
+    hoverPos = nextHover;
+
+    if (now != hovered || moved)
     {
         hovered = now;
         repaint();
@@ -272,9 +303,10 @@ void ParametricEq::mouseMove (const torq::MouseEvent& e)
 
 void ParametricEq::mouseExit (const torq::MouseEvent&)
 {
-    if (hovered >= 0)
+    if (hovered >= 0 || hoverPos.has_value())
     {
         hovered = -1;
+        hoverPos.reset();
         repaint();
     }
 }
@@ -442,15 +474,23 @@ void ParametricEq::paint (torq::Graphics& g)
         g.fillRoundedRectangle (rowArea.withWidth (3.0f), 1.5f);
     }
 
-    // The drawing: a well, darker at the bottom, with the spectrum behind everything else.
-    EqDrawing::paintWell (g, area);
+    // The drawing: dual musical octave/mix-band header + well with thermal heatmap + frosted histogram behind curves.
+    const auto well = area.withTop (area.getY() - EqDrawing::headerHeight);
+    EqDrawing::paintWell (g, well);
+    {
+        torq::Graphics::ScopedSaveState clip (g);
+        g.reduceClipRegion (well.toNearestInt());
+        EqDrawing::paintSpectrumHeader (g, well.withHeight (EqDrawing::headerHeight));
+    }
     {
         torq::Graphics::ScopedSaveState clip (g);
         g.reduceClipRegion (area.toNearestInt());
-        EqDrawing::paintSpectrum (g, area, spectrum);
+        EqDrawing::paintSpectrum (g, area, spectrum, spectrumStyle);
     }
 
     EqDrawing::paintGrid (g, area, rangeDb);
+    g.setColour (Theme::lineStrong.withAlpha (0.65f));
+    g.drawRoundedRectangle (well, 6.0f, 1.0f);
 
     torq::Graphics::ScopedSaveState clip (g);
     g.reduceClipRegion (area.toNearestInt());
@@ -496,13 +536,35 @@ void ParametricEq::paint (torq::Graphics& g)
     const auto shown = dragging >= 0 ? dragging : hovered;
 
     if (shown >= 0)
+    {
         paintReadout (g, shown);
+    }
+    else if (hoverPos.has_value() && area.contains (*hoverPos))
+    {
+        const auto hz = frequencyForX (hoverPos->x);
+        const auto hzStr = hz >= 1000.0 ? torq::String (hz / 1000.0, 2) + " kHz" : torq::String (hz, 0) + " Hz";
+        const auto note = EqDrawing::noteNameForFrequency (hz);
+        torq::String text = hzStr + (note.isNotEmpty() ? " (" + note + ")" : torq::String());
+
+        if (! spectrum.levels.empty() && spectrum.rate > 0.0)
+            text << "   " << torq::String (Analysis::levelAt (spectrum.levels, hz, spectrum.rate), 1) << " dB";
+
+        g.setColour (Theme::overlay.withAlpha (0.28f));
+        g.drawVerticalLine ((int) hoverPos->x, area.getY(), area.getBottom());
+        g.setFont (torq::FontOptions (10.5f));
+        g.setColour (Theme::textStrong.withAlpha (0.9f));
+        g.drawText (text, area.reduced (8.0f, 4.0f).removeFromTop (15.0f), torq::Justification::centredRight);
+    }
 }
 
 void ParametricEq::resized()
 {
     auto controls = getLocalBounds().removeFromBottom (numBands * rowHeight + 34).reduced (8, 4);
-    linearPhase.setBounds (controls.removeFromTop (26).removeFromLeft (130));
+    auto topBar = controls.removeFromTop (26);
+    linearPhase.setBounds (topBar.removeFromLeft (130));
+    spectrumStyleBox.setBounds (topBar.removeFromRight (146).reduced (0, 2));
+    topBar.removeFromRight (6);
+    spectrumLabel.setBounds (topBar.removeFromRight (64));
 
     for (auto& row : rows)
     {

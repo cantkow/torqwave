@@ -47,13 +47,13 @@ private:
     BuiltInEffects::SwarmGuitarProcessor& guitar;
 
     SoundControls::Panel stringsPanel { "Strings" }, ampPanel { "Amp" }, strumPanel { "Strum" }, layersPanel { "Layers" },
-                         swarmPanel { "Swarm" }, envelopePanel { "Envelope and Filter" };
+                         swarmPanel { "Swarm & Glide" }, envelopePanel { "Envelope and Filter" };
     std::unique_ptr<Strings> strings;
     std::unique_ptr<AmpCurve> curve;
     std::unique_ptr<Field> field;
 
     SoundControls::Knob count { "Strings" }, detune { "Detune" }, pick { "Pick" }, brightness { "Bright" };
-    SoundControls::StepSelector tuning, amp, source, sync;
+    SoundControls::StepSelector tuning, amp, source, sync, portamento;
     SoundControls::Knob drive { "Drive", SoundControls::Knob::Size::large }, tone { "Tone" }, level { "Level" }, velocity { "Velocity" };
     SoundControls::Knob strum { "Strum", SoundControls::Knob::Size::large }, strumRate { "Rate", SoundControls::Knob::Size::large },
                         sustain { "Sustain", SoundControls::Knob::Size::large }, release { "Release", SoundControls::Knob::Size::large };

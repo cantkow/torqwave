@@ -132,6 +132,11 @@ namespace SessionMixer
             block, so a note starting there would start again each one and never end). */
         virtual void setClipNotes (bool /*play*/)   {}
 
+        /** Audio thread, before a block is mixed: the session state holding multi-channel patterns,
+            and soloPatternId (0 = SONG mode playing placed pattern clips; non-zero = PAT mode
+            looping only that pattern through every track's instrument). */
+        virtual void setPatternSource (const SessionState* /*state*/, torq::uint32 /*soloPatternId*/)   {}
+
         /** Audio thread, before a block is mixed: the session's tempo map (valid for the block) and
             whether it is playing, for the plug-ins' play head (tempo-synced delays, LFOs, steps). */
         virtual void setTiming (const Metronome::TempoMap& /*map*/, bool /*playing*/)   {}
@@ -139,6 +144,10 @@ namespace SessionMixer
         /** Audio thread: every instrument ends its notes before its next block (playback stopped
             with a clip's note sounding, whose off will now never come). */
         virtual void endNotes()   {}
+
+        /** Audio thread: sends clean note-offs for notes still held on this track without hard-resetting
+            active voices or effect tails (used on seamless loop wraps so synths release smoothly). */
+        virtual void endHeldNotes (torq::uint32 /*trackId*/)   {}
 
         /** Whether the track's chain starts with an instrument (a stereo source, for its pan). */
         virtual bool hasInstrument (torq::uint32 /*trackId*/)   { return false; }
@@ -236,6 +245,7 @@ namespace SessionMixer
         SpatialRenderer::Telemetry* spatialTelemetry = nullptr;
         double spatialPreparedRate = 0.0;
         int spatialPreparedBlock = 0;
+        torq::uint32 soloPatternId = 0;   // 0 = SONG mode; non-zero = PAT mode looping that SessionPattern
 
         void reserve (int frames)
         {

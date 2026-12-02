@@ -12,6 +12,7 @@ namespace TransportBar
     {
         int goToStart = 0, playPause = 0, stop = 0, record = 0, loop = 0, goToEnd = 0;
         int zoomIn = 0, zoomOut = 0, zoomSelection = 0, zoomFit = 0;
+        int patternMode = 0;
     };
 
     /** A button's tooltip: the command's name and its keys as they are set now, e.g. "Loop Playback (⌘L)". */
@@ -59,8 +60,8 @@ namespace TransportBar
         Bar (torq::ApplicationCommandManager&, Commands);
         ~Bar() override;
 
-        /** Shows the state: Play or Pause, recording, looping, and the time ("REC" while recording). */
-        void update (bool playing, bool recording, bool looping, const torq::String& time);
+        /** Shows the state: Play or Pause, recording, looping, time ("REC" while recording), and PAT/SONG mode. */
+        void update (bool playing, bool recording, bool looping, const torq::String& time, bool patternModeOn = false);
 
         /** The tooltips again, after a key change. */
         void refreshTooltips();
@@ -80,8 +81,10 @@ namespace TransportBar
         torq::ApplicationCommandManager& commands;
         Commands ids;
         torq::OwnedArray<IconButton> transport, zoom;
+        std::unique_ptr<torq::TextButton> patternButton;
         torq::String timeText;
         bool showingRecording = false;
+        bool showingPatternMode = false;
         torq::Rectangle<int> timeArea;
 
         TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Bar)

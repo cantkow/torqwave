@@ -246,12 +246,14 @@ void runNoteEditorTests()
 
         sound.click (sound.at (64, 7000));
         const auto putIn = heard;
-        heard.clear();
+        // Click-added note stays sounding for its brief timed audition rather than being silenced
+        // in the same audio block; the next gesture cleanly ends pitch 64 before sounding the drag.
         sound.drag (sound.at (64, 8000), sound.at (66, 8000));
-        const auto movedPaired = paired();
-        check (putIn.size() == 2 && putIn[0].first == 64 && putIn[1] == std::pair<int, float> (64, 0.0f)
-                   && movedPaired && heard.front().first == 64 && heard[heard.size() - 2].first == 66 && sound.notes().size() == 1 && sound.notes()[0].pitch == 66,
-               "piano roll: a note put in sounds while the mouse is down, and one dragged sounds at each pitch it moves to");
+        const auto allPaired = paired();
+        check (putIn.size() == 1 && putIn[0].first == 64 && putIn[0].second > 0.0f
+                   && allPaired && heard.size() >= 4 && heard[1] == std::pair<int, float> (64, 0.0f)
+                   && heard[heard.size() - 2].first == 66 && sound.notes().size() == 1 && sound.notes()[0].pitch == 66,
+               "piano roll: a note dropped on first click auditions immediately (not silenced in 0 ms) and ends cleanly before the next note or drag");
     }
 
     // Zoom: a clip that repeats opens on its pattern; Cmd-scroll and the buttons zoom around a

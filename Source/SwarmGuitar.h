@@ -30,9 +30,12 @@ namespace BuiltInEffects
 
         Nothing stops dead: a note let go is damped over Release, a stolen note and All Sound Off
         fade over 20 ms in decibels (so the fade stays gradual through the fuzz), and a string
-        plucked again keeps ringing under the new pluck. Six notes at once, the oldest taken over.
-        Pitch bend (2 semitones), volume (7), expression (11) and the sustain pedal (64) are
-        answered. Its parameters are hosted. No audio input; stereo out.
+        plucked again keeps ringing under the new pluck. Six notes at once in Poly mode, the oldest
+        taken over, or a single voice in Legato (overlapping notes slide without re-triggering) or
+        Mono (always glides from the last note). Glide sets the portamento time for both Strings
+        (fractional delay lines sliding smoothly on a 32-sample grid) and Swarm. Pitch bend (2
+        semitones), portamento time (5), volume (7), expression (11), sustain pedal (64) and
+        portamento on/off (65) are answered. Its parameters are hosted. No audio input; stereo out.
 
         Source switches the strings for a swarm: each guitar's strings become sawtooth oscillators,
         one per string, fanned evenly across Spread around the note (and tuned, detuned and laid
@@ -80,12 +83,13 @@ namespace BuiltInEffects
             place on the guitar, 0 the lowest) rang in the last block, the loudest of every guitar's
             and note's, and the note played last (-1 before any). Safe from the message thread. */
         torq::RangedAudioParameter* parameterFor (const torq::String& id) const;
-        torq::AudioParameterChoice* tuningParameter() const noexcept    { return tuning; }
-        torq::AudioParameterChoice* ampParameter() const noexcept       { return amp; }
-        torq::AudioParameterChoice* sourceParameter() const noexcept    { return source; }
-        torq::AudioParameterChoice* strumSyncParameter() const noexcept { return strumSync; }
-        float getStringLevel (int string) const noexcept                { return ringing[(size_t) torq::jlimit (0, maxStrings - 1, string)].load (std::memory_order_relaxed); }
-        int getLastNote() const noexcept                                { return lastNote.load (std::memory_order_relaxed); }
+        torq::AudioParameterChoice* tuningParameter() const noexcept     { return tuning; }
+        torq::AudioParameterChoice* ampParameter() const noexcept        { return amp; }
+        torq::AudioParameterChoice* sourceParameter() const noexcept     { return source; }
+        torq::AudioParameterChoice* strumSyncParameter() const noexcept  { return strumSync; }
+        torq::AudioParameterChoice* portamentoParameter() const noexcept { return portamentoMode; }
+        float getStringLevel (int string) const noexcept                 { return ringing[(size_t) torq::jlimit (0, maxStrings - 1, string)].load (std::memory_order_relaxed); }
+        int getLastNote() const noexcept                                 { return lastNote.load (std::memory_order_relaxed); }
 
     private:
         struct String
@@ -93,6 +97,7 @@ namespace BuiltInEffects
             std::vector<float> line;
             int write = 0;
             double delay = 100.0;          // samples back the loop reads
+            double delayStep = 0.0;        // per-sample delay increment while portamento glides
             float lowpass = 0.0f, coefficient = 0.5f, loss = 1.0f;
             double hz = 110.0;
             int pluckIn = -1;              // samples until its next pluck; -1 none
@@ -128,7 +133,10 @@ namespace BuiltInEffects
         {
             int note = -1;
             bool down = false, held = false, dying = false;
-            float velocity = 0.0f, gain = 1.0f;
+            float velocity = 0.0f, targetVelocity = 0.0f, gain = 1.0f;
+            float pitch = 60.0f, glideCoeff = 1.0f;
+            bool gliding = false;
+            torq::int64 glideTick = 0;     // samples since the current Strings portamento glide began
             torq::uint32 age = 0;
             torq::int64 sinceTouch = 0;    // samples since it was last plucked or let go
             double strumAt = 0.0;          // when the next repeated strum is due, in samples since the note began
@@ -165,11 +173,13 @@ namespace BuiltInEffects
         void allOff (bool fade);
         void controller (const torq::MidiMessage&);
         void strum (Voice&, int startingIn, bool repeated);
-        void tune (Voice&);
+        void tune (Voice&, bool snapDelay = true);
+        void steerStrings (Voice&);
         void free (Voice&);
         void setAmps();
         void renderStrings (int from, int count);
-        void startSwarm (Voice&, bool fresh);
+        void startSwarm (Voice&, bool fresh, bool allowGlide = true);
+        void glideSwarm (Voice&, bool retrigger);
         void fire (Voice&);
         void steerSwarm (Voice&);
         void renderSwarm (Voice&, int from, int count, int guitars, int perGuitar, float step);
@@ -179,6 +189,13 @@ namespace BuiltInEffects
         int stringCount() const;
         double repeatEvery() const;    // samples between repeated strums (or swarm pulses); 0, none
         int layerCount() const;
+        float effectiveGlideMs() const noexcept;
+        float stringGlideCoeff (float ms) const noexcept;
+        Voice* allocateVoice();
+        Voice* findNewestLiveVoice (bool fadeExtras);
+        void pushHeldNote (int note) noexcept;
+        void removeHeldNote (int note) noexcept;
+        void clearHeldNotes() noexcept;
 
         torq::AudioParameterFloat *strings = nullptr, *detune = nullptr, *strumTime = nullptr, *strumRate = nullptr, *layers = nullptr,
                                   *width = nullptr, *pick = nullptr, *brightness = nullptr, *sustain = nullptr, *release = nullptr,
@@ -186,7 +203,7 @@ namespace BuiltInEffects
                                   *spread = nullptr, *converge = nullptr, *glideTime = nullptr, *drift = nullptr, *attack = nullptr,
                                   *decay = nullptr, *sustainLevel = nullptr, *cutoff = nullptr, *resonance = nullptr, *filterEnvelope = nullptr,
                                   *velocitySense = nullptr;
-        torq::AudioParameterChoice *tuning = nullptr, *amp = nullptr, *source = nullptr, *strumSync = nullptr;
+        torq::AudioParameterChoice *tuning = nullptr, *amp = nullptr, *source = nullptr, *strumSync = nullptr, *portamentoMode = nullptr;
 
         std::array<Voice, numVoices> voices;
         std::array<Amp, maxLayers> amps;
@@ -206,6 +223,11 @@ namespace BuiltInEffects
         int lastSource = -1;           // the source the last block played
         double tempo = 120.0;          // the session's, for Strum Sync; 120 with no session playing it
         float glideFrom = -1.0f;       // the note the next glides from; below 0, none yet
+        std::array<int, 32> heldNotes {};
+        int numHeldNotes = 0;
+        bool ccPortamentoOn = true;    // MIDI CC 65 (Portamento On/Off)
+        float ccPortamentoTime = -1.0f; // MIDI CC 5 (Portamento Time, 0..1); below 0 uses Glide knob
+        float lastGlideParam = -1.0f;
 
         TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SwarmGuitarProcessor)
     };

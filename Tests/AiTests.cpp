@@ -2209,13 +2209,14 @@ namespace
 
         const auto chain = Ai::readChain (engine.getTrackEffects(), guitarId);
         const auto synthChain = Ai::readChain (engine.getTrackEffects(), synthId);
-        const Ai::SessionTools::Parameter *source = nullptr, *sync = nullptr;
+        const Ai::SessionTools::Parameter *source = nullptr, *sync = nullptr, *portamento = nullptr;
 
         if (! chain.empty())
             for (auto& p : chain[0].parameters)
             {
-                if (p.id == "source")    source = &p;
-                if (p.id == "strumSync") sync = &p;
+                if (p.id == "source")         source = &p;
+                if (p.id == "strumSync")      sync = &p;
+                if (p.id == "portamentoMode") portamento = &p;
             }
 
         // Torqwave Synth's newest: each oscillator's level envelope, and modulation slots 9 to 24.
@@ -2229,8 +2230,10 @@ namespace
             }
 
         const auto guitarCount = guitar->getParameters().size(), synthCount = synth->getParameters().size();
-        check (chain.size() == 1 && chain[0].instrument && (int) chain[0].parameters.size() == guitarCount && guitarCount == 28
-                   && source != nullptr && source->name == "Source" && source->choices.size() == 2 && sync != nullptr && sync->name == "Strum Sync" && sync->choices.size() > 2
+        check (chain.size() == 1 && chain[0].instrument && (int) chain[0].parameters.size() == guitarCount && guitarCount == 29
+                   && source != nullptr && source->name == "Source" && source->choices.size() == 2
+                   && sync != nullptr && sync->name == "Strum Sync" && sync->choices.size() > 2
+                   && portamento != nullptr && portamento->name == "Portamento" && portamento->choices.size() == 3
                    && synthChain.size() == 1 && (int) synthChain[0].parameters.size() == synthCount && levelEnvelopes == WaveSynth::numOscillators && lateSlots > 0,
                "Ask Torq parameters: every one of StringSwarm's " + torq::String (guitarCount) + " parameters is read for the model, as Torqwave Synth's "
                    + torq::String (synthCount) + " are, Source and Strum Sync with their choices, and the synth's level envelopes and slots 9 to 24");

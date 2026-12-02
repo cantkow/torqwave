@@ -172,7 +172,7 @@ NoteEditor::~NoteEditor()
 
 void NoteEditor::sound (int pitch, float velocity)
 {
-    if (pitch == heard)
+    if (pitch == heard && auditionReleaseMs <= 0.0)
         return;
 
     silence();
@@ -186,6 +186,8 @@ void NoteEditor::sound (int pitch, float velocity)
 
 void NoteEditor::silence()
 {
+    auditionReleaseMs = 0.0;
+
     if (heard >= 0 && audition != nullptr)
         audition (heard, 0.0f);
 
@@ -194,6 +196,9 @@ void NoteEditor::silence()
 
 void NoteEditor::timerCallback()
 {
+    if (heard >= 0 && auditionReleaseMs > 0.0 && torq::Time::getMillisecondCounterHiRes() >= auditionReleaseMs)
+        silence();
+
     // The playhead every tick (30 a second), the clip every third.
     std::optional<torq::int64> now;
 
@@ -2145,12 +2150,13 @@ void NoteEditor::mouseUp (const torq::MouseEvent&)
         return;
     }
 
-    // A click on empty grid: a note there.
+    // A click on empty grid: a note there, auditioned briefly (~180 ms) so the first click is always heard.
     if (was == Drag::pending && shown.has_value())
     {
         addNoteAt (dragStart);
         drag = Drag::none;
-        silence();
+        if (heard >= 0)
+            auditionReleaseMs = torq::Time::getMillisecondCounterHiRes() + 180.0;
         base.reset();
         refreshControls();
         repaint();

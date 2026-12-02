@@ -1,4 +1,6 @@
 #include "MainComponent.h"
+#include "PatternEditorView.h"
+#include "PatternPickerView.h"
 #include "BinaryData.h"
 #include "InstrumentKeys.h"
 #include "SoundDrops.h"
@@ -113,11 +115,11 @@ namespace
                            history { "history" }, notes { "notes" }, files { "files" }, levels { "levels" },
                                 spectrum { "spectrum" }, phase { "phase" }, video { "video" }, pitch { "pitch" }, tonalBalance { "tonalBalance" }, statistics { "statistics" },
                            pianoRoll { "pianoRoll" }, score { "score" }, spatial { "spatial" }, keyboard { "keyboard" }, inspector { "inspector" }, sequenceLibrary { "sequenceLibrary" },
-                           sequencer { "sequencer" }, ideaBoard { "ideaBoard" };
+                           sequencer { "sequencer" }, ideaBoard { "ideaBoard" }, patternEditor { "patternEditor" }, patternPicker { "patternPicker" };
 
         torq::StringArray all()
         {
-            return { editor, rack, selection, mixer, clipProperties, clipList, markers, history, notes, files, levels, spectrum, phase, video, pitch, tonalBalance, statistics, pianoRoll, score, spatial, keyboard, inspector, sequenceLibrary, sequencer, ideaBoard };
+            return { editor, rack, selection, mixer, clipProperties, clipList, markers, history, notes, files, levels, spectrum, phase, video, pitch, tonalBalance, statistics, pianoRoll, score, spatial, keyboard, inspector, sequenceLibrary, sequencer, ideaBoard, patternEditor, patternPicker };
         }
     }
 
@@ -147,7 +149,10 @@ namespace
         multitrack.bringToFront (Panels::rack);
         multitrack.dock (Panels::clipProperties, Panels::rack, Side::top, 0.4);
         multitrack.dockAtEdge (Panels::mixer, Side::bottom, 0.3);
+        multitrack.dock (Panels::patternEditor, Panels::mixer, Side::centre);
+        multitrack.bringToFront (Panels::mixer);
         multitrack.dock (Panels::inspector, Panels::editor, Side::left, 0.16);
+        multitrack.dock (Panels::patternPicker, Panels::inspector, Side::centre);
         multitrack.dock (Panels::sequenceLibrary, Panels::inspector, Side::centre);   // a tab beside the inspector
         multitrack.bringToFront (Panels::inspector);
 
@@ -222,6 +227,7 @@ namespace
         cmdNewFromClipboard, cmdHandTool,
         cmdSamplerFromSelection,
         cmdSpatialMaster, cmdShowSpatialMonitor, cmdReverseSpatialOrbit, cmdExportAdmBwf, cmdExportAdmBwfItu, cmdImportAdmBwf,
+        cmdShowPatternEditor, cmdShowPatternPicker, cmdTogglePatternPlayMode, cmdAddPatternTrack,
         cmdCount   // one past the last command: every id before it is registered
     };
 
@@ -1504,6 +1510,25 @@ MainComponent::MainComponent()
     multitrack.onEditPlugin = [this] (torq::AudioPluginInstance& p) { showEditor (p); };
     multitrack.onEditNotes = [this] (torq::uint32 trackId, torq::uint32 clipId) { showNoteClipDialog (trackId, clipId); };
     multitrack.onOpenSpatialMonitor = [this] { if (dock != nullptr) dock->show (Panels::spatial); };
+    multitrack.onOpenPattern = [this] (torq::uint32 patternId) { openPatternInEditor (patternId); };
+    multitrack.onPatternDropped = [this] (torq::uint32 patternId, int track, torq::int64 frame)
+    {
+        if (! multitrackMode)
+            setMultitrack (true);
+
+        auto next = *engine.session.getState();
+        if (const auto id = SessionEdits::placePattern (next, patternId, track, frame); id != 0)
+        {
+            engine.session.apply (std::move (next), "Drop Pattern");
+            if (engine.getPlayer().getSoloPattern() != 0)
+            {
+                engine.getPlayer().setSoloPattern (0);
+                commands.commandStatusChanged();
+            }
+            multitrack.selectNoteClip (id, false);
+        }
+    };
+    multitrack.onSavePatternToLibrary = [this] (torq::uint32 patternId) { savePatternToSequenceLibrary (patternId); };
     multitrack.onOpenNotes = [this] (torq::uint32 clipId)
     {
         multitrack.selectNoteClip (clipId);
@@ -1638,7 +1663,7 @@ MainComponent::MainComponent()
     commands.registerAllCommandsForTarget (this);
     commands.setFirstCommandTarget (this);
     transportBar = std::make_unique<TransportBar::Bar> (commands, TransportBar::Commands { cmdGoToStart, cmdPlayPause, cmdStop, cmdRecord, cmdLoopPlayback, cmdGoToEnd,
-                                                                                         cmdZoomIn, cmdZoomOut, cmdZoomSelection, cmdZoomFit });
+                                                                                         cmdZoomIn, cmdZoomOut, cmdZoomSelection, cmdZoomFit, cmdTogglePatternPlayMode });
     addAndMakeVisible (*transportBar);
 
     KeyShortcuts::restore (*commands.getKeyMappings(), *settings);
@@ -2663,6 +2688,8 @@ void MainComponent::describeCommand (torq::CommandID id, torq::ApplicationComman
                             info.addDefaultKeypress ('i', cmd); info.setActive (multitrackMode); break;
         case cmdAddInstrumentTrack: info.setInfo ("Add Instrument Track...", "Add a track with an instrument plug-in (chosen from a menu), named after it, for note clips and live MIDI to play", "Multitrack", 0);
                             info.setActive (multitrackMode && ! isRecording()); break;
+        case cmdAddPatternTrack: info.setInfo ("Add Pattern Track", "Add a dedicated Pattern arrangement lane for multi-channel pattern clips", "Multitrack", 0);
+                            info.setActive (multitrackMode && ! isRecording()); break;
         case cmdOpenTrackInstrument:
         {
             const auto trackId = multitrack.getSelectedTrackId();
@@ -2827,6 +2854,13 @@ void MainComponent::describeCommand (torq::CommandID id, torq::ApplicationComman
                             info.setTicked (dock->isShown (Panels::sequencer)); break;
         case cmdShowIdeaBoard: info.setInfo ("Idea Board", "Show or hide the Idea Board: sequences in a grid of parts and scenes, launched on the bar to hear what works together, then sent to the session as sections", "Window", 0);
                             info.setTicked (dock->isShown (Panels::ideaBoard)); break;
+        case cmdShowPatternEditor: info.setInfo ("Pattern Editor", "Show or hide the FL-style multi-channel Pattern Editor (Channel Rack + Piano Roll with ghost notes)", "Window", 0);
+                            info.setTicked (dock->isShown (Panels::patternEditor)); break;
+        case cmdShowPatternPicker: info.setInfo ("Pattern Picker", "Show or hide the Pattern Picker sidebar for dragging and painting linked multi-channel patterns onto the Multitrack timeline", "Window", 0);
+                            info.setTicked (dock->isShown (Panels::patternPicker)); break;
+        case cmdTogglePatternPlayMode: info.setInfo ("Pattern Play Mode (PAT / SONG)", "Switch playback between PAT mode (looping the active multi-channel pattern) and SONG mode (the full Multitrack timeline)", "Transport", 0);
+                            info.setTicked (engine.getPlayer().getSoloPattern() != 0);
+                            info.setActive (multitrackMode); break;
         case cmdClipGainLines: info.setInfo ("Clip Gain Lines", "Show each clip's gain line to edit it: click the line to add a point, drag one, Alt-click to remove it", "Multitrack", 0);
                             info.setTicked (multitrack.isShowingClipGain()); info.setActive (multitrackMode); break;
         case cmdGroupClips: info.setInfo ("Group Clips", "Group the selected clips, so clicking one selects them all, to move or delete together", "Multitrack", 0);
@@ -3103,8 +3137,8 @@ void MainComponent::describeCommand (torq::CommandID id, torq::ApplicationComman
                             info.addDefaultKeypress (torq::KeyPress::upKey, 0); info.setActive (multitrackMode); break;
         case cmdTrackBelow: info.setInfo ("Select Track Below", "Select the track below the selected one", "Multitrack", 0);
                             info.addDefaultKeypress (torq::KeyPress::downKey, 0); info.setActive (multitrackMode); break;
-        case cmdUnsoloAll:  info.setInfo ("Unsolo All", "Clear the solo of every track, bus and folder", "Multitrack", 0);
-                            info.setActive (multitrackMode && engine.session.getState()->anySolo()); break;
+        case cmdUnsoloAll:  info.setInfo ("Unsolo All", "Clear the solo of every track, bus, folder, and pattern track", "Multitrack", 0);
+                            info.setActive (multitrackMode && (engine.session.getState()->anySolo() || engine.session.getState()->anyPatternSolo())); break;
         case cmdUnmuteAll:  info.setInfo ("Unmute All", "Clear the mute of every track, bus and folder", "Multitrack", 0);
                             info.setActive (multitrackMode && [state = engine.session.getState()]
                                             { return std::any_of (state->tracks.begin(), state->tracks.end(), [] (auto& t) { return t.mute; }); }()); break;
@@ -3539,6 +3573,35 @@ bool MainComponent::perform (const InvocationInfo& info)
         case cmdShowSequenceLibrary: dock->toggle (Panels::sequenceLibrary); break;
         case cmdShowSequencer: dock->toggle (Panels::sequencer); break;
         case cmdShowIdeaBoard: dock->toggle (Panels::ideaBoard); break;
+        case cmdShowPatternEditor: dock->toggle (Panels::patternEditor); break;
+        case cmdShowPatternPicker: dock->toggle (Panels::patternPicker); break;
+        case cmdTogglePatternPlayMode:
+        {
+            const bool toPat = engine.getPlayer().getSoloPattern() == 0;
+            if (auto* pe = dynamic_cast<PatternEditorView*> (getPanel (Panels::patternEditor)))
+            {
+                pe->setPatternPlayMode (toPat);
+            }
+            else if (toPat)
+            {
+                const auto s = engine.session.getState();
+                torq::uint32 patId = s != nullptr && ! s->patterns.empty() ? s->patterns.front().id : 0u;
+                if (patId == 0)
+                {
+                    auto next = *s;
+                    patId = SessionEdits::addPattern (next);
+                    if (patId != 0)
+                        engine.session.apply (std::move (next), "New Pattern");
+                }
+                engine.getPlayer().setSoloPattern (patId);
+            }
+            else
+            {
+                engine.getPlayer().setSoloPattern (0);
+            }
+            commands.commandStatusChanged();
+            break;
+        }
         case cmdAddSection: multitrack.addSectionFromRange(); break;
         case cmdSessionTimecode: askForSessionTimecode(); break;
         case cmdFindCuts:   findCuts(); break;
@@ -3625,6 +3688,14 @@ bool MainComponent::perform (const InvocationInfo& info)
             torq::PopupMenu menu;
             Instrument::addMenu (menu, Instrument::known (engine.knownPlugins), [this] (const torq::PluginDescription& d) { multitrack.addInstrumentTrack (d); });
             menu.showMenuAsync (torq::PopupMenu::Options().withMousePosition());
+            break;
+        }
+        case cmdAddPatternTrack:
+        {
+            auto next = *engine.session.getState();
+            const auto id = next.addPatternTrack().id;
+            engine.session.apply (std::move (next), "Add Pattern Track");
+            multitrack.selectTrackWithId (id);
             break;
         }
         case cmdOpenTrackInstrument:
@@ -4104,7 +4175,7 @@ torq::PopupMenu MainComponent::getMenuForIndex (int index, const torq::String&)
         case 4:
             // The panels and Import at the top; the rest in groups by what they do.
             add ({ cmdMixer, cmdTrackInspector, cmdClipProperties, cmdClipList, cmdMarkerList, cmdSessionNotes, 0, cmdImportToSession, cmdImportMidi, cmdImportAdmBwf, 0 });
-            group ("Tracks", { cmdAddTrack, cmdAddInstrumentTrack, cmdOpenTrackInstrument, cmdAddBus, cmdAddFolder, cmdTakeOutOfFolder, cmdAddVca, cmdAddFromTemplate, cmdSaveTrackTemplate, cmdSaveInstrumentPreset, 0, cmdDuplicateTrack, cmdDeleteTrack, cmdMoveTrackUp, cmdMoveTrackDown, cmdHideTrack,
+            group ("Tracks", { cmdAddTrack, cmdAddInstrumentTrack, cmdAddPatternTrack, cmdOpenTrackInstrument, cmdAddBus, cmdAddFolder, cmdTakeOutOfFolder, cmdAddVca, cmdAddFromTemplate, cmdSaveTrackTemplate, cmdSaveInstrumentPreset, 0, cmdDuplicateTrack, cmdDeleteTrack, cmdMoveTrackUp, cmdMoveTrackDown, cmdHideTrack,
                                0, cmdTrackAbove, cmdTrackBelow, 0, cmdUnsoloAll, cmdUnmuteAll });
             group ("Tools", { cmdTrackToolSelect, cmdTrackToolDraw, cmdTrackToolSplit, cmdTrackToolStretch, cmdTrackToolGlue, cmdTrackToolRange, cmdTrackToolMute });
             group ("Clips", { cmdSplitClip, cmdSplitAllTracks, cmdDuplicateClip, cmdRepeatClip, cmdReverseClip, cmdStretchClip, cmdShiftPitch, 0, cmdShowTakes, cmdFlattenComp, 0, cmdEditInPlace, cmdClipEffects, cmdCombineSound, cmdAddToLibrary, cmdAddToSequenceLibrary, 0, cmdLockClip, cmdMuteClip, cmdGroupClips, cmdUngroupClips, cmdClipGainLines, 0, cmdClipToFront, cmdClipToBack });
@@ -4158,7 +4229,7 @@ torq::PopupMenu MainComponent::getMenuForIndex (int index, const torq::String&)
             group ("Surround", { cmdSurroundMaster, cmdSevenOneMaster, cmdSpatialMaster, 0, cmdReverseSpatialOrbit });
             group ("Render and Export", { cmdBounceTrack, cmdFreezeTrack, 0, cmdMixDown, cmdExportAdmBwf, cmdExportAdmBwfItu, cmdExportStems, cmdExportFolderStems, cmdExportRegions });
             break;
-        case 5: add ({ cmdPlayPause, cmdStop, cmdLoopPlayback, cmdLoopRegion, cmdLoopToSelection, cmdClearLoop, cmdRecord, cmdRecordingOptions, 0, cmdSilenceInstruments, 0, cmdGoToStart, cmdGoToEnd, cmdPreviousEdge, cmdNextEdge, cmdGoToTime, 0, cmdSurroundFoldDown, cmdSurroundOutputs }); break;
+        case 5: add ({ cmdPlayPause, cmdStop, cmdTogglePatternPlayMode, cmdLoopPlayback, cmdLoopRegion, cmdLoopToSelection, cmdClearLoop, cmdRecord, cmdRecordingOptions, 0, cmdSilenceInstruments, 0, cmdGoToStart, cmdGoToEnd, cmdPreviousEdge, cmdNextEdge, cmdGoToTime, 0, cmdSurroundFoldDown, cmdSurroundOutputs }); break;
         case 6: add ({ cmdAddMarker, cmdRegionFromClips, cmdRegionsOverClips, cmdMarkersAtIntervals, cmdMarkersAtSilences, cmdRegionsOverSounds, cmdMarkClipping, cmdRegionsFromMarkers, cmdFitRegions, cmdRenameMarkers, 0, cmdPreviousMarker, cmdNextMarker, cmdSelectBetweenMarkers, cmdSelectRegion, cmdPreviousRegion, cmdNextRegion, cmdMarkersToZero, 0, cmdMoveMarkersInSelection, cmdDeleteMarkersInSelection, cmdDeleteAllMarkers }); break;
         case 7:
         {
@@ -4189,7 +4260,7 @@ torq::PopupMenu MainComponent::getMenuForIndex (int index, const torq::String&)
             add ({ 0, cmdMixer, cmdTrackInspector, cmdShowRack, 0,
                    cmdShowPianoRoll, cmdShowScore, cmdShowSpatialMonitor, cmdShowKeyboard, 0 });
 
-            group ("Sequencing & Libraries", { cmdShowSoundLibrary, cmdShowSequenceLibrary, cmdShowSequencer, cmdShowIdeaBoard, 0, cmdShowFiles });
+            group ("Sequencing & Libraries", { cmdShowPatternEditor, cmdShowPatternPicker, 0, cmdShowSoundLibrary, cmdShowSequenceLibrary, cmdShowSequencer, cmdShowIdeaBoard, 0, cmdShowFiles });
             group ("Meters & Analysis", { cmdShowLevels, cmdShowSpectrum, cmdShowPhase, cmdShowTonalBalance, cmdShowStatistics });
             group ("Session & Clips", { cmdClipProperties, cmdClipList, cmdMarkerList, cmdUndoHistory, cmdSessionNotes, 0, cmdInfoLine, cmdShowFileTabs });
             group ("Editing & Picture", { cmdShowPitchEditor, cmdShowVideo, cmdShowSelectionPanel });
@@ -4404,13 +4475,15 @@ void MainComponent::timerCallback()
             }
         }
 
-        const auto pos = player.isPlaying() ? player.getHeardFrame() : multitrack.getCursor();
+        const bool patMode = player.getSoloPattern() != 0;
+        const auto pos = (patMode && player.isPlaying()) ? player.getPatternPlayheadFrame()
+                       : (player.isPlaying() ? player.getHeardFrame() : multitrack.getCursor());
         // Counting bars, the clock does too, as Cubase's (bar.beat.16th.tick).
         // The session's timecode, when it has one, in place of the app's time format.
         const auto state = engine.session.getState();
         const auto& timecode = state->timecode;
         const auto clock = multitrack.isShowingBars() ? Metronome::positionText (state->tempoMap(), pos) : TimeFormat::format (pos, rate, timecode);
-        transportBar->update (player.isPlaying(), isRecording(), loopPlayback, (isRecording() ? "REC " : "") + clock);
+        transportBar->update (player.isPlaying(), isRecording(), loopPlayback, (isRecording() ? "REC " : (patMode ? "PAT " : "")) + clock, patMode);
         const auto visible = multitrack.getVisibleFrames();
         selectionPanel.set (multitrack.getTimeSelection(), { (torq::int64) torq::jmax (0.0, visible.getStart()), (torq::int64) visible.getEnd() }, rate, timecode);
 
@@ -6101,6 +6174,450 @@ torq::File MainComponent::libraryIndexFile() const
         .getChildFile ("Torqwave").getChildFile ("Sound Library").getChildFile ("Index.sqlite");
 }
 
+void MainComponent::openPatternInEditor (torq::uint32 patternId)
+{
+    if (! multitrackMode)
+        setMultitrack (true);
+
+    if (dock != nullptr)
+        dock->show (Panels::patternEditor);
+
+    if (auto* pe = dynamic_cast<PatternEditorView*> (getPanel (Panels::patternEditor)))
+    {
+        if (patternId != 0)
+            pe->setActivePattern (patternId);
+        pe->refreshNow();
+    }
+}
+
+void MainComponent::placePatternAtCursor (torq::uint32 patternId)
+{
+    if (patternId == 0)
+        return;
+
+    if (! multitrackMode)
+        setMultitrack (true);
+
+    const auto state = engine.session.getState();
+    int trackIdx = -1;
+    const auto selTrackId = multitrack.getSelectedTrackId();
+
+    for (size_t i = 0; i < state->tracks.size(); ++i)
+        if (state->tracks[i].id == selTrackId && state->tracks[i].takesPatternClips())
+        {
+            trackIdx = (int) i;
+            break;
+        }
+
+    auto next = *state;
+    if (const auto clipId = SessionEdits::placePattern (next, patternId, trackIdx, multitrack.getCursor()); clipId != 0)
+    {
+        engine.session.apply (std::move (next), "Place Pattern");
+        if (engine.getPlayer().getSoloPattern() != 0)
+        {
+            engine.getPlayer().setSoloPattern (0);
+            commands.commandStatusChanged();
+        }
+        multitrack.selectNoteClip (clipId, false);
+    }
+}
+
+void MainComponent::addInstrumentTrackWithDescription (const torq::PluginDescription& desc)
+{
+    if (! multitrackMode)
+        setMultitrack (true);
+
+    torq::uint32 trackId = 0;
+    {
+        auto next = *engine.session.getState();
+        auto& t = next.addInstrumentTrack();
+        t.name = desc.name;
+        if (desc.fileOrIdentifier == BuiltInEffects::basicDrumsId)
+            t.drumGrid = true;
+        trackId = t.id;
+        engine.session.apply (std::move (next), "Add Instrument Track");
+    }
+
+    if (trackId == 0)
+        return;
+
+    engine.addTrackPlugin (trackId, desc, [this, trackId] (const torq::String& error)
+    {
+        engine.session.sendChangeMessage();
+        if (error.isNotEmpty())
+            showError ("Add Instrument", error);
+        else if (auto* pe = dynamic_cast<PatternEditorView*> (getPanel (Panels::patternEditor)))
+            pe->refreshNow();
+
+        multitrack.selectTrackWithId (trackId);
+    });
+}
+
+void MainComponent::savePatternToSequenceLibrary (torq::uint32 patternId)
+{
+    const auto state = engine.session.getState();
+    const auto* pat = state != nullptr ? state->findPattern (patternId) : nullptr;
+
+    if (pat == nullptr || pat->isEmpty())
+    {
+        showNote ("Save Pattern to Sequence Library", "Add at least one note or step to this pattern before saving it to the Sequence Library.");
+        return;
+    }
+
+    SequenceLibrary library;
+    library.makeFolders();
+    const auto patLen = pat->lengthFrames (state->tempoMap());
+    std::vector<SequenceFile::Sequence> parts;
+
+    for (auto& ch : pat->channels)
+    {
+        if (ch.muted || (ch.notes.empty() && ch.lanes.empty()))
+            continue;
+
+        const auto* track = state->findTrack (ch.trackId);
+        if (track == nullptr)
+            continue;
+
+        SessionState temp = SessionState::newEmpty (state->sampleRate);
+        temp.tempo = state->tempo;
+        temp.beatsPerBar = state->beatsPerBar;
+        auto& t = temp.addInstrumentTrack();
+        t.name = track->name;
+        t.drumGrid = track->drumGrid;
+        t.drumMap = track->drumMap;
+
+        NoteClip nc;
+        nc.id = temp.nextId++;
+        nc.name = pat->name + " - " + track->name;
+        nc.position = 0;
+        nc.length = patLen;
+        nc.loopLength = patLen;
+        nc.notes = ch.notes;
+        nc.lanes = ch.lanes;
+        nc.channel = ch.channel;
+        t.noteClips.push_back (nc);
+
+        if (auto q = SequenceFile::fromClip (temp, nc.id, engine.getTrackEffects().createXml (ch.trackId)))
+        {
+            q->name = parts.empty() && pat->activeChannelCount() == 1 ? pat->name : (pat->name + " - " + track->name);
+            q->role = "Inbox";
+            q->key = state->musicalKey;
+            parts.push_back (std::move (*q));
+        }
+    }
+
+    if (parts.empty())
+        return;
+
+    torq::String error;
+    torq::File savedFile;
+
+    if (parts.size() == 1)
+    {
+        savedFile = SequenceLibrary::newFileIn (library.folderAt ({ "Inbox" }), parts.front().name);
+        error = SequenceFile::save (parts.front(), savedFile);
+    }
+    else
+    {
+        SequenceKit::Kit kit;
+        kit.name = pat->name;
+        kit.key = state->musicalKey;
+        kit.parts = std::move (parts);
+        savedFile = SequenceLibrary::newFileIn (library.folderAt ({ "Kits" }), kit.name, SequenceKit::extension);
+        error = SequenceKit::save (kit, savedFile);
+    }
+
+    if (error.isNotEmpty())
+    {
+        showError ("Save Pattern to Sequence Library", error);
+        return;
+    }
+
+    if (auto* libView = dynamic_cast<SequenceLibraryView*> (getPanel (Panels::sequenceLibrary)))
+        libView->refresh();
+
+    showNote ("Save Pattern to Sequence Library", "Saved \"" + savedFile.getFileName() + "\" to your Sequence Library.");
+}
+
+void MainComponent::savePatternChannelToSequenceLibrary (torq::uint32 patternId, torq::uint32 trackId)
+{
+    const auto state = engine.session.getState();
+    const auto* pat = state != nullptr ? state->findPattern (patternId) : nullptr;
+    const auto* track = state != nullptr ? state->findTrack (trackId) : nullptr;
+    const auto* ch = pat != nullptr ? pat->findChannel (trackId) : nullptr;
+
+    if (pat == nullptr || track == nullptr || ch == nullptr || (ch->notes.empty() && ch->lanes.empty()))
+    {
+        showError ("Save Channel to Sequence Library", "This pattern channel has no notes yet.");
+        return;
+    }
+
+    const auto patLen = pat->lengthFrames (state->tempoMap());
+    SessionState temp = SessionState::newEmpty (state->sampleRate);
+    temp.tempo = state->tempo;
+    temp.beatsPerBar = state->beatsPerBar;
+    auto& t = temp.addInstrumentTrack();
+    t.name = track->name;
+    t.drumGrid = track->drumGrid;
+    t.drumMap = track->drumMap;
+
+    NoteClip nc;
+    nc.id = temp.nextId++;
+    nc.name = pat->name + " - " + track->name;
+    nc.position = 0;
+    nc.length = patLen;
+    nc.loopLength = patLen;
+    nc.notes = ch->notes;
+    nc.lanes = ch->lanes;
+    nc.channel = ch->channel;
+    t.noteClips.push_back (nc);
+
+    auto q = SequenceFile::fromClip (temp, nc.id, engine.getTrackEffects().createXml (trackId));
+    if (! q.has_value())
+    {
+        showError ("Save Channel to Sequence Library", "Could not serialize this channel.");
+        return;
+    }
+
+    q->name = pat->name + " - " + track->name;
+    q->role = track->drumGrid ? "Drums" : "Inbox";
+    q->key = state->musicalKey;
+
+    SequenceLibrary library;
+    const torq::StringArray folderPath = track->drumGrid ? torq::StringArray { "Drums" } : torq::StringArray { "Inbox" };
+    library.folderAt (folderPath).createDirectory();
+    const auto savedFile = SequenceLibrary::newFileIn (library.folderAt (folderPath), q->name);
+    const auto error = SequenceFile::save (*q, savedFile);
+
+    if (error.isNotEmpty())
+    {
+        showError ("Save Channel to Sequence Library", error);
+        return;
+    }
+
+    if (auto* libView = dynamic_cast<SequenceLibraryView*> (getPanel (Panels::sequenceLibrary)))
+        libView->refresh();
+
+    showNote ("Save Channel to Sequence Library", "Saved \"" + savedFile.getFileName() + "\" to your Sequence Library.");
+}
+
+void MainComponent::importSequenceAsPattern (const torq::File& file, int placeOnPatternTrack, torq::int64 placeFrame)
+{
+    torq::String error;
+    std::vector<SequenceFile::Sequence> parts;
+    torq::String patName;
+
+    if (file.hasFileExtension (SequenceKit::extension))
+    {
+        auto kit = SequenceKit::load (file, error);
+        if (! kit.has_value())
+        {
+            showError ("Import Kit as Pattern", error);
+            return;
+        }
+        patName = kit->name;
+        parts = std::move (kit->parts);
+    }
+    else
+    {
+        auto q = SequenceFile::load (file, error);
+        if (! q.has_value())
+        {
+            showError ("Import Sequence as Pattern", error);
+            return;
+        }
+        patName = q->name;
+        parts.push_back (std::move (*q));
+    }
+
+    if (parts.empty())
+        return;
+
+    if (! multitrackMode)
+        setMultitrack (true);
+
+    auto next = *engine.session.getState();
+
+    if (SequenceLibrary::transposesDrops())
+        for (auto& part : parts)
+            part = SequenceFile::transposedTo (part, next.musicalKey);
+
+    double maxBars = 1.0;
+    for (auto& part : parts)
+        maxBars = torq::jmax (maxBars, part.bars());
+
+    const int bars = torq::jlimit (1, 16, (int) std::ceil (maxBars));
+    const auto patId = SessionEdits::addPattern (next, patName, bars, 16);
+    std::map<torq::uint32, std::shared_ptr<torq::XmlElement>> voicesToLoad;
+
+    for (auto& part : parts)
+    {
+        // Place onto a temporary track to convert beat-ticks cleanly to session frames, then move notes into the pattern channel.
+        auto& tr = next.addInstrumentTrack();
+        const auto trId = tr.id;
+        tr.name = part.name.isNotEmpty() ? part.name : patName;
+        tr.drumGrid = part.role.equalsIgnoreCase ("Drums");
+        const auto placed = SequenceFile::place (next, part, (int) next.tracks.size() - 1, 0, true);
+
+        if (const auto where = next.findNoteClip (placed.clipId); where.has_value())
+        {
+            auto nc = next.tracks[(size_t) where->first].noteClips[(size_t) where->second];
+            next.tracks[(size_t) where->first].noteClips.erase (next.tracks[(size_t) where->first].noteClips.begin() + where->second);
+            SessionEdits::setPatternChannelNotes (next, patId, trId, std::move (nc.notes), std::move (nc.lanes));
+        }
+
+        if (placed.effects != nullptr)
+            voicesToLoad[trId] = placed.effects;
+    }
+
+    torq::uint32 placedClipId = 0;
+    if (placeOnPatternTrack >= 0)
+        placedClipId = SessionEdits::placePattern (next, patId, placeOnPatternTrack, torq::jmax ((torq::int64) 0, placeFrame), 1);
+
+    engine.session.apply (std::move (next), placedClipId != 0 ? "Drop Sequence onto Pattern Track" : "Import Sequence as Pattern");
+
+    if (placedClipId != 0)
+    {
+        if (engine.getPlayer().getSoloPattern() != 0)
+        {
+            engine.getPlayer().setSoloPattern (0);
+            commands.commandStatusChanged();
+        }
+        multitrack.selectNoteClip (placedClipId, false);
+    }
+
+    if (! voicesToLoad.empty())
+    {
+        engine.session.markEffectsChanged();
+        engine.loadTrackEffects (voicesToLoad, [this] (const torq::String&) { engine.session.sendChangeMessage(); });
+    }
+
+    if (auto* picker = dynamic_cast<PatternPickerView*> (getPanel (Panels::patternPicker)))
+        picker->setSelectedPattern (patId, false);
+    if (auto* pe = dynamic_cast<PatternEditorView*> (getPanel (Panels::patternEditor)))
+        pe->setActivePattern (patId);
+}
+
+void MainComponent::loadSequenceIntoPatternChannel (const torq::File& file, torq::uint32 patternId, torq::uint32 trackId)
+{
+    if (file.hasFileExtension (SequenceKit::extension) || trackId == 0)
+    {
+        importSequenceAsPattern (file);
+        return;
+    }
+
+    torq::String error;
+    auto q = SequenceFile::load (file, error);
+    if (! q.has_value())
+    {
+        showError ("Load Sequence into Pattern Channel", error);
+        return;
+    }
+
+    auto next = *engine.session.getState();
+    const auto* tr = next.findTrack (trackId);
+    if (tr == nullptr)
+        return;
+
+    if (patternId == 0 || next.findPattern (patternId) == nullptr)
+        patternId = next.patterns.empty() ? SessionEdits::addPattern (next, "Pattern 1", 1, 16) : next.patterns.front().id;
+
+    const auto* pat = next.findPattern (patternId);
+    if (pat == nullptr)
+        return;
+
+    if (SequenceLibrary::transposesDrops() && ! tr->drumGrid)
+        q = SequenceFile::transposedTo (*q, next.musicalKey);
+
+    const int neededBars = torq::jlimit (1, 16, (int) std::ceil (q->bars()));
+    if (neededBars > pat->bars)
+        SessionEdits::setPatternGrid (next, patternId, neededBars, pat->stepsPerBar, pat->swing);
+
+    // Use a scratch instrument track to convert sequence beat-ticks into exact session-frame ClipNotes.
+    auto& scratch = next.addInstrumentTrack();
+    const auto scratchIdx = (int) next.tracks.size() - 1;
+    const auto placed = SequenceFile::place (next, *q, scratchIdx, 0, true);
+    NoteClip converted;
+    if (const auto where = next.findNoteClip (placed.clipId); where.has_value())
+        converted = next.tracks[(size_t) where->first].noteClips[(size_t) where->second];
+    next.tracks.erase (next.tracks.begin() + scratchIdx);
+
+    if (SessionEdits::setPatternChannelNotes (next, patternId, trackId, std::move (converted.notes), std::move (converted.lanes)))
+    {
+        engine.session.apply (std::move (next), "Load Sequence into Pattern Channel");
+        if (auto* pe = dynamic_cast<PatternEditorView*> (getPanel (Panels::patternEditor)))
+        {
+            pe->setActivePattern (patternId);
+            pe->setSelectedChannel (trackId, false);
+        }
+    }
+}
+
+void MainComponent::importMidiFilesAsPattern (const torq::StringArray& files, int patternTrackIndex, torq::int64 frame)
+{
+    auto next = *engine.session.getState();
+    torq::StringArray errors;
+    torq::uint32 lastPatternId = 0, lastClipId = 0;
+    const auto map = next.tempoMap();
+    const double barFrames = (double) torq::jmax ((torq::int64) 1, map.frameAtBeatPosition ((double) torq::jmax (1, next.beatsPerBar)));
+
+    for (auto& path : files)
+    {
+        const torq::File midiFile (path);
+        auto imported = MidiIn::importFile (midiFile, next.sampleRate);
+
+        if (imported.error.isNotEmpty())
+        {
+            errors.add (imported.error);
+            continue;
+        }
+
+        if (imported.clips.empty())
+            continue;
+
+        torq::int64 maxLen = 0;
+        for (auto& c : imported.clips)
+            maxLen = torq::jmax (maxLen, c.length);
+
+        const int bars = torq::jlimit (1, 16, (int) std::ceil ((double) maxLen / barFrames));
+        const auto patId = SessionEdits::addPattern (next, midiFile.getFileNameWithoutExtension(), bars, 16);
+
+        for (auto& clip : imported.clips)
+        {
+            auto& tr = next.addInstrumentTrack();
+            const auto trId = tr.id;
+            tr.name = clip.name.isNotEmpty() ? clip.name : midiFile.getFileNameWithoutExtension();
+            tr.drumGrid = clip.channel == 10;
+            SessionEdits::setPatternChannelNotes (next, patId, trId, std::move (clip.notes), std::move (clip.lanes));
+        }
+
+        const auto cid = SessionEdits::placePattern (next, patId, patternTrackIndex, torq::jmax ((torq::int64) 0, frame), 1);
+        if (cid != 0)
+        {
+            lastPatternId = patId;
+            lastClipId = cid;
+        }
+    }
+
+    if (lastClipId != 0)
+    {
+        engine.session.apply (std::move (next), "Drop MIDI onto Pattern Track");
+        if (engine.getPlayer().getSoloPattern() != 0)
+        {
+            engine.getPlayer().setSoloPattern (0);
+            commands.commandStatusChanged();
+        }
+        multitrack.selectNoteClip (lastClipId, false);
+        if (auto* picker = dynamic_cast<PatternPickerView*> (getPanel (Panels::patternPicker)))
+            picker->setSelectedPattern (lastPatternId, false);
+        if (auto* pe = dynamic_cast<PatternEditorView*> (getPanel (Panels::patternEditor)))
+            pe->setActivePattern (lastPatternId);
+    }
+
+    if (! errors.isEmpty())
+        showError ("Import MIDI onto Pattern Track", errors.joinIntoString ("\n"));
+}
+
 void MainComponent::askToAddToSequenceLibrary (torq::uint32 noteClipId)
 {
     const auto state = engine.session.getState();
@@ -6300,8 +6817,120 @@ void MainComponent::sendIdeaBoardToSession (const IdeaBoard& board)
     });
 }
 
+void MainComponent::sendIdeaBoardSceneAsPattern (const IdeaBoard& board, int sceneIndex)
+{
+    if (! torq::isPositiveAndBelow (sceneIndex, board.scenes.size()))
+        return;
+
+    struct LoadedPart
+    {
+        torq::String partName;
+        SequenceFile::Sequence seq;
+    };
+
+    std::vector<LoadedPart> parts;
+    torq::StringArray missing;
+
+    for (int part = 0; part < board.parts.size(); ++part)
+    {
+        const auto f = board.fileAt (part, sceneIndex);
+        if (f == torq::File())
+            continue;
+
+        torq::String err;
+        if (auto q = SequenceFile::load (f, err); q.has_value())
+            parts.push_back ({ board.parts[part], std::move (*q) });
+        else
+            missing.add (f.getFileName() + ": " + err);
+    }
+
+    if (parts.empty())
+    {
+        showError ("Send Scene as Pattern", missing.isEmpty() ? "This scene has no sequences on it yet."
+                                                              : ("None of the scene's sequences could be read:\n\n" + missing.joinIntoString ("\n")));
+        return;
+    }
+
+    if (! multitrackMode)
+        setMultitrack (true);
+
+    auto next = *engine.session.getState();
+
+    if (SequenceLibrary::transposesDrops())
+        for (auto& lp : parts)
+            lp.seq = SequenceFile::transposedTo (lp.seq, next.musicalKey);
+
+    double maxBars = 1.0;
+    for (auto& lp : parts)
+        maxBars = torq::jmax (maxBars, lp.seq.bars());
+
+    const int bars = torq::jlimit (1, 16, (int) std::ceil (maxBars));
+    const auto patName = board.scenes[sceneIndex].isNotEmpty() ? board.scenes[sceneIndex] : torq::String ("Scene Pattern");
+    const auto patId = SessionEdits::addPattern (next, patName, bars, 16);
+    std::map<torq::uint32, std::shared_ptr<torq::XmlElement>> voicesToLoad;
+
+    for (auto& lp : parts)
+    {
+        auto& tr = next.addInstrumentTrack();
+        const auto trId = tr.id;
+        tr.name = lp.partName.isNotEmpty() ? lp.partName : lp.seq.name;
+        tr.drumGrid = lp.seq.role.equalsIgnoreCase ("Drums");
+        const auto placed = SequenceFile::place (next, lp.seq, (int) next.tracks.size() - 1, 0, true);
+        if (const auto where = next.findNoteClip (placed.clipId); where.has_value())
+        {
+            auto nc = next.tracks[(size_t) where->first].noteClips[(size_t) where->second];
+            next.tracks[(size_t) where->first].noteClips.erase (next.tracks[(size_t) where->first].noteClips.begin() + where->second);
+            SessionEdits::setPatternChannelNotes (next, patId, trId, std::move (nc.notes), std::move (nc.lanes));
+        }
+        if (placed.effects != nullptr)
+            voicesToLoad[trId] = placed.effects;
+    }
+
+    int patTrackIdx = -1;
+    for (size_t i = 0; i < next.tracks.size(); ++i)
+        if (next.tracks[i].takesPatternClips())
+        {
+            patTrackIdx = (int) i;
+            break;
+        }
+
+    const auto placedClipId = SessionEdits::placePattern (next, patId, patTrackIdx, torq::jmax ((torq::int64) 0, multitrack.getCursor()), 1);
+    engine.session.apply (std::move (next), "Send Scene as Pattern");
+
+    if (placedClipId != 0)
+        multitrack.selectNoteClip (placedClipId, false);
+
+    if (! voicesToLoad.empty())
+    {
+        engine.session.markEffectsChanged();
+        engine.loadTrackEffects (voicesToLoad, [this] (const torq::String& errs)
+        {
+            engine.session.sendChangeMessage();
+            if (errs.isNotEmpty())
+                showError ("Send Scene as Pattern", "Some instruments could not be loaded:\n\n" + errs);
+        });
+    }
+
+    if (! missing.isEmpty())
+        showError ("Send Scene as Pattern", "These sequences couldn't be read and were left out:\n\n" + missing.joinIntoString ("\n"));
+
+    if (auto* picker = dynamic_cast<PatternPickerView*> (getPanel (Panels::patternPicker)))
+        picker->setSelectedPattern (patId, false);
+    if (auto* pe = dynamic_cast<PatternEditorView*> (getPanel (Panels::patternEditor)))
+        pe->setActivePattern (patId);
+}
+
 void MainComponent::addSequenceToSession (const torq::File& file, int track, torq::int64 frame, bool onTrack)
 {
+    // Dropping a Sequence Library item (.tqseq or .tqkit) directly onto a Pattern Track imports it
+    // as a linked SessionPattern and places it right onto that Pattern Track lane.
+    if (const auto cur = engine.session.getState();
+        cur != nullptr && torq::isPositiveAndBelow (track, (int) cur->tracks.size()) && cur->tracks[(size_t) track].takesPatternClips())
+    {
+        importSequenceAsPattern (file, track, frame);
+        return;
+    }
+
     torq::String error;
 
     // A kit: a track for each part under a folder track, wherever it is dropped.
@@ -6909,17 +7538,52 @@ void MainComponent::toggleRecordNotes()
     }
 
     const auto state = engine.session.getState();
-    const auto track = multitrack.getSelectedTrack();
+    auto& player = engine.getPlayer();
+    const auto soloPat = player.getSoloPattern();
 
-    if (! multitrackMode || ! torq::isPositiveAndBelow (track, (int) state->tracks.size()) || ! state->tracks[(size_t) track].takesNoteClips())
+    torq::uint32 targetTrackId = 0;
+
+    if (soloPat != 0)
+    {
+        // In PAT mode, prefer the highlighted Pattern Editor channel, else the selected Multitrack
+        // instrument track, else the first instrument track in the session.
+        if (auto it = madePanels.find (Panels::patternEditor); it != madePanels.end())
+            if (auto* pe = dynamic_cast<PatternEditorView*> (it->second.get()))
+                if (const auto chId = pe->getSelectedChannelTrackId(); chId != 0)
+                    if (const auto* tr = state->findTrack (chId); tr != nullptr && tr->takesNoteClips())
+                        targetTrackId = chId;
+
+        if (targetTrackId == 0)
+        {
+            const auto track = multitrack.getSelectedTrack();
+            if (torq::isPositiveAndBelow (track, (int) state->tracks.size()) && state->tracks[(size_t) track].takesNoteClips())
+                targetTrackId = state->tracks[(size_t) track].id;
+        }
+
+        if (targetTrackId == 0)
+            for (auto& tr : state->tracks)
+                if (tr.takesNoteClips())
+                {
+                    targetTrackId = tr.id;
+                    break;
+                }
+    }
+    else
+    {
+        const auto track = multitrack.getSelectedTrack();
+        if (torq::isPositiveAndBelow (track, (int) state->tracks.size()) && state->tracks[(size_t) track].takesNoteClips())
+            targetTrackId = state->tracks[(size_t) track].id;
+    }
+
+    if (! multitrackMode || targetTrackId == 0)
     {
         showError ("Record Notes", "Select an instrument track to record notes onto (Multitrack > Add Instrument Track... makes one).");
         return;
     }
 
-    auto& player = engine.getPlayer();
-    engine.getLiveMidi().setTrack (state->tracks[(size_t) track].id);
-    noteRecordStart = player.isPlaying() ? player.getPositionFrames() : multitrack.getCursor();
+    engine.getLiveMidi().setTrack (targetTrackId);
+    noteRecordPatternId = soloPat;
+    noteRecordStart = soloPat != 0 ? 0 : (player.isPlaying() ? player.getPositionFrames() : multitrack.getCursor());
     engine.getLiveMidi().startCapture();
     recordingNotes = true;
 
@@ -6935,6 +7599,38 @@ void MainComponent::finishRecordingNotes()
         return;
 
     auto& player = engine.getPlayer();
+    const auto patId = noteRecordPatternId;
+    noteRecordPatternId = 0;
+
+    if (patId != 0)
+    {
+        auto next = *engine.session.getState();
+        const auto* pat = next.findPattern (patId);
+        const auto patLen = pat != nullptr ? torq::jmax ((torq::int64) 1, pat->lengthFrames (next.tempoMap())) : (torq::int64) 96000;
+        const auto capture = engine.getLiveMidi().stopCapture (patLen);
+        recordingNotes = false;
+        commands.commandStatusChanged();
+
+        if (capture.notes.empty())
+        {
+            showNote ("Record into Pattern", "No notes were played, so the pattern was left unchanged.");
+            return;
+        }
+
+        auto clip = MidiIn::clipOf (capture, 0);
+        const auto trackId = engine.getLiveMidi().getTrack();
+        if (SessionEdits::mergePatternChannelNotes (next, patId, trackId, clip.notes, clip.lanes))
+        {
+            engine.session.apply (std::move (next), "Record into Pattern");
+            if (auto* pe = dynamic_cast<PatternEditorView*> (getPanel (Panels::patternEditor)))
+            {
+                pe->setActivePattern (patId);
+                pe->setSelectedChannel (trackId, false);
+            }
+        }
+        return;
+    }
+
     const auto end = torq::jmax (noteRecordStart + 1, player.isPlaying() ? player.getPositionFrames() : multitrack.getCursor());
     const auto capture = engine.getLiveMidi().stopCapture (end);
     recordingNotes = false;
@@ -7208,7 +7904,11 @@ torq::int64 MainComponent::addFilesToSession (const torq::StringArray& files, in
     if (! midiFiles.isEmpty())
     {
         setMultitrack (true);
-        importMidiFiles (midiFiles, frame);
+        const auto cur = engine.session.getState();
+        if (cur != nullptr && torq::isPositiveAndBelow (track, (int) cur->tracks.size()) && cur->tracks[(size_t) track].takesPatternClips())
+            importMidiFilesAsPattern (midiFiles, track, frame);
+        else
+            importMidiFiles (midiFiles, frame);
     }
 
     return firstEnd;
@@ -14867,6 +15567,16 @@ void MainComponent::togglePlay()
         return;
     }
 
+    if (multitrackMode && player.getSoloPattern() != 0)
+    {
+        if (const auto s = engine.session.getState(); s != nullptr && s->findPattern (player.getSoloPattern()) != nullptr)
+        {
+            player.clearLoop();
+            player.play (0, -1);
+            return;
+        }
+    }
+
     // A selection or time range plays and stops at its end (or, looping, starts again);
     // otherwise play from the cursor to the end (or, looping, round the whole file or session).
     const auto range = playRange();
@@ -15304,6 +16014,8 @@ std::vector<Ai::Workspace::UiEntry> MainComponent::buildAiUiCatalog()
             case cmdShowSequencer:       return "sequencer";
             case cmdShowSequenceLibrary: return "sequenceLibrary";
             case cmdShowIdeaBoard:       return "ideaBoard";
+            case cmdShowPatternEditor:   return "patternEditor";
+            case cmdShowPatternPicker:   return "patternPicker";
             case cmdShowSoundLibrary:    return "soundLibrary";
             case cmdShowFiles:           return "files";
             case cmdShowLevels:          return "levels";
@@ -16690,6 +17402,20 @@ torq::Component* MainComponent::getPanel (const torq::String& id)
         panel->onPlayOnChanged = [this] (const SequencePreview::PlayOn& on) { on.save (*appProperties.getUserSettings()); };
         panel->onUse = [this] (const torq::File& file)
         {
+            // When the Pattern Editor is open with a highlighted instrument channel, double-clicking
+            // a single sequence loads it directly into that pattern channel using that track's instrument.
+            if (dock != nullptr && dock->isShown (Panels::patternEditor) && ! file.hasFileExtension (SequenceKit::extension))
+            {
+                if (auto* pe = dynamic_cast<PatternEditorView*> (getPanel (Panels::patternEditor)))
+                {
+                    if (const auto targetTrackId = pe->getSelectedChannelTrackId(); targetTrackId != 0)
+                    {
+                        loadSequenceIntoPatternChannel (file, pe->getActivePatternId(), targetTrackId);
+                        return;
+                    }
+                }
+            }
+
             const auto state = engine.session.getState();
             int track = (int) state->tracks.size();
 
@@ -16698,6 +17424,40 @@ torq::Component* MainComponent::getPanel (const torq::String& id)
                     track = (int) i;
 
             addSequenceToSession (file, track, multitrack.getCursor(), true);
+        };
+        panel->getPatternTargetLabel = [this] () -> torq::String
+        {
+            auto it = madePanels.find (Panels::patternEditor);
+            if (it == madePanels.end())
+                return {};
+            auto* pe = dynamic_cast<PatternEditorView*> (it->second.get());
+            if (pe == nullptr)
+                return {};
+            const auto trackId = pe->getSelectedChannelTrackId();
+            if (trackId == 0)
+                return {};
+            const auto s = engine.session.getState();
+            if (s == nullptr)
+                return {};
+            const auto* tr = s->findTrack (trackId);
+            if (tr == nullptr)
+                return {};
+            const auto* pat = s->findPattern (pe->getActivePatternId());
+            const auto patName = pat != nullptr ? pat->name : torq::String ("Pattern 1");
+            return patName + " : " + tr->name;
+        };
+        panel->onLoadIntoPatternChannel = [this] (const torq::File& file)
+        {
+            auto* pe = dynamic_cast<PatternEditorView*> (getPanel (Panels::patternEditor));
+            if (pe == nullptr)
+                return;
+            const auto trackId = pe->getSelectedChannelTrackId();
+            if (trackId != 0)
+                loadSequenceIntoPatternChannel (file, pe->getActivePatternId(), trackId);
+        };
+        panel->onImportAsPattern = [this] (const torq::File& file)
+        {
+            importSequenceAsPattern (file);
         };
         panel->onNew = [this] (const torq::String& folder) { askForNewSequence (folder); };
         panel->onEdit = [this] (const torq::File& file) { editInSequencer (file); };
@@ -16725,6 +17485,83 @@ torq::Component* MainComponent::getPanel (const torq::String& id)
         panel->onPluginRemoved = [this] (torq::AudioProcessor* p) { closeEditorFor (p); };
         panel->onEdit = [this] (const torq::File& file) { editInSequencer (file); };
         panel->onSendToSession = [this] (const IdeaBoard& board) { sendIdeaBoardToSession (board); };
+        panel->onSendSceneAsPattern = [this] (const IdeaBoard& board, int sceneIndex) { sendIdeaBoardSceneAsPattern (board, sceneIndex); };
+        made = std::move (panel);
+    }
+    else if (id == Panels::patternEditor)
+    {
+        auto panel = std::make_unique<PatternEditorView> (engine);
+        panel->onActivePatternChanged = [this] (torq::uint32 patId)
+        {
+            if (auto* picker = dynamic_cast<PatternPickerView*> (getPanel (Panels::patternPicker)))
+                picker->setSelectedPattern (patId, false);
+        };
+        panel->onSelectedChannelChanged = [this] (torq::uint32 trackId)
+        {
+            if (trackId != 0)
+            {
+                multitrack.selectTrackWithId (trackId);
+                if (sequencePreview != nullptr)
+                    sequencePreview->refreshTarget();
+            }
+        };
+        panel->onOpenTrackInstrument = [this] (torq::uint32 trackId)
+        {
+            multitrack.selectTrackWithId (trackId);
+            multitrack.showInstrumentWindow (trackId);
+        };
+        panel->onAddInstrumentTrack = [this] (const torq::PluginDescription& d)
+        {
+            addInstrumentTrackWithDescription (d);
+        };
+        panel->onSavePatternToLibrary = [this] (torq::uint32 patId) { savePatternToSequenceLibrary (patId); };
+        panel->onSaveChannelToLibrary = [this] (torq::uint32 patId, torq::uint32 trackId) { savePatternChannelToSequenceLibrary (patId, trackId); };
+        panel->onPlacePatternAtCursor = [this] (torq::uint32 patId) { placePatternAtCursor (patId); };
+        panel->onPlayModeChanged = [this] (bool) { commands.commandStatusChanged(); };
+        panel->onTogglePlay = [this]
+        {
+            if (! multitrackMode)
+                setMultitrack (true);
+            togglePlay();
+        };
+        panel->getInstruments = [this] { return Instrument::known (engine.knownPlugins); };
+        panel->onAuditionNote = [this] (torq::uint32 trackId, int pitch, float velocity)
+        {
+            auto& live = engine.getLiveMidi();
+            if (velocity <= 0.0f)
+            {
+                live.addMessage (torq::MidiMessage::noteOff (1, pitch));
+                auditionTrack = 0;
+            }
+            else if (trackId != 0)
+            {
+                auditionTrack = trackId;
+                live.setTrack (trackId);
+                live.addMessage (torq::MidiMessage::noteOn (1, pitch, velocity));
+            }
+        };
+        panel->onDropSequenceOnChannel = [this] (const torq::File& file, torq::uint32 patternId, torq::uint32 trackId)
+        {
+            loadSequenceIntoPatternChannel (file, patternId, trackId);
+        };
+        made = std::move (panel);
+    }
+    else if (id == Panels::patternPicker)
+    {
+        auto panel = std::make_unique<PatternPickerView> (engine);
+        panel->onPatternSelected = [this] (torq::uint32 patId)
+        {
+            if (auto* pe = dynamic_cast<PatternEditorView*> (getPanel (Panels::patternEditor)))
+                pe->setActivePattern (patId);
+        };
+        panel->onOpenPatternEditor = [this] (torq::uint32 patId) { openPatternInEditor (patId); };
+        panel->onPlacePatternAtCursor = [this] (torq::uint32 patId) { placePatternAtCursor (patId); };
+        panel->onSavePatternToLibrary = [this] (torq::uint32 patId) { savePatternToSequenceLibrary (patId); };
+        panel->onImportSequenceAsPattern = [this] (const torq::File& file) { importSequenceAsPattern (file); };
+        panel->onBrushChanged = [this] (bool armed, torq::uint32 patId)
+        {
+            multitrack.setPatternBrush (armed ? patId : 0u);
+        };
         made = std::move (panel);
     }
     else if (id == Panels::inspector)
@@ -17040,6 +17877,8 @@ torq::String MainComponent::getTitle (const torq::String& id)
     if (id == Panels::sequenceLibrary) return "Sequence Library";
     if (id == Panels::sequencer)       return "Sequencer";
     if (id == Panels::ideaBoard)       return "Idea Board";
+    if (id == Panels::patternEditor)   return "Pattern Editor";
+    if (id == Panels::patternPicker)   return "Patterns";
     if (id == Panels::clipList)        return "Clip List";
     if (id == Panels::markers)         return "Markers";
     if (id == Panels::history)         return "Undo History";
@@ -17088,6 +17927,8 @@ std::pair<torq::String, Dock::Side> MainComponent::defaultPlace (const torq::Str
     if (id == Panels::sequenceLibrary) return { Panels::editor, Dock::Side::left };
     if (id == Panels::sequencer)   return { Panels::editor, Dock::Side::centre };
     if (id == Panels::ideaBoard)   return { Panels::editor, Dock::Side::bottom };
+    if (id == Panels::patternEditor) return { Panels::editor, Dock::Side::bottom };
+    if (id == Panels::patternPicker) return { Panels::editor, Dock::Side::left };
     if (id == Panels::levels)      return { {}, Dock::Side::bottom };
     if (id == Panels::video)       return { Panels::rack, Dock::Side::top };
     if (id == Panels::spectrum)    return { Panels::editor, Dock::Side::bottom };
