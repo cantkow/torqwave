@@ -254,9 +254,44 @@ void ClipProperties::refresh()
                 rows[i].editor.setText (values[i], false);
         }
 
-        info.setText (torq::String ((int) c.notes.size()) + (c.notes.size() == 1 ? " note, " : " notes, ") + torq::String ((int) c.lanes.size()) + (c.lanes.size() == 1 ? " lane" : " lanes")
-                          + (c.loopLength > 0 ? ", repeating every " + secondsText (c.loopLength, rate) + " s" : torq::String (", played once")) + (c.muted ? ", muted" : ""),
-                      torq::dontSendNotification);
+        if (c.isPattern())
+        {
+            if (const auto* pat = state->findPattern (c.patternId))
+            {
+                int totalNotes = 0, totalLanes = 0, activeCh = 0;
+                torq::StringArray chNames;
+                for (const auto& ch : pat->channels)
+                {
+                    if (ch.notes.empty() && ch.lanes.empty())
+                        continue;
+                    ++activeCh;
+                    totalNotes += (int) ch.notes.size();
+                    totalLanes += (int) ch.lanes.size();
+                    if (const auto* tr = state->findTrack (ch.trackId))
+                        chNames.add (tr->name);
+                }
+
+                torq::String summary = "Pattern: " + torq::String (activeCh) + " ch";
+                if (! chNames.isEmpty())
+                    summary += " (" + chNames.joinIntoString (", ") + ")";
+                summary += ", " + torq::String (totalNotes) + (totalNotes == 1 ? " note" : " notes");
+                if (totalLanes > 0)
+                    summary += ", " + torq::String (totalLanes) + (totalLanes == 1 ? " lane" : " lanes");
+                summary += (c.loopLength > 0 ? ", repeating every " + secondsText (c.loopLength, rate) + " s" : torq::String (", played once"))
+                           + (c.muted ? ", muted" : "");
+                info.setText (summary, torq::dontSendNotification);
+            }
+            else
+            {
+                info.setText ("Pattern clip", torq::dontSendNotification);
+            }
+        }
+        else
+        {
+            info.setText (torq::String ((int) c.notes.size()) + (c.notes.size() == 1 ? " note, " : " notes, ") + torq::String ((int) c.lanes.size()) + (c.lanes.size() == 1 ? " lane" : " lanes")
+                              + (c.loopLength > 0 ? ", repeating every " + secondsText (c.loopLength, rate) + " s" : torq::String (", played once")) + (c.muted ? ", muted" : ""),
+                          torq::dontSendNotification);
+        }
 
         if (asLine)
             resized();

@@ -9,6 +9,7 @@
 #include "../Source/PatternEditorView.h"
 #include "../Source/PatternPickerView.h"
 #include "../Source/SequenceLibraryView.h"
+#include "../Source/ClipProperties.h"
 #include "../Source/MultitrackView.h"
 #include "../Source/AiWorkspace.h"
 #include "../Source/Theme.h"
@@ -557,6 +558,13 @@ void runPatternEditorTests (AudioEngine& engine)
 
         check (convertedOk && solo1 && soloState1 && solo2 && soloState2 && shiftL && wrappedOk && shiftR && restoredOk && overdubOk,
                "pattern workflow tools: Convert to Pattern bundles multi-track clips, Solo toggles cleanly, Shift wraps modulo length, and PAT-mode overdub merges wrapped MIDI");
+
+        // Verify ClipProperties displays real multi-channel pattern stats instead of "0 notes, 0 lanes".
+        engine.session.reset (std::move (s), {});
+        ClipProperties props (engine, [] { return 0u; }, [placedId] { return placedId; });
+        const auto infoText = props.getInfoText();
+        check (infoText.contains ("Pattern: 2 ch") && infoText.contains ("Drums") && infoText.contains ("Bass") && infoText.contains ("4 notes"),
+               "clip properties for PAT clip: reports real channel names and note count (" + infoText + ")");
     }
 }
 
