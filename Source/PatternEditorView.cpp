@@ -15,14 +15,102 @@ namespace
             engine.session.apply (std::move (next), desc);
     }
 
-    constexpr int headerWidth = 250;
+    constexpr int headerWidth = 304;
     constexpr int rulerHeight = 20;
     constexpr int foldHeaderHeight = 26;
     constexpr int unusedFoldHeight = 22;
     constexpr int rowHeight = 42;
-    constexpr int velDrawerHeight = 56;
+    constexpr int velDrawerHeight = 62;
     constexpr int padGap = 3;
     constexpr int groupGap = 7;
+
+    torq::String midiNoteLabel (int pitch)
+    {
+        static const char* names[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+        const int p = torq::jlimit (0, 127, pitch);
+        return torq::String (names[p % 12]) + torq::String ((p / 12) - 1);
+    }
+
+    std::optional<int> stepPitchAt (const PatternChannel* ch, const SessionPattern& pat, const Metronome::TempoMap& map, int step)
+    {
+        if (ch == nullptr)
+            return std::nullopt;
+
+        const auto frame = pat.stepFrame (step, map);
+        const auto tol = torq::jmax ((torq::int64) 1, pat.stepDuration (map) / 3);
+
+        for (auto& n : ch->notes)
+            if (std::abs (n.start - frame) <= tol)
+                return n.pitch;
+
+        return std::nullopt;
+    }
+
+    std::optional<float> stepPanAt (const PatternChannel* ch, const SessionPattern& pat, const Metronome::TempoMap& map, int step)
+    {
+        if (ch == nullptr)
+            return std::nullopt;
+
+        const auto frame = pat.stepFrame (step, map);
+        const auto tol = torq::jmax ((torq::int64) 1, pat.stepDuration (map) / 3);
+
+        for (const auto& lane : ch->lanes)
+        {
+            if (lane.controller != 10)
+                continue;
+            for (const auto& pt : lane.envelope.points)
+                if (std::abs (pt.frame - frame) <= tol)
+                    return pt.value;
+        }
+
+        return std::nullopt;
+    }
+
+    void drawMiniKnob (torq::Graphics& g, torq::Rectangle<int> r, float norm, bool bipolar, torq::Colour accent, const torq::String& tag)
+    {
+        const auto area = r.toFloat().reduced (1.5f);
+        const auto cx = area.getCentreX();
+        const auto cy = area.getCentreY();
+        const auto rad = torq::jmin (area.getWidth(), area.getHeight()) * 0.5f;
+        const float startAng = torq::MathConstants<float>::pi * 1.25f;
+        const float endAng = torq::MathConstants<float>::pi * 2.75f;
+        const float curAng = startAng + torq::jlimit (0.0f, 1.0f, norm) * (endAng - startAng);
+
+        g.setColour (Theme::inset);
+        g.fillEllipse (area);
+        g.setColour (Theme::lineStrong);
+        g.drawEllipse (area, 1.0f);
+
+        torq::Path trackArc;
+        trackArc.addCentredArc (cx, cy, rad - 1.5f, rad - 1.5f, 0.0f, startAng, endAng, true);
+        g.setColour (Theme::line);
+        g.strokePath (trackArc, torq::PathStrokeType (1.8f));
+
+        torq::Path valArc;
+        if (bipolar)
+        {
+            const float midAng = 0.5f * (startAng + endAng);
+            valArc.addCentredArc (cx, cy, rad - 1.5f, rad - 1.5f, 0.0f, torq::jmin (midAng, curAng), torq::jmax (midAng, curAng), true);
+        }
+        else
+        {
+            valArc.addCentredArc (cx, cy, rad - 1.5f, rad - 1.5f, 0.0f, startAng, curAng, true);
+        }
+        g.setColour (accent);
+        g.strokePath (valArc, torq::PathStrokeType (2.0f));
+
+        const float px = cx + std::sin (curAng) * (rad - 3.0f);
+        const float py = cy - std::cos (curAng) * (rad - 3.0f);
+        g.setColour (Theme::textStrong);
+        g.drawLine (cx, cy, px, py, 1.4f);
+
+        if (tag.isNotEmpty())
+        {
+            g.setColour (Theme::dimText);
+            g.setFont (torq::FontOptions (7.5f, torq::Font::bold));
+            g.drawText (tag, r.getX(), r.getBottom() - 1, r.getWidth(), 9, torq::Justification::centred, false);
+        }
+    }
 
     bool patternUsesTrack (const SessionPattern& pat, torq::uint32 trackId) noexcept
     {
@@ -449,6 +537,12 @@ public:
             g.setColour (Theme::lineStrong);
             g.drawEllipse (led.toFloat(), 1.0f);
 
+            // Inline Channel Pan & Volume mini knobs (FL Channel Rack style)
+            const float panNorm = torq::jlimit (0.0f, 1.0f, (track->pan + 1.0f) * 0.5f);
+            const float volNorm = torq::jlimit (0.0f, 1.0f, (track->gainDb + 48.0f) / 60.0f);
+            drawMiniKnob (g, panKnobRect (y), panNorm, true, Theme::accent, "P");
+            drawMiniKnob (g, volKnobRect (y), volNorm, false, Theme::brandOrange(), "V");
+
             // Track name + instrument label
             const auto nameRect = nameButtonRect (y);
             g.setColour ((chMuted || item.unused) ? Theme::dimText : Theme::textStrong);
@@ -463,9 +557,9 @@ public:
             g.setFont (torq::FontOptions (10.5f));
             g.drawText (instName, nameRect.withTrimmedTop (19), torq::Justification::centredLeft, true);
 
-            // Roll / Drums + Vel + Clear mini buttons
+            // Roll / Drums + Graph (Vel/Pitch/Pan) + Clear mini buttons
             drawMiniButton (g, prButtonRect (y), track->drumGrid ? "Drums" : "Roll", false, Theme::accent);
-            drawMiniButton (g, velButtonRect (y), "Vel", item.expanded, Theme::brandOrange());
+            drawMiniButton (g, velButtonRect (y), "Graph", item.expanded, Theme::brandOrange());
             drawMiniButton (g, clearButtonRect (y), "x", false, Theme::dimText);
 
             // Step pads or Melodic Piano Roll preview
@@ -570,7 +664,7 @@ public:
                 g.drawText ("Drop sequence onto " + track->name, grid, torq::Justification::centred);
             }
 
-            // Expandable per-step Velocity Graph drawer
+            // Expandable per-step Graph drawer (Velocity / Pitch / Pan)
             if (item.expanded)
             {
                 const int dy = y + rowHeight + 4;
@@ -580,9 +674,18 @@ public:
                 g.setColour (Theme::line);
                 g.drawRoundedRectangle (drawer.toFloat(), 4.0f, 1.0f);
 
-                g.setColour (Theme::dimText);
-                g.setFont (torq::FontOptions (10.0f));
-                g.drawText ("Velocity", torq::Rectangle<int> (16, dy + 14, headerWidth - 24, 18), torq::Justification::centredRight);
+                const auto mode = graphModeFor (item.patternId, trackId);
+                drawMiniButton (g, graphTabRect (dy, 0), "Vel", mode == GraphMode::velocity, Theme::brandOrange());
+                drawMiniButton (g, graphTabRect (dy, 1), "Pitch", mode == GraphMode::pitch, Theme::accent);
+                drawMiniButton (g, graphTabRect (dy, 2), "Pan", mode == GraphMode::pan, torq::Colour (0xff38d96c));
+
+                const int rootPitch = owner.defaultPitchForTrack (*track);
+                const int midY = drawer.getCentreY();
+                if (mode != GraphMode::velocity)
+                {
+                    g.setColour (Theme::line.withAlpha (0.7f));
+                    g.drawHorizontalLine (midY, (float) drawer.getX() + 2.0f, (float) drawer.getRight() - 2.0f);
+                }
 
                 for (int s = 0; s < totalSteps; ++s)
                 {
@@ -593,17 +696,64 @@ public:
                         break;
                     const auto vel = pat != nullptr ? stepVelocityAt (ch, *pat, map, s) : std::nullopt;
 
-                    if (vel.has_value())
+                    if (mode == GraphMode::velocity)
                     {
-                        const int bh = torq::jmax (4, (int) std::round ((float) barCol.getHeight() * torq::jlimit (0.05f, 1.0f, *vel)));
-                        auto fillBar = barCol.withY (barCol.getBottom() - bh).withHeight (bh);
-                        g.setColour (trackCol.withAlpha (0.85f));
-                        g.fillRoundedRectangle (fillBar.toFloat(), 2.0f);
+                        if (vel.has_value())
+                        {
+                            const int bh = torq::jmax (4, (int) std::round ((float) barCol.getHeight() * torq::jlimit (0.05f, 1.0f, *vel)));
+                            auto fillBar = barCol.withY (barCol.getBottom() - bh).withHeight (bh);
+                            g.setColour (trackCol.withAlpha (0.85f));
+                            g.fillRoundedRectangle (fillBar.toFloat(), 2.0f);
+                        }
+                        else
+                        {
+                            g.setColour (Theme::line.withAlpha (0.35f));
+                            g.fillRect (barCol.getX(), barCol.getBottom() - 2, barCol.getWidth(), 2);
+                        }
                     }
-                    else
+                    else if (mode == GraphMode::pitch)
                     {
-                        g.setColour (Theme::line.withAlpha (0.35f));
-                        g.fillRect (barCol.getX(), barCol.getBottom() - 2, barCol.getWidth(), 2);
+                        const auto pOpt = pat != nullptr ? stepPitchAt (ch, *pat, map, s) : std::nullopt;
+                        if (pOpt.has_value())
+                        {
+                            const int semi = torq::jlimit (-12, 12, *pOpt - rootPitch);
+                            const float frac = (float) semi / 12.0f;
+                            const int halfH = barCol.getHeight() / 2;
+                            const int bh = torq::jmax (3, (int) std::round (std::abs (frac) * (float) halfH));
+                            const int by = frac >= 0.0f ? (midY - bh) : midY;
+                            g.setColour (Theme::accent.withAlpha (0.85f));
+                            g.fillRoundedRectangle ((float) barCol.getX(), (float) by, (float) barCol.getWidth(), (float) bh, 2.0f);
+                            if (barCol.getWidth() >= 18)
+                            {
+                                g.setColour (Theme::textStrong);
+                                g.setFont (torq::FontOptions (8.5f, torq::Font::bold));
+                                g.drawText (midiNoteLabel (*pOpt), barCol.withHeight (12).withY (drawer.getY() + 2), torq::Justification::centred, false);
+                            }
+                        }
+                        else
+                        {
+                            g.setColour (Theme::line.withAlpha (0.35f));
+                            g.fillRect (barCol.getX(), midY - 1, barCol.getWidth(), 2);
+                        }
+                    }
+                    else // GraphMode::pan
+                    {
+                        const auto panOpt = pat != nullptr ? stepPanAt (ch, *pat, map, s) : std::nullopt;
+                        if (vel.has_value() || panOpt.has_value())
+                        {
+                            const float panNorm = panOpt.value_or (0.5f);
+                            const float bipolar = torq::jlimit (-1.0f, 1.0f, (panNorm - 0.5f) * 2.0f);
+                            const int halfH = barCol.getHeight() / 2;
+                            const int bh = torq::jmax (3, (int) std::round (std::abs (bipolar) * (float) halfH));
+                            const int by = bipolar >= 0.0f ? (midY - bh) : midY;
+                            g.setColour (torq::Colour (0xff38d96c).withAlpha (0.85f));
+                            g.fillRoundedRectangle ((float) barCol.getX(), (float) by, (float) barCol.getWidth(), (float) bh, 2.0f);
+                        }
+                        else
+                        {
+                            g.setColour (Theme::line.withAlpha (0.35f));
+                            g.fillRect (barCol.getX(), midY - 1, barCol.getWidth(), 2);
+                        }
                     }
                 }
             }
@@ -681,6 +831,26 @@ public:
                     {
                         return SessionEdits::setPatternChannelMute (s, usePatId, trackId, nextMuted);
                     });
+                    return;
+                }
+
+                if (panKnobRect (y).contains (pos))
+                {
+                    dragMode = DragMode::channelPan;
+                    dragPatternId = patId != 0 ? patId : owner.activePatternId;
+                    dragTrackId = trackId;
+                    dragStartY = pos.y;
+                    dragStartValue = track->pan;
+                    return;
+                }
+
+                if (volKnobRect (y).contains (pos))
+                {
+                    dragMode = DragMode::channelVol;
+                    dragPatternId = patId != 0 ? patId : owner.activePatternId;
+                    dragTrackId = trackId;
+                    dragStartY = pos.y;
+                    dragStartValue = track->gainDb;
                     return;
                 }
 
@@ -840,6 +1010,10 @@ public:
             if (item.expanded)
             {
                 const int dy = y + rowHeight + 4;
+                if (graphTabRect (dy, 0).contains (pos)) { setGraphMode (patId, trackId, GraphMode::velocity); return; }
+                if (graphTabRect (dy, 1).contains (pos)) { setGraphMode (patId, trackId, GraphMode::pitch); return; }
+                if (graphTabRect (dy, 2).contains (pos)) { setGraphMode (patId, trackId, GraphMode::pan); return; }
+
                 const auto grid = stepGridRect (dy);
                 const auto drawer = torq::Rectangle<int> (grid.getX(), dy - 2, grid.getWidth(), velDrawerHeight - 2);
 
@@ -849,7 +1023,9 @@ public:
                     dragPatternId = patId != 0 ? patId : owner.activePatternId;
                     dragTrackId = trackId;
                     dragDrawerRect = drawer;
-                    applyVelocityDrag (pos, totalSteps);
+                    dragGraphMode = graphModeFor (patId, trackId);
+                    dragLastStep = -1;
+                    applyGraphDrag (pos, totalSteps);
                     return;
                 }
             }
@@ -879,6 +1055,32 @@ public:
             if (item.kind != Item::Kind::channelRow)
                 continue;
 
+            if (panKnobRect (item.y).contains (pos))
+            {
+                auto next = *owner.engine.session.getState();
+                for (auto& tr : next.tracks)
+                    if (tr.id == item.trackId && ! torq::exactlyEqual (tr.pan, 0.0f))
+                    {
+                        tr.pan = 0.0f;
+                        owner.engine.session.apply (std::move (next), "Reset Channel Pan");
+                        break;
+                    }
+                return;
+            }
+
+            if (volKnobRect (item.y).contains (pos))
+            {
+                auto next = *owner.engine.session.getState();
+                for (auto& tr : next.tracks)
+                    if (tr.id == item.trackId && ! torq::exactlyEqual (tr.gainDb, 0.0f))
+                    {
+                        tr.gainDb = 0.0f;
+                        owner.engine.session.apply (std::move (next), "Reset Channel Volume");
+                        break;
+                    }
+                return;
+            }
+
             if (nameButtonRect (item.y).contains (pos))
             {
                 if (item.patternId != 0 && item.patternId != owner.activePatternId)
@@ -893,7 +1095,41 @@ public:
 
     void mouseDrag (const torq::MouseEvent& e) override
     {
-        if (dragMode == DragMode::none || dragPatternId == 0)
+        if (dragMode == DragMode::none)
+            return;
+
+        if (dragMode == DragMode::channelPan || dragMode == DragMode::channelVol)
+        {
+            const float deltaY = (float) (dragStartY - e.y);
+            auto next = *owner.engine.session.getState();
+            for (auto& tr : next.tracks)
+            {
+                if (tr.id != dragTrackId)
+                    continue;
+                if (dragMode == DragMode::channelPan)
+                {
+                    const float newPan = torq::jlimit (-1.0f, 1.0f, dragStartValue + deltaY / 80.0f);
+                    if (! torq::exactlyEqual (tr.pan, newPan))
+                    {
+                        tr.pan = newPan;
+                        owner.engine.session.apply (std::move (next), "Channel Pan", true);
+                    }
+                }
+                else
+                {
+                    const float newDb = torq::jlimit (-48.0f, 12.0f, dragStartValue + deltaY * 0.4f);
+                    if (! torq::exactlyEqual (tr.gainDb, newDb))
+                    {
+                        tr.gainDb = newDb;
+                        owner.engine.session.apply (std::move (next), "Channel Volume", true);
+                    }
+                }
+                break;
+            }
+            return;
+        }
+
+        if (dragPatternId == 0)
             return;
 
         const auto state = owner.engine.session.getState();
@@ -921,7 +1157,7 @@ public:
         }
         else if (dragMode == DragMode::velocity)
         {
-            applyVelocityDrag (e.getPosition(), totalSteps);
+            applyGraphDrag (e.getPosition(), totalSteps);
         }
     }
 
@@ -932,7 +1168,21 @@ public:
     }
 
 private:
-    enum class DragMode { none, steps, velocity };
+    enum class DragMode { none, steps, velocity, channelPan, channelVol };
+    enum class GraphMode { velocity, pitch, pan };
+
+    GraphMode graphModeFor (torq::uint32 patId, torq::uint32 trackId) const
+    {
+        if (auto it = graphModes.find ({ patId, trackId }); it != graphModes.end())
+            return it->second;
+        return GraphMode::velocity;
+    }
+
+    void setGraphMode (torq::uint32 patId, torq::uint32 trackId, GraphMode m)
+    {
+        graphModes[{ patId, trackId }] = m;
+        repaint();
+    }
 
     const SessionPattern* currentPattern() const
     {
@@ -940,11 +1190,14 @@ private:
         return s != nullptr ? s->findPattern (owner.activePatternId) : nullptr;
     }
 
-    torq::Rectangle<int> muteLedRect (int y) const       { return { 16, y + rowHeight / 2 - 5, 10, 10 }; }
-    torq::Rectangle<int> nameButtonRect (int y) const    { return { 32, y + 3, 114, rowHeight - 6 }; }
-    torq::Rectangle<int> prButtonRect (int y) const      { return { 148, y + 10, 42, 22 }; }
-    torq::Rectangle<int> velButtonRect (int y) const     { return { 193, y + 10, 28, 22 }; }
-    torq::Rectangle<int> clearButtonRect (int y) const   { return { 224, y + 10, 20, 22 }; }
+    torq::Rectangle<int> muteLedRect (int y) const       { return { 14, y + rowHeight / 2 - 5, 10, 10 }; }
+    torq::Rectangle<int> panKnobRect (int y) const       { return { 29, y + 6, 22, 22 }; }
+    torq::Rectangle<int> volKnobRect (int y) const       { return { 55, y + 6, 22, 22 }; }
+    torq::Rectangle<int> nameButtonRect (int y) const    { return { 82, y + 3, 114, rowHeight - 6 }; }
+    torq::Rectangle<int> prButtonRect (int y) const      { return { 198, y + 10, 40, 22 }; }
+    torq::Rectangle<int> velButtonRect (int y) const     { return { 241, y + 10, 36, 22 }; }
+    torq::Rectangle<int> clearButtonRect (int y) const   { return { 280, y + 10, 20, 22 }; }
+    torq::Rectangle<int> graphTabRect (int dy, int idx) const { return { 16 + idx * 94, dy + 16, 88, 22 }; }
     torq::Rectangle<int> stepGridRect (int y) const      { return { headerWidth + 6, y + 5, torq::jmax (100, getWidth() - headerWidth - 18), rowHeight - 10 }; }
 
     torq::Rectangle<int> stepPadRect (int y, int step, int totalSteps) const
@@ -967,19 +1220,46 @@ private:
         return -1;
     }
 
-    void applyVelocityDrag (torq::Point<int> pos, int totalSteps)
+    void applyGraphDrag (torq::Point<int> pos, int totalSteps)
     {
         const int step = stepAtX (pos.x, totalSteps);
 
         if (step < 0 || dragDrawerRect.getHeight() <= 8)
             return;
 
-        const float norm = 1.0f - (float) (pos.y - (dragDrawerRect.getY() + 4)) / (float) (dragDrawerRect.getHeight() - 8);
-        const float vel = torq::jlimit (0.05f, 1.0f, norm);
-        editSession (owner.engine, "Set Step Velocity", [&] (SessionState& s)
+        const float norm = torq::jlimit (0.0f, 1.0f, 1.0f - (float) (pos.y - (dragDrawerRect.getY() + 4)) / (float) (dragDrawerRect.getHeight() - 8));
+
+        if (dragGraphMode == GraphMode::velocity)
         {
-            return SessionEdits::setPatternStepVelocity (s, dragPatternId, dragTrackId, step, vel);
-        });
+            const float vel = torq::jlimit (0.05f, 1.0f, norm);
+            editSession (owner.engine, "Set Step Velocity", [&] (SessionState& s)
+            {
+                return SessionEdits::setPatternStepVelocity (s, dragPatternId, dragTrackId, step, vel);
+            });
+        }
+        else if (dragGraphMode == GraphMode::pitch)
+        {
+            const auto state = owner.engine.session.getState();
+            const auto* track = state != nullptr ? state->findTrack (dragTrackId) : nullptr;
+            const int rootPitch = track != nullptr ? owner.defaultPitchForTrack (*track) : 60;
+            const int semi = torq::jlimit (-12, 12, (int) std::round ((norm - 0.5f) * 24.0f));
+            const int newPitch = torq::jlimit (0, 127, rootPitch + semi);
+            bool changed = false;
+            editSession (owner.engine, "Set Step Pitch", [&] (SessionState& s)
+            {
+                changed = SessionEdits::setPatternStepPitch (s, dragPatternId, dragTrackId, step, newPitch);
+                return changed;
+            });
+            if (changed)
+                owner.auditionStepNote (dragTrackId, newPitch, 0.8f);
+        }
+        else // GraphMode::pan
+        {
+            editSession (owner.engine, "Set Step Pan", [&] (SessionState& s)
+            {
+                return SessionEdits::setPatternStepPan (s, dragPatternId, dragTrackId, step, norm);
+            });
+        }
     }
 
     static void drawMiniButton (torq::Graphics& g, torq::Rectangle<int> r, const torq::String& text, bool on, torq::Colour tint)
@@ -999,14 +1279,18 @@ private:
     std::set<torq::uint32> collapsedPatterns;
     std::set<torq::uint32> expandedUnused;
     std::set<std::pair<torq::uint32, torq::uint32>> expandedVelocity;
+    std::map<std::pair<torq::uint32, torq::uint32>, GraphMode> graphModes;
     int playheadStep = -1;
     DragMode dragMode = DragMode::none;
+    GraphMode dragGraphMode = GraphMode::velocity;
     torq::uint32 dragPatternId = 0;
     torq::uint32 dragTrackId = 0;
     torq::uint32 dropPatternId = 0;
     torq::uint32 dropTrackId = 0;
     bool dragPaintOn = true;
     int dragLastStep = -1;
+    int dragStartY = 0;
+    float dragStartValue = 0.0f;
     torq::Rectangle<int> dragDrawerRect;
 };
 
@@ -1046,6 +1330,10 @@ PatternEditorView::PatternEditorView (AudioEngine& e) : engine (e)
             onTogglePlay();
     };
 
+    addAndMakeVisible (prevPatButton);
+    prevPatButton.setTooltip ("Previous pattern");
+    prevPatButton.onClick = [this] { stepActivePattern (-1); };
+
     addAndMakeVisible (patternBox);
     patternBox.setTextWhenNoChoicesAvailable ("No patterns");
     patternBox.onChange = [this]
@@ -1058,6 +1346,10 @@ PatternEditorView::PatternEditorView (AudioEngine& e) : engine (e)
         if (id != 0)
             setActivePattern (id);
     };
+
+    addAndMakeVisible (nextPatButton);
+    nextPatButton.setTooltip ("Next pattern (or F4 for next empty pattern)");
+    nextPatButton.onClick = [this] { stepActivePattern (1); };
 
     addAndMakeVisible (allPatternsButton);
     allPatternsButton.setTooltip ("Show all session patterns as collapsible folds (or show only the active pattern)");
@@ -1551,9 +1843,12 @@ void PatternEditorView::showMoreMenu()
     const bool hasPat = activePatternId != 0;
     menu.addItem (6, "Rename Active Pattern...", hasPat);
     menu.addItem (1, "Clone Active Pattern", hasPat);
+    menu.addItem (8, "Next Empty Pattern (F4)", true);
     menu.addItem (2, "Split by Channel (Keep Placed Clips)", hasPat);
     menu.addItem (3, "Split by Channel & Replace Placed Clips", hasPat);
     menu.addSeparator();
+    menu.addItem (7, "Quick Render Pattern as Audio Clip", hasPat && onQuickRenderPattern != nullptr);
+    menu.addItem (9, "Export Pattern as MIDI (.mid)...", hasPat && onExportPatternMidi != nullptr);
     menu.addItem (4, "Save Pattern to Sequence Library...", hasPat);
     menu.addSeparator();
     menu.addItem (5, "Delete Active Pattern", hasPat);
@@ -1563,6 +1858,18 @@ void PatternEditorView::showMoreMenu()
         if (id == 6 && activePatternId != 0)
         {
             askToRenamePattern (activePatternId);
+        }
+        else if (id == 8)
+        {
+            selectNextEmptyPattern();
+        }
+        else if (id == 7 && activePatternId != 0 && onQuickRenderPattern != nullptr)
+        {
+            onQuickRenderPattern (activePatternId);
+        }
+        else if (id == 9 && activePatternId != 0 && onExportPatternMidi != nullptr)
+        {
+            onExportPatternMidi (activePatternId);
         }
         else if (id == 1 && activePatternId != 0)
         {
@@ -1783,6 +2090,9 @@ void PatternEditorView::syncFromSession()
     playButton.setButtonText (engine.getPlayer().isPlaying() ? "Stop" : "Play");
 
     const bool hasPat = activePatternId != 0;
+    const bool hasMultiPat = s != nullptr && s->patterns.size() > 1;
+    prevPatButton.setEnabled (hasMultiPat);
+    nextPatButton.setEnabled (hasMultiPat);
     moreButton.setEnabled (hasPat);
     barsBox.setEnabled (hasPat);
     stepsBox.setEnabled (hasPat);
@@ -1880,7 +2190,11 @@ void PatternEditorView::resized()
     playButton.setBounds (top.removeFromLeft (46));
     top.removeFromLeft (10);
 
-    patternBox.setBounds (top.removeFromLeft (inRoll ? 128 : 136));
+    prevPatButton.setBounds (top.removeFromLeft (22));
+    top.removeFromLeft (2);
+    patternBox.setBounds (top.removeFromLeft (inRoll ? 116 : 124));
+    top.removeFromLeft (2);
+    nextPatButton.setBounds (top.removeFromLeft (22));
     top.removeFromLeft (4);
 
     if (! inRoll)
@@ -1947,4 +2261,64 @@ void PatternEditorView::resized()
         if (rackContent != nullptr)
             rackContent->rebuildLayout();
     }
+}
+
+void PatternEditorView::stepActivePattern (int delta)
+{
+    const auto s = engine.session.getState();
+    if (s == nullptr || s->patterns.empty())
+        return;
+
+    int cur = 0;
+    for (int i = 0; i < (int) s->patterns.size(); ++i)
+        if (s->patterns[(size_t) i].id == activePatternId)
+        {
+            cur = i;
+            break;
+        }
+
+    const int n = (int) s->patterns.size();
+    const int nextIdx = ((cur + delta) % n + n) % n;
+    setActivePattern (s->patterns[(size_t) nextIdx].id);
+}
+
+void PatternEditorView::selectNextEmptyPattern()
+{
+    const auto s = engine.session.getState();
+    if (s != nullptr)
+    {
+        for (const auto& p : s->patterns)
+        {
+            if (p.id == activePatternId)
+                continue;
+            const bool empty = std::all_of (p.channels.begin(), p.channels.end(), [] (const PatternChannel& ch)
+            {
+                return ch.notes.empty() && ch.lanes.empty();
+            });
+            if (empty)
+            {
+                setActivePattern (p.id);
+                return;
+            }
+        }
+    }
+
+    torq::uint32 created = 0;
+    editSession (engine, "New Empty Pattern", [&] (SessionState& st)
+    {
+        created = SessionEdits::addPattern (st);
+        return created != 0;
+    });
+    if (created != 0)
+        setActivePattern (created);
+}
+
+bool PatternEditorView::keyPressed (const torq::KeyPress& k)
+{
+    if (k == torq::KeyPress::F4Key)
+    {
+        selectNextEmptyPattern();
+        return true;
+    }
+    return false;
 }

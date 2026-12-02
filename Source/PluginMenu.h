@@ -20,7 +20,10 @@ namespace PluginMenu
         for (auto& t : types)
             formats.addIfNotAlreadyThere (t.pluginFormatName);
 
-        const auto rank = [] (const torq::String& f) { return f == "AudioUnit" ? 0 : f == "VST3" ? 1 : f == "CLAP" ? 2 : 3; };
+        const auto rank = [] (const torq::String& f)
+        {
+            return f == "AudioUnit" ? 0 : f == "VST3" ? 1 : f == "CLAP" ? 2 : f == "VST2" ? 3 : 4;
+        };
         std::stable_sort (formats.begin(), formats.end(), [&rank] (const torq::String& a, const torq::String& b)
         {
             return rank (a) != rank (b) ? rank (a) < rank (b) : a.compareIgnoreCase (b) < 0;

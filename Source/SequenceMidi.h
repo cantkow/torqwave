@@ -19,6 +19,17 @@ namespace SequenceMidi
     /** Writes toMidiFile's file. Returns an error, or empty. */
     torq::String exportFile (const std::vector<SequenceFile::Sequence>&, const torq::File&);
 
+    /** Exports an entire Multitrack session (tempo map, time signatures, markers, standalone
+        MIDI clips on unmuted instrument tracks, and placed multi-channel pattern clips) as a
+        Type 1 Standard MIDI File at 960 ticks/beat. */
+    torq::MidiFile sessionToMidiFile (const SessionState&);
+    torq::String exportSession (const SessionState&, const torq::File&);
+
+    /** Exports a single multi-channel SessionPattern (one MIDI track per active non-muted
+        channel, with session tempo and time signature) as a Type 1 Standard MIDI File. */
+    torq::MidiFile patternToMidiFile (const SessionState&, torq::uint32 patternId);
+    torq::String exportPattern (const SessionState&, torq::uint32 patternId, const torq::File&);
+
     struct Imported
     {
         std::vector<SequenceFile::Sequence> sequences;

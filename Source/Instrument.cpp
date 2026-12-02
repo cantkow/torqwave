@@ -70,7 +70,10 @@ namespace Instrument
         for (auto& d : scanned)
             formats.addIfNotAlreadyThere (d.pluginFormatName);
 
-        const auto rank = [] (const torq::String& f) { return f == "AudioUnit" ? 0 : f == "VST3" ? 1 : 2; };
+        const auto rank = [] (const torq::String& f)
+        {
+            return f == "AudioUnit" ? 0 : f == "VST3" ? 1 : f == "CLAP" ? 2 : f == "VST2" ? 3 : 4;
+        };
         std::stable_sort (formats.begin(), formats.end(), [&rank] (const torq::String& a, const torq::String& b)
         {
             return rank (a) != rank (b) ? rank (a) < rank (b) : a.compareIgnoreCase (b) < 0;

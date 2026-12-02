@@ -39,6 +39,8 @@ public:
     std::function<void (torq::uint32 patternId)> onOpenPatternEditor;
     std::function<void (torq::uint32 patternId)> onPlacePatternAtCursor;
     std::function<void (torq::uint32 patternId)> onSavePatternToLibrary;
+    std::function<void (torq::uint32 patternId)> onQuickRenderPattern;
+    std::function<void (torq::uint32 patternId)> onExportPatternMidi;
     std::function<void (const torq::File& sequenceFile)> onImportSequenceAsPattern;
     std::function<void (bool armed, torq::uint32 patternId)> onBrushChanged;
 

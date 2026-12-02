@@ -167,6 +167,259 @@ torq::String exportFile (const std::vector<SequenceFile::Sequence>& sequences, c
     return {};
 }
 
+namespace
+{
+    struct MidiTrackEvent
+    {
+        torq::int64 tick = 0;
+        int order = 0; // 0 controller, 1 note-off, 2 note-on
+        torq::MidiMessage message;
+    };
+
+    torq::String writeMidiAtomically (const torq::MidiFile& midi, const torq::File& target)
+    {
+        torq::TemporaryFile temp (target);
+        {
+            torq::FileOutputStream out (temp.getFile());
+            if (! out.openedOk() || ! midi.writeTo (out, 1))
+                return "Couldn't write " + target.getFullPathName() + ".";
+        }
+        if (! temp.overwriteTargetFileWithTemporary())
+            return "Couldn't write " + target.getFullPathName() + ".";
+        return {};
+    }
+
+    void appendClipContentToEvents (const Metronome::TempoMap& map,
+                                    torq::int64 clipPos,
+                                    torq::int64 clipOffset,
+                                    torq::int64 clipLength,
+                                    torq::int64 clipLoopLength,
+                                    int channel,
+                                    const std::vector<ClipNote>& notes,
+                                    const std::vector<ControllerLane>& lanes,
+                                    std::vector<MidiTrackEvent>& events,
+                                    torq::int64& maxTick)
+    {
+        if (clipLength <= 0)
+            return;
+
+        const auto period = clipLoopLength > 0 ? clipLoopLength : torq::jmax ((torq::int64) 1, clipOffset + clipLength);
+        const auto visibleEnd = clipOffset + clipLength;
+        const int ch = torq::jlimit (1, 16, channel);
+
+        auto frameToTick = [&] (torq::int64 sessionFrame) -> torq::int64
+        {
+            return torq::jmax ((torq::int64) 0, (torq::int64) std::llround (map.beatPosition (torq::jmax ((torq::int64) 0, sessionFrame)) * (double) ticksPerBeat));
+        };
+
+        for (torq::int64 passStart = (clipOffset / period) * period; passStart < visibleEnd; passStart += period)
+        {
+            for (const auto& n : notes)
+            {
+                const auto absStart = passStart + n.start;
+                if (absStart < clipOffset || absStart >= visibleEnd)
+                    continue;
+                const auto absEnd = torq::jmin (absStart + torq::jmax ((torq::int64) 1, n.length), visibleEnd);
+                const auto startTick = frameToTick (clipPos + (absStart - clipOffset));
+                const auto endTick = torq::jmax (startTick + 1, frameToTick (clipPos + (absEnd - clipOffset)));
+                const auto vel = (torq::uint8) torq::jlimit (1, 127, (int) std::lround (n.velocity * 127.0f));
+                events.push_back ({ startTick, 2, torq::MidiMessage::noteOn (ch, torq::jlimit (0, 127, n.pitch), vel) });
+                events.push_back ({ endTick, 1, torq::MidiMessage::noteOff (ch, torq::jlimit (0, 127, n.pitch)) });
+                maxTick = torq::jmax (maxTick, endTick);
+            }
+
+            for (const auto& lane : lanes)
+            {
+                for (const auto& pt : lane.envelope.points)
+                {
+                    const auto absFrame = passStart + pt.frame;
+                    if (absFrame < clipOffset || absFrame >= visibleEnd)
+                        continue;
+                    const auto t = frameToTick (clipPos + (absFrame - clipOffset));
+                    events.push_back ({ t, 0, NoteClip::laneMessage (lane.controller, pt.value, ch) });
+                    maxTick = torq::jmax (maxTick, t);
+                }
+            }
+
+            if (clipLoopLength <= 0)
+                break;
+        }
+    }
+}
+
+torq::MidiFile sessionToMidiFile (const SessionState& s)
+{
+    torq::MidiFile file;
+    file.setTicksPerQuarterNote (ticksPerBeat);
+    const auto map = s.tempoMap();
+
+    // Collect per-instrument-track events (both standalone clips and placed pattern clips).
+    struct TrackOut
+    {
+        torq::String name;
+        std::vector<MidiTrackEvent> events;
+        torq::int64 endTick = 0;
+    };
+
+    std::vector<TrackOut> exportedTracks;
+    torq::int64 sessionMaxTick = 0;
+
+    for (const auto& tr : s.tracks)
+    {
+        if (! tr.takesNoteClips() || tr.mute)
+            continue;
+
+        TrackOut out;
+        out.name = tr.name.isNotEmpty() ? tr.name : torq::String ("Track");
+
+        // 1. Standalone note clips on this instrument track
+        for (const auto& nc : tr.noteClips)
+        {
+            if (nc.muted || nc.isPattern())
+                continue;
+            appendClipContentToEvents (map, nc.position, nc.offset, nc.length, nc.loopLength,
+                                       nc.channel, nc.notes, nc.lanes, out.events, out.endTick);
+        }
+
+        // 2. Placed linked pattern clips targeting this instrument track
+        for (const auto& patTr : s.tracks)
+        {
+            if (patTr.mute)
+                continue;
+            for (const auto& pc : patTr.noteClips)
+            {
+                if (pc.muted || ! pc.isPattern())
+                    continue;
+                const auto* pat = s.findPattern (pc.patternId);
+                if (pat == nullptr)
+                    continue;
+                const auto* ch = pat->findChannel (tr.id);
+                if (ch == nullptr || ch->muted || (ch->notes.empty() && ch->lanes.empty()))
+                    continue;
+
+                const auto patLen = torq::jmax ((torq::int64) 1, pat->lengthFrames (map));
+                const auto loopLen = pc.loopLength > 0 ? pc.loopLength : patLen;
+                appendClipContentToEvents (map, pc.position, pc.offset, pc.length, loopLen,
+                                           ch->channel, ch->notes, ch->lanes, out.events, out.endTick);
+            }
+        }
+
+        if (! out.events.empty())
+        {
+            sessionMaxTick = torq::jmax (sessionMaxTick, out.endTick);
+            exportedTracks.push_back (std::move (out));
+        }
+    }
+
+    // Track 0: Conductor (initial tempo, time sig, tempo changes, markers)
+    torq::MidiMessageSequence conductor;
+    conductor.addEvent (torq::MidiMessage::tempoMetaEvent ((int) std::lround (60000000.0 / torq::jlimit (20.0, 400.0, s.tempo))), 0.0);
+    conductor.addEvent (torq::MidiMessage::timeSignatureMetaEvent (torq::jlimit (1, 32, s.beatsPerBar), 4), 0.0);
+
+    for (const auto& tc : s.tempoChanges)
+    {
+        const double tick = (double) (map.barStartBeat (tc.bar) * ticksPerBeat);
+        conductor.addEvent (torq::MidiMessage::tempoMetaEvent ((int) std::lround (60000000.0 / torq::jlimit (20.0, 400.0, tc.tempo))), tick);
+        conductor.addEvent (torq::MidiMessage::timeSignatureMetaEvent (torq::jlimit (1, 32, tc.beatsPerBar), 4), tick);
+        sessionMaxTick = torq::jmax (sessionMaxTick, (torq::int64) std::llround (tick));
+    }
+
+    for (const auto& m : s.markers)
+    {
+        if (m.name.isEmpty())
+            continue;
+        const double tick = std::max (0.0, map.beatPosition (m.start) * (double) ticksPerBeat);
+        conductor.addEvent (torq::MidiMessage::textMetaEvent (6, m.name), tick);
+        sessionMaxTick = torq::jmax (sessionMaxTick, (torq::int64) std::llround (tick));
+    }
+
+    conductor.addEvent (torq::MidiMessage::endOfTrack(), (double) sessionMaxTick);
+    file.addTrack (conductor);
+
+    for (auto& tr : exportedTracks)
+    {
+        std::stable_sort (tr.events.begin(), tr.events.end(), [] (const MidiTrackEvent& a, const MidiTrackEvent& b)
+        {
+            return a.tick != b.tick ? a.tick < b.tick : a.order < b.order;
+        });
+
+        torq::MidiMessageSequence seq;
+        seq.addEvent (torq::MidiMessage::textMetaEvent (3, tr.name), 0.0);
+        for (const auto& e : tr.events)
+            seq.addEvent (e.message, (double) e.tick);
+        seq.addEvent (torq::MidiMessage::endOfTrack(), (double) tr.endTick);
+        file.addTrack (seq);
+    }
+
+    return file;
+}
+
+torq::String exportSession (const SessionState& s, const torq::File& target)
+{
+    const auto midi = sessionToMidiFile (s);
+    if (midi.getNumTracks() <= 1)
+        return "This session has no unmuted MIDI notes or controller lanes to export.";
+    return writeMidiAtomically (midi, target);
+}
+
+torq::MidiFile patternToMidiFile (const SessionState& s, torq::uint32 patternId)
+{
+    torq::MidiFile file;
+    file.setTicksPerQuarterNote (ticksPerBeat);
+    const auto* pat = s.findPattern (patternId);
+    if (pat == nullptr)
+        return file;
+
+    const auto map = s.tempoMap();
+    const auto patLen = torq::jmax ((torq::int64) 1, pat->lengthFrames (map));
+    const auto patEndTick = torq::jmax ((torq::int64) 1, (torq::int64) std::llround (map.beatPosition (patLen) * (double) ticksPerBeat));
+
+    torq::MidiMessageSequence conductor;
+    if (pat->name.isNotEmpty())
+        conductor.addEvent (torq::MidiMessage::textMetaEvent (3, pat->name), 0.0);
+    conductor.addEvent (torq::MidiMessage::tempoMetaEvent ((int) std::lround (60000000.0 / torq::jlimit (20.0, 400.0, s.tempo))), 0.0);
+    conductor.addEvent (torq::MidiMessage::timeSignatureMetaEvent (torq::jlimit (1, 32, s.beatsPerBar), 4), 0.0);
+    conductor.addEvent (torq::MidiMessage::endOfTrack(), (double) patEndTick);
+    file.addTrack (conductor);
+
+    for (const auto& ch : pat->channels)
+    {
+        if (ch.muted || (ch.notes.empty() && ch.lanes.empty()))
+            continue;
+
+        std::vector<MidiTrackEvent> events;
+        torq::int64 maxTick = patEndTick;
+        appendClipContentToEvents (map, 0, 0, patLen, 0, ch.channel, ch.notes, ch.lanes, events, maxTick);
+        if (events.empty())
+            continue;
+
+        std::stable_sort (events.begin(), events.end(), [] (const MidiTrackEvent& a, const MidiTrackEvent& b)
+        {
+            return a.tick != b.tick ? a.tick < b.tick : a.order < b.order;
+        });
+
+        const auto* tr = s.findTrack (ch.trackId);
+        const torq::String name = tr != nullptr && tr->name.isNotEmpty() ? tr->name : pat->name;
+
+        torq::MidiMessageSequence seq;
+        seq.addEvent (torq::MidiMessage::textMetaEvent (3, name), 0.0);
+        for (const auto& e : events)
+            seq.addEvent (e.message, (double) e.tick);
+        seq.addEvent (torq::MidiMessage::endOfTrack(), (double) maxTick);
+        file.addTrack (seq);
+    }
+
+    return file;
+}
+
+torq::String exportPattern (const SessionState& s, torq::uint32 patternId, const torq::File& target)
+{
+    const auto midi = patternToMidiFile (s, patternId);
+    if (midi.getNumTracks() <= 1)
+        return "This pattern has no unmuted notes or controller lanes to export.";
+    return writeMidiAtomically (midi, target);
+}
+
 Imported read (const torq::MidiFile& original, const torq::String& fileName)
 {
     Imported out;

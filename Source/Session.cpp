@@ -5518,6 +5518,78 @@ bool setPatternStepVelocity (SessionState& s, torq::uint32 patternId, torq::uint
     return changed;
 }
 
+bool setPatternStepPitch (SessionState& s, torq::uint32 patternId, torq::uint32 trackId, int step, int pitch)
+{
+    auto* p = s.findPattern (patternId);
+
+    if (p == nullptr || step < 0 || step >= p->totalSteps())
+        return false;
+
+    auto* ch = p->findChannel (trackId);
+
+    if (ch == nullptr)
+        return false;
+
+    const auto map = s.tempoMap();
+    const auto frame = p->stepFrame (step, map);
+    const auto tol = torq::jmax ((torq::int64) 1, p->stepDuration (map) / 3);
+    const auto clamped = torq::jlimit (0, 127, pitch);
+    auto changed = false;
+
+    for (auto& n : ch->notes)
+        if (std::abs (n.start - frame) <= tol && n.pitch != clamped)
+        {
+            n.pitch = clamped;
+            changed = true;
+        }
+
+    if (changed)
+        sortNotes (ch->notes);
+
+    return changed;
+}
+
+bool setPatternStepPan (SessionState& s, torq::uint32 patternId, torq::uint32 trackId, int step, float panNorm)
+{
+    auto* p = s.findPattern (patternId);
+
+    if (p == nullptr || s.findTrack (trackId) == nullptr || step < 0 || step >= p->totalSteps())
+        return false;
+
+    const auto map = s.tempoMap();
+    const auto frame = p->stepFrame (step, map);
+    const auto tol = torq::jmax ((torq::int64) 1, p->stepDuration (map) / 3);
+    const auto v = torq::jlimit (0.0f, 1.0f, panNorm);
+    auto& ch = p->getOrAddChannel (trackId);
+
+    auto it = std::find_if (ch.lanes.begin(), ch.lanes.end(), [] (const ControllerLane& lane) { return lane.controller == 10; });
+
+    if (it == ch.lanes.end())
+    {
+        ControllerLane panLane;
+        panLane.controller = 10;
+        panLane.envelope.add (frame, v);
+        ch.lanes.push_back (std::move (panLane));
+        return true;
+    }
+
+    auto& pts = it->envelope.points;
+    for (auto& pt : pts)
+    {
+        if (std::abs (pt.frame - frame) <= tol)
+        {
+            if (torq::exactlyEqual (pt.value, v) && pt.frame == frame)
+                return false;
+            pt.frame = frame;
+            pt.value = v;
+            return true;
+        }
+    }
+
+    it->envelope.add (frame, v);
+    return true;
+}
+
 bool setPatternChannelNotes (SessionState& s, torq::uint32 patternId, torq::uint32 trackId,
                              std::vector<ClipNote> notes, std::vector<ControllerLane> lanes)
 {
@@ -6076,6 +6148,145 @@ std::pair<torq::uint32, torq::uint32> convertNoteClipsToPattern (SessionState& s
 
     const auto placedClipId = placePattern (s, patId, patTrackIdx, earliest, 1);
     return { patId, placedClipId };
+}
+
+std::pair<torq::uint32, torq::uint32> mergePatternClips (SessionState& s, const std::vector<torq::uint32>& clipIds, const torq::String& name)
+{
+    struct SourcePatClip
+    {
+        int trackIndex = -1;
+        NoteClip clip;
+        SessionPattern pattern;
+    };
+
+    std::vector<SourcePatClip> sources;
+    std::set<torq::uint32> seen;
+
+    for (auto cid : clipIds)
+    {
+        if (cid == 0 || ! seen.insert (cid).second)
+            continue;
+
+        if (const auto where = s.findNoteClip (cid); where.has_value())
+        {
+            const auto& nc = s.tracks[(size_t) where->first].noteClips[(size_t) where->second];
+            if (nc.isPattern())
+                if (const auto* pat = s.findPattern (nc.patternId))
+                    sources.push_back ({ where->first, nc, *pat });
+        }
+    }
+
+    if (sources.size() < 2)
+        return { 0u, 0u };
+
+    std::stable_sort (sources.begin(), sources.end(), [] (const SourcePatClip& a, const SourcePatClip& b)
+    {
+        return a.clip.position != b.clip.position ? a.clip.position < b.clip.position : a.trackIndex < b.trackIndex;
+    });
+
+    torq::int64 earliest = sources.front().clip.position;
+    torq::int64 latest = sources.front().clip.getEnd();
+    int maxStepsPerBar = 16;
+
+    for (const auto& src : sources)
+    {
+        earliest = torq::jmin (earliest, src.clip.position);
+        latest = torq::jmax (latest, src.clip.getEnd());
+        maxStepsPerBar = torq::jmax (maxStepsPerBar, src.pattern.stepsPerBar);
+    }
+
+    const auto map = s.tempoMap();
+    const double barFrames = (double) torq::jmax ((torq::int64) 1, map.frameAtBeatPosition ((double) torq::jmax (1, s.beatsPerBar)));
+    const auto span = torq::jmax ((torq::int64) 1, latest - earliest);
+    const int bars = torq::jmax (1, (int) std::ceil ((double) span / barFrames));
+    const torq::String patName = name.isNotEmpty() ? name : (sources.front().pattern.name + " Merged");
+    const int targetTrackIndex = sources.front().trackIndex;
+
+    const auto newPatId = addPattern (s, patName, bars, maxStepsPerBar);
+    if (newPatId == 0)
+        return { 0u, 0u };
+
+    if (auto* created = s.findPattern (newPatId))
+        created->colour = sources.front().pattern.colour;
+
+    const auto newPatLen = torq::jmax ((torq::int64) 1, s.findPattern (newPatId)->lengthFrames (map));
+
+    for (const auto& src : sources)
+    {
+        if (src.clip.muted)
+        {
+            removeNoteClip (s, src.clip.id);
+            continue;
+        }
+
+        const auto relShift = src.clip.position - earliest;
+        const auto patLen = torq::jmax ((torq::int64) 1, src.pattern.lengthFrames (map));
+        const auto period = src.clip.loopLength > 0 ? src.clip.loopLength : patLen;
+        const auto clipVisibleEnd = src.clip.offset + src.clip.length;
+
+        for (const auto& ch : src.pattern.channels)
+        {
+            if (ch.muted || (ch.notes.empty() && ch.lanes.empty()))
+                continue;
+
+            std::vector<ClipNote> shiftedNotes;
+            for (torq::int64 passStart = (src.clip.offset / period) * period; passStart < clipVisibleEnd; passStart += period)
+            {
+                for (auto n : ch.notes)
+                {
+                    const auto absStart = passStart + n.start;
+                    if (absStart < src.clip.offset || absStart >= clipVisibleEnd)
+                        continue;
+                    const auto clippedEnd = torq::jmin (absStart + n.length, clipVisibleEnd);
+                    n.start = (absStart - src.clip.offset) + relShift;
+                    n.length = torq::jmax ((torq::int64) 1, clippedEnd - absStart);
+                    if (n.start >= 0 && n.start < newPatLen)
+                        shiftedNotes.push_back (n);
+                }
+                if (src.clip.loopLength <= 0)
+                    break;
+            }
+
+            std::vector<ControllerLane> shiftedLanes;
+            for (const auto& lane : ch.lanes)
+            {
+                ControllerLane copy;
+                copy.controller = lane.controller;
+                for (torq::int64 passStart = (src.clip.offset / period) * period; passStart < clipVisibleEnd; passStart += period)
+                {
+                    for (const auto& pt : lane.envelope.points)
+                    {
+                        const auto absFrame = passStart + pt.frame;
+                        if (absFrame < src.clip.offset || absFrame > clipVisibleEnd)
+                            continue;
+                        const auto f = (absFrame - src.clip.offset) + relShift;
+                        if (f >= 0 && f <= newPatLen)
+                            copy.envelope.add (f, pt.value);
+                    }
+                    if (src.clip.loopLength <= 0)
+                        break;
+                }
+                if (! copy.envelope.points.empty())
+                    shiftedLanes.push_back (std::move (copy));
+            }
+
+            mergePatternChannelNotes (s, newPatId, ch.trackId, shiftedNotes, shiftedLanes);
+            if (auto* pat = s.findPattern (newPatId))
+                if (auto* dstCh = pat->findChannel (ch.trackId))
+                    dstCh->channel = ch.channel;
+        }
+
+        removeNoteClip (s, src.clip.id);
+    }
+
+    const auto placedClipId = placePattern (s, newPatId, targetTrackIndex, earliest, 1);
+    if (const auto where = s.findNoteClip (placedClipId); where.has_value())
+    {
+        auto& placed = s.tracks[(size_t) where->first].noteClips[(size_t) where->second];
+        placed.length = torq::jmin (span, newPatLen);
+    }
+
+    return { newPatId, placedClipId };
 }
 }
 

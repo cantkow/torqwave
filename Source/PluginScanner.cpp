@@ -114,7 +114,10 @@ namespace
     torq::File bundleFor (const torq::String& formatName, const torq::String& identifier)
     {
         if (formatName != "AudioUnit")
-            return torq::File::isAbsolutePath (identifier) ? torq::File (identifier) : torq::File();
+        {
+            const auto path = identifier.containsChar ('|') ? identifier.upToLastOccurrenceOf ("|", false, false) : identifier;
+            return torq::File::isAbsolutePath (path) ? torq::File (path) : torq::File();
+        }
 
         const auto codes = torq::StringArray::fromTokens (identifier.fromLastOccurrenceOf ("/", false, false), ",", {});
 
@@ -204,7 +207,8 @@ namespace
         if (formatName == "AudioUnit")
             return {};
 
-        return torq::File::isAbsolutePath (identifier) ? torq::File (identifier) : torq::File();
+        const auto path = identifier.containsChar ('|') ? identifier.upToLastOccurrenceOf ("|", false, false) : identifier;
+        return torq::File::isAbsolutePath (path) ? torq::File (path) : torq::File();
     }
    #endif
 

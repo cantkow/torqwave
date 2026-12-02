@@ -18,6 +18,6 @@ What comes next, in order. Finished work moves to the [changelog](CHANGELOG.md).
 
 ## Out of scope
 
-- **Legacy VST2 hosting:** deliberately out of scope. Steinberg discontinued the VST2 SDK in 2018 (and its license is incompatible with AGPL-3.0), modern plug-ins already ship in **CLAP 1.2, VST3, AU, or LV2** (all hosted natively by Torqwave), and legacy VST2-only plug-ins on macOS are mostly Intel-only or 32-bit.
+- **32-bit legacy plug-ins & bit-bridging:** Torqwave hosts 64-bit **CLAP 1.2, VST3, AU, LV2, and clean-room 64-bit VST2** natively across macOS, Windows, and Linux; 32-bit plug-ins and out-of-process 32-bit bridging are deliberately out of scope.
 - **Neural stem separation:** deliberately out of scope to keep Torqwave a lean, fast, self-contained native C++ application without ML runtime bloat or 100+ MB model weights ([the record](docs/plans/PLAN-STEM-SEPARATION.md)). Classical DSP **Rebalance** remains built in.
 - **ARA 2 plug-in hosting:** deliberately out of scope. Torqwave already has its own Pitch Editor and spectral editing and repair built in, and hosting ARA would mean a second session model kept in step with a plug-in's, for a handful of plug-ins ([the record](docs/plans/PLAN-ARA2.md)).

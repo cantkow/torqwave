@@ -1709,6 +1709,8 @@ namespace SessionEdits
     bool setPatternStep (SessionState&, torq::uint32 patternId, torq::uint32 trackId, int step, bool active, int pitch = 60, float velocity = 0.85f);
     bool togglePatternStep (SessionState&, torq::uint32 patternId, torq::uint32 trackId, int step, int pitch = 60, float velocity = 0.85f);
     bool setPatternStepVelocity (SessionState&, torq::uint32 patternId, torq::uint32 trackId, int step, float velocity);
+    bool setPatternStepPitch (SessionState&, torq::uint32 patternId, torq::uint32 trackId, int step, int pitch);
+    bool setPatternStepPan (SessionState&, torq::uint32 patternId, torq::uint32 trackId, int step, float panNorm);
     bool setPatternChannelNotes (SessionState&, torq::uint32 patternId, torq::uint32 trackId, std::vector<ClipNote> notes, std::vector<ControllerLane> lanes);
     bool mergePatternChannelNotes (SessionState&, torq::uint32 patternId, torq::uint32 trackId, const std::vector<ClipNote>& addedNotes, const std::vector<ControllerLane>& addedLanes);
     bool shiftPatternChannelSteps (SessionState&, torq::uint32 patternId, torq::uint32 trackId, int stepDelta);
@@ -1737,6 +1739,11 @@ namespace SessionEdits
         multi-channel SessionPattern placed on a dedicated Pattern Track at the earliest clip's
         position, removing the original standalone clips. Returns { patternId, placedClipId }. */
     std::pair<torq::uint32, torq::uint32> convertNoteClipsToPattern (SessionState&, const std::vector<torq::uint32>& clipIds, const torq::String& name = {});
+
+    /** Merges 2+ placed linked pattern clips (across any tracks, sequential or overlapping) into a
+        single new combined SessionPattern placed on the earliest clip's track at the earliest
+        start, removing the merged source clips. Returns { patternId, placedClipId }. */
+    std::pair<torq::uint32, torq::uint32> mergePatternClips (SessionState&, const std::vector<torq::uint32>& clipIds, const torq::String& name = {});
 }
 
 //==============================================================================

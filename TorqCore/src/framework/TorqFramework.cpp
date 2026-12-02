@@ -321,6 +321,196 @@ namespace
     };
 
     //==========================================================================
+    // Clean-room 64-bit VST2 AudioPluginFormat (backed by tq::scanVst2Plugin / instantiateVst2Plugin)
+    class Vst2PluginFormat final : public AudioPluginFormat
+    {
+    public:
+        static std::pair<String, int32_t> decodeIdentifier (const String& id)
+        {
+            const int bar = id.lastIndexOfChar ('|');
+            if (bar > 0)
+            {
+                const String tail = id.substring (bar + 1);
+                if (tail.containsOnly ("-0123456789"))
+                    return { id.substring (0, bar), tail.getIntValue() };
+            }
+            return { id, 0 };
+        }
+
+        String getName() const override { return "VST2"; }
+        bool canScanForPlugins() const override { return true; }
+
+        bool fileMightContainThisPluginType (const String& id) override
+        {
+            const auto [path, _] = decodeIdentifier (id);
+            const File f (path);
+           #if TORQ_MAC
+            return f.exists() && (f.hasFileExtension ("vst") || f.hasFileExtension ("dylib"));
+           #elif TORQ_WINDOWS
+            return f.existsAsFile() && f.hasFileExtension ("dll");
+           #else
+            return f.existsAsFile() && f.hasFileExtension ("so");
+           #endif
+        }
+
+        String getNameOfPluginFromIdentifier (const String& id) override
+        {
+            const auto [path, _] = decodeIdentifier (id);
+            return File (path).getFileNameWithoutExtension();
+        }
+
+        bool pluginNeedsRescanning (const PluginDescription& d) override
+        {
+            const auto [path, _] = decodeIdentifier (d.fileOrIdentifier);
+            return File (path).getLastModificationTime() != d.lastFileModTime;
+        }
+
+        bool doesPluginStillExist (const PluginDescription& d) override
+        {
+            const auto [path, _] = decodeIdentifier (d.fileOrIdentifier);
+            return File (path).exists();
+        }
+
+        FileSearchPath getDefaultLocationsToSearch() override
+        {
+            FileSearchPath p;
+           #if TORQ_MAC
+            p.add (File ("/Library/Audio/Plug-Ins/VST"));
+            p.add (File::getSpecialLocation (File::userHomeDirectory).getChildFile ("Library/Audio/Plug-Ins/VST"));
+           #elif TORQ_WINDOWS
+            const String pf = SystemStats::getEnvironmentVariable ("ProgramFiles", "C:\\Program Files");
+            const String cpf = SystemStats::getEnvironmentVariable ("CommonProgramFiles", "C:\\Program Files\\Common Files");
+            p.add (File (pf).getChildFile ("VSTPlugins"));
+            p.add (File (pf).getChildFile ("Steinberg\\VSTPlugins"));
+            p.add (File (cpf).getChildFile ("VST2"));
+            p.add (File (pf).getChildFile ("VstPlugins"));
+           #else
+            p.add (File ("/usr/lib/lxvst"));
+            p.add (File ("/usr/local/lib/lxvst"));
+            p.add (File ("/usr/lib/vst"));
+            p.add (File ("/usr/local/lib/vst"));
+            p.add (File::getSpecialLocation (File::userHomeDirectory).getChildFile (".vst"));
+            p.add (File::getSpecialLocation (File::userHomeDirectory).getChildFile (".lxvst"));
+           #endif
+
+            const String env = SystemStats::getEnvironmentVariable ("VST_PATH", {});
+            if (env.isNotEmpty())
+            {
+               #if TORQ_WINDOWS
+                const char* sep = ";";
+               #else
+                const char* sep = ":";
+               #endif
+                for (const auto& dir : StringArray::fromTokens (env, sep, {}))
+                    if (dir.trim().isNotEmpty())
+                        p.addIfNotAlreadyThere (File (dir.trim()));
+            }
+            return p;
+        }
+
+        StringArray searchPathsForPlugins (const FileSearchPath& dirs, bool recursive, bool) override
+        {
+            StringArray out;
+            auto walk = [&] (auto&& self, const File& dir) -> void
+            {
+                if (! dir.isDirectory()) return;
+                for (const auto& child : dir.findChildFiles (File::findFilesAndDirectories, false, "*"))
+                {
+                   #if TORQ_MAC
+                    if (child.hasFileExtension ("vst"))
+                    {
+                        // Never recurse inside a .vst bundle directory on macOS
+                        out.addIfNotAlreadyThere (child.getFullPathName());
+                    }
+                    else if (recursive && child.isDirectory() && ! child.hasFileExtension ("vst3")
+                             && ! child.hasFileExtension ("component") && ! child.hasFileExtension ("clap"))
+                    {
+                        self (self, child);
+                    }
+                   #elif TORQ_WINDOWS
+                    if (child.existsAsFile() && child.hasFileExtension ("dll"))
+                    {
+                        out.addIfNotAlreadyThere (child.getFullPathName());
+                    }
+                    else if (recursive && child.isDirectory() && ! child.hasFileExtension ("vst3"))
+                    {
+                        self (self, child);
+                    }
+                   #else
+                    if (child.existsAsFile() && child.hasFileExtension ("so"))
+                    {
+                        out.addIfNotAlreadyThere (child.getFullPathName());
+                    }
+                    else if (recursive && child.isDirectory() && ! child.hasFileExtension ("vst3") && ! child.hasFileExtension ("lv2"))
+                    {
+                        self (self, child);
+                    }
+                   #endif
+                }
+            };
+            for (int i = 0; i < dirs.getNumPaths(); ++i)
+                walk (walk, dirs[i]);
+            return out;
+        }
+
+        void findAllTypesForFile (OwnedArray<PluginDescription>& results, const String& fileOrId) override
+        {
+            const auto [path, wantedShellId] = decodeIdentifier (fileOrId);
+            const File f (path);
+            std::string err;
+            for (const auto& info : tq::scanVst2Plugin (f.nativePath(), &err))
+            {
+                if (wantedShellId != 0 && info.shellPluginId != wantedShellId)
+                    continue;
+
+                auto* d = new PluginDescription();
+                d->name = String (info.name);
+                d->descriptiveName = d->name;
+                d->pluginFormatName = "VST2";
+                d->category = String (info.category);
+                d->manufacturerName = String (info.vendor);
+                d->version = info.version > 0 ? String (info.version) : String();
+                d->fileOrIdentifier = info.shellPluginId != 0
+                                        ? (path + "|" + String (info.shellPluginId))
+                                        : path;
+                d->uniqueId = info.uniqueId != 0 ? info.uniqueId : hashUid (info.name + "|" + path.toStdString());
+                d->isInstrument = info.isInstrument;
+                d->numInputChannels = info.numInputs;
+                d->numOutputChannels = info.numOutputs;
+                d->lastFileModTime = f.getLastModificationTime();
+                d->lastInfoUpdateTime = Time::getCurrentTime();
+                results.add (d);
+            }
+        }
+
+        void createPluginInstance (const PluginDescription& desc, double sr, int blk, PluginCreationCallback cb) override
+        {
+            const auto [path, shellId] = decodeIdentifier (desc.fileOrIdentifier);
+            tq::Vst2PluginInfo info;
+            info.binaryPath = File (path).nativePath();
+            info.shellPluginId = shellId;
+            info.uniqueId = desc.uniqueId;
+            info.name = desc.name.toStdString();
+            info.vendor = desc.manufacturerName.toStdString();
+            info.isInstrument = desc.isInstrument;
+
+            std::string err;
+            if (auto proc = tq::instantiateVst2Plugin (info, sr, blk, &err))
+            {
+                PluginDescription fullDesc = desc;
+                fullDesc.pluginFormatName = "VST2";
+                if (fullDesc.name.isEmpty()) fullDesc.name = String (proc->getName());
+                if (fullDesc.descriptiveName.isEmpty()) fullDesc.descriptiveName = fullDesc.name;
+                fullDesc.numInputChannels = proc->getNumInputChannels();
+                fullDesc.numOutputChannels = proc->getNumOutputChannels();
+                cb (std::make_unique<HostedTqPluginInstance> (std::move (proc), std::move (fullDesc)), {});
+                return;
+            }
+            cb (nullptr, String (err.empty() ? "Could not instantiate VST2 plugin" : err));
+        }
+    };
+
+    //==========================================================================
     // Clean-room LV2 AudioPluginFormat (backed by tq::scanLv2Bundle / instantiateLv2Plugin)
     class Lv2PluginFormat final : public AudioPluginFormat
     {
@@ -616,6 +806,7 @@ namespace
 void addDefaultFormatsToManager (AudioPluginFormatManager& manager)
 {
     manager.addFormat (std::make_unique<Vst3PluginFormat>());
+    manager.addFormat (std::make_unique<Vst2PluginFormat>());
    #if TORQ_MAC
     manager.addFormat (std::make_unique<AudioUnitPluginFormat>());
    #endif
@@ -1669,16 +1860,27 @@ namespace
     }
    #endif
 
-    class NonMacNativePluginEditor final : public AudioProcessorEditor
+    class NonMacNativePluginEditor final : public AudioProcessorEditor, private Timer
     {
     public:
         NonMacNativePluginEditor (AudioPluginInstance& inst, tq::AudioProcessor& proc)
             : AudioProcessorEditor (inst), inner (proc)
         {
             setSize (640, 420);
+            Component::SafePointer<NonMacNativePluginEditor> safe (this);
+            inner.setNativeEditorResizeCallback ([safe] (int nw, int nh)
+            {
+                if (safe == nullptr || nw <= 0 || nh <= 0) return;
+                safe->setSize (jmax (100, nw), jmax (80, nh));
+                if (auto* top = safe->getTopLevelComponent(); top != nullptr && top != safe.getComponent())
+                    top->setSize (jmax (100, nw), jmax (80, nh));
+            });
+            startTimerHz (30);
         }
         ~NonMacNativePluginEditor() override
         {
+            stopTimer();
+            inner.setNativeEditorResizeCallback (nullptr);
             if (nativeView) { inner.destroyNativeEditorView (nativeView); nativeView = nullptr; }
         }
         void parentHierarchyChanged() override
@@ -1697,6 +1899,10 @@ namespace
         void resized() override
         {
             if (attached) inner.resizeNativeEditorView (getWidth(), getHeight());
+        }
+        void timerCallback() override
+        {
+            if (attached) inner.idleNativeEditor();
         }
     private:
         tq::AudioProcessor& inner;
@@ -1740,6 +1946,7 @@ int TorqApplication::runMain (int argc, char** argv, std::function<std::unique_p
     }
     app->shutdown();
     tq::shutdownVst3Modules();
+    tq::shutdownVst2Modules();
     nonMacDesktopActive() = false;
     activeInstance() = nullptr;
     return 0;

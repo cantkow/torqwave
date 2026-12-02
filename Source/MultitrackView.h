@@ -100,6 +100,7 @@ public:
     std::function<void (torq::uint32 patternId)> onOpenPattern;
     std::function<void (torq::uint32 patternId, int track, torq::int64 frame)> onPatternDropped;
     std::function<void (torq::uint32 patternId)> onSavePatternToLibrary;
+    std::function<void (torq::uint32 clipId)> onQuickRenderPatternClip;
 
     /** Arms or disarms Pattern Brush mode (non-zero = clicking/dragging empty timeline stamps linked pattern instances). */
     void setPatternBrush (torq::uint32 patternId) noexcept { patternBrushId = patternId; repaint(); }
