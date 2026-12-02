@@ -2,6 +2,9 @@
 
 #include "AudioFileIO.h"
 #include "Convolver.h"
+#include "DrumMachine.h"
+#include "Sampler.h"
+#include "WaveSynth.h"
 
 #include <algorithm>
 #include <array>
@@ -99,6 +102,15 @@ namespace
             return true;
         }
 
+        bool readI64 (int64_t& out) noexcept
+        {
+            uint64_t u = 0;
+            if (! readU64 (u))
+                return false;
+            out = static_cast<int64_t> (u);
+            return true;
+        }
+
         bool readF32 (float& out) noexcept
         {
             uint32_t u = 0;
@@ -123,6 +135,13 @@ namespace
     };
 
     double safeClamp (double v, double lo, double hi, double fallback) noexcept
+    {
+        if (! std::isfinite (v))
+            return fallback;
+        return std::clamp (v, lo, hi);
+    }
+
+    float safeClampFloat (float v, float lo, float hi, float fallback) noexcept
     {
         if (! std::isfinite (v))
             return fallback;
@@ -1175,9 +1194,13 @@ namespace
         return out;
     }
 
-    torq::String extractEmbeddedIrPath (std::span<const uint8_t> stateBytes)
+    std::vector<torq::String> extractEmbeddedAudioPaths (std::span<const uint8_t> stateBytes, size_t maxPaths)
     {
-        static const char* const kExts[] = { ".wav", ".aiff", ".aif", ".flac", ".ogg", ".mp3" };
+        std::vector<torq::String> found;
+        if (maxPaths == 0 || stateBytes.size() < 5u)
+            return found;
+
+        static const char* const kExts[] = { ".wav", ".aiff", ".aif", ".flac", ".ogg", ".mp3", ".wv" };
         const size_t scanLimit = std::min<size_t> (stateBytes.size(), 65536u);
 
         auto hasAudioExt = [&] (const std::string& s) -> bool
@@ -1194,9 +1217,20 @@ namespace
             return false;
         };
 
+        auto addIfUnique = [&] (const torq::String& candidate)
+        {
+            const auto trimmed = candidate.trim();
+            if (trimmed.isEmpty() || stemOfPath (trimmed).isEmpty())
+                return;
+            for (const auto& existing : found)
+                if (existing == trimmed)
+                    return;
+            found.push_back (trimmed);
+        };
+
         // Pass 1: scan printable ASCII runs
         size_t i = 0;
-        while (i < scanLimit)
+        while (i < scanLimit && found.size() < maxPaths)
         {
             if (stateBytes[i] >= 0x20u && stateBytes[i] <= 0x7Eu)
             {
@@ -1210,7 +1244,7 @@ namespace
                 {
                     std::string run (reinterpret_cast<const char*> (stateBytes.data() + start), i - start);
                     if (hasAudioExt (run))
-                        return torq::String (run).trim();
+                        addIfUnique (torq::String (run));
                 }
             }
             else
@@ -1220,10 +1254,10 @@ namespace
         }
 
         // Pass 2: scan UTF-16LE ASCII runs
-        for (size_t offset = 0; offset < 2 && scanLimit >= 12; ++offset)
+        for (size_t offset = 0; offset < 2 && scanLimit >= 12 && found.size() < maxPaths; ++offset)
         {
             size_t p = offset;
-            while (p + 1 < scanLimit)
+            while (p + 1 < scanLimit && found.size() < maxPaths)
             {
                 if (stateBytes[p] >= 0x20u && stateBytes[p] <= 0x7Eu && stateBytes[p + 1] == 0)
                 {
@@ -1236,7 +1270,7 @@ namespace
                         p += 2;
                     }
                     if (run.size() >= 5 && hasAudioExt (run))
-                        return torq::String (run).trim();
+                        addIfUnique (torq::String (run));
                 }
                 else
                 {
@@ -1245,7 +1279,13 @@ namespace
             }
         }
 
-        return {};
+        return found;
+    }
+
+    torq::String extractEmbeddedIrPath (std::span<const uint8_t> stateBytes)
+    {
+        const auto paths = extractEmbeddedAudioPaths (stateBytes, 1u);
+        return paths.empty() ? torq::String() : paths.front();
     }
 
     MappedPlugin mapConvolver (const torq::String& displayName,
@@ -2061,6 +2101,709 @@ namespace
         skipped.note = "FL Studio plug-in '" + skipped.displayName + "' has no direct Torqwave built-in equivalent and was skipped";
         return makeSingle (std::move (skipped));
     }
+
+    //==========================================================================
+    // Phase 3.2: Specialized FL generator translators (3xOsc, FPC, Slicex / Slicer)
+
+    MappedPlugin map3xOsc (const torq::String& displayName,
+                           std::span<const uint8_t> stateBytes,
+                           bool bypassed,
+                           torq::uint32 slotId)
+    {
+        MappedPlugin out;
+        const auto desc = findBuiltInDescription (BuiltInEffects::basicSynthId);
+        if (! desc.has_value())
+            return out;
+
+        const auto decoded = decode3xOsc (stateBytes);
+        ThreeXOscParams params = decoded;
+        if (! params.valid)
+        {
+            params.shapes[0] = 0; params.shapes[1] = 0; params.shapes[2] = 0;
+            params.coarseSemi[0] = 0; params.coarseSemi[1] = -12; params.coarseSemi[2] = -24;
+            params.fineCents[0] = 0; params.fineCents[1] = 0; params.fineCents[2] = 0;
+            params.stereoDetune[0] = 0.0f; params.stereoDetune[1] = 0.0f; params.stereoDetune[2] = 0.0f;
+            params.mixLevel[0] = 1.0f; params.mixLevel[1] = 0.5f; params.mixLevel[2] = 0.25f;
+            params.pan[0] = 0.0f; params.pan[1] = 0.0f; params.pan[2] = 0.0f;
+        }
+
+        BuiltInEffects::BasicSynthProcessor synth;
+        synth.setPatchName (displayName.isNotEmpty() ? displayName : torq::String ("3xOsc"));
+
+        auto setFloat = [&synth] (const torq::String& id, float value)
+        {
+            if (auto* p = dynamic_cast<torq::AudioParameterFloat*> (synth.parameter (id)))
+                BuiltInEffects::setExactly (*p, safeClampFloat (value, p->range.start, p->range.end, p->get()));
+        };
+        auto setBool = [&synth] (const torq::String& id, bool value)
+        {
+            if (auto* p = dynamic_cast<torq::AudioParameterBool*> (synth.parameter (id)))
+                p->setValueNotifyingHost (value ? 1.0f : 0.0f);
+        };
+        auto setChoice = [&synth] (const torq::String& id, int index)
+        {
+            if (auto* p = dynamic_cast<torq::AudioParameterChoice*> (synth.parameter (id)))
+            {
+                const int clamped = safeClampInt (index, 0, std::max (0, p->choices.size() - 1));
+                p->setValueNotifyingHost (p->convertTo0to1 (static_cast<float> (clamped)));
+            }
+        };
+
+        // Bypass WaveSynth's default low-pass filter so 3xOsc oscillators pass full-bandwidth.
+        setChoice ("filter1Type", static_cast<int> (WaveSynth::FilterType::off));
+
+        float noiseMixAccum = 0.0f;
+        for (int i = 0; i < 3; ++i)
+        {
+            const auto prefix = "osc" + torq::String (i + 1);
+            const int shape = safeClampInt (params.shapes[i], 0, 5);
+            const float mix = safeClampFloat (params.mixLevel[i], 0.0f, 1.0f, 0.0f);
+            const float panPct = safeClampFloat (params.pan[i] * 100.0f, -100.0f, 100.0f, 0.0f);
+            const float detuneAbs = safeClampFloat (std::abs (params.stereoDetune[i]), 0.0f, 100.0f, 0.0f);
+
+            if (shape == 5)
+            {
+                setBool (prefix + "On", false);
+                noiseMixAccum += mix;
+                continue;
+            }
+
+            // WaveTables::Table::analog morphs linearly: 0% Sine, 33.33% Triangle, 66.67% Saw, 100% Square.
+            float analogPos = 0.0f;
+            switch (shape)
+            {
+                case 0: analogPos = 0.0f;        break; // Sine
+                case 1: analogPos = 33.333332f;  break; // Triangle
+                case 2: analogPos = 100.0f;      break; // Square
+                case 3: analogPos = 66.666664f;  break; // Saw
+                case 4: analogPos = 50.0f;       break; // Rounded Saw (triangle/saw blend)
+                default: analogPos = 0.0f;       break;
+            }
+
+            setBool (prefix + "On", mix > 0.001f);
+            setChoice (prefix + "Table", static_cast<int> (WaveTables::Table::analog));
+            setFloat (prefix + "Position", analogPos);
+            setFloat (prefix + "Pitch", static_cast<float> (safeClampInt (params.coarseSemi[i], -24, 24)));
+            setFloat (prefix + "Fine", static_cast<float> (safeClampInt (params.fineCents[i], -100, 100)));
+            setFloat (prefix + "Volume", mix * 100.0f);
+            setFloat (prefix + "Pan", panPct);
+
+            if (detuneAbs > 0.5f)
+            {
+                setFloat (prefix + "Unison", 2.0f);
+                setFloat (prefix + "UnisonDetune", detuneAbs);
+                setFloat (prefix + "UnisonSpread", 100.0f);
+            }
+            else
+            {
+                setFloat (prefix + "Unison", 1.0f);
+            }
+        }
+
+        if (noiseMixAccum > 0.001f)
+        {
+            setFloat ("noiseLevel", safeClampFloat (noiseMixAccum * 100.0f, 0.0f, 100.0f, 0.0f));
+            setChoice ("noiseType", 0); // White noise
+        }
+        else
+        {
+            setFloat ("noiseLevel", 0.0f);
+        }
+
+        torq::MemoryBlock rawState;
+        synth.getStateInformation (rawState);
+        std::span<const uint8_t> stateSpan (static_cast<const uint8_t*> (rawState.getData()), rawState.getSize());
+
+        out.mapped = true;
+        out.slotId = slotId;
+        out.displayName = displayName.isNotEmpty() ? displayName : desc->name;
+        out.note = decoded.valid ? "3xOsc mapped to WaveSynth (parameters translated)"
+                                 : "3xOsc mapped to WaveSynth (default parameters)";
+        out.pluginXml = buildSlotXmlWithRawState (*desc, bypassed, slotId, stateSpan);
+        return out;
+    }
+
+    MappedPlugin mapFpc (const torq::String& displayName,
+                         std::span<const uint8_t> stateBytes,
+                         bool bypassed,
+                         torq::uint32 slotId,
+                         const std::function<torq::File (const torq::String&)>& resolveSample)
+    {
+        MappedPlugin out;
+        const auto desc = findBuiltInDescription (BuiltInEffects::basicDrumsId);
+        if (! desc.has_value())
+            return out;
+
+        const auto decoded = decodeFpc (stateBytes);
+        BuiltInEffects::BasicDrumsProcessor drums;
+
+        int padsMapped = 0;
+        int samplesLoaded = 0;
+        int samplesMissing = 0;
+
+        if (decoded.valid && ! decoded.pads.empty())
+        {
+            // Switch GM sound pads to Sample mode so unused synthesized sounds do not double-trigger.
+            for (int s = 0; s < DrumMachine::numSounds; ++s)
+                drums.setType (static_cast<DrumMachine::Sound> (s), DrumMachine::sampleType);
+
+            std::array<bool, static_cast<size_t> (DrumMachine::numSounds)> usedSoundPad {};
+            int nextUserPad = 0;
+
+            for (const auto& pad : decoded.pads)
+            {
+                const int note = safeClampInt (pad.midiNote, 0, 127);
+                int padIdx = -1;
+
+                if (const auto snd = DrumMachine::soundFor (note);
+                    snd.has_value()
+                    && DrumMachine::padNote (*snd) == note
+                    && ! usedSoundPad[static_cast<size_t> (*snd)])
+                {
+                    padIdx = static_cast<int> (*snd);
+                    usedSoundPad[static_cast<size_t> (*snd)] = true;
+                }
+                else if (nextUserPad < DrumMachine::numUserPads)
+                {
+                    padIdx = DrumMachine::numSounds + nextUserPad++;
+                    drums.setPadNote (padIdx, note);
+                }
+                else
+                {
+                    break;
+                }
+
+                drums.setSource (padIdx, 0);
+                if (auto* decay = drums.parameterOf (padIdx, "decay"))
+                    BuiltInEffects::setExactly (*decay, static_cast<float> (DrumMachine::longestDecaySeconds * 1000.0));
+
+                if (pad.name.isNotEmpty())
+                    drums.setPadName (padIdx, pad.name);
+
+                float gainDb = safeClampFloat (pad.gainDb, -48.0f, 6.0f, 0.0f);
+                float pan = safeClampFloat (pad.pan, -1.0f, 1.0f, 0.0f);
+                if (pad.layers.size() == 1u)
+                {
+                    if (std::abs (gainDb) < 1.0e-5f)
+                        gainDb = safeClampFloat (pad.layers[0].gainDb, -48.0f, 6.0f, 0.0f);
+                    if (std::abs (pan) < 1.0e-5f)
+                        pan = safeClampFloat (pad.layers[0].pan, -1.0f, 1.0f, 0.0f);
+                }
+
+                if (auto* lvl = drums.parameterOf (padIdx, "level"))
+                    BuiltInEffects::setExactly (*lvl, gainDb);
+                if (auto* panParam = drums.parameterOf (padIdx, "pan"))
+                    BuiltInEffects::setExactly (*panParam, pan * 100.0f);
+
+                drums.setChoke (padIdx, safeClampInt (pad.cutGroup, 0, DrumMachine::numChokeGroups));
+                drums.setOutputBus (padIdx, safeClampInt (pad.mixerOffset, 0, DrumMachine::numAuxBuses));
+
+                std::vector<DrumMachine::Layer> layers;
+                const size_t layerLimit = std::min<size_t> (pad.layers.size(), static_cast<size_t> (DrumMachine::maxLayers));
+                layers.reserve (layerLimit);
+
+                for (size_t li = 0; li < layerLimit; ++li)
+                {
+                    const auto& srcLayer = pad.layers[li];
+                    torq::File resolved;
+                    if (srcLayer.samplePath.isNotEmpty() && resolveSample != nullptr)
+                        resolved = resolveSample (srcLayer.samplePath);
+
+                    DrumMachine::Layer dl;
+                    dl.lowVelocity = safeClampInt (srcLayer.lowVel, 1, 127);
+                    dl.highVelocity = safeClampInt (srcLayer.highVel, dl.lowVelocity, 127);
+                    dl.file = resolved;
+
+                    if (resolved.existsAsFile())
+                    {
+                        torq::String loadErr;
+                        dl.sample = Sampler::sharedSample (resolved, loadErr);
+                        if (dl.sample != nullptr)
+                            ++samplesLoaded;
+                        else
+                            ++samplesMissing;
+                    }
+                    else if (srcLayer.samplePath.isNotEmpty())
+                    {
+                        ++samplesMissing;
+                    }
+
+                    if (dl.file != torq::File())
+                        layers.push_back (std::move (dl));
+                }
+
+                if (! layers.empty())
+                    drums.setLayers (padIdx, std::move (layers));
+
+                ++padsMapped;
+            }
+        }
+
+        torq::MemoryBlock rawState;
+        drums.getStateInformation (rawState);
+        std::span<const uint8_t> stateSpan (static_cast<const uint8_t*> (rawState.getData()), rawState.getSize());
+
+        out.mapped = true;
+        out.slotId = slotId;
+        out.displayName = displayName.isNotEmpty() ? displayName : desc->name;
+        if (padsMapped > 0)
+        {
+            out.note = "FPC mapped to Basic Drums (" + torq::String (padsMapped) + " pads, "
+                     + torq::String (samplesLoaded) + " samples loaded"
+                     + (samplesMissing > 0 ? (", " + torq::String (samplesMissing) + " missing") : torq::String()) + ")";
+        }
+        else
+        {
+            out.note = "FPC mapped to Basic Drums (default kit)";
+        }
+        out.pluginXml = buildSlotXmlWithRawState (*desc, bypassed, slotId, stateSpan);
+        return out;
+    }
+
+    MappedPlugin mapSlicex (const torq::String& flName,
+                            const torq::String& displayName,
+                            std::span<const uint8_t> stateBytes,
+                            bool bypassed,
+                            torq::uint32 slotId,
+                            const std::function<torq::File (const torq::String&)>& resolveSample)
+    {
+        MappedPlugin out;
+        const auto desc = findBuiltInDescription (BuiltInEffects::samplerId);
+        if (! desc.has_value())
+            return out;
+
+        const auto decoded = decodeSlicex (stateBytes);
+        BuiltInEffects::SamplerProcessor sampler;
+
+        torq::File resolved;
+        if (decoded.samplePath.isNotEmpty() && resolveSample != nullptr)
+            resolved = resolveSample (decoded.samplePath);
+
+        Sampler::SamplePtr sample;
+        if (resolved.existsAsFile())
+        {
+            torq::String loadErr;
+            sample = Sampler::sharedSample (resolved, loadErr);
+        }
+
+        std::vector<SliceRegion> slices = decoded.slices;
+        bool autoSlicedFromMarkers = false;
+
+        if (slices.empty() && sample != nullptr && ! sample->markers.empty())
+        {
+            const bool hasRegions = std::any_of (sample->markers.begin(), sample->markers.end(),
+                                                 [] (const Marker& m) { return m.isRegion(); });
+            Sampler::Slicing autoMode;
+            autoMode.on = true;
+            autoMode.source = hasRegions ? Sampler::SliceSource::regions : Sampler::SliceSource::markers;
+            autoMode.cutEachOther = true;
+
+            const auto autoSlices = Sampler::findSlices (*sample, {}, autoMode);
+            slices.reserve (autoSlices.size());
+            for (const auto& s : autoSlices)
+                slices.push_back ({ s.name, s.start, s.end, -1 });
+
+            autoSlicedFromMarkers = ! slices.empty();
+        }
+
+        const int baseKey = safeClampInt (decoded.rootKey, 0, 127);
+        std::vector<Sampler::Zone> zones;
+
+        if (! slices.empty())
+        {
+            const size_t limit = std::min<size_t> (slices.size(), static_cast<size_t> (Sampler::maxZones));
+            zones.reserve (limit);
+            int nextAutoKey = baseKey;
+
+            for (size_t i = 0; i < limit; ++i)
+            {
+                const auto& sr = slices[i];
+                int key = -1;
+                if (sr.midiKey >= 0 && sr.midiKey <= 127)
+                {
+                    key = sr.midiKey;
+                }
+                else
+                {
+                    if (nextAutoKey > 127)
+                        break;
+                    key = nextAutoKey++;
+                }
+
+                torq::int64 startFrame = std::max<torq::int64> (0, sr.startFrame);
+                torq::int64 endFrame = sr.endFrame;
+                if (sample != nullptr && sample->getNumFrames() > 0)
+                {
+                    const auto totalFrames = static_cast<torq::int64> (sample->getNumFrames());
+                    startFrame = std::clamp<torq::int64> (startFrame, 0, totalFrames - 1);
+                    if (endFrame >= 0)
+                        endFrame = std::clamp<torq::int64> (endFrame, startFrame + 1, totalFrames);
+                }
+                else if (endFrame >= 0 && endFrame <= startFrame)
+                {
+                    endFrame = -1;
+                }
+
+                Sampler::Zone z;
+                z.sample = sample;
+                z.file = resolved;
+                z.name = sr.name.isNotEmpty() ? sr.name : ("Slice " + torq::String (static_cast<int> (zones.size() + 1)));
+                z.root = key;
+                z.lowKey = key;
+                z.highKey = key;
+                z.lowVelocity = 1;
+                z.highVelocity = 127;
+                z.start = startFrame;
+                z.end = endFrame;
+                z.oneShot = true;
+                z.choke = 1;
+                zones.push_back (std::move (z));
+            }
+        }
+        else if (sample != nullptr || resolved != torq::File())
+        {
+            Sampler::Zone z;
+            z.sample = sample;
+            z.file = resolved;
+            z.name = displayName.isNotEmpty() ? displayName : resolved.getFileNameWithoutExtension();
+            z.root = baseKey;
+            z.lowKey = 0;
+            z.highKey = 127;
+            z.lowVelocity = 1;
+            z.highVelocity = 127;
+            z.start = 0;
+            z.end = -1;
+            z.oneShot = true;
+            z.choke = 0;
+            zones.push_back (std::move (z));
+        }
+
+        const int zoneCount = static_cast<int> (zones.size());
+        if (! zones.empty())
+        {
+            Sampler::Slicing sl;
+            sl.on = ! slices.empty();
+            sl.source = Sampler::SliceSource::regions;
+            sl.cutEachOther = true;
+            sampler.setSlicing (sl);
+            sampler.setZones (std::move (zones));
+        }
+
+        torq::MemoryBlock rawState;
+        sampler.getStateInformation (rawState);
+        std::span<const uint8_t> stateSpan (static_cast<const uint8_t*> (rawState.getData()), rawState.getSize());
+
+        out.mapped = true;
+        out.slotId = slotId;
+        out.displayName = displayName.isNotEmpty() ? displayName : desc->name;
+        if (! slices.empty())
+        {
+            out.note = flName + " mapped to Torqwave Sampler (" + torq::String (zoneCount) + " slices"
+                     + (autoSlicedFromMarkers ? " from sample markers" : "")
+                     + (sample == nullptr && decoded.samplePath.isNotEmpty() ? "; sample not found" : "") + ")";
+        }
+        else if (sample != nullptr)
+        {
+            out.note = flName + " mapped to Torqwave Sampler (single zone, no slice markers)";
+        }
+        else
+        {
+            out.note = flName + " mapped to Torqwave Sampler (empty; load sample manually)";
+        }
+        out.pluginXml = buildSlotXmlWithRawState (*desc, bypassed, slotId, stateSpan);
+        return out;
+    }
+
+    std::optional<MappedPlugin> tryMapSpecializedGenerator (const torq::String& pluginDll,
+                                                            const torq::String& displayName,
+                                                            std::span<const uint8_t> stateBytes,
+                                                            bool bypassed,
+                                                            torq::uint32 slotId,
+                                                            const std::function<torq::File (const torq::String&)>& resolveSample)
+    {
+        const auto dllNorm = normalizePluginName (pluginDll);
+        const auto dispNorm = normalizePluginName (displayName);
+        const auto key = dllNorm.isNotEmpty() ? dllNorm : dispNorm;
+        const auto flName = pluginDll.isNotEmpty() ? pluginDll : displayName;
+
+        if (key == "3xosc")
+            return map3xOsc (displayName, stateBytes, bypassed, slotId);
+
+        if (key == "fpc")
+            return mapFpc (displayName, stateBytes, bypassed, slotId, resolveSample);
+
+        if (key == "slicex" || key == "fruityslicer" || key == "slicer")
+            return mapSlicex (flName, displayName, stateBytes, bypassed, slotId, resolveSample);
+
+        return std::nullopt;
+    }
+}
+
+//==============================================================================
+ThreeXOscParams decode3xOsc (std::span<const uint8_t> stateBytes)
+{
+    ThreeXOscParams out;
+
+    // Format A: explicit magic "3XOS" + u32 version(1) + 3x { i32 shape, i32 coarse, i32 fine, f32 detune, f32 mix, f32 pan } (80 bytes)
+    if (stateBytes.size() >= 80u && std::memcmp (stateBytes.data(), "3XOS", 4) == 0)
+    {
+        ByteReader r (stateBytes);
+        uint32_t version = 0;
+        if (! r.skip (4u) || ! r.readU32 (version) || version != 1u)
+            return {};
+
+        ThreeXOscParams parsed;
+        for (int i = 0; i < 3; ++i)
+        {
+            int32_t shape = 0, coarse = 0, fine = 0;
+            float detune = 0.0f, mix = 0.0f, pan = 0.0f;
+            if (! r.readI32 (shape) || ! r.readI32 (coarse) || ! r.readI32 (fine)
+                || ! r.readF32 (detune) || ! r.readF32 (mix) || ! r.readF32 (pan))
+            {
+                return {};
+            }
+
+            if (shape < 0 || shape > 5 || coarse < -24 || coarse > 24 || fine < -100 || fine > 100
+                || ! std::isfinite (detune) || ! std::isfinite (mix) || ! std::isfinite (pan))
+            {
+                return {};
+            }
+
+            parsed.shapes[i]       = shape;
+            parsed.coarseSemi[i]   = coarse;
+            parsed.fineCents[i]    = fine;
+            parsed.stereoDetune[i] = safeClampFloat (detune, -100.0f, 100.0f, 0.0f);
+            parsed.mixLevel[i]     = safeClampFloat (mix, 0.0f, 1.0f, 0.0f);
+            parsed.pan[i]          = safeClampFloat (pan, -1.0f, 1.0f, 0.0f);
+        }
+
+        parsed.valid = true;
+        return parsed;
+    }
+
+    // Format B: compact int32 block: i32 version(0..32) + 3x { i32 shape, i32 coarse, i32 fine, i32 detuneCents, i32 mixPct, i32 panPct } (76 bytes)
+    if (stateBytes.size() >= 76u)
+    {
+        ByteReader r (stateBytes);
+        int32_t version = 0;
+        if (! r.readI32 (version) || version < 0 || version > 32)
+            return {};
+
+        ThreeXOscParams parsed;
+        for (int i = 0; i < 3; ++i)
+        {
+            int32_t shape = 0, coarse = 0, fine = 0, detune = 0, mixPct = 0, panPct = 0;
+            if (! r.readI32 (shape) || ! r.readI32 (coarse) || ! r.readI32 (fine)
+                || ! r.readI32 (detune) || ! r.readI32 (mixPct) || ! r.readI32 (panPct))
+            {
+                return {};
+            }
+
+            if (shape < 0 || shape > 5 || coarse < -24 || coarse > 24 || fine < -100 || fine > 100
+                || detune < -100 || detune > 100 || mixPct < 0 || mixPct > 100 || panPct < -100 || panPct > 100)
+            {
+                return {};
+            }
+
+            parsed.shapes[i]       = shape;
+            parsed.coarseSemi[i]   = coarse;
+            parsed.fineCents[i]    = fine;
+            parsed.stereoDetune[i] = static_cast<float> (detune);
+            parsed.mixLevel[i]     = static_cast<float> (mixPct) * 0.01f;
+            parsed.pan[i]          = static_cast<float> (panPct) * 0.01f;
+        }
+
+        parsed.valid = true;
+        return parsed;
+    }
+
+    return out;
+}
+
+//==============================================================================
+FpcParams decodeFpc (std::span<const uint8_t> stateBytes)
+{
+    FpcParams out;
+    if (stateBytes.empty())
+        return out;
+
+    // Format A: explicit magic "FPC1" structured binary layout
+    if (stateBytes.size() >= 12u && std::memcmp (stateBytes.data(), "FPC1", 4) == 0)
+    {
+        ByteReader r (stateBytes);
+        uint32_t version = 0, padCount = 0;
+        if (! r.skip (4u) || ! r.readU32 (version) || ! r.readU32 (padCount)
+            || version != 1u || padCount == 0u || padCount > static_cast<uint32_t> (DrumMachine::numPads))
+        {
+            return {};
+        }
+
+        FpcParams parsed;
+        parsed.pads.reserve (padCount);
+
+        for (uint32_t p = 0; p < padCount; ++p)
+        {
+            uint16_t nameLen = 0;
+            std::span<const uint8_t> nameSpan;
+            if (! r.readU16 (nameLen) || nameLen > 256u || ! r.readSpan (nameLen, nameSpan))
+                return {};
+
+            int32_t midiNote = 36, cutGroup = 0, mixerOffset = 0;
+            float gainDb = 0.0f, pan = 0.0f;
+            uint32_t layerCount = 0;
+
+            if (! r.readI32 (midiNote) || ! r.readF32 (gainDb) || ! r.readF32 (pan)
+                || ! r.readI32 (cutGroup) || ! r.readI32 (mixerOffset) || ! r.readU32 (layerCount))
+            {
+                return {};
+            }
+
+            if (midiNote < 0 || midiNote > 127
+                || ! std::isfinite (gainDb) || ! std::isfinite (pan)
+                || cutGroup < 0 || cutGroup > DrumMachine::numChokeGroups
+                || mixerOffset < 0 || mixerOffset > DrumMachine::numAuxBuses
+                || layerCount > static_cast<uint32_t> (DrumMachine::maxLayers))
+            {
+                return {};
+            }
+
+            FpcPad pad;
+            pad.name        = decodeCleanString (nameSpan);
+            pad.midiNote    = midiNote;
+            pad.gainDb      = safeClampFloat (gainDb, -48.0f, 6.0f, 0.0f);
+            pad.pan         = safeClampFloat (pan, -1.0f, 1.0f, 0.0f);
+            pad.cutGroup    = cutGroup;
+            pad.mixerOffset = mixerOffset;
+            pad.layers.reserve (layerCount);
+
+            for (uint32_t li = 0; li < layerCount; ++li)
+            {
+                uint16_t pathLen = 0;
+                std::span<const uint8_t> pathSpan;
+                if (! r.readU16 (pathLen) || pathLen > 1024u || ! r.readSpan (pathLen, pathSpan))
+                    return {};
+
+                int32_t lowVel = 1, highVel = 127;
+                float layerGainDb = 0.0f, layerPan = 0.0f;
+                if (! r.readI32 (lowVel) || ! r.readI32 (highVel)
+                    || ! r.readF32 (layerGainDb) || ! r.readF32 (layerPan))
+                {
+                    return {};
+                }
+
+                if (lowVel < 1 || lowVel > 127 || highVel < lowVel || highVel > 127
+                    || ! std::isfinite (layerGainDb) || ! std::isfinite (layerPan))
+                {
+                    return {};
+                }
+
+                FpcLayer layer;
+                layer.samplePath = decodeCleanString (pathSpan);
+                layer.lowVel     = lowVel;
+                layer.highVel    = highVel;
+                layer.gainDb     = safeClampFloat (layerGainDb, -48.0f, 6.0f, 0.0f);
+                layer.pan        = safeClampFloat (layerPan, -1.0f, 1.0f, 0.0f);
+                pad.layers.push_back (std::move (layer));
+            }
+
+            parsed.pads.push_back (std::move (pad));
+        }
+
+        parsed.valid = true;
+        return parsed;
+    }
+
+    // Format B: safe bounded embedded audio-path scan fallback for opaque FPC state blobs
+    const auto paths = extractEmbeddedAudioPaths (stateBytes, 32u);
+    if (! paths.empty())
+    {
+        out.pads.reserve (paths.size());
+        for (size_t i = 0; i < paths.size(); ++i)
+        {
+            FpcPad pad;
+            pad.name = stemOfPath (paths[i]);
+            pad.midiNote = safeClampInt (36 + static_cast<int> (i), 0, 127);
+            pad.layers.push_back ({ paths[i], 1, 127, 0.0f, 0.0f });
+            out.pads.push_back (std::move (pad));
+        }
+        out.valid = true;
+    }
+
+    return out;
+}
+
+//==============================================================================
+SlicexParams decodeSlicex (std::span<const uint8_t> stateBytes)
+{
+    SlicexParams out;
+    if (stateBytes.empty())
+        return out;
+
+    // Format A: explicit magic "SLX1" structured binary layout
+    if (stateBytes.size() >= 18u && std::memcmp (stateBytes.data(), "SLX1", 4) == 0)
+    {
+        ByteReader r (stateBytes);
+        uint32_t version = 0;
+        int32_t rootKey = 60;
+        uint16_t pathLen = 0;
+        std::span<const uint8_t> pathSpan;
+        uint32_t sliceCount = 0;
+
+        if (! r.skip (4u) || ! r.readU32 (version) || ! r.readI32 (rootKey)
+            || ! r.readU16 (pathLen) || pathLen > 1024u || ! r.readSpan (pathLen, pathSpan)
+            || ! r.readU32 (sliceCount)
+            || version != 1u || rootKey < 0 || rootKey > 127
+            || sliceCount > static_cast<uint32_t> (Sampler::maxZones))
+        {
+            return {};
+        }
+
+        SlicexParams parsed;
+        parsed.rootKey    = rootKey;
+        parsed.samplePath = decodeCleanString (pathSpan);
+        parsed.slices.reserve (sliceCount);
+
+        for (uint32_t s = 0; s < sliceCount; ++s)
+        {
+            uint16_t nameLen = 0;
+            std::span<const uint8_t> nameSpan;
+            int64_t startFrame = 0, endFrame = -1;
+            int32_t midiKey = -1;
+
+            if (! r.readU16 (nameLen) || nameLen > 256u || ! r.readSpan (nameLen, nameSpan)
+                || ! r.readI64 (startFrame) || ! r.readI64 (endFrame) || ! r.readI32 (midiKey))
+            {
+                return {};
+            }
+
+            if (startFrame < 0 || (endFrame != -1 && endFrame < startFrame)
+                || (midiKey != -1 && (midiKey < 0 || midiKey > 127)))
+            {
+                return {};
+            }
+
+            SliceRegion sr;
+            sr.name       = decodeCleanString (nameSpan);
+            sr.startFrame = startFrame;
+            sr.endFrame   = endFrame;
+            sr.midiKey    = midiKey;
+            parsed.slices.push_back (std::move (sr));
+        }
+
+        parsed.valid = true;
+        return parsed;
+    }
+
+    // Format B: safe bounded embedded audio-path scan fallback for opaque Slicex / Slicer blobs
+    const auto paths = extractEmbeddedAudioPaths (stateBytes, 1u);
+    if (! paths.empty())
+    {
+        out.samplePath = paths.front();
+        out.rootKey = 60;
+        out.valid = true;
+    }
+
+    return out;
 }
 
 //==============================================================================
@@ -2292,6 +3035,9 @@ MappedPlugin mapSlot (const torq::String& pluginDll,
 
     if (pluginDll.isEmpty() && displayName.isEmpty())
         return {};
+
+    if (auto specialized = tryMapSpecializedGenerator (pluginDll, displayName, stateBytes, bypassed, assignedId, resolveSample))
+        return std::move (*specialized);
 
     torq::uint32 localNext = assignedId;
     auto list = mapStockEffect (pluginDll, displayName, stateBytes, bypassed, localNext, resolveSample);
