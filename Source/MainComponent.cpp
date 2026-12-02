@@ -17504,6 +17504,13 @@ torq::Component* MainComponent::getPanel (const torq::String& id)
                 if (sequencePreview != nullptr)
                     sequencePreview->refreshTarget();
             }
+
+            if (auto it = madePanels.find (Panels::pianoRoll); it != madePanels.end())
+                if (auto* pr = dynamic_cast<NoteEditor*> (it->second.get()))
+                    pr->refresh();
+            if (auto it = madePanels.find (Panels::score); it != madePanels.end())
+                if (auto* sc = dynamic_cast<NoteEditor*> (it->second.get()))
+                    sc->refresh();
         };
         panel->onOpenTrackInstrument = [this] (torq::uint32 trackId)
         {
@@ -17668,7 +17675,28 @@ torq::Component* MainComponent::getPanel (const torq::String& id)
             auto& p = engine.getPlayer();
             return multitrackMode && p.isPlaying() ? std::optional<torq::int64> (p.getHeardFrame()) : std::nullopt;
         };
-        panel->readClip = [this]() -> std::optional<NoteEditor::Shown>
+        // Resolves which instrument track to show/edit when a linked PAT clip is selected in Multitrack.
+        const auto resolvePatternTrack = [this] (const SessionState& state, const SessionPattern& pat) -> torq::uint32
+        {
+            if (auto it = madePanels.find (Panels::patternEditor); it != madePanels.end())
+                if (auto* pe = dynamic_cast<PatternEditorView*> (it->second.get()))
+                    if (const auto chId = pe->getSelectedChannelTrackId(); chId != 0)
+                        if (const auto* tr = state.findTrack (chId); tr != nullptr && tr->takesNoteClips())
+                            return chId;
+
+            for (const auto& ch : pat.channels)
+                if (! ch.notes.empty() || ! ch.lanes.empty())
+                    if (const auto* tr = state.findTrack (ch.trackId); tr != nullptr && tr->takesNoteClips())
+                        return ch.trackId;
+
+            for (const auto& tr : state.tracks)
+                if (tr.takesNoteClips())
+                    return tr.id;
+
+            return 0u;
+        };
+
+        panel->readClip = [this, resolvePatternTrack]() -> std::optional<NoteEditor::Shown>
         {
             if (! multitrackMode)
                 return std::nullopt;
@@ -17681,6 +17709,57 @@ torq::Component* MainComponent::getPanel (const torq::String& id)
 
             const auto& track = state->tracks[(size_t) where->first];
             const auto& clip = track.noteClips[(size_t) where->second];
+
+            // Linked PAT clip on a Pattern Track: show the active pattern channel's real notes,
+            // with sibling channels in the same pattern as ghost notes!
+            if (clip.isPattern())
+            {
+                const auto* pat = state->findPattern (clip.patternId);
+                if (pat == nullptr)
+                    return std::nullopt;
+
+                const auto chTrackId = resolvePatternTrack (*state, *pat);
+                const auto* chTrack = state->findTrack (chTrackId);
+                if (chTrack == nullptr)
+                    return std::nullopt;
+
+                const auto map = state->tempoMap();
+                const auto patLen = pat->lengthFrames (map);
+                const auto* ch = pat->findChannel (chTrackId);
+
+                NoteClip synthetic = clip;
+                synthetic.position = clip.position;
+                synthetic.offset = 0;
+                synthetic.length = patLen;
+                synthetic.loopLength = patLen;
+                synthetic.notes = ch != nullptr ? ch->notes : std::vector<ClipNote> {};
+                synthetic.lanes = ch != nullptr ? ch->lanes : std::vector<ControllerLane> {};
+                synthetic.channel = ch != nullptr ? ch->channel : 1;
+
+                NoteEditor::Shown shown;
+                shown.clip = std::move (synthetic);
+                shown.sampleRate = state->sampleRate;
+                shown.beatSeconds = 60.0 / torq::jmax (1.0, map.tempoAt (clip.position));
+                shown.trackName = pat->name + " : " + chTrack->name;
+                shown.hasInstrument = engine.getTrackEffects().getInstrument (chTrackId) != nullptr;
+                shown.drums = chTrack->drumGrid;
+                shown.drumMap = chTrack->drumSounds();
+
+                if (chTrack->drumMap.empty())
+                    if (const auto* drums = dynamic_cast<BuiltInEffects::BasicDrumsProcessor*> (engine.getTrackEffects().getInstrument (chTrackId)))
+                        shown.drumMap = drums->drumSounds();
+
+                shown.beatsPerBar = map.beatsPerBarAt (clip.position);
+                shown.key = state->musicalKey;
+
+                for (const auto& other : pat->channels)
+                    if (other.trackId != chTrackId && ! other.muted)
+                        for (const auto& gn : other.notes)
+                            shown.ghostNotes.push_back (gn);
+
+                return shown;
+            }
+
             NoteEditor::Shown shown;
             shown.clip = clip;
             shown.sampleRate = state->sampleRate;
@@ -17723,13 +17802,30 @@ torq::Component* MainComponent::getPanel (const torq::String& id)
 
             return shown;
         };
-        // The drum grid and its map belong to the clip's track.
-        const auto changeTrack = [this] (const torq::String& description, std::function<void (SessionTrack&)> change)
+        // The drum grid and its map belong to the clip's track (or resolved pattern channel track).
+        const auto changeTrack = [this, resolvePatternTrack] (const torq::String& description, std::function<void (SessionTrack&)> change)
         {
             auto next = *engine.session.getState();
 
             if (const auto where = next.findNoteClip (multitrack.getSelectedNoteClip()); where.has_value() && multitrackMode)
             {
+                const auto& nc = next.tracks[(size_t) where->first].noteClips[(size_t) where->second];
+                if (nc.isPattern())
+                {
+                    if (const auto* pat = next.findPattern (nc.patternId))
+                    {
+                        const auto chTrackId = resolvePatternTrack (next, *pat);
+                        for (auto& t : next.tracks)
+                            if (t.id == chTrackId)
+                            {
+                                change (t);
+                                engine.session.apply (std::move (next), description);
+                                return;
+                            }
+                    }
+                    return;
+                }
+
                 change (next.tracks[(size_t) where->first]);
                 engine.session.apply (std::move (next), description);
             }
@@ -17742,14 +17838,25 @@ torq::Component* MainComponent::getPanel (const torq::String& id)
         {
             changeTrack (description, [map] (SessionTrack& t) { t.drumMap = map; });
         };
-        panel->apply = [this] (const NoteClip& clip, const torq::String& description)
+        panel->apply = [this, resolvePatternTrack] (const NoteClip& clip, const torq::String& description)
         {
             auto next = *engine.session.getState();
+
+            if (clip.isPattern())
+            {
+                if (const auto* pat = next.findPattern (clip.patternId))
+                {
+                    const auto chTrackId = resolvePatternTrack (next, *pat);
+                    if (chTrackId != 0 && SessionEdits::setPatternChannelNotes (next, pat->id, chTrackId, clip.notes, clip.lanes))
+                        engine.session.apply (std::move (next), description.isNotEmpty() ? description : "Edit Pattern Notes");
+                }
+                return;
+            }
 
             if (SessionEdits::replaceNoteClip (next, clip.id, clip))
                 engine.session.apply (std::move (next), description);
         };
-        panel->audition = [this] (int pitch, float velocity)
+        panel->audition = [this, resolvePatternTrack] (int pitch, float velocity)
         {
             auto& live = engine.getLiveMidi();
 
@@ -17760,16 +17867,29 @@ torq::Component* MainComponent::getPanel (const torq::String& id)
                 return;
             }
 
-            // The clip's own instrument (or the selected instrument track if no clip is selected).
+            // The clip's own instrument (or resolved pattern channel instrument, or selected instrument track).
             const auto state = engine.session.getState();
 
             if (multitrackMode)
             {
                 torq::uint32 targetTrack = 0;
                 if (const auto where = state->findNoteClip (multitrack.getSelectedNoteClip()); where.has_value())
-                    targetTrack = state->tracks[(size_t) where->first].id;
+                {
+                    const auto& nc = state->tracks[(size_t) where->first].noteClips[(size_t) where->second];
+                    if (nc.isPattern())
+                    {
+                        if (const auto* pat = state->findPattern (nc.patternId))
+                            targetTrack = resolvePatternTrack (*state, *pat);
+                    }
+                    else
+                    {
+                        targetTrack = state->tracks[(size_t) where->first].id;
+                    }
+                }
                 else if (const auto* tr = state->findTrack (multitrack.getSelectedTrackId()); tr != nullptr && tr->isInstrument)
+                {
                     targetTrack = tr->id;
+                }
 
                 if (targetTrack != 0)
                 {

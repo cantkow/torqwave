@@ -29,6 +29,9 @@ public:
     /** The note clip shown, or 0. */
     torq::uint32 getShownNoteClip() const noexcept  { return shownNoteClip; }
 
+    /** The summary line text (notes/lanes or pattern channel summary). */
+    torq::String getInfoText() const                { return info.getText(); }
+
     /** Applies what a field holds now, as Return does. */
     void apply (Field);
 
