@@ -3,6 +3,7 @@
 
 #include "../Source/AudioEngine.h"
 #include "../Source/AudioFileIO.h"
+#include "../Source/FlpEffectMap.h"
 #include "../Source/FlpImport.h"
 #include "../Source/Sampler.h"
 #include "../Source/TrackColours.h"
@@ -272,6 +273,98 @@ namespace
             pushU32 (buf, static_cast<uint32_t> (value));
         }
 
+        static void appendEditEvent (std::vector<uint8_t>& buf, uint32_t position, uint32_t targetId, int32_t value)
+        {
+            pushU32 (buf, position);
+            pushU32 (buf, targetId);
+            pushU32 (buf, static_cast<uint32_t> (value));
+        }
+
+        struct RawAutoPt
+        {
+            double deltaBeats = 0.0;
+            double value = 0.0;
+            float tension = 0.0f;
+            uint32_t mode = 0;
+        };
+
+        void writeAutomationClip (float minVal, float maxVal, const std::vector<RawAutoPt>& pts)
+        {
+            std::vector<uint8_t> buf;
+            pushU32 (buf, 1u); // version
+            pushU32 (buf, 0u); // flags
+            pushF32 (buf, minVal);
+            pushF32 (buf, maxVal);
+            pushU32 (buf, static_cast<uint32_t> (pts.size()));
+            for (const auto& p : pts)
+            {
+                pushF64 (buf, p.deltaBeats);
+                pushF64 (buf, p.value);
+                pushF32 (buf, p.tension);
+                pushU32 (buf, p.mode);
+            }
+            writeData (223, buf);
+        }
+
+        void writeAutomationLink (uint16_t autoChannelIndex, uint16_t paramId, uint16_t targetId)
+        {
+            std::vector<uint8_t> buf;
+            pushU16 (buf, 0u);
+            pushU16 (buf, autoChannelIndex);
+            pushU16 (buf, paramId);
+            pushU16 (buf, targetId);
+            // Pad to 20 bytes like FL Studio's RemoteCtrl record
+            for (int i = 0; i < 12; ++i)
+                buf.push_back (0);
+            writeData (227, buf);
+        }
+
+        void writeFxSlotHeader (uint16_t insertIdx, uint16_t slotIdx, bool enabled)
+        {
+            std::vector<uint8_t> buf;
+            pushU16 (buf, insertIdx);
+            pushU16 (buf, slotIdx);
+            buf.push_back (enabled ? 1u : 0u);
+            writeData (212, buf);
+        }
+
+        static std::vector<uint8_t> makeWrapperBlob (uint32_t formatCode,
+                                                     const std::string& pluginName,
+                                                     const std::string& vendor,
+                                                     const std::string& filePath,
+                                                     uint32_t idTag,
+                                                     const std::vector<uint8_t>& idBytes,
+                                                     const std::vector<uint8_t>& rawState)
+        {
+            std::vector<uint8_t> blob;
+            pushU32 (blob, 1u); // wrapper version
+
+            auto addTlv = [&] (uint32_t tag, const std::vector<uint8_t>& payload)
+            {
+                pushU32 (blob, tag);
+                pushU64 (blob, static_cast<uint64_t> (payload.size()));
+                blob.insert (blob.end(), payload.begin(), payload.end());
+            };
+
+            if (formatCode != 0)
+            {
+                std::vector<uint8_t> fmt;
+                pushU32 (fmt, formatCode);
+                addTlv (30u, fmt);
+            }
+            if (! idBytes.empty())
+                addTlv (idTag, idBytes);
+            if (! pluginName.empty())
+                addTlv (53u, std::vector<uint8_t> (pluginName.begin(), pluginName.end()));
+            if (! filePath.empty())
+                addTlv (54u, std::vector<uint8_t> (filePath.begin(), filePath.end()));
+            if (! vendor.empty())
+                addTlv (55u, std::vector<uint8_t> (vendor.begin(), vendor.end()));
+            if (! rawState.empty())
+                addTlv (1u, rawState);
+            return blob;
+        }
+
         std::vector<uint8_t> build() const
         {
             std::vector<uint8_t> out;
@@ -304,6 +397,26 @@ namespace
             v.push_back (static_cast<uint8_t> ((x >> 8) & 0xFFu));
             v.push_back (static_cast<uint8_t> ((x >> 16) & 0xFFu));
             v.push_back (static_cast<uint8_t> ((x >> 24) & 0xFFu));
+        }
+
+        static void pushU64 (std::vector<uint8_t>& v, uint64_t x)
+        {
+            for (int i = 0; i < 8; ++i)
+                v.push_back (static_cast<uint8_t> ((x >> (i * 8)) & 0xFFu));
+        }
+
+        static void pushF32 (std::vector<uint8_t>& v, float f)
+        {
+            uint32_t u = 0;
+            std::memcpy (&u, &f, sizeof (float));
+            pushU32 (v, u);
+        }
+
+        static void pushF64 (std::vector<uint8_t>& v, double d)
+        {
+            uint64_t u = 0;
+            std::memcpy (&u, &d, sizeof (double));
+            pushU64 (v, u);
         }
 
         static void pushVlq (std::vector<uint8_t>& v, size_t n)
@@ -879,6 +992,602 @@ namespace
         }
         check (allSafe, "All byte-by-byte prefix truncations parse and build without error or crash");
     }
+
+    //==========================================================================
+    // Test 6 (Phase 2): Automation Clip parsing & curve baking (linear, hold,
+    //         single-curve tension < 0.5% error, trimmed/repeated placements) + bar-quantized tempo
+
+    void testAutomationClipsAndTempoQuantization (AudioEngine& engine)
+    {
+        FlpBuilder b (0, 5, 96, true);
+        b.writeAsciiString (199, "21.2.0");
+        b.writeU32 (156, 120000); // 120 BPM (1 beat = 24000 frames, 1 bar = 96000 frames at 48 kHz)
+        b.writeU8 (17, 4);
+        b.writeU8 (18, 4);
+
+        // Channel 0: Sampler routed to Insert 1 (1:1 collapse)
+        b.writeU16 (64, 0);
+        b.writeU8 (21, 0);
+        b.writeText (203, "Lead");
+        b.writeU16 (97, 1);
+
+        // Channel 1: Automation Clip -> Insert 1 Pan (linear 0.0 -> 1.0 over 2 beats, then hold at 0.25 for 2 beats)
+        b.writeU16 (64, 1);
+        b.writeU8 (21, 5);
+        b.writeText (203, "PanAuto");
+        b.writeAutomationClip (0.0f, 1.0f, {
+            { 0.0, 0.0, 0.0f, 0u }, // linear singleCurve
+            { 2.0, 1.0, 0.0f, 2u }, // hold mode for [2..4] beats
+            { 2.0, 0.25, 0.0f, 0u }
+        });
+        // Link channel 1 -> Insert 1 Pan (targetId = 0x4000 | (1 << 6), paramId = 0x00C1)
+        b.writeAutomationLink (1u, 0x00C1u, static_cast<uint16_t> (0x4000u | (1u << 6)));
+
+        // Channel 2: Automation Clip -> Insert 1 Volume (curved singleCurve tension +0.6, range [0.2, 0.8])
+        b.writeU16 (64, 2);
+        b.writeU8 (21, 5);
+        b.writeText (203, "VolCurve");
+        b.writeAutomationClip (0.2f, 0.8f, {
+            { 0.0, 0.0, 0.6f, 0u }, // curved singleCurve tension +0.6 over 4 beats
+            { 4.0, 1.0, 0.0f, 0u }
+        });
+        b.writeAutomationLink (2u, 0x00C0u, static_cast<uint16_t> (0x4000u | (1u << 6)));
+
+        // Channel 3: Tempo Automation Clip (120 BPM at bar 0 -> 140 BPM at bar 2, linear)
+        // FL tempo normalized: (120 - 10) / 512 = 0.21484375, (140 - 10) / 512 = 0.25390625
+        b.writeU16 (64, 3);
+        b.writeU8 (21, 5);
+        b.writeText (203, "TempoRamp");
+        b.writeAutomationClip (0.0f, 1.0f, {
+            { 0.0, (120.0 - 10.0) / 512.0, 0.0f, 0u },
+            { 8.0, (140.0 - 10.0) / 512.0, 0.0f, 0u }
+        });
+        b.writeAutomationLink (3u, 5u, 0x8000u); // Global Tempo
+
+        // Playlist placements:
+        // - PanAuto placed at tick 0 (len 384 = 4 beats, offset 0), repeated trimmed at tick 768 (offset 1.0 beat, len 96 = 1 beat),
+        //   plus a MUTED placement at tick 1152 that must be ignored!
+        // - VolCurve placed at tick 0 (len 384 = 4 beats)
+        // - TempoRamp placed at tick 0 (len 768 = 8 beats = 2 bars)
+        {
+            std::vector<uint8_t> items;
+            FlpBuilder::appendPlaylistAudioItem (items, 0u,    1u, 384u, 499u, 0u,      -1.0f, -1.0f);
+            FlpBuilder::appendPlaylistAudioItem (items, 768u,  1u, 96u,  499u, 0u,       1.0f, -1.0f); // trimmed start at beat 1.0
+            FlpBuilder::appendPlaylistAudioItem (items, 1152u, 1u, 192u, 499u, 0x2000u, -1.0f, -1.0f); // muted -> skipped!
+            FlpBuilder::appendPlaylistAudioItem (items, 0u,    2u, 384u, 498u, 0u,      -1.0f, -1.0f);
+            FlpBuilder::appendPlaylistAudioItem (items, 0u,    3u, 768u, 497u, 0u,      -1.0f, -1.0f);
+            b.writeData (233, items);
+        }
+
+        const auto bytes = b.build();
+        const auto parsed = FlpImport::parseBuffer (bytes);
+        check (parsed.ok(), "Phase 2 automation FLP parses cleanly");
+        check (parsed.project.automationClips.size() == 3, "Parsed 3 automation clips from event 223");
+        check (parsed.project.automationLinks.size() == 3, "Parsed 3 automation links from event 227");
+
+        FlpImport::Options opts;
+        opts.sampleRate = 48000.0;
+        const auto res = FlpImport::buildSession (parsed.project, torq::File(), engine.formatManager, opts);
+        check (res.ok(), "Phase 2 automation session builds cleanly");
+        check (res.report.automationClipsBaked == 3, "All 3 automation clips baked (pan, volume, tempo)");
+
+        // Verify Tempo Automation bar quantization + honest warning
+        check (std::abs (res.loaded.state.tempo - 120.0) < 0.2, "Tempo at bar 0 is 120 BPM");
+        check (res.loaded.state.tempoChanges.size() >= 2, "Tempo automation produced bar-quantized tempoChanges at bar 1 and bar 2");
+        if (res.loaded.state.tempoChanges.size() >= 2)
+        {
+            check (res.loaded.state.tempoChanges[0].bar == 1
+                       && std::abs (res.loaded.state.tempoChanges[0].tempo - 130.0) < 0.5,
+                   "Tempo at bar 1 quantized cleanly to ~130 BPM");
+            check (res.loaded.state.tempoChanges[1].bar == 2
+                       && std::abs (res.loaded.state.tempoChanges[1].tempo - 140.0) < 0.5,
+                   "Tempo at bar 2 quantized cleanly to ~140 BPM");
+        }
+
+        bool hasTempoWarn = false;
+        for (const auto& w : res.report.warnings)
+            if (w.containsIgnoreCase ("Tempo automation") && w.containsIgnoreCase ("bar"))
+                hasTempoWarn = true;
+        check (hasTempoWarn, "Report::warnings notes sub-bar tempo ramps were quantized to bar boundaries");
+
+        // Verify Lead track envelopes + AutomationMode::read
+        const SessionTrack* lead = nullptr;
+        for (const auto& t : res.loaded.state.tracks)
+            if (t.name == "Lead")
+                lead = &t;
+        check (lead != nullptr, "Lead track found");
+
+        if (lead != nullptr)
+        {
+            check (lead->automationMode == AutomationMode::read, "Automated track has AutomationMode::read");
+            check (! lead->panEnvelope.isEmpty(), "Pan automation baked onto Lead panEnvelope");
+            check (! lead->volumeEnvelope.isEmpty(), "Curved volume automation baked onto Lead volumeEnvelope");
+
+            const auto tm = res.loaded.state.tempoMap();
+            const torq::int64 fBeat0 = tm.frameAtBeatPosition (0.0);
+            const torq::int64 fBeat1 = tm.frameAtBeatPosition (1.0);
+            const torq::int64 fBeat2 = tm.frameAtBeatPosition (2.0);
+            const torq::int64 fBeat3 = tm.frameAtBeatPosition (3.0);
+            const torq::int64 fBeat4 = tm.frameAtBeatPosition (4.0);
+            const torq::int64 fBeat8 = tm.frameAtBeatPosition (8.0);
+            const torq::int64 fBeat9 = tm.frameAtBeatPosition (9.0);
+
+            // Linear span [0..2 beats]: -1.0 -> 0.0 -> +1.0
+            check (std::abs (lead->panEnvelope.valueAt (fBeat0) - (-1.0f)) < 0.02f, "Pan at beat 0 is -1.0");
+            check (std::abs (lead->panEnvelope.valueAt (fBeat1) - 0.0f) < 0.02f, "Pan at beat 1 (linear mid) is 0.0");
+            check (std::abs (lead->panEnvelope.valueAt (fBeat2) - 1.0f) < 0.02f, "Pan at beat 2 is +1.0");
+
+            // Hold span [2..4 beats]: stays +1.0 at beat 3, jumps to -0.5 (raw 0.25) at beat 4
+            check (std::abs (lead->panEnvelope.valueAt (fBeat3) - 1.0f) < 0.02f, "Hold segment stays flat at +1.0 through beat 3");
+            check (std::abs (lead->panEnvelope.valueAt (fBeat4) - (-0.5f)) < 0.02f, "Hold segment steps to -0.5 at beat 4");
+
+            // Trimmed/repeated placement at beat 8 (offset 1.0 beat, len 1 beat -> pan 0.0 -> +1.0)
+            check (std::abs (lead->panEnvelope.valueAt (fBeat8) - 0.0f) < 0.03f, "Trimmed repeated placement starts at offset beat 1 value (0.0)");
+            check (std::abs (lead->panEnvelope.valueAt (fBeat9) - 1.0f) < 0.03f, "Trimmed repeated placement reaches +1.0 at beat 9");
+
+            // Linear + hold + trimmed placement should stay sparse (not densely oversampled)
+            check (lead->panEnvelope.points.size() <= 12u, "Linear/hold automation stays sparse (" + torq::String (static_cast<int> (lead->panEnvelope.points.size())) + " pts)");
+
+            // Muted placement at beat 12 must not add points past beat 9
+            check (lead->panEnvelope.points.back().frame <= fBeat9 + 2, "Muted automation clip placement was ignored");
+
+            // Curved single-curve tension (+0.6) accuracy check (< 0.5% of 72 dB span = 0.36 dB across 20 test samples)
+            check (lead->volumeEnvelope.points.size() > 4u, "Curved single-curve tension adaptively subdivided");
+            double maxRelErr = 0.0;
+            for (int k = 0; k <= 20; ++k)
+            {
+                const double u = static_cast<double> (k) / 20.0;
+                const torq::int64 f = tm.frameAtBeatPosition (u * 4.0);
+                const float bakedDb = lead->volumeEnvelope.valueAt (f);
+
+                const double curveY = FlpImport::evaluateAutomationCurve (u, 0.0, 1.0, 0.6f, 0u);
+                const double ranged = 0.2 + curveY * (0.8 - 0.2);
+                const double ratio = (ranged * 16000.0) / 12800.0;
+                const double expectedDb = std::clamp (20.0 * std::log10 (std::max (std::pow (ratio, 2.9), 1.0e-6)), -60.0, 12.0);
+                const double relErr = std::abs (static_cast<double> (bakedDb) - expectedDb) / 72.0;
+                maxRelErr = std::max (maxRelErr, relErr);
+            }
+            check (maxRelErr < 0.005, "Curved single-curve tension envelope stays within < 0.5% error (max=" + torq::String (maxRelErr * 100.0, 3) + "%)");
+        }
+    }
+
+    //==========================================================================
+    // Test 7 (Phase 2): Pattern Edit Events -> PatternChannel::lanes (CC 1 Mod Wheel + Pitch Bend)
+
+    void testPatternEditEventsToControllerLanes (AudioEngine& engine)
+    {
+        FlpBuilder b (0, 1, 96, true);
+        b.writeAsciiString (199, "21.2.0");
+        b.writeU32 (156, 120000);
+        b.writeU8 (17, 4);
+        b.writeU8 (18, 4);
+
+        b.writeU16 (64, 0);
+        b.writeU8 (21, 0);
+        b.writeText (203, "SynthLead");
+
+        b.writeU16 (65, 1);
+        b.writeText (193, "ModPattern");
+        {
+            std::vector<uint8_t> notes;
+            FlpBuilder::appendNoteRecord (notes, 0u, 0u, 0u, 384u, 60u);
+            b.writeData (224, notes);
+        }
+        {
+            std::vector<uint8_t> ee;
+            // Channel 0, CC 1 (Mod Wheel: targetId = (0 << 16) | (0x1000 + 1))
+            FlpBuilder::appendEditEvent (ee, 0u,   0x00001001u, 0);
+            FlpBuilder::appendEditEvent (ee, 96u,  0x00001001u, 64);
+            FlpBuilder::appendEditEvent (ee, 192u, 0x00001001u, 127);
+            // Channel 0, Pitch Bend (targetId = (0 << 16) | 0x1080)
+            FlpBuilder::appendEditEvent (ee, 0u,   0x00001080u, 8192);
+            FlpBuilder::appendEditEvent (ee, 96u,  0x00001080u, 16383);
+            FlpBuilder::appendEditEvent (ee, 192u, 0x00001080u, 0);
+            b.writeData (225, ee);
+        }
+
+        const auto parsed = FlpImport::parseBuffer (b.build());
+        check (parsed.ok(), "Pattern edit events FLP parses cleanly");
+        const auto res = FlpImport::buildSession (parsed.project, torq::File(), engine.formatManager, { 48000.0, {}, {} });
+        check (res.ok(), "Pattern edit events session builds cleanly");
+        check (res.report.editEventLanes == 2, "Report::editEventLanes counts 2 lanes (CC 1 + Pitch Bend)");
+
+        torq::uint32 synthTrackId = 0;
+        for (const auto& t : res.loaded.state.tracks)
+            if (t.name == "SynthLead")
+                synthTrackId = t.id;
+
+        check (! res.loaded.state.patterns.empty() && synthTrackId != 0, "Pattern and SynthLead track created");
+        if (! res.loaded.state.patterns.empty() && synthTrackId != 0)
+        {
+            const auto* pCh = res.loaded.state.patterns[0].findChannel (synthTrackId);
+            check (pCh != nullptr && pCh->lanes.size() == 2, "PatternChannel has 2 ControllerLanes");
+            if (pCh != nullptr)
+            {
+                const ControllerLane* cc1 = nullptr;
+                const ControllerLane* pb = nullptr;
+                for (const auto& l : pCh->lanes)
+                {
+                    if (l.controller == 1) cc1 = &l;
+                    if (l.controller == ControllerLane::pitchBend) pb = &l;
+                }
+                check (cc1 != nullptr && cc1->envelope.points.size() == 3, "CC 1 Mod Wheel lane has 3 points");
+                if (cc1 != nullptr && cc1->envelope.points.size() == 3)
+                {
+                    check (std::abs (cc1->envelope.points[0].value - 0.0f) < 0.01f
+                               && std::abs (cc1->envelope.points[1].value - (64.0f / 127.0f)) < 0.02f
+                               && std::abs (cc1->envelope.points[2].value - 1.0f) < 0.01f
+                               && cc1->envelope.points[1].frame == 24000,
+                           "CC 1 Mod Wheel points have accurate frames and normalized values");
+                }
+                check (pb != nullptr && pb->envelope.points.size() == 3, "Pitch Bend lane has 3 points");
+                if (pb != nullptr && pb->envelope.points.size() == 3)
+                {
+                    check (std::abs (pb->envelope.points[0].value - 0.5f) < 0.01f
+                               && std::abs (pb->envelope.points[1].value - 1.0f) < 0.01f
+                               && std::abs (pb->envelope.points[2].value - 0.0f) < 0.01f,
+                           "Pitch Bend lane maps center (0.5), max (1.0), and min (0.0) accurately");
+                }
+            }
+        }
+    }
+
+    //==========================================================================
+    // Test 8 (Phase 2): Mixer Insert FX slot mapping (all core stock FX + unmapped warning)
+    //         + 0%-level sidechain wiring + AudioEngine::loadTrackEffects round-trip
+
+    void testMixerFxMappingAndSidechains (AudioEngine& engine)
+    {
+        FlpBuilder b (0, 4, 96, true);
+        b.writeAsciiString (199, "21.2.0");
+        b.writeU32 (156, 128000);
+        b.writeU8 (17, 4);
+        b.writeU8 (18, 4);
+
+        // Ch 0: Kick -> Insert 1 (1:1)
+        b.writeU16 (64, 0); b.writeU8 (21, 0); b.writeText (203, "Kick"); b.writeU16 (97, 1);
+        // Ch 1: Bass -> Insert 2 (1:1, receives 0% sidechain from Insert 1)
+        b.writeU16 (64, 1); b.writeU8 (21, 0); b.writeText (203, "Bass"); b.writeU16 (97, 2);
+        // Ch 2 & Ch 3: Synth A & Synth B -> Insert 3 (shared Bus!)
+        b.writeU16 (64, 2); b.writeU8 (21, 0); b.writeText (203, "SynthA"); b.writeU16 (97, 3);
+        b.writeU16 (64, 3); b.writeU8 (21, 0); b.writeText (203, "SynthB"); b.writeU16 (97, 3);
+
+        // Insert 0 (Master): Fruity Limiter
+        b.writeText (204, "Master");
+        b.writeText (201, "Fruity Limiter");
+        b.writeText (203, "Master Limiter");
+
+        // Insert 1 (Kick 1:1): Parametric EQ 2 + Fast Dist (bypassed!)
+        b.writeText (204, "KickIns");
+        b.writeText (201, "Fruity parametric EQ 2");
+        b.writeText (203, "Kick EQ");
+        b.writeText (201, "Fruity Fast Dist");
+        b.writeText (203, "Kick Grit");
+        b.writeU8 (0, 0); // bypassed!
+
+        // Insert 2 (Bass 1:1): Compressor (takesSidechain!) + Gross Beat (VolumeShaper)
+        b.writeText (204, "BassIns");
+        b.writeText (201, "Fruity Compressor");
+        b.writeText (203, "Bass Comp");
+        b.writeText (201, "Gross Beat");
+        b.writeText (203, "Bass Pump");
+
+        // Insert 3 (Shared Bus): Reverb 2, Delay 3, Chorus, Flanger, Phaser, plus unmapped Patcher
+        b.writeText (204, "SynthBus");
+        b.writeText (201, "Fruity Reeverb 2");
+        b.writeText (201, "Fruity delay 3");
+        b.writeText (201, "Fruity Chorus");
+        b.writeText (201, "Fruity Flanger");
+        b.writeText (201, "Fruity Phaser");
+        b.writeText (201, "Patcher");
+        b.writeText (203, "Custom Patcher");
+
+        // Mixer routing: Insert 1 -> Insert 2 at 0% (sidechain!), Insert 1 -> Insert 3 at 0% (no sidechain-capable slot -> warning)
+        {
+            std::vector<uint8_t> mp;
+            FlpBuilder::appendMixerParam (mp, 0xC4u, 1, 0, 12800); // Kick -> Master
+            FlpBuilder::appendMixerParam (mp, 0xC4u, 1, 2, 0);     // Kick -> Bass sidechain (0%)
+            FlpBuilder::appendMixerParam (mp, 0xC4u, 1, 3, 0);     // Kick -> SynthBus sidechain (0%, no comp -> warning)
+            b.writeData (236, mp);
+        }
+
+        const auto parsed = FlpImport::parseBuffer (b.build());
+        check (parsed.ok(), "Mixer FX + sidechain FLP parses cleanly");
+        const auto res = FlpImport::buildSession (parsed.project, torq::File(), engine.formatManager, { 48000.0, {}, {} });
+        check (res.ok(), "Mixer FX + sidechain session builds cleanly");
+
+        // 10 stock FX mapped: Limiter + PEQ2 + FastDist + Comp + GrossBeat + Reverb2 + Delay3 + Chorus + Flanger + Phaser
+        check (res.report.fxMapped >= 10, "All 10 stock FL effects mapped (" + torq::String (res.report.fxMapped) + ")");
+        check (res.report.sidechainsWired == 1, "1 sidechain wired (Kick -> Bass Compressor)");
+
+        torq::uint32 kickId = 0, bassId = 0, synthBusId = 0, masterId = 0;
+        for (const auto& t : res.loaded.state.tracks)
+        {
+            if (t.name == "Kick") kickId = t.id;
+            if (t.name == "Bass") bassId = t.id;
+            if (t.isBus && ! t.isMaster && t.name == "SynthBus") synthBusId = t.id;
+            if (t.isMaster) masterId = t.id;
+        }
+
+        check (kickId != 0 && bassId != 0 && synthBusId != 0 && masterId != 0, "Expected tracks, bus, and master exist");
+        const auto* bassTrack = res.loaded.state.findTrack (bassId);
+        check (bassTrack != nullptr && bassTrack->sidechains.size() == 1
+                   && bassTrack->sidechains[0].keyTrackId == kickId
+                   && bassTrack->sidechains[0].slotId >= 2u,
+               "Bass track sidechains entry targets Compressor slot with Kick as keyTrackId");
+
+        // Verify bypassed flag preserved on Kick's Fast Dist slot
+        bool foundBypassedSlot = false;
+        if (const auto it = res.loaded.effects.find (kickId); it != res.loaded.effects.end() && it->second != nullptr)
+        {
+            for (auto* slot : it->second->getChildWithTagNameIterator ("SLOT"))
+                if (slot->getBoolAttribute ("bypassed"))
+                    foundBypassedSlot = true;
+        }
+        check (foundBypassedSlot, "Bypassed FX slot preserves bypassed=\"1\" attribute");
+
+        // Verify unmapped Patcher warning + missing sidechain-slot warning
+        bool hasPatcherWarn = false;
+        bool hasNoScSlotWarn = false;
+        for (const auto& w : res.report.warnings)
+        {
+            if (w.containsIgnoreCase ("Patcher"))
+                hasPatcherWarn = true;
+            if (w.containsIgnoreCase ("Sidechain") && w.containsIgnoreCase ("no sidechain-capable"))
+                hasNoScSlotWarn = true;
+        }
+        check (hasPatcherWarn, "Unmapped FX (Patcher) logged in Report::warnings");
+        check (hasNoScSlotWarn, "0%-level sidechain to insert without sidechain-capable slot logs warning");
+
+        // End-to-end: load ALL generated stock FX chains through AudioEngine::loadTrackEffects!
+        engine.session.reset (res.loaded.state, {});
+        engine.clearTrackEffects();
+        bool loadedDone = false;
+        torq::String loadErrors;
+        engine.loadTrackEffects (res.loaded.effects, [&] (const torq::String& err)
+        {
+            loadErrors = err;
+            loadedDone = true;
+        });
+        check (runUntil ([&] { return loadedDone; }, 5000) && loadErrors.isEmpty(),
+               "AudioEngine::loadTrackEffects restores all 10 mapped stock FX slots with zero errors: " + loadErrors);
+
+        // Verify Master has Limiter (1 slot), Kick has Sampler + EQ + FastDist (3 slots), SynthBus has 5 slots
+        check (engine.getTrackEffects().getNumSlots (masterId) == 1, "Master track loaded 1 FX slot (Limiter)");
+        check (engine.getTrackEffects().getNumSlots (kickId) == 3, "Kick track loaded 3 slots (Sampler + PEQ2 + bypassed Distortion)");
+        check (engine.getTrackEffects().getNumSlots (bassId) == 3, "Bass track loaded 3 slots (Sampler + Compressor + VolumeShaper)");
+        check (engine.getTrackEffects().getNumSlots (synthBusId) == 5, "SynthBus loaded 5 FX slots (Reverb, Delay, Chorus, Flanger, Phaser)");
+
+        engine.clearTrackEffects();
+    }
+
+    //==========================================================================
+    // Test 9 (Phase 2): Fruity Wrapper TLV decoding (VST3/CLAP/AU/VST2) + KnownPluginList matching
+
+    void testFruityWrapperDecodingAndMatching (AudioEngine& engine)
+    {
+        // Build synthetic TLV blobs matching FlpEffectMap::decodeFruityWrapper contract
+        const std::vector<uint8_t> fuidBytes {
+            0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF,
+            0xFE, 0xDC, 0xBA, 0x98, 0x76, 0x54, 0x32, 0x10
+        };
+        const std::vector<uint8_t> vst3State { 'V', 'S', 'T', '3', 0x11, 0x22, 0x33, 0x44 };
+        const auto vst3Blob = FlpBuilder::makeWrapperBlob (2u, "SuperSynth", "AcmeAudio",
+                                                           "/Library/Audio/Plug-Ins/VST3/SuperSynth.vst3",
+                                                           51u, fuidBytes, vst3State);
+
+        const std::string clapId = "com.acme.clap.eq";
+        const std::vector<uint8_t> clapState { 'C', 'L', 'A', 'P', 0x55, 0x66 };
+        const auto clapBlob = FlpBuilder::makeWrapperBlob (3u, "AcmeEQ", "AcmeAudio",
+                                                           "/Library/Audio/Plug-Ins/CLAP/AcmeEQ.clap",
+                                                           56u, std::vector<uint8_t> (clapId.begin(), clapId.end()), clapState);
+
+        const std::string auId = "aufx,dely,Acme";
+        const std::vector<uint8_t> auState { 'A', 'U', 'P', 'L', 0x77, 0x88 };
+        const auto auBlob = FlpBuilder::makeWrapperBlob (4u, "AcmeDelay", "AcmeAudio",
+                                                         "/Library/Audio/Plug-Ins/Components/AcmeDelay.component",
+                                                         57u, std::vector<uint8_t> (auId.begin(), auId.end()), auState);
+
+        const std::vector<uint8_t> vst2Id { 0x53, 0x72, 0x6D, 0x31 }; // 'Srm1'
+        const auto vst2Blob = FlpBuilder::makeWrapperBlob (1u, "Serum", "Xfer",
+                                                           "C:\\VstPlugins\\Serum_x64.dll",
+                                                           50u, vst2Id, { 0x01, 0x02, 0x03 });
+
+        // 1) Direct decodeFruityWrapper checks
+        const auto w3 = FlpEffectMap::decodeFruityWrapper (vst3Blob);
+        check (w3.isWrapper && w3.format == FlpEffectMap::WrapperFormat::vst3
+                   && w3.pluginName == "SuperSynth" && w3.vendor == "AcmeAudio"
+                   && w3.uniqueId == "0123456789ABCDEFFEDCBA9876543210"
+                   && w3.rawState == vst3State,
+               "Fruity Wrapper decodes VST3 FUID, metadata, and raw state accurately");
+
+        const auto wc = FlpEffectMap::decodeFruityWrapper (clapBlob);
+        check (wc.isWrapper && wc.format == FlpEffectMap::WrapperFormat::clap
+                   && wc.pluginName == "AcmeEQ" && wc.uniqueId == "com.acme.clap.eq"
+                   && wc.rawState == clapState,
+               "Fruity Wrapper decodes CLAP string ID, metadata, and raw state accurately");
+
+        const auto wa = FlpEffectMap::decodeFruityWrapper (auBlob);
+        check (wa.isWrapper && wa.format == FlpEffectMap::WrapperFormat::au
+                   && wa.pluginName == "AcmeDelay" && wa.uniqueId == "aufx,dely,Acme"
+                   && wa.rawState == auState,
+               "Fruity Wrapper decodes AU 4CC triplet, metadata, and raw state accurately");
+
+        const auto w2 = FlpEffectMap::decodeFruityWrapper (vst2Blob);
+        check (w2.isWrapper && w2.format == FlpEffectMap::WrapperFormat::vst2
+                   && w2.pluginName == "Serum",
+               "Fruity Wrapper classifies VST2 blob accurately");
+
+        // 2) KnownPluginList matching inside FlpImport::buildSession
+        torq::KnownPluginList kp;
+        {
+            torq::PluginDescription d;
+            d.name = "SuperSynth";
+            d.descriptiveName = "SuperSynth";
+            d.pluginFormatName = "VST3";
+            d.manufacturerName = "AcmeAudio";
+            d.fileOrIdentifier = "/Library/Audio/Plug-Ins/VST3/SuperSynth.vst3";
+            d.isInstrument = true;
+            kp.addType (d);
+        }
+        {
+            torq::PluginDescription d;
+            d.name = "AcmeEQ";
+            d.descriptiveName = "AcmeEQ";
+            d.pluginFormatName = "CLAP";
+            d.manufacturerName = "AcmeAudio";
+            d.fileOrIdentifier = "com.acme.clap.eq";
+            d.isInstrument = false;
+            kp.addType (d);
+        }
+        {
+            torq::PluginDescription d;
+            d.name = "AcmeDelay";
+            d.descriptiveName = "AcmeDelay";
+            d.pluginFormatName = "AudioUnit";
+            d.manufacturerName = "AcmeAudio";
+            d.fileOrIdentifier = "AudioUnit:Effects/aufx,dely,Acme";
+            d.isInstrument = false;
+            kp.addType (d);
+        }
+        {
+            // Installed VST3 equivalent of the VST2 "Serum"
+            torq::PluginDescription d;
+            d.name = "Serum";
+            d.descriptiveName = "Serum";
+            d.pluginFormatName = "VST3";
+            d.manufacturerName = "Xfer";
+            d.fileOrIdentifier = "/Library/Audio/Plug-Ins/VST3/Serum.vst3";
+            d.isInstrument = true;
+            kp.addType (d);
+        }
+
+        FlpBuilder b (0, 2, 96, true);
+        b.writeAsciiString (199, "21.2.0");
+        b.writeU32 (156, 124000);
+
+        // Ch 0: VST3 Generator (SuperSynth) -> Insert 1
+        b.writeU16 (64, 0);
+        b.writeU8 (21, 2);
+        b.writeText (201, "Fruity wrapper");
+        b.writeText (203, "SuperSynth Lead");
+        b.writeData (213, vst3Blob);
+        b.writeU16 (97, 1);
+
+        // Ch 1: VST2 Generator (Serum) -> Insert 2 (must be skipped cleanly with VST2 notice!)
+        b.writeU16 (64, 1);
+        b.writeU8 (21, 2);
+        b.writeText (201, "Fruity wrapper");
+        b.writeText (203, "Serum Bass");
+        b.writeData (213, vst2Blob);
+        b.writeU16 (97, 2);
+
+        // Mixer Insert 0 (Master) + Insert 1 (CLAP + AU wrapper FX)
+        b.writeText (204, "Master");
+        b.writeText (204, "LeadIns");
+        b.writeText (201, "Fruity wrapper");
+        b.writeText (203, "AcmeEQ");
+        b.writeData (213, clapBlob);
+        b.writeText (201, "Fruity wrapper");
+        b.writeText (203, "AcmeDelay");
+        b.writeData (213, auBlob);
+
+        const auto parsed = FlpImport::parseBuffer (b.build());
+        check (parsed.ok(), "Wrapper test FLP parses cleanly");
+
+        FlpImport::Options opts;
+        opts.sampleRate = 48000.0;
+        opts.knownPlugins = &kp;
+        const auto res = FlpImport::buildSession (parsed.project, torq::File(), engine.formatManager, opts);
+        check (res.ok(), "Wrapper test session builds cleanly");
+        check (res.report.wrappersMapped == 3, "3 third-party wrappers mapped (VST3 gen + CLAP FX + AU FX)");
+        check (res.report.vst2Skipped == 1, "1 VST2 plugin skipped and counted in Report::vst2Skipped");
+
+        torq::uint32 leadId = 0, serumId = 0;
+        for (const auto& t : res.loaded.state.tracks)
+        {
+            if (t.name == "SuperSynth Lead") leadId = t.id;
+            if (t.name == "Serum Bass") serumId = t.id;
+        }
+        check (leadId != 0 && serumId != 0, "Generator tracks created");
+        check (res.loaded.effects.count (leadId) == 1 && res.loaded.effects.at (leadId)->getNumChildElements() == 3,
+               "SuperSynth Lead has 3 <SLOT> children (VST3 generator + CLAP FX + AU FX)");
+        check (res.loaded.effects.count (serumId) == 0,
+               "Skipped VST2 Serum track has empty effects chain");
+
+        const auto summary = res.report.summaryText();
+        check (summary.contains ("VST2 skipped") && summary.contains ("Serum"),
+               "Report::summaryText includes VST2 skipped notice and Serum details");
+    }
+
+    //==========================================================================
+    // Test 10 (Phase 2): Bus-to-bus parallel send emission + cycle rejection in FlpImport::buildSession
+
+    void testBusToBusParallelSends (AudioEngine& engine)
+    {
+        FlpBuilder b (0, 2, 96, true);
+        b.writeAsciiString (199, "21.2.0");
+        b.writeU32 (156, 120000);
+
+        // Ch 0 & Ch 1 both target Insert 1 -> creates Drums Bus (isBus = true)
+        b.writeU16 (64, 0); b.writeU8 (21, 0); b.writeText (203, "Kick");  b.writeU16 (97, 1);
+        b.writeU16 (64, 1); b.writeU8 (21, 0); b.writeText (203, "Snare"); b.writeU16 (97, 1);
+
+        // Mixer inserts: 0 Master, 1 Drums Bus, 2 Reverb Return, 3 Delay Return
+        b.writeText (204, "Master");
+        b.writeText (204, "Drums Bus");
+        b.writeText (204, "Reverb Return");
+        b.writeText (204, "Delay Return");
+
+        {
+            std::vector<uint8_t> mp;
+            // Drums Bus (1) -> Master (0) + parallel send to Reverb (2) @ 8000 + parallel send to Delay (3) @ 6400
+            FlpBuilder::appendMixerParam (mp, 0xC4u, 1, 0, 12800);
+            FlpBuilder::appendMixerParam (mp, 0xC4u, 1, 2, 8000);
+            FlpBuilder::appendMixerParam (mp, 0xC4u, 1, 3, 6400);
+            // Reverb Return (2) -> Master (0) + parallel send to Delay (3) @ 4000
+            FlpBuilder::appendMixerParam (mp, 0xC4u, 2, 0, 12800);
+            FlpBuilder::appendMixerParam (mp, 0xC4u, 2, 3, 4000);
+            // Delay Return (3) -> Master (0) + CYCLIC send back to Drums Bus (1) @ 5000 (must be rejected!)
+            FlpBuilder::appendMixerParam (mp, 0xC4u, 3, 0, 12800);
+            FlpBuilder::appendMixerParam (mp, 0xC4u, 3, 1, 5000);
+            b.writeData (236, mp);
+        }
+
+        const auto parsed = FlpImport::parseBuffer (b.build());
+        check (parsed.ok(), "Bus-to-bus parallel send FLP parses cleanly");
+        const auto res = FlpImport::buildSession (parsed.project, torq::File(), engine.formatManager, { 48000.0, {}, {} });
+        check (res.ok(), "Bus-to-bus parallel send session builds cleanly");
+        check (res.report.busesCreated == 3, "3 buses created (Drums Bus, Reverb Return, Delay Return)");
+
+        const SessionTrack* drumsBus = nullptr;
+        const SessionTrack* reverbBus = nullptr;
+        const SessionTrack* delayBus = nullptr;
+        for (const auto& t : res.loaded.state.tracks)
+        {
+            if (t.isBus && ! t.isMaster && t.name == "Drums Bus") drumsBus = &t;
+            if (t.isBus && ! t.isMaster && t.name == "Reverb Return") reverbBus = &t;
+            if (t.isBus && ! t.isMaster && t.name == "Delay Return") delayBus = &t;
+        }
+
+        check (drumsBus != nullptr && reverbBus != nullptr && delayBus != nullptr, "All 3 bus tracks found");
+        if (drumsBus != nullptr && reverbBus != nullptr && delayBus != nullptr)
+        {
+            check (drumsBus->sends.size() == 2, "Drums Bus has 2 parallel bus-to-bus sends");
+            check (drumsBus->findSend (reverbBus->id) != nullptr && drumsBus->findSend (delayBus->id) != nullptr,
+                   "Drums Bus sends in parallel to both Reverb Return and Delay Return");
+            check (reverbBus->sends.size() == 1 && reverbBus->findSend (delayBus->id) != nullptr,
+                   "Reverb Return sends in parallel to Delay Return");
+            check (delayBus->findSend (drumsBus->id) == nullptr,
+                   "Cyclic bus-to-bus send (Delay Return -> Drums Bus) rejected cleanly");
+        }
+
+        bool hasCycleWarn = false;
+        for (const auto& w : res.report.warnings)
+            if (w.containsIgnoreCase ("cyclic"))
+                hasCycleWarn = true;
+        check (hasCycleWarn, "Cyclic bus-to-bus send rejection logged in Report::warnings");
+    }
 } // namespace
 
 void runFlpImportTests (AudioEngine& engine)
@@ -889,4 +1598,9 @@ void runFlpImportTests (AudioEngine& engine)
     testPlaylistClipsMixedFolderAndMarkers (engine);
     testZipExtractionAndZipSlip (engine);
     testMalformedAndTruncatedInputs (engine);
+    testAutomationClipsAndTempoQuantization (engine);
+    testPatternEditEventsToControllerLanes (engine);
+    testMixerFxMappingAndSidechains (engine);
+    testFruityWrapperDecodingAndMatching (engine);
+    testBusToBusParallelSends (engine);
 }

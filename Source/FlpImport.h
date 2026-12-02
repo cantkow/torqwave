@@ -23,6 +23,9 @@ namespace FlpImport
     inline constexpr size_t maxNotesPerPattern   = 250000u;
     inline constexpr size_t maxEditEvents        = 250000u;
     inline constexpr size_t maxMixerInserts      = 128u;
+    inline constexpr size_t maxAutoClips         = 2048u;
+    inline constexpr size_t maxAutoPoints        = 65536u;
+    inline constexpr size_t maxAutoLinks         = 8192u;
     inline constexpr size_t maxZipEntries        = 10000u;
     inline constexpr uint64_t maxZipTotalBytes   = 2ull * 1024ull * 1024ull * 1024ull;
 
@@ -207,6 +210,46 @@ namespace FlpImport
         std::vector<FlpFxSlot> fxSlots;
     };
 
+    enum class AutoCurveMode : uint8_t
+    {
+        singleCurve  = 0,
+        doubleCurve  = 1,
+        hold         = 2,
+        stairs       = 3,
+        smoothStairs = 4,
+        pulse        = 5,
+        wave         = 6,
+        halfSine     = 7
+    };
+
+    struct FlpAutoPoint
+    {
+        double timeBeats = 0.0;
+        double value = 0.0;             // normalized 0..1
+        float tension = 0.0f;           // -1..+1
+        uint8_t mode = 0;               // AutoCurveMode (0..7)
+    };
+
+    struct FlpAutomationClip
+    {
+        int channelIndex = 0;
+        float minVal = 0.0f;
+        float maxVal = 1.0f;
+        std::vector<FlpAutoPoint> points;
+    };
+
+    struct FlpAutomationLink
+    {
+        int autoChannelIndex = -1;
+        uint32_t paramId = 0;
+        int targetMixerInsert = -1;
+        int targetChannel = -1;
+        int targetFxSlot = -1;
+        bool isTempo = false;
+        bool isPan = false;
+        bool isVolume = false;
+    };
+
     struct FlpProject
     {
         int16_t format = 0;             // 0 = project, 16 = score
@@ -234,6 +277,8 @@ namespace FlpImport
         std::vector<FlpPattern> patterns;
         std::vector<FlpArrangement> arrangements;
         std::vector<FlpMixerInsert> mixerInserts;
+        std::vector<FlpAutomationClip> automationClips;
+        std::vector<FlpAutomationLink> automationLinks;
         torq::StringArray parseWarnings;
     };
 
@@ -262,6 +307,12 @@ namespace FlpImport
         int busesCreated = 0;
         int markersImported = 0;
         int samplesResolved = 0;
+        int fxMapped = 0;
+        int wrappersMapped = 0;
+        int vst2Skipped = 0;
+        int automationClipsBaked = 0;
+        int editEventLanes = 0;
+        int sidechainsWired = 0;
         torq::StringArray missingSamples;
         torq::StringArray unmappedPlugins;
         torq::StringArray warnings;
@@ -274,6 +325,7 @@ namespace FlpImport
         double sampleRate = 48000.0;
         torq::File extraSampleFolder;
         torq::File zipExtractFolder;
+        const torq::KnownPluginList* knownPlugins = nullptr;
     };
 
     struct Result
@@ -282,6 +334,9 @@ namespace FlpImport
         Report report;
         bool ok() const noexcept { return loaded.error.isEmpty(); }
     };
+
+    /** Evaluate a single FL automation curve segment for normalized u in [0, 1]. */
+    double evaluateAutomationCurve (double u, double y0, double y1, float tension, uint8_t mode) noexcept;
 
     /** Returns true for .flp files and for .zip archives containing at least one safe .flp entry. */
     bool isFlpOrZipProject (const torq::File& file);

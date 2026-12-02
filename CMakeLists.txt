@@ -246,6 +246,7 @@ add_library(TorqwaveLib OBJECT
     Source/MassiveXImport.cpp
     Source/DrumKitImport.cpp
     Source/FlpImport.cpp
+    Source/FlpEffectMap.cpp
     Source/EffectPresets.cpp
     Source/FactoryPresets.cpp
     Source/ParametricEq.cpp
