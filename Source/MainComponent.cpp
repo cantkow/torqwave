@@ -4863,12 +4863,94 @@ void MainComponent::importFlpProject (const torq::File& file)
         return;
     }
 
-    FlpImport::Options opts;
-    const auto rate = engine.session.getSampleRate();
-    opts.sampleRate = rate > 0.0 ? rate : 48000.0;
-    opts.knownPlugins = &engine.knownPlugins;
+    const auto preview = FlpImport::inspectFile (file);
+    if (! preview.ok())
+    {
+        showError ("Can't import FL Studio project", preview.error);
+        return;
+    }
 
-    auto result = FlpImport::importFile (file, engine.formatManager, opts);
+    FlpImport::Options defaultOpts;
+    if (preview.arrangementNames.size() <= 1)
+    {
+        importFlpProjectWithOptions (file, defaultOpts);
+        return;
+    }
+
+    torq::String projectLabel = preview.title.isNotEmpty() ? preview.title : file.getFileName();
+    if (preview.flVersion.isNotEmpty())
+        projectLabel << " (FL Studio " << preview.flVersion << ")";
+
+    const auto message = projectLabel + " contains "
+                       + torq::String (preview.arrangementNames.size())
+                       + " playlist arrangements. Choose which arrangement to import.";
+
+    auto* box = new torq::AlertWindow ("Import FL Studio Project", message, torq::MessageBoxIconType::NoIcon, this);
+
+    torq::StringArray arrangementChoices;
+    for (int i = 0; i < preview.arrangementNames.size(); ++i)
+    {
+        const auto name = preview.arrangementNames[i].trim();
+        arrangementChoices.add (torq::String (i + 1) + ". "
+                                + (name.isNotEmpty() ? name : ("Arrangement " + torq::String (i + 1))));
+    }
+    const int allArrangementsIndex = arrangementChoices.size();
+    arrangementChoices.add ("All Arrangements (as Arranger Sections)");
+
+    box->addComboBox ("arrangement", arrangementChoices, "Arrangement");
+    const int defaultIndex = torq::jlimit (0, preview.arrangementNames.size() - 1, preview.activeArrangement);
+    if (auto* combo = box->getComboBoxComponent ("arrangement"))
+        combo->setSelectedItemIndex (defaultIndex, torq::dontSendNotification);
+
+    auto slidesToggle = std::make_shared<torq::ToggleButton> ("Convert monophonic slide notes to Pitch Bend");
+    slidesToggle->setSize (388, 24);
+    slidesToggle->setToggleState (true, torq::dontSendNotification);
+    box->addCustomComponent (slidesToggle.get());
+
+    box->addButton ("Import", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+
+    box->enterModalState (true, torq::ModalCallbackFunction::create (
+        [safe = torq::Component::SafePointer<MainComponent> (this),
+         box, file, slidesToggle, defaultIndex, allArrangementsIndex] (int result)
+        {
+            if (result != 1 || safe == nullptr)
+                return;
+
+            FlpImport::Options opts;
+            int selected = defaultIndex;
+            if (auto* combo = box->getComboBoxComponent ("arrangement"))
+                selected = combo->getSelectedItemIndex();
+
+            if (selected == allArrangementsIndex)
+                opts.arrangementIndex = -2;
+            else if (selected >= 0 && selected < allArrangementsIndex)
+                opts.arrangementIndex = selected;
+            else
+                opts.arrangementIndex = -1;
+
+            opts.convertMonophonicSlides = slidesToggle->getToggleState();
+            safe->importFlpProjectWithOptions (file, opts);
+        }), true);
+}
+
+void MainComponent::importFlpProjectWithOptions (const torq::File& file, const FlpImport::Options& opts)
+{
+    if (! file.existsAsFile())
+        return;
+
+    if (isRecording())
+    {
+        showError ("Can't import FL Studio project", "Stop recording first.");
+        return;
+    }
+
+    auto effectiveOpts = opts;
+    const auto rate = engine.session.getSampleRate();
+    effectiveOpts.sampleRate = rate > 0.0 ? rate : 48000.0;
+    effectiveOpts.knownPlugins = &engine.knownPlugins;
+
+    auto result = FlpImport::importFile (file, engine.formatManager, effectiveOpts);
 
     if (! result.ok())
     {
@@ -4895,14 +4977,19 @@ void MainComponent::importFlpProject (const torq::File& file)
             showError ("Track effects", "Some track effects could not be loaded:\n\n" + errors);
     });
 
-    showFlpImportReport (result.report.summaryText(), file);
+    showFlpImportReport (std::move (result.report), file);
 }
 
-void MainComponent::showFlpImportReport (const torq::String& summary, const torq::File& sourceFile)
+void MainComponent::showFlpImportReport (FlpImport::Report report, const torq::File& sourceFile, const torq::String& statusBanner)
 {
-    const auto subtitle = sourceFile != torq::File()
-                              ? "Imported " + sourceFile.getFileName() + " into an unsaved session. Save as a Torqwave session (.tqsession) to keep your changes."
-                              : torq::String ("Imported into an unsaved session. Save as a Torqwave session (.tqsession) to keep your changes.");
+    auto reportPtr = std::make_shared<FlpImport::Report> (std::move (report));
+    const auto summary = reportPtr->summaryText();
+
+    const auto subtitle = statusBanner.isNotEmpty()
+                              ? statusBanner
+                              : (sourceFile != torq::File()
+                                     ? "Imported " + sourceFile.getFileName() + " into an unsaved session. Save as a Torqwave session (.tqsession) to keep your changes."
+                                     : torq::String ("Imported into an unsaved session. Save as a Torqwave session (.tqsession) to keep your changes."));
 
     auto* box = new torq::AlertWindow ("FL Studio Import Report", subtitle, torq::MessageBoxIconType::NoIcon, this);
     auto text = std::make_shared<torq::TextEditor>();
@@ -4912,27 +4999,100 @@ void MainComponent::showFlpImportReport (const torq::String& summary, const torq
     text->setText (summary, false);
     text->setSize (560, 320);
     box->addCustomComponent (text.get());
+
+    if (! reportPtr->missingSamples.isEmpty())
+        box->addButton ("Locate Missing Samples...", 2);
+
     box->addButton ("Save Report...", 1);
     box->addButton ("OK", 0, torq::KeyPress (torq::KeyPress::returnKey), torq::KeyPress (torq::KeyPress::escapeKey));
-    box->enterModalState (true, torq::ModalCallbackFunction::create ([this, text, summary, sourceFile] (int result)
-    {
-        if (result != 1)
-            return;
+    box->enterModalState (true, torq::ModalCallbackFunction::create (
+        [safe = torq::Component::SafePointer<MainComponent> (this), text, reportPtr, summary, sourceFile] (int result)
+        {
+            if (safe == nullptr)
+                return;
 
-        const auto start = sourceFile != torq::File()
-                               ? sourceFile.getSiblingFile (sourceFile.getFileNameWithoutExtension() + " Import Report.txt")
-                               : torq::File::getSpecialLocation (torq::File::userMusicDirectory).getChildFile ("FL Studio Import Report.txt");
-        chooser = std::make_unique<torq::FileChooser> ("Save FL Studio import report", start, "*.txt");
-        chooser->launchAsync (torq::FileBrowserComponent::saveMode | torq::FileBrowserComponent::canSelectFiles
-                                  | torq::FileBrowserComponent::warnAboutOverwriting,
-                              [summary] (const torq::FileChooser& fc)
-                              {
-                                  const auto file = fc.getResult();
+            if (result == 1)
+            {
+                const auto start = sourceFile != torq::File()
+                                       ? sourceFile.getSiblingFile (sourceFile.getFileNameWithoutExtension() + " Import Report.txt")
+                                       : torq::File::getSpecialLocation (torq::File::userMusicDirectory).getChildFile ("FL Studio Import Report.txt");
+                safe->chooser = std::make_unique<torq::FileChooser> ("Save FL Studio import report", start, "*.txt");
+                safe->chooser->launchAsync (torq::FileBrowserComponent::saveMode | torq::FileBrowserComponent::canSelectFiles
+                                                | torq::FileBrowserComponent::warnAboutOverwriting,
+                                            [summary] (const torq::FileChooser& fc)
+                                            {
+                                                const auto file = fc.getResult();
 
-                                  if (file != torq::File() && ! file.replaceWithText (summary + "\n"))
-                                      showError ("FL Studio Import Report", "Could not write " + file.getFullPathName());
-                              });
-    }), true);
+                                                if (file != torq::File() && ! file.replaceWithText (summary + "\n"))
+                                                    showError ("FL Studio Import Report", "Could not write " + file.getFullPathName());
+                                            });
+                return;
+            }
+
+            if (result == 2)
+            {
+                const auto start = sourceFile != torq::File() && sourceFile.getParentDirectory().isDirectory()
+                                       ? sourceFile.getParentDirectory()
+                                       : torq::File::getSpecialLocation (torq::File::userMusicDirectory);
+                safe->chooser = std::make_unique<torq::FileChooser> ("Locate Missing FL Studio Samples", start);
+                safe->chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectDirectories,
+                                            [safe, reportPtr, sourceFile] (const torq::FileChooser& fc)
+                                            {
+                                                if (safe == nullptr)
+                                                    return;
+
+                                                const auto chosenFolder = fc.getResult();
+                                                if (! chosenFolder.isDirectory())
+                                                    return;
+
+                                                auto next = *safe->engine.session.getState();
+                                                const auto relinked = FlpImport::relinkMissingSamples (next,
+                                                                                                       safe->engine.getTrackEffects(),
+                                                                                                       safe->engine.formatManager,
+                                                                                                       chosenFolder,
+                                                                                                       *reportPtr);
+
+                                                if (relinked.clipsRelinked > 0)
+                                                    safe->engine.session.apply (std::move (next), "Relink FL Studio samples");
+
+                                                if (relinked.samplerZonesRelinked > 0)
+                                                {
+                                                    safe->engine.session.markEffectsChanged();
+                                                    safe->engine.session.sendChangeMessage();
+                                                }
+
+                                                torq::String status;
+                                                const int totalRelinked = relinked.clipsRelinked + relinked.samplerZonesRelinked;
+                                                if (totalRelinked > 0)
+                                                {
+                                                    torq::StringArray parts;
+                                                    if (relinked.clipsRelinked > 0)
+                                                        parts.add (torq::String (relinked.clipsRelinked)
+                                                                   + (relinked.clipsRelinked == 1 ? " audio clip" : " audio clips"));
+                                                    if (relinked.samplerZonesRelinked > 0)
+                                                        parts.add (torq::String (relinked.samplerZonesRelinked)
+                                                                   + (relinked.samplerZonesRelinked == 1 ? " sampler zone" : " sampler zones"));
+
+                                                    status = "Relinked " + parts.joinIntoString (" and ")
+                                                           + " from " + chosenFolder.getFileName() + ".";
+                                                    if (relinked.stillMissing.isEmpty())
+                                                        status << " All missing samples resolved.";
+                                                    else
+                                                        status << " " << torq::String (relinked.stillMissing.size())
+                                                               << (relinked.stillMissing.size() == 1 ? " sample still missing." : " samples still missing.");
+                                                }
+                                                else
+                                                {
+                                                    status = "No matching samples found in " + chosenFolder.getFileName() + ".";
+                                                    if (! relinked.stillMissing.isEmpty())
+                                                        status << " " << torq::String (relinked.stillMissing.size())
+                                                               << (relinked.stillMissing.size() == 1 ? " sample still missing." : " samples still missing.");
+                                                }
+
+                                                safe->showFlpImportReport (*reportPtr, sourceFile, status);
+                                            });
+            }
+        }), true);
 }
 
 bool MainComponent::isInterestedInFileDrag (const torq::StringArray& files)
