@@ -553,6 +553,114 @@ std::optional<std::pair<int, int>> SessionState::findNoteClip (torq::uint32 clip
     return std::nullopt;
 }
 
+const SessionPattern* SessionState::findPattern (torq::uint32 id) const
+{
+    for (auto& p : patterns)
+        if (p.id == id)
+            return &p;
+
+    return nullptr;
+}
+
+SessionPattern* SessionState::findPattern (torq::uint32 id)
+{
+    for (auto& p : patterns)
+        if (p.id == id)
+            return &p;
+
+    return nullptr;
+}
+
+SessionPattern& SessionState::addPattern (const torq::String& name)
+{
+    SessionPattern p;
+    p.id = nextId++;
+    p.name = name.isNotEmpty() ? name : "Pattern " + torq::String ((int) patterns.size() + 1);
+    p.colour = (int) (patterns.size() % TrackColours::palette.size());
+    patterns.push_back (std::move (p));
+    return patterns.back();
+}
+
+//==============================================================================
+torq::int64 SessionPattern::lengthFrames (const Metronome::TempoMap& map) const noexcept
+{
+    const auto b = torq::jlimit (1, 16, bars);
+    const auto beats = (double) b * (double) torq::jmax (1, map.beatsPerBarAt (0));
+    return torq::jmax ((torq::int64) 1, map.frameAtBeatPosition (beats));
+}
+
+torq::int64 SessionPattern::stepDuration (const Metronome::TempoMap& map) const noexcept
+{
+    const auto total = totalSteps();
+    return torq::jmax ((torq::int64) 1, lengthFrames (map) / (torq::int64) total);
+}
+
+torq::int64 SessionPattern::stepFrame (int step, const Metronome::TempoMap& map) const noexcept
+{
+    const auto total = totalSteps();
+    step = torq::jlimit (0, total, step);
+    const auto spb = torq::jmax (1, stepsPerBar);
+    const auto beatsPerStep = (double) torq::jmax (1, map.beatsPerBarAt (0)) / (double) spb;
+    double beat = (double) step * beatsPerStep;
+
+    if ((spb == 8 || spb == 16) && swing > 0.5 && (step & 1) == 1)
+    {
+        const auto s = torq::jlimit (0.5, NoteQuantize::maxSwing, swing);
+        beat += (s - 0.5) * 2.0 * beatsPerStep;
+    }
+
+    return torq::jmax ((torq::int64) 0, map.frameAtBeatPosition (beat));
+}
+
+const PatternChannel* SessionPattern::findChannel (torq::uint32 trackId) const noexcept
+{
+    for (auto& ch : channels)
+        if (ch.trackId == trackId)
+            return &ch;
+
+    return nullptr;
+}
+
+PatternChannel* SessionPattern::findChannel (torq::uint32 trackId) noexcept
+{
+    for (auto& ch : channels)
+        if (ch.trackId == trackId)
+            return &ch;
+
+    return nullptr;
+}
+
+PatternChannel& SessionPattern::getOrAddChannel (torq::uint32 trackId)
+{
+    if (auto* existing = findChannel (trackId))
+        return *existing;
+
+    PatternChannel ch;
+    ch.trackId = trackId;
+    channels.push_back (std::move (ch));
+    return channels.back();
+}
+
+bool SessionPattern::isEmpty() const noexcept
+{
+    for (auto& ch : channels)
+        if (! ch.notes.empty() || ! ch.lanes.empty())
+            return false;
+
+    return true;
+}
+
+int SessionPattern::activeChannelCount() const noexcept
+{
+    int count = 0;
+
+    for (auto& ch : channels)
+        if (! ch.notes.empty() || ! ch.lanes.empty())
+            ++count;
+
+    return count;
+}
+
 //==============================================================================
 torq::String ControllerLane::nameOf (int controller)
 {
@@ -658,17 +766,31 @@ torq::MidiMessage NoteClip::laneMessage (int controller, float value, int channe
 
 void NoteClip::addMidi (torq::int64 from, int count, torq::MidiBuffer& midi) const
 {
-    const auto to = from + count, end = getEnd(), origin = getOrigin();
+    addMidiFrom (id, position, offset, length, loopLength, channel, notes, lanes, from, count, midi);
+}
+
+void NoteClip::addMidiFrom (torq::uint32 clipId, torq::int64 position, torq::int64 offset,
+                            torq::int64 length, torq::int64 loopLength, int channel,
+                            const std::vector<ClipNote>& notes, const std::vector<ControllerLane>& lanes,
+                            torq::int64 from, int count, torq::MidiBuffer& midi)
+{
+    const auto to = from + count, end = position + length, origin = position - offset;
 
     // A note cut by the clip's end turns off at the end frame itself, so a block starting there still counts.
     if (count <= 0 || to <= position || from > end)
         return;
 
-    // Each pass of the notes (one, or every loopLength frames from the origin): its note-offs
-    // first, then its note-ons, so at one frame a note taking over from another is turned off
-    // before it is on. A note starting before the clip isn't played.
-    const auto period = torq::jmax ((torq::int64) 1, getPeriod());
+    const auto period = torq::jmax ((torq::int64) 1, loopLength > 0 ? loopLength : offset + length);
     const auto firstPass = torq::jmax ((torq::int64) 0, (from - origin) / period - 1);
+
+    const auto laneAt = [&] (const ControllerLane& lane, torq::int64 frame) -> std::optional<float>
+    {
+        if (lane.envelope.isEmpty() || frame < position || frame >= end)
+            return std::nullopt;
+
+        const auto local = frame - origin;
+        return lane.envelope.valueAt (loopLength > 0 ? local % loopLength : local);
+    };
 
     // The lanes first, so a note starting at a frame hears the controller's value there: at the
     // clip's start, at each pass's start, and at each step where the rounded value changed.
@@ -680,13 +802,13 @@ void NoteClip::addMidi (torq::int64 from, int count, torq::MidiBuffer& midi) con
         const auto steps = (torq::int64) automationStepFrames;
         const auto rounded = [&] (torq::int64 frame) -> int
         {
-            const auto v = laneValueAt (lane, frame);
+            const auto v = laneAt (lane, frame);
             return v.has_value() ? (int) std::lround (*v * (lane.controller == ControllerLane::pitchBend ? 16383.0f : 127.0f)) : -1;
         };
 
         // The latest of the clip's start and the pass starts at or before a frame.
         const auto anchorBefore = [&] (torq::int64 frame) { return torq::jmax (position, origin + ((frame - origin) / period) * period); };
-        const auto send = [&] (torq::int64 frame) { midi.addEvent (laneMessage (lane.controller, *laneValueAt (lane, frame), channel), (int) (frame - from)); };
+        const auto send = [&] (torq::int64 frame) { midi.addEvent (laneMessage (lane.controller, *laneAt (lane, frame), channel), (int) (frame - from)); };
 
         if (position >= from && position < to)
             send (position);
@@ -718,7 +840,7 @@ void NoteClip::addMidi (torq::int64 from, int count, torq::MidiBuffer& midi) con
             const auto off = torq::jmin (on + torq::jmax ((torq::int64) 1, n.length), end);
 
             if (n.start >= period || rawOn < position - std::abs ((torq::int64) n.microTiming) || on >= end || off <= on
-                || ! plays ((size_t) (&n - notes.data()), pass))
+                || ! playsNote (clipId, n.probability, (size_t) (&n - notes.data()), pass))
                 continue;
 
             const auto reps = torq::jlimit (1, 8, n.ratchets);
@@ -747,7 +869,7 @@ void NoteClip::addMidi (torq::int64 from, int count, torq::MidiBuffer& midi) con
             const auto off = torq::jmin (on + torq::jmax ((torq::int64) 1, n.length), end);
 
             if (n.start >= period || rawOn < position - std::abs ((torq::int64) n.microTiming) || on >= end || off <= on
-                || ! plays ((size_t) (&n - notes.data()), pass))
+                || ! playsNote (clipId, n.probability, (size_t) (&n - notes.data()), pass))
                 continue;
 
             const auto reps = torq::jlimit (1, 8, n.ratchets);
@@ -770,24 +892,27 @@ void NoteClip::addMidi (torq::int64 from, int count, torq::MidiBuffer& midi) con
     }
 }
 
-bool NoteClip::plays (size_t index, torq::int64 pass) const noexcept
+bool NoteClip::playsNote (torq::uint32 clipId, float probability, size_t index, torq::int64 pass) noexcept
 {
-    const auto& n = notes[index];
-
-    if (n.probability >= 1.0f)
+    if (probability >= 1.0f)
         return true;
 
-    if (n.probability <= 0.0f)
+    if (probability <= 0.0f)
         return false;
 
     // A hash of the id, pass and place (MurmurHash3's finalizer), its top 24 bits as the draw.
-    auto h = (torq::uint64) id * 0x9E3779B97F4A7C15ull ^ (torq::uint64) pass * 0xC2B2AE3D27D4EB4Full ^ (torq::uint64) index * 0x165667B19E3779F9ull;
+    auto h = (torq::uint64) clipId * 0x9E3779B97F4A7C15ull ^ (torq::uint64) pass * 0xC2B2AE3D27D4EB4Full ^ (torq::uint64) index * 0x165667B19E3779F9ull;
     h ^= h >> 33;
     h *= 0xFF51AFD7ED558CCDull;
     h ^= h >> 33;
     h *= 0xC4CEB9FE1A85EC53ull;
     h ^= h >> 33;
-    return (float) (h >> 40) / (float) (1 << 24) < n.probability;
+    return (float) (h >> 40) / (float) (1 << 24) < probability;
+}
+
+bool NoteClip::plays (size_t index, torq::int64 pass) const noexcept
+{
+    return playsNote (id, notes[index].probability, index, pass);
 }
 
 torq::Range<torq::int64> NoteClip::notesRange() const noexcept
@@ -1208,7 +1333,8 @@ int separateClipKinds (SessionState& s)
     {
         auto& t = s.tracks[i];
         const auto wrongAudio = t.isInstrument && ! t.clips.empty();
-        const auto wrongNotes = ! t.isInstrument && ! t.isBus && ! t.isControl() && ! t.noteClips.empty();
+        const auto hasStandaloneNotes = std::any_of (t.noteClips.begin(), t.noteClips.end(), [] (auto& c) { return ! c.isPattern(); });
+        const auto wrongNotes = ! t.isInstrument && ! t.isBus && ! t.isControl() && hasStandaloneNotes;
 
         if (! wrongAudio && ! wrongNotes)
             continue;
@@ -3991,6 +4117,10 @@ bool removeTrack (SessionState& s, int track)
     s.midiBindings.erase (std::remove_if (s.midiBindings.begin(), s.midiBindings.end(), [removed] (auto& b) { return b.target.trackId == removed; }),
                           s.midiBindings.end());
 
+    for (auto& pat : s.patterns)
+        pat.channels.erase (std::remove_if (pat.channels.begin(), pat.channels.end(), [removed] (auto& ch) { return ch.trackId == removed; }),
+                            pat.channels.end());
+
     for (auto& t : s.tracks)
     {
         t.sends.erase (std::remove_if (t.sends.begin(), t.sends.end(), [removed] (auto& send) { return send.busId == removed; }),
@@ -4658,7 +4788,7 @@ bool moveNoteClip (SessionState& s, torq::uint32 clipId, int toTrack, torq::int6
     auto clip = from[(size_t) where->second];
     clip.position = torq::jmax ((torq::int64) 0, position);
 
-    if (toTrack < (int) s.tracks.size() && ! s.tracks[(size_t) toTrack].takesNoteClips())
+    if (toTrack < (int) s.tracks.size() && ! (clip.isPattern() ? s.tracks[(size_t) toTrack].takesClips() : s.tracks[(size_t) toTrack].takesNoteClips()))
         toTrack = where->first;
 
     if (toTrack == where->first)
@@ -5064,6 +5194,495 @@ bool setNoteClipMuted (SessionState& s, torq::uint32 clipId, bool muted)
 
     c.muted = muted;
     return true;
+}
+
+//==============================================================================
+namespace
+{
+    void syncPlacedPatternClips (SessionState& s, const SessionPattern& pat, torq::int64 oldLength = 0)
+    {
+        const auto newLen = pat.lengthFrames (s.tempoMap());
+
+        for (auto& t : s.tracks)
+            for (auto& c : t.noteClips)
+                if (c.patternId == pat.id)
+                {
+                    c.name = pat.name;
+                    c.colour = pat.colour;
+
+                    if (oldLength > 0 && newLen != oldLength)
+                    {
+                        if (c.length == oldLength)
+                            c.length = newLen;
+
+                        if (c.loopLength == oldLength)
+                            c.loopLength = newLen;
+                    }
+                }
+    }
+
+    int clampStepsPerBar (int spb) noexcept
+    {
+        for (int allowed : { 8, 12, 16, 24, 32 })
+            if (spb == allowed)
+                return allowed;
+
+        return 16;
+    }
+
+    void sortNotes (std::vector<ClipNote>& notes)
+    {
+        std::sort (notes.begin(), notes.end(), [] (const ClipNote& a, const ClipNote& b)
+        {
+            return a.start != b.start ? a.start < b.start : a.pitch < b.pitch;
+        });
+    }
+}
+
+torq::uint32 addPattern (SessionState& s, const torq::String& name, int bars, int stepsPerBar)
+{
+    auto& p = s.addPattern (name);
+    p.bars = torq::jlimit (1, 16, bars);
+    p.stepsPerBar = clampStepsPerBar (stepsPerBar);
+    return p.id;
+}
+
+bool renamePattern (SessionState& s, torq::uint32 patternId, const torq::String& name)
+{
+    auto* p = s.findPattern (patternId);
+    const auto trimmed = name.trim();
+
+    if (p == nullptr || trimmed.isEmpty() || p->name == trimmed)
+        return false;
+
+    p->name = trimmed;
+    syncPlacedPatternClips (s, *p);
+    return true;
+}
+
+bool setPatternColour (SessionState& s, torq::uint32 patternId, int colour)
+{
+    auto* p = s.findPattern (patternId);
+    colour = torq::jlimit (-1, (int) TrackColours::palette.size() - 1, colour);
+
+    if (p == nullptr || p->colour == colour)
+        return false;
+
+    p->colour = colour;
+    syncPlacedPatternClips (s, *p);
+    return true;
+}
+
+bool setPatternGrid (SessionState& s, torq::uint32 patternId, int bars, int stepsPerBar, double swing)
+{
+    auto* p = s.findPattern (patternId);
+
+    if (p == nullptr)
+        return false;
+
+    bars = torq::jlimit (1, 16, bars);
+    stepsPerBar = clampStepsPerBar (stepsPerBar);
+    swing = torq::jlimit (0.5, NoteQuantize::maxSwing, swing);
+
+    if (p->bars == bars && p->stepsPerBar == stepsPerBar && torq::exactlyEqual (p->swing, swing))
+        return false;
+
+    const auto oldLen = p->lengthFrames (s.tempoMap());
+    p->bars = bars;
+    p->stepsPerBar = stepsPerBar;
+    p->swing = swing;
+    syncPlacedPatternClips (s, *p, oldLen);
+    return true;
+}
+
+bool setPatternChannelMute (SessionState& s, torq::uint32 patternId, torq::uint32 trackId, bool muted)
+{
+    auto* p = s.findPattern (patternId);
+
+    if (p == nullptr || s.findTrack (trackId) == nullptr)
+        return false;
+
+    auto& ch = p->getOrAddChannel (trackId);
+
+    if (ch.muted == muted)
+        return false;
+
+    ch.muted = muted;
+    return true;
+}
+
+bool setPatternStep (SessionState& s, torq::uint32 patternId, torq::uint32 trackId, int step, bool active, int pitch, float velocity)
+{
+    auto* p = s.findPattern (patternId);
+
+    if (p == nullptr || s.findTrack (trackId) == nullptr)
+        return false;
+
+    const auto total = p->totalSteps();
+
+    if (step < 0 || step >= total)
+        return false;
+
+    const auto map = s.tempoMap();
+    const auto frame = p->stepFrame (step, map);
+    const auto dur = p->stepDuration (map);
+    const auto tol = torq::jmax ((torq::int64) 1, dur / 3);
+    auto& ch = p->getOrAddChannel (trackId);
+
+    auto matchesStep = [&] (const ClipNote& n)
+    {
+        return std::abs (n.start - frame) <= tol;
+    };
+
+    const auto hadAny = std::any_of (ch.notes.begin(), ch.notes.end(), matchesStep);
+
+    if (! active)
+    {
+        if (! hadAny)
+            return false;
+
+        ch.notes.erase (std::remove_if (ch.notes.begin(), ch.notes.end(), matchesStep), ch.notes.end());
+        return true;
+    }
+
+    if (hadAny)
+    {
+        // Update existing note on that step if pitch/velocity changed.
+        auto changed = false;
+
+        for (auto& n : ch.notes)
+            if (matchesStep (n))
+            {
+                const auto v = torq::jlimit (0.05f, 1.0f, velocity);
+                const auto pi = torq::jlimit (0, 127, pitch);
+
+                if (n.pitch != pi || ! torq::exactlyEqual (n.velocity, v))
+                {
+                    n.pitch = pi;
+                    n.velocity = v;
+                    changed = true;
+                }
+            }
+
+        return changed;
+    }
+
+    ClipNote note;
+    note.pitch = torq::jlimit (0, 127, pitch);
+    note.start = frame;
+    note.length = torq::jmax ((torq::int64) 1, (dur * 85) / 100);
+    note.velocity = torq::jlimit (0.05f, 1.0f, velocity);
+    ch.notes.push_back (note);
+    sortNotes (ch.notes);
+    return true;
+}
+
+bool togglePatternStep (SessionState& s, torq::uint32 patternId, torq::uint32 trackId, int step, int pitch, float velocity)
+{
+    auto* p = s.findPattern (patternId);
+
+    if (p == nullptr || s.findTrack (trackId) == nullptr || step < 0 || step >= p->totalSteps())
+        return false;
+
+    const auto map = s.tempoMap();
+    const auto frame = p->stepFrame (step, map);
+    const auto tol = torq::jmax ((torq::int64) 1, p->stepDuration (map) / 3);
+    const auto* ch = p->findChannel (trackId);
+    const auto isOn = ch != nullptr && std::any_of (ch->notes.begin(), ch->notes.end(), [&] (const ClipNote& n)
+    {
+        return std::abs (n.start - frame) <= tol;
+    });
+
+    return setPatternStep (s, patternId, trackId, step, ! isOn, pitch, velocity);
+}
+
+bool setPatternStepVelocity (SessionState& s, torq::uint32 patternId, torq::uint32 trackId, int step, float velocity)
+{
+    auto* p = s.findPattern (patternId);
+
+    if (p == nullptr || step < 0 || step >= p->totalSteps())
+        return false;
+
+    auto* ch = p->findChannel (trackId);
+
+    if (ch == nullptr)
+        return false;
+
+    const auto map = s.tempoMap();
+    const auto frame = p->stepFrame (step, map);
+    const auto tol = torq::jmax ((torq::int64) 1, p->stepDuration (map) / 3);
+    const auto v = torq::jlimit (0.05f, 1.0f, velocity);
+    auto changed = false;
+
+    for (auto& n : ch->notes)
+        if (std::abs (n.start - frame) <= tol && ! torq::exactlyEqual (n.velocity, v))
+        {
+            n.velocity = v;
+            changed = true;
+        }
+
+    return changed;
+}
+
+bool setPatternChannelNotes (SessionState& s, torq::uint32 patternId, torq::uint32 trackId,
+                             std::vector<ClipNote> notes, std::vector<ControllerLane> lanes)
+{
+    auto* p = s.findPattern (patternId);
+
+    if (p == nullptr || s.findTrack (trackId) == nullptr)
+        return false;
+
+    sortNotes (notes);
+    auto& ch = p->getOrAddChannel (trackId);
+
+    if (ch.notes == notes && ch.lanes == lanes)
+        return false;
+
+    ch.notes = std::move (notes);
+    ch.lanes = std::move (lanes);
+    return true;
+}
+
+bool clearPatternChannel (SessionState& s, torq::uint32 patternId, torq::uint32 trackId)
+{
+    auto* p = s.findPattern (patternId);
+
+    if (p == nullptr)
+        return false;
+
+    auto* ch = p->findChannel (trackId);
+
+    if (ch == nullptr || (ch->notes.empty() && ch->lanes.empty()))
+        return false;
+
+    ch->notes.clear();
+    ch->lanes.clear();
+    return true;
+}
+
+torq::uint32 clonePattern (SessionState& s, torq::uint32 patternId, const torq::String& newName)
+{
+    const auto* src = s.findPattern (patternId);
+
+    if (src == nullptr)
+        return 0;
+
+    auto copy = *src;
+    copy.id = s.nextId++;
+
+    if (newName.trim().isNotEmpty())
+    {
+        copy.name = newName.trim();
+    }
+    else
+    {
+        for (int suffix = 2; suffix < 999; ++suffix)
+        {
+            const auto candidate = src->name + " #" + torq::String (suffix);
+            const auto used = std::any_of (s.patterns.begin(), s.patterns.end(), [&] (auto& p) { return p.name == candidate; });
+
+            if (! used)
+            {
+                copy.name = candidate;
+                break;
+            }
+        }
+    }
+
+    copy.colour = (copy.colour + 1) % (int) TrackColours::palette.size();
+    const auto id = copy.id;
+    s.patterns.push_back (std::move (copy));
+    return id;
+}
+
+bool removePattern (SessionState& s, torq::uint32 patternId)
+{
+    const auto it = std::find_if (s.patterns.begin(), s.patterns.end(), [patternId] (auto& p) { return p.id == patternId; });
+
+    if (it == s.patterns.end())
+        return false;
+
+    s.patterns.erase (it);
+
+    for (auto& t : s.tracks)
+        t.noteClips.erase (std::remove_if (t.noteClips.begin(), t.noteClips.end(), [patternId] (auto& c) { return c.patternId == patternId; }),
+                           t.noteClips.end());
+
+    return true;
+}
+
+torq::uint32 placePattern (SessionState& s, torq::uint32 patternId, int trackIndex, torq::int64 position, int repeats)
+{
+    const auto* pat = s.findPattern (patternId);
+
+    if (pat == nullptr)
+        return 0;
+
+    if (! torq::isPositiveAndBelow (trackIndex, (int) s.tracks.size()) || ! s.tracks[(size_t) trackIndex].takesClips())
+    {
+        auto& added = s.addInstrumentTrack();
+        added.name = "Patterns";
+        trackIndex = (int) s.tracks.size() - 1;
+    }
+
+    const auto patLen = pat->lengthFrames (s.tempoMap());
+    NoteClip clip;
+    clip.id = s.nextId++;
+    clip.name = pat->name;
+    clip.colour = pat->colour;
+    clip.patternId = patternId;
+    clip.position = torq::jmax ((torq::int64) 0, position);
+    clip.offset = 0;
+    clip.loopLength = patLen;
+    clip.length = patLen * (torq::int64) torq::jmax (1, repeats);
+    s.tracks[(size_t) trackIndex].noteClips.push_back (std::move (clip));
+    return s.tracks[(size_t) trackIndex].noteClips.back().id;
+}
+
+torq::uint32 makePatternClipUnique (SessionState& s, torq::uint32 clipId)
+{
+    const auto where = s.findNoteClip (clipId);
+
+    if (! where.has_value())
+        return 0;
+
+    const auto origPatternId = s.tracks[(size_t) where->first].noteClips[(size_t) where->second].patternId;
+
+    if (origPatternId == 0)
+        return 0;
+
+    const auto newPatId = clonePattern (s, origPatternId);
+
+    if (newPatId == 0)
+        return 0;
+
+    const auto* newPat = s.findPattern (newPatId);
+    auto& clip = s.tracks[(size_t) where->first].noteClips[(size_t) where->second];
+    clip.patternId = newPatId;
+    clip.name = newPat->name;
+    clip.colour = newPat->colour;
+    return newPatId;
+}
+
+bool unlinkPatternClip (SessionState& s, torq::uint32 clipId)
+{
+    const auto where = s.findNoteClip (clipId);
+
+    if (! where.has_value())
+        return false;
+
+    const auto clip = s.tracks[(size_t) where->first].noteClips[(size_t) where->second];
+
+    if (clip.patternId == 0)
+        return false;
+
+    const auto* pat = s.findPattern (clip.patternId);
+
+    if (pat == nullptr)
+        return false;
+
+    const auto patCopy = *pat;
+    s.tracks[(size_t) where->first].noteClips.erase (s.tracks[(size_t) where->first].noteClips.begin() + where->second);
+
+    for (auto& ch : patCopy.channels)
+    {
+        if (ch.muted || (ch.notes.empty() && ch.lanes.empty()))
+            continue;
+
+        for (auto& t : s.tracks)
+            if (t.id == ch.trackId && t.takesNoteClips())
+            {
+                NoteClip independent;
+                independent.id = s.nextId++;
+                independent.name = patCopy.name + " (" + t.name + ")";
+                independent.position = clip.position;
+                independent.offset = clip.offset;
+                independent.length = clip.length;
+                independent.loopLength = clip.loopLength;
+                independent.notes = ch.notes;
+                independent.lanes = ch.lanes;
+                independent.channel = ch.channel;
+                independent.colour = clip.colour;
+                independent.muted = clip.muted;
+                t.noteClips.push_back (std::move (independent));
+                break;
+            }
+    }
+
+    return true;
+}
+
+std::vector<torq::uint32> splitPatternByChannel (SessionState& s, torq::uint32 patternId, bool replacePlacedClips)
+{
+    std::vector<torq::uint32> created;
+    const auto* src = s.findPattern (patternId);
+
+    if (src == nullptr)
+        return created;
+
+    const auto srcCopy = *src;
+    std::vector<std::pair<torq::uint32, torq::uint32>> channelToNewPattern;   // (trackId, newPatternId)
+
+    for (auto& ch : srcCopy.channels)
+    {
+        if (ch.notes.empty() && ch.lanes.empty())
+            continue;
+
+        const auto* track = s.findTrack (ch.trackId);
+
+        if (track == nullptr)
+            continue;
+
+        SessionPattern split;
+        split.id = s.nextId++;
+        split.name = srcCopy.name + " - " + track->name;
+        split.colour = track->colour >= 0 ? track->colour : srcCopy.colour;
+        split.bars = srcCopy.bars;
+        split.stepsPerBar = srcCopy.stepsPerBar;
+        split.swing = srcCopy.swing;
+        split.channels.push_back (ch);
+        created.push_back (split.id);
+        channelToNewPattern.push_back ({ ch.trackId, split.id });
+        s.patterns.push_back (std::move (split));
+    }
+
+    if (replacePlacedClips && ! channelToNewPattern.empty())
+    {
+        struct Placed { torq::int64 pos, offset, length, loop; bool muted; };
+        std::vector<Placed> placements;
+
+        for (auto& t : s.tracks)
+        {
+            for (auto& c : t.noteClips)
+                if (c.patternId == patternId)
+                    placements.push_back ({ c.position, c.offset, c.length, c.loopLength, c.muted });
+
+            t.noteClips.erase (std::remove_if (t.noteClips.begin(), t.noteClips.end(), [patternId] (auto& c) { return c.patternId == patternId; }),
+                               t.noteClips.end());
+        }
+
+        for (const auto& pl : placements)
+            for (const auto& [trackId, newPatId] : channelToNewPattern)
+                for (size_t ti = 0; ti < s.tracks.size(); ++ti)
+                    if (s.tracks[ti].id == trackId)
+                    {
+                        const auto* np = s.findPattern (newPatId);
+                        NoteClip nc;
+                        nc.id = s.nextId++;
+                        nc.name = np->name;
+                        nc.colour = np->colour;
+                        nc.patternId = newPatId;
+                        nc.position = pl.pos;
+                        nc.offset = pl.offset;
+                        nc.length = pl.length;
+                        nc.loopLength = pl.loop;
+                        nc.muted = pl.muted;
+                        s.tracks[ti].noteClips.push_back (std::move (nc));
+                        break;
+                    }
+    }
+
+    return created;
 }
 }
 
@@ -5861,6 +6480,16 @@ torq::String save (const SessionState& state, const torq::File& target,
             if (c.colour >= 0)
                 clip->setAttribute ("colour", c.colour);
 
+            if (c.patternId != 0)
+            {
+                for (size_t pi = 0; pi < state.patterns.size(); ++pi)
+                    if (state.patterns[pi].id == c.patternId)
+                    {
+                        clip->setAttribute ("pattern", (int) pi);
+                        break;
+                    }
+            }
+
             for (auto& n : c.notes)
             {
                 auto* note = clip->createNewChildElement ("NOTE");
@@ -6025,6 +6654,64 @@ torq::String save (const SessionState& state, const torq::File& target,
 
         if (state.playArrangement)
             arrangement->setAttribute ("play", true);
+    }
+
+    for (auto& pat : state.patterns)
+    {
+        auto* patXml = root.createNewChildElement ("PATTERN");
+        patXml->setAttribute ("name", pat.name);
+        patXml->setAttribute ("bars", pat.bars);
+        patXml->setAttribute ("stepsPerBar", pat.stepsPerBar);
+        patXml->setAttribute ("swing", pat.swing);
+
+        if (pat.colour >= 0)
+            patXml->setAttribute ("colour", pat.colour);
+
+        for (auto& ch : pat.channels)
+        {
+            if (indexOf.count (ch.trackId) == 0)
+                continue;
+
+            auto* chXml = patXml->createNewChildElement ("CHANNEL");
+            chXml->setAttribute ("track", indexOf[ch.trackId]);
+
+            if (ch.channel != 1)
+                chXml->setAttribute ("channel", ch.channel);
+
+            if (ch.muted)
+                chXml->setAttribute ("muted", true);
+
+            for (auto& n : ch.notes)
+            {
+                auto* note = chXml->createNewChildElement ("NOTE");
+                note->setAttribute ("pitch", n.pitch);
+                note->setAttribute ("start", torq::String (n.start));
+                note->setAttribute ("length", torq::String (n.length));
+                note->setAttribute ("velocity", n.velocity);
+
+                if (n.probability < 1.0f)
+                    note->setAttribute ("probability", n.probability);
+
+                if (n.ratchets > 1)
+                    note->setAttribute ("ratchets", n.ratchets);
+
+                if (n.microTiming != 0)
+                    note->setAttribute ("microTiming", n.microTiming);
+            }
+
+            for (auto& lane : ch.lanes)
+            {
+                auto* laneXml = chXml->createNewChildElement ("LANE");
+                laneXml->setAttribute ("controller", lane.controller);
+
+                for (auto& point : lane.envelope.points)
+                {
+                    auto* pointXml = laneXml->createNewChildElement ("POINT");
+                    pointXml->setAttribute ("frame", torq::String (point.frame));
+                    pointXml->setAttribute ("value", point.value);
+                }
+            }
+        }
     }
 
     torq::TemporaryFile temp (target);
@@ -6352,6 +7039,8 @@ Loaded load (const torq::File& file, torq::AudioFormatManager& formats)
             clip.muted = clipXml->getBoolAttribute ("muted");
             clip.colour = clipXml->getIntAttribute ("colour", -1);
             clip.channel = torq::jlimit (1, 16, clipXml->getIntAttribute ("channel", 1));
+            const auto patIndex = clipXml->getIntAttribute ("pattern", -1);
+            clip.patternId = patIndex >= 0 ? (torq::uint32) (patIndex + 1) : 0u;
 
             for (auto* noteXml : clipXml->getChildWithTagNameIterator ("NOTE"))
                 clip.notes.push_back ({ noteXml->getIntAttribute ("pitch"), noteXml->getStringAttribute ("start").getLargeIntValue(),
@@ -6502,6 +7191,62 @@ Loaded load (const torq::File& file, torq::AudioFormatManager& formats)
 
         state.scenes.push_back (std::move (scene));
     }
+
+    // Multi-channel patterns, their channel tracks by place.
+    for (auto* patXml : root->getChildWithTagNameIterator ("PATTERN"))
+    {
+        SessionPattern pat;
+        pat.id = state.nextId++;
+        pat.name = patXml->getStringAttribute ("name", "Pattern " + torq::String ((int) state.patterns.size() + 1));
+        pat.bars = torq::jlimit (1, 16, patXml->getIntAttribute ("bars", 1));
+        pat.stepsPerBar = patXml->getIntAttribute ("stepsPerBar", 16);
+        pat.swing = torq::jlimit (0.5, NoteQuantize::maxSwing, patXml->getDoubleAttribute ("swing", 0.5));
+        pat.colour = torq::jlimit (-1, (int) TrackColours::palette.size() - 1, patXml->getIntAttribute ("colour", -1));
+
+        for (auto* chXml : patXml->getChildWithTagNameIterator ("CHANNEL"))
+        {
+            const auto place = chXml->getIntAttribute ("track", -1);
+
+            if (! torq::isPositiveAndBelow (place, (int) state.tracks.size()))
+                continue;
+
+            PatternChannel ch;
+            ch.trackId = state.tracks[(size_t) place].id;
+            ch.channel = torq::jlimit (1, 16, chXml->getIntAttribute ("channel", 1));
+            ch.muted = chXml->getBoolAttribute ("muted");
+
+            for (auto* noteXml : chXml->getChildWithTagNameIterator ("NOTE"))
+                ch.notes.push_back ({ noteXml->getIntAttribute ("pitch"), noteXml->getStringAttribute ("start").getLargeIntValue(),
+                                      noteXml->getStringAttribute ("length").getLargeIntValue(), (float) noteXml->getDoubleAttribute ("velocity", 0.8),
+                                      torq::jlimit (0.0f, 1.0f, (float) noteXml->getDoubleAttribute ("probability", 1.0)),
+                                      torq::jlimit (1, 8, noteXml->getIntAttribute ("ratchets", 1)),
+                                      noteXml->getIntAttribute ("microTiming", 0) });
+
+            for (auto* laneXml : chXml->getChildWithTagNameIterator ("LANE"))
+            {
+                ControllerLane lane;
+                lane.controller = laneXml->getIntAttribute ("controller", 1);
+
+                for (auto* pointXml : laneXml->getChildWithTagNameIterator ("POINT"))
+                    lane.envelope.points.push_back ({ pointXml->getStringAttribute ("frame").getLargeIntValue(), (float) pointXml->getDoubleAttribute ("value") });
+
+                ch.lanes.push_back (std::move (lane));
+            }
+
+            pat.channels.push_back (std::move (ch));
+        }
+
+        state.patterns.push_back (std::move (pat));
+    }
+
+    // Resolve NOTECLIP pattern indices (stored temporarily as index + 1) to real pattern ids.
+    for (auto& t : state.tracks)
+        for (auto& c : t.noteClips)
+            if (c.patternId > 0)
+            {
+                const auto idx = (size_t) (c.patternId - 1);
+                c.patternId = idx < state.patterns.size() ? state.patterns[idx].id : 0u;
+            }
 
     for (auto* changeXml : root->getChildWithTagNameIterator ("TEMPO"))
         SessionEdits::setTempoChange (state, { changeXml->getStringAttribute ("bar").getLargeIntValue(),

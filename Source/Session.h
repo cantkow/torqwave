@@ -423,7 +423,9 @@ struct NoteClip
     bool muted = false;                    // stays in place but plays nothing
     int colour = -1;                       // a place in TrackColours::palette, or -1 for its track's colour
     int channel = 1;                       // the MIDI channel its notes and lanes go out on, 1 to 16
+    torq::uint32 patternId = 0;            // non-zero: linked instance of SessionState::patterns[patternId]
 
+    bool isPattern() const noexcept        { return patternId != 0; }
     torq::int64 getEnd() const noexcept    { return position + length; }
 
     /** The lane for a controller, or null. */
@@ -449,10 +451,18 @@ struct NoteClip
         their frame. */
     void addMidi (torq::int64 from, int count, torq::MidiBuffer&) const;
 
+    /** Shared deterministic MIDI scheduler used by both standalone NoteClips and linked
+        SessionPattern channels. Allocates nothing; identical across arbitrary block sizes. */
+    static void addMidiFrom (torq::uint32 clipId, torq::int64 position, torq::int64 offset,
+                             torq::int64 length, torq::int64 loopLength, int channel,
+                             const std::vector<ClipNote>& notes, const std::vector<ControllerLane>& lanes,
+                             torq::int64 from, int count, torq::MidiBuffer&);
+
     /** Whether note `index` plays on pass `pass` (0: the first pass from the origin): always at
         a probability of 1, otherwise as a fixed draw from the clip's id, the pass and the note's
         place in the list, so playback, a mixdown and every block size agree. */
     bool plays (size_t index, torq::int64 pass) const noexcept;
+    static bool playsNote (torq::uint32 clipId, float probability, size_t index, torq::int64 pass) noexcept;
 
     /** The frames the notes span on their timeline, from the first start to the last end, within offset + length. */
     torq::Range<torq::int64> notesRange() const noexcept;
@@ -465,7 +475,55 @@ struct NoteClip
     bool operator== (const NoteClip& o) const noexcept
     {
         return id == o.id && name == o.name && position == o.position && offset == o.offset && length == o.length && loopLength == o.loopLength
-            && notes == o.notes && lanes == o.lanes && muted == o.muted && colour == o.colour && channel == o.channel;
+            && notes == o.notes && lanes == o.lanes && muted == o.muted && colour == o.colour && channel == o.channel && patternId == o.patternId;
+    }
+};
+
+/** One instrument track's MIDI content inside a multi-channel SessionPattern. */
+struct PatternChannel
+{
+    torq::uint32 trackId = 0;              // target instrument track in SessionState::tracks
+    std::vector<ClipNote> notes;
+    std::vector<ControllerLane> lanes;
+    int channel = 1;                       // MIDI channel 1 to 16
+    bool muted = false;                    // muted in this pattern only
+
+    bool operator== (const PatternChannel& o) const noexcept
+    {
+        return trackId == o.trackId && notes == o.notes && lanes == o.lanes && channel == o.channel && muted == o.muted;
+    }
+};
+
+/** A reusable, session-owned multi-channel pattern (FL Studio style).
+    Holds per-track note and CC lanes for any subset of the session's instrument tracks.
+    Placed onto the Multitrack timeline as linked NoteClips (patternId > 0) so editing the
+    pattern updates every placed instance in real time, and each channel routes to its own
+    instrument track through the session mixer. */
+struct SessionPattern
+{
+    torq::uint32 id = 0;
+    torq::String name;
+    int colour = -1;                       // TrackColours::palette index, or -1 for auto
+    int bars = 1;                          // 1 to 16
+    int stepsPerBar = 16;                  // 8, 12, 16, 24, or 32
+    double swing = 0.5;                    // 0.50 (straight) to 0.75
+    std::vector<PatternChannel> channels;
+
+    int totalSteps() const noexcept        { return torq::jmax (1, bars) * torq::jmax (1, stepsPerBar); }
+    torq::int64 lengthFrames (const Metronome::TempoMap&) const noexcept;
+    torq::int64 stepFrame (int step, const Metronome::TempoMap&) const noexcept;
+    torq::int64 stepDuration (const Metronome::TempoMap&) const noexcept;
+
+    const PatternChannel* findChannel (torq::uint32 trackId) const noexcept;
+    PatternChannel* findChannel (torq::uint32 trackId) noexcept;
+    PatternChannel& getOrAddChannel (torq::uint32 trackId);
+    bool isEmpty() const noexcept;
+    int activeChannelCount() const noexcept;
+
+    bool operator== (const SessionPattern& o) const noexcept
+    {
+        return id == o.id && name == o.name && colour == o.colour && bars == o.bars
+            && stepsPerBar == o.stepsPerBar && torq::exactlyEqual (swing, o.swing) && channels == o.channels;
     }
 };
 
@@ -822,6 +880,13 @@ struct SessionState
     /** Mixer scenes, in the order they were stored (ids from nextId). */
     std::vector<MixScene> scenes;
     const MixScene* findScene (torq::uint32 id) const;
+
+    /** Session-owned multi-channel patterns (ids from nextId), placed onto the Multitrack
+        timeline as linked NoteClips (patternId > 0). */
+    std::vector<SessionPattern> patterns;
+    const SessionPattern* findPattern (torq::uint32 id) const;
+    SessionPattern* findPattern (torq::uint32 id);
+    SessionPattern& addPattern (const torq::String& name = {});
 
     const ArrangerSection* findSection (torq::uint32 id) const;
 
@@ -1617,6 +1682,37 @@ namespace SessionEdits
     /** Clears [start, end) of a track's note clips: clips inside it go, clips across its edges
         are cut back (or split in two), their notes staying in time. False when nothing was there. */
     bool clearNoteRange (SessionState&, int track, torq::int64 start, torq::int64 end);
+
+    /** Multi-channel Pattern Editor & Playlist operations (Option B). */
+    torq::uint32 addPattern (SessionState&, const torq::String& name = {}, int bars = 1, int stepsPerBar = 16);
+    bool renamePattern (SessionState&, torq::uint32 patternId, const torq::String& name);
+    bool setPatternColour (SessionState&, torq::uint32 patternId, int colour);
+    bool setPatternGrid (SessionState&, torq::uint32 patternId, int bars, int stepsPerBar, double swing);
+    bool setPatternChannelMute (SessionState&, torq::uint32 patternId, torq::uint32 trackId, bool muted);
+    bool setPatternStep (SessionState&, torq::uint32 patternId, torq::uint32 trackId, int step, bool active, int pitch = 60, float velocity = 0.85f);
+    bool togglePatternStep (SessionState&, torq::uint32 patternId, torq::uint32 trackId, int step, int pitch = 60, float velocity = 0.85f);
+    bool setPatternStepVelocity (SessionState&, torq::uint32 patternId, torq::uint32 trackId, int step, float velocity);
+    bool setPatternChannelNotes (SessionState&, torq::uint32 patternId, torq::uint32 trackId, std::vector<ClipNote> notes, std::vector<ControllerLane> lanes);
+    bool clearPatternChannel (SessionState&, torq::uint32 patternId, torq::uint32 trackId);
+    torq::uint32 clonePattern (SessionState&, torq::uint32 patternId, const torq::String& newName = {});
+    bool removePattern (SessionState&, torq::uint32 patternId);
+
+    /** Places a linked pattern clip on trackIndex (any non-bus, non-control track, or creates a
+        new instrument track if out of range / bus / control). Returns the new NoteClip id. */
+    torq::uint32 placePattern (SessionState&, torq::uint32 patternId, int trackIndex, torq::int64 position, int repeats = 1);
+
+    /** Clones the clip's pattern into a new independent SessionPattern and relinks only this clip
+        to it (FL Studio "Make Unique"). Returns the new pattern id, or 0 on failure. */
+    torq::uint32 makePatternClipUnique (SessionState&, torq::uint32 clipId);
+
+    /** Converts a placed linked pattern clip into independent standalone NoteClip(s) on each
+        channel's instrument track, removing the linked pattern clip. */
+    bool unlinkPatternClip (SessionState&, torq::uint32 clipId);
+
+    /** Splits a multi-channel pattern into one single-channel pattern per active channel.
+        When replacePlacedClips is true, replaces placed instances of patternId on the timeline
+        with stacked clips on each channel's track. Returns the newly created pattern ids. */
+    std::vector<torq::uint32> splitPatternByChannel (SessionState&, torq::uint32 patternId, bool replacePlacedClips = false);
 }
 
 //==============================================================================

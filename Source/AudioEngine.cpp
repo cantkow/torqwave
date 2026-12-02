@@ -386,6 +386,7 @@ void SessionSource::renderLive (const torq::AudioSourceChannelInfo& info)
     }
 
     preparePreviewMidi (info.numSamples);
+    buffers.soloPatternId = 0;
     SessionMixer::render (*state, position.load(), *info.buffer, info.startSample, info.numSamples, buffers, &inserts, in);
     inserts.setPreviewMidi (0, nullptr);
     nextFrame = -1;     // playing from here starts in time, after a jump
@@ -404,6 +405,7 @@ void SessionSource::renderIdle (const torq::AudioSourceChannelInfo& info)
 
     static const SessionMixer::Live silent { {}, 0, nullptr, false };
     preparePreviewMidi (info.numSamples);
+    buffers.soloPatternId = 0;
     SessionMixer::render (*state, position.load(), *info.buffer, info.startSample, info.numSamples, buffers, &inserts, &silent);
     inserts.setPreviewMidi (0, nullptr);
     nextFrame = -1;
@@ -414,6 +416,35 @@ void SessionSource::getNextAudioBlock (const torq::AudioSourceChannelInfo& info)
 {
     ++blocksRead;
     refreshState();
+
+    const auto patId = soloPatternId.load();
+    buffers.soloPatternId = patId;
+
+    if (patId != 0 && state != nullptr)
+    {
+        if (const auto* pat = state->findPattern (patId))
+        {
+            const auto patLen = torq::jmax ((torq::int64) 1, pat->lengthFrames (state->tempoMap()));
+            auto pStart = patternPosition.load();
+
+            if (pStart < 0 || pStart >= patLen)
+                pStart = 0;
+
+            for (int done = 0; done < info.numSamples;)
+            {
+                const auto n = (int) torq::jmin ((torq::int64) (info.numSamples - done), patLen - pStart);
+                renderRun (pStart, info, info.startSample + done, n);
+                done += n;
+                pStart += n;
+
+                if (pStart >= patLen)
+                    pStart = 0;
+            }
+
+            patternPosition = pStart;
+            return;
+        }
+    }
 
     auto start = position.load();
     const auto from = loopStart.load(), to = loopEnd.load();
@@ -638,6 +669,7 @@ void DocumentPlayerProcessor::resetSource()
 void DocumentPlayerProcessor::play (torq::int64 startFrame, torq::int64 stopFrame)
 {
     transport.stop();
+    sessionSource.resetPatternPlayhead();
     setStopFrame (stopFrame);
     setPositionFrames (startFrame);
     startedAt = startFrame;

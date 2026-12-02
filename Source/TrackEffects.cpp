@@ -837,9 +837,39 @@ void TrackEffects::process (const SessionTrack& track, torq::int64 frame, torq::
         }
 
         if (clipNotes && ! playEnded)
-            for (auto& clip : track.noteClips)
-                if (! clip.muted)
-                    clip.addMidi (at, n, midi);
+        {
+            if (soloPatternId != 0 && patternState != nullptr)
+            {
+                if (const auto* pat = patternState->findPattern (soloPatternId))
+                    if (const auto* ch = pat->findChannel (track.id); ch != nullptr && ! ch->muted)
+                    {
+                        const auto patLen = pat->lengthFrames (patternState->tempoMap());
+                        NoteClip::addMidiFrom (pat->id, 0, 0, patLen, patLen, ch->channel, ch->notes, ch->lanes, at, n, midi);
+                    }
+            }
+            else
+            {
+                for (auto& clip : track.noteClips)
+                    if (! clip.muted && ! clip.isPattern())
+                        clip.addMidi (at, n, midi);
+
+                if (patternState != nullptr && ! patternState->patterns.empty())
+                {
+                    for (auto& hostTrack : patternState->tracks)
+                    {
+                        if (! hostTrack.isInstrument && patternState->isMuted (hostTrack))
+                            continue;
+
+                        for (auto& clip : hostTrack.noteClips)
+                            if (! clip.muted && clip.isPattern())
+                                if (const auto* pat = patternState->findPattern (clip.patternId))
+                                    if (const auto* ch = pat->findChannel (track.id); ch != nullptr && ! ch->muted)
+                                        NoteClip::addMidiFrom (clip.id, clip.position, clip.offset, clip.length, clip.loopLength,
+                                                               ch->channel, ch->notes, ch->lanes, at, n, midi);
+                    }
+                }
+            }
+        }
 
         if (track.id == missedTrack && ! missedLive.isEmpty())
         {

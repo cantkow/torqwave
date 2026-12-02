@@ -1,4 +1,5 @@
 #include "MultitrackView.h"
+#include "PatternPickerView.h"
 #include "BuiltInEffects.h"
 #include "Instrument.h"
 #include "OpenFiles.h"
@@ -2935,7 +2936,8 @@ void MultitrackView::drawNoteClip (torq::Graphics& g, int track, const NoteClip&
                                                                                               : TrackColours::of (t, track);
     const auto colour = c.muted ? Theme::faintText : own;
     const auto selected = isNoteClipSelected (c.id);
-    const auto playable = engine.getTrackEffects().getInstrument (t.id) != nullptr;
+    const auto* linkedPattern = c.isPattern() ? shown().findPattern (c.patternId) : nullptr;
+    const auto playable = linkedPattern != nullptr || engine.getTrackEffects().getInstrument (t.id) != nullptr;
 
     g.setColour (colour.withAlpha (0.14f));
     g.fillRoundedRectangle (r.toFloat(), 3.0f);
@@ -2945,9 +2947,22 @@ void MultitrackView::drawNoteClip (torq::Graphics& g, int track, const NoteClip&
     g.setColour (colour.withAlpha (0.45f));
     g.fillRect (title);
 
+    auto titleText = title.withTrimmedLeft (6).withTrimmedRight (6);
+
+    if (linkedPattern != nullptr && titleText.getWidth() >= 34)
+    {
+        const auto badge = titleText.removeFromLeft (28).reduced (0, 2);
+        g.setColour (Theme::brandOrange());
+        g.fillRoundedRectangle (badge.toFloat(), 2.5f);
+        g.setColour (torq::Colours::white);
+        g.setFont (torq::FontOptions (9.5f, torq::Font::bold));
+        g.drawText ("PAT", badge, torq::Justification::centred, false);
+        titleText.removeFromLeft (4);
+    }
+
     g.setColour (torq::Colours::white);
     g.setFont (12.0f);
-    auto name = c.name;
+    auto name = linkedPattern != nullptr ? linkedPattern->name : c.name;
 
     if (c.loopLength > 0 && c.loopLength < c.length)
         name << "  (repeats)";
@@ -2957,14 +2972,90 @@ void MultitrackView::drawNoteClip (torq::Graphics& g, int track, const NoteClip&
     else if (! playable)
         name << "  (no instrument)";
 
-    g.drawText (name, title.withTrimmedLeft (6).withTrimmedRight (6), torq::Justification::centredLeft, true);
+    g.drawText (name, titleText, torq::Justification::centredLeft, true);
 
     // The notes as bars, the pitch up the body over the notes' own range (a lone pitch in the
     // middle), each pass of a repeating clip drawn where it plays, with a line at each repeat.
     const auto left = torq::jmax (body.getX(), listWidth), right = torq::jmin (body.getRight(), timelineArea().getRight());
 
-    if (body.getHeight() < 6 || right <= left || c.notes.empty())
+    if (linkedPattern != nullptr)
+    {
+        if (body.getHeight() >= 6 && right > left)
+        {
+            int low = 127, high = 0;
+            for (auto& ch : linkedPattern->channels)
+                if (! ch.muted)
+                    for (auto& n : ch.notes)
+                    {
+                        low = torq::jmin (low, n.pitch);
+                        high = torq::jmax (high, n.pitch);
+                    }
+
+            if (low <= high)
+            {
+                const auto rows = torq::jmax (1, high - low + 1);
+                const auto rowHeight = torq::jmin (6.0f, (float) (body.getHeight() - 2) / (float) rows);
+                const auto top = (float) body.getCentreY() - rowHeight * (float) rows * 0.5f;
+                const auto period = torq::jmax ((torq::int64) 1, c.getPeriod());
+                const auto clipBounds = g.getClipBounds();
+
+                for (auto passStart = c.getOrigin(); passStart < c.getEnd(); passStart += period)
+                {
+                    if (passStart > c.position)
+                    {
+                        const auto x = xForFrame (passStart);
+                        if (x >= (float) left && x <= (float) right)
+                        {
+                            g.setColour (colour.withAlpha (0.35f));
+                            g.drawVerticalLine ((int) x, (float) body.getY(), (float) body.getBottom());
+                        }
+                    }
+
+                    for (size_t ci = 0; ci < linkedPattern->channels.size(); ++ci)
+                    {
+                        const auto& ch = linkedPattern->channels[ci];
+                        if (ch.muted || ch.notes.empty())
+                            continue;
+
+                        const auto* chTrack = shown().findTrack (ch.trackId);
+                        const auto chCol = chTrack != nullptr && torq::isPositiveAndBelow (chTrack->colour, (int) TrackColours::palette.size())
+                                             ? torq::Colour (TrackColours::palette[(size_t) chTrack->colour].argb)
+                                             : colour;
+                        g.setColour (chCol.withAlpha (c.muted ? 0.35f : 0.92f));
+
+                        for (auto& n : ch.notes)
+                        {
+                            const auto start = passStart + n.start, end = torq::jmin (c.getEnd(), start + n.length);
+                            if (n.start >= period || start < c.position || start >= c.getEnd())
+                                continue;
+
+                            const auto x0 = torq::jmax ((float) left, xForFrame (start)), x1 = torq::jmin ((float) right, xForFrame (end));
+                            const auto y = top + rowHeight * (float) (high - n.pitch);
+                            if (x1 > x0 && (int) y <= clipBounds.getBottom())
+                                g.fillRect (torq::Rectangle<float> (x0, y + 0.5f, torq::jmax (1.5f, x1 - x0), torq::jmax (1.5f, rowHeight - 1.0f)));
+                        }
+                    }
+                }
+            }
+        }
+
+        if (selected)
+        {
+            g.setColour (torq::Colours::white);
+            g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 3.0f, 2.0f);
+        }
         return;
+    }
+
+    if (body.getHeight() < 6 || right <= left || c.notes.empty())
+    {
+        if (selected)
+        {
+            g.setColour (torq::Colours::white);
+            g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 3.0f, 2.0f);
+        }
+        return;
+    }
 
     int low = 127, high = 0;
 
@@ -4168,6 +4259,38 @@ void MultitrackView::paint (torq::Graphics& g)
             g.drawText ("Drop audio files here, or choose Multitrack > Import Audio", area, torq::Justification::centred);
         }
 
+        // Live ghost preview when dragging a Pattern from the Pattern Picker onto the timeline.
+        if (patternDropId != 0)
+        {
+            if (const auto* pat = s.findPattern (patternDropId))
+            {
+                const auto patLen = pat->lengthFrames (s.tempoMap());
+                const auto x0 = torq::jmax ((float) listWidth, xForFrame (patternDropFrame));
+                const auto x1 = torq::jmin ((float) area.getRight(), xForFrame (patternDropFrame + patLen));
+                const int laneY = torq::isPositiveAndBelow (patternDropTrack, (int) s.tracks.size())
+                                    ? laneTop (patternDropTrack)
+                                    : (s.tracks.empty() ? rulerHeight : laneTop ((int) s.tracks.size() - 1) + laneHeightOf ((int) s.tracks.size() - 1));
+                const int laneH = torq::isPositiveAndBelow (patternDropTrack, (int) s.tracks.size())
+                                    ? laneHeightOf (patternDropTrack)
+                                    : trackHeight;
+
+                if (x1 > x0)
+                {
+                    const auto ghost = torq::Rectangle<float> (x0, (float) laneY + 2.0f, x1 - x0, (float) laneH - 4.0f);
+                    const auto col = torq::isPositiveAndBelow (pat->colour, (int) TrackColours::palette.size())
+                                       ? torq::Colour (TrackColours::palette[(size_t) pat->colour].argb)
+                                       : Theme::brandOrange();
+                    g.setColour (col.withAlpha (0.28f));
+                    g.fillRoundedRectangle (ghost, 4.0f);
+                    g.setColour (Theme::brandOrange());
+                    g.drawRoundedRectangle (ghost, 4.0f, 1.8f);
+                    g.setColour (torq::Colours::white);
+                    g.setFont (torq::FontOptions (12.0f, torq::Font::bold));
+                    g.drawText ("PAT  " + pat->name, ghost.reduced (8.0f, 4.0f).withHeight (18.0f), torq::Justification::centredLeft, true);
+                }
+            }
+        }
+
         // The loop, lit down the lanes as in the ruler (brighter while Loop Playback is on), so what
         // will go round shows on every track.
         if (const auto loop = getLoop(); ! loop.isEmpty())
@@ -5138,12 +5261,57 @@ void MultitrackView::showNoteClipMenu (torq::uint32 clipId)
     const auto trackId = shown().tracks[(size_t) where->first].id;
     const torq::Component::SafePointer<MultitrackView> safe (this);
     torq::PopupMenu menu;
-    menu.addItem ("Piano Roll", onOpenNotes != nullptr, false, [safe, clipId] { if (safe != nullptr && safe->onOpenNotes != nullptr) safe->onOpenNotes (clipId); });
-    menu.addItem ("Score / Notation", onOpenScore != nullptr, false, [safe, clipId] { if (safe != nullptr && safe->onOpenScore != nullptr) safe->onOpenScore (clipId); });
-    menu.addItem ("Edit Notes...", onEditNotes != nullptr, false, [safe, trackId, clipId] { if (safe != nullptr && safe->onEditNotes != nullptr) safe->onEditNotes (trackId, clipId); });
-    menu.addItem ("Merge with Next", nextNoteClip (clipId) != 0, false, [safe, clipId] { if (safe != nullptr) safe->mergeWithNext (clipId); });
-    menu.addItem ("Add to Sequence Library...", onAddToSequenceLibrary != nullptr, false,
-                  [safe, clipId] { if (safe != nullptr && safe->onAddToSequenceLibrary != nullptr) safe->onAddToSequenceLibrary (clipId); });
+
+    if (clip.isPattern())
+    {
+        const auto patId = clip.patternId;
+        menu.addItem ("Open in Pattern Editor", onOpenPattern != nullptr, false,
+                      [safe, patId] { if (safe != nullptr && safe->onOpenPattern != nullptr) safe->onOpenPattern (patId); });
+        menu.addItem ("Make Unique", true, false, [safe, clipId]
+        {
+            if (safe == nullptr)
+                return;
+
+            torq::uint32 newPatId = 0;
+            auto next = *safe->engine.session.getState();
+            if ((newPatId = SessionEdits::makePatternClipUnique (next, clipId)) != 0)
+            {
+                safe->engine.session.apply (std::move (next), "Make Pattern Clip Unique");
+                if (safe->onOpenPattern != nullptr)
+                    safe->onOpenPattern (newPatId);
+            }
+        });
+        menu.addItem ("Split Pattern by Channel", true, false, [safe, patId]
+        {
+            if (safe == nullptr)
+                return;
+
+            auto next = *safe->engine.session.getState();
+            if (! SessionEdits::splitPatternByChannel (next, patId, true).empty())
+                safe->engine.session.apply (std::move (next), "Split Pattern by Channel");
+        });
+        menu.addItem ("Unlink to Independent MIDI Clip", true, false, [safe, clipId]
+        {
+            if (safe == nullptr)
+                return;
+
+            auto next = *safe->engine.session.getState();
+            if (SessionEdits::unlinkPatternClip (next, clipId))
+                safe->engine.session.apply (std::move (next), "Unlink Pattern Clip");
+        });
+        menu.addItem ("Save Pattern to Sequence Library...", onSavePatternToLibrary != nullptr, false,
+                      [safe, patId] { if (safe != nullptr && safe->onSavePatternToLibrary != nullptr) safe->onSavePatternToLibrary (patId); });
+        menu.addSeparator();
+    }
+    else
+    {
+        menu.addItem ("Piano Roll", onOpenNotes != nullptr, false, [safe, clipId] { if (safe != nullptr && safe->onOpenNotes != nullptr) safe->onOpenNotes (clipId); });
+        menu.addItem ("Score / Notation", onOpenScore != nullptr, false, [safe, clipId] { if (safe != nullptr && safe->onOpenScore != nullptr) safe->onOpenScore (clipId); });
+        menu.addItem ("Edit Notes...", onEditNotes != nullptr, false, [safe, trackId, clipId] { if (safe != nullptr && safe->onEditNotes != nullptr) safe->onEditNotes (trackId, clipId); });
+        menu.addItem ("Merge with Next", nextNoteClip (clipId) != 0, false, [safe, clipId] { if (safe != nullptr) safe->mergeWithNext (clipId); });
+        menu.addItem ("Add to Sequence Library...", onAddToSequenceLibrary != nullptr, false,
+                      [safe, clipId] { if (safe != nullptr && safe->onAddToSequenceLibrary != nullptr) safe->onAddToSequenceLibrary (clipId); });
+    }
     menu.addItem ("Mute", true, clip.muted, [safe, clipId, muted = clip.muted]
     {
         if (safe == nullptr)
@@ -7554,6 +7722,28 @@ void MultitrackView::mouseDown (const torq::MouseEvent& e)
         return;
     }
 
+    // Pattern Brush mode: clicking/dragging empty lane space stamps linked instances of patternBrushId.
+    if (patternBrushId != 0 && ! e.mods.isPopupMenu() && ! e.mods.isShiftDown() && p.x >= listWidth && p.y >= rulerHeight)
+    {
+        if (const auto* pat = shown().findPattern (patternBrushId))
+        {
+            const auto trackIdx = trackAt (p.y);
+            const auto frame = snappedToGrid (torq::jmax ((torq::int64) 0, frameForX ((float) p.x)));
+            torq::uint32 placedId = 0;
+            auto next = *engine.session.getState();
+
+            if ((placedId = SessionEdits::placePattern (next, patternBrushId, trackIdx, frame)) != 0)
+            {
+                engine.session.apply (std::move (next), "Paint Pattern");
+                selectNoteClip (placedId, false);
+                drag = Drag::brushPattern;
+                brushTrack = trackIdx;
+                brushLastFrame = frame;
+                return;
+            }
+        }
+    }
+
     // Empty lane space: a click sets the cursor (and drops the selected audio clips); a drag
     // rubber-bands the clips it crosses, with Shift adding them to the selection it began with.
     if (! e.mods.isShiftDown())
@@ -7575,6 +7765,29 @@ void MultitrackView::mouseDown (const torq::MouseEvent& e)
 void MultitrackView::mouseDrag (const torq::MouseEvent& e)
 {
     const auto p = e.getPosition();
+
+    if (drag == Drag::brushPattern && patternBrushId != 0)
+    {
+        const auto s = engine.session.getState();
+        if (const auto* pat = s != nullptr ? s->findPattern (patternBrushId) : nullptr)
+        {
+            const auto patLen = torq::jmax ((torq::int64) 1, pat->lengthFrames (s->tempoMap()));
+            const auto frame = torq::jmax ((torq::int64) 0, frameForX ((float) torq::jmax (listWidth, p.x)));
+
+            if (frame >= brushLastFrame + patLen)
+            {
+                const auto nextPos = brushLastFrame + patLen;
+                auto next = *s;
+                if (const auto placed = SessionEdits::placePattern (next, patternBrushId, brushTrack, nextPos); placed != 0)
+                {
+                    engine.session.apply (std::move (next), "Paint Pattern");
+                    selectNoteClip (placed, false);
+                    brushLastFrame = nextPos;
+                }
+            }
+        }
+        return;
+    }
 
     if (drag == Drag::sectionNew || drag == Drag::sectionMove || drag == Drag::sectionStart || drag == Drag::sectionEnd)
     {
@@ -8049,6 +8262,13 @@ void MultitrackView::mouseUp (const torq::MouseEvent&)
         return;
     }
 
+    if (drag == Drag::brushPattern)
+    {
+        drag = Drag::none;
+        brushLastFrame = -1;
+        return;
+    }
+
     if (drag == Drag::sectionNew || drag == Drag::sectionMove || drag == Drag::sectionStart || drag == Drag::sectionEnd)
     {
         const auto to = std::exchange (sectionPreview, std::nullopt);
@@ -8432,11 +8652,21 @@ void MultitrackView::mouseDoubleClick (const torq::MouseEvent& e)
     if (envelopeAt (p).has_value() || clipGainAt (p).has_value())
         return;
 
-    // A note clip opens in the piano roll.
-    if (const auto hit = noteClipAt (p); hit.has_value() && ! clipAt (p).has_value() && onOpenNotes != nullptr)
+    // A linked pattern clip opens in the Pattern Editor; a standalone note clip opens in the piano roll.
+    if (const auto hit = noteClipAt (p); hit.has_value() && ! clipAt (p).has_value())
     {
-        onOpenNotes (shown().tracks[(size_t) hit->first].noteClips[(size_t) hit->second].id);
-        return;
+        const auto& nc = shown().tracks[(size_t) hit->first].noteClips[(size_t) hit->second];
+        if (nc.isPattern() && onOpenPattern != nullptr)
+        {
+            onOpenPattern (nc.patternId);
+            return;
+        }
+
+        if (onOpenNotes != nullptr)
+        {
+            onOpenNotes (nc.id);
+            return;
+        }
     }
 
     // A crossfade opens in the crossfade editor; the rest of a clip, in place in the editor.
@@ -8580,13 +8810,65 @@ void MultitrackView::filesDropped (const torq::StringArray& files, int x, int y)
 
 bool MultitrackView::isInterestedInDragSource (const SourceDetails& details)
 {
-    return FilesPanel::rowOfDrag (details.description) >= 0 || SequenceLibraryView::fileOfDrag (details.description) != torq::File();
+    return FilesPanel::rowOfDrag (details.description) >= 0
+        || SequenceLibraryView::fileOfDrag (details.description) != torq::File()
+        || PatternPickerView::patternIdOfDrag (details.description) != 0;
+}
+
+void MultitrackView::itemDragMove (const SourceDetails& details)
+{
+    const auto patId = PatternPickerView::patternIdOfDrag (details.description);
+
+    if (patId != 0)
+    {
+        const auto x = details.localPosition.x;
+        patternDropId = patId;
+        patternDropTrack = trackAt (details.localPosition.y);
+        patternDropFrame = x < listWidth ? 0 : snappedToGrid (torq::jmax ((torq::int64) 0, frameForX ((float) x)));
+        repaint();
+    }
+}
+
+void MultitrackView::itemDragExit (const SourceDetails&)
+{
+    if (patternDropId != 0)
+    {
+        patternDropId = 0;
+        repaint();
+    }
 }
 
 void MultitrackView::itemDropped (const SourceDetails& details)
 {
     const auto row = FilesPanel::rowOfDrag (details.description);
     const auto x = details.localPosition.x;
+
+    if (patternDropId != 0)
+    {
+        patternDropId = 0;
+        repaint();
+    }
+
+    if (const auto patId = PatternPickerView::patternIdOfDrag (details.description); patId != 0)
+    {
+        const auto track = trackAt (details.localPosition.y);
+        const auto frame = x < listWidth ? 0 : snappedToGrid (torq::jmax ((torq::int64) 0, frameForX ((float) x)));
+
+        if (onPatternDropped != nullptr)
+        {
+            onPatternDropped (patId, track, frame);
+        }
+        else
+        {
+            auto next = *engine.session.getState();
+            if (const auto id = SessionEdits::placePattern (next, patId, track, frame); id != 0)
+            {
+                engine.session.apply (std::move (next), "Drop Pattern");
+                selectNoteClip (id, false);
+            }
+        }
+        return;
+    }
 
     if (row >= 0 && onOpenFileDropped != nullptr)
         onOpenFileDropped (row, trackAt (details.localPosition.y), x < listWidth ? 0 : snapped (frameForX ((float) x)));

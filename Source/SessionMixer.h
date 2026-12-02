@@ -132,6 +132,11 @@ namespace SessionMixer
             block, so a note starting there would start again each one and never end). */
         virtual void setClipNotes (bool /*play*/)   {}
 
+        /** Audio thread, before a block is mixed: the session state holding multi-channel patterns,
+            and soloPatternId (0 = SONG mode playing placed pattern clips; non-zero = PAT mode
+            looping only that pattern through every track's instrument). */
+        virtual void setPatternSource (const SessionState* /*state*/, torq::uint32 /*soloPatternId*/)   {}
+
         /** Audio thread, before a block is mixed: the session's tempo map (valid for the block) and
             whether it is playing, for the plug-ins' play head (tempo-synced delays, LFOs, steps). */
         virtual void setTiming (const Metronome::TempoMap& /*map*/, bool /*playing*/)   {}
@@ -236,6 +241,7 @@ namespace SessionMixer
         SpatialRenderer::Telemetry* spatialTelemetry = nullptr;
         double spatialPreparedRate = 0.0;
         int spatialPreparedBlock = 0;
+        torq::uint32 soloPatternId = 0;   // 0 = SONG mode; non-zero = PAT mode looping that SessionPattern
 
         void reserve (int frames)
         {

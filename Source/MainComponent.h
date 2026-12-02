@@ -274,6 +274,11 @@ private:
     /** The note clip dialog: notes for a track's instrument as a new clip at the cursor (clipId 0),
         or this clip's notes changed. */
     void showNoteClipDialog (torq::uint32 trackId, torq::uint32 clipId);
+    void openPatternInEditor (torq::uint32 patternId);
+    void placePatternAtCursor (torq::uint32 patternId);
+    void savePatternToSequenceLibrary (torq::uint32 patternId);
+    void importSequenceAsPattern (const torq::File& file);
+    void addInstrumentTrackWithDescription (const torq::PluginDescription&);
     void exportLossy();
     void askLossySettings (const torq::File&, torq::Range<torq::int64> selection);
     void exportWithFfmpeg();
