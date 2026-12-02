@@ -18,6 +18,39 @@ namespace
     constexpr uint16_t kFmtFloat      = 3;
     constexpr uint16_t kFmtExtensible = 0xfffeu;
 
+    // Vorbis ACM format tags used by Ogg-in-WAV containers (e.g. FL Studio factory pack .wav files)
+    constexpr bool isOggVorbisFmtTag (uint16_t tag) noexcept
+    {
+        return tag == 0x674fu || tag == 0x6750u || tag == 0x6751u
+            || tag == 0x6770u || tag == 0x6771u;
+    }
+
+    bool isOggVorbisFmtChunk (const uint8_t* p, size_t chunkLen) noexcept
+    {
+        return chunkLen >= 16 && isOggVorbisFmtTag (ByteOrder::readLE16 (p));
+    }
+
+    std::unique_ptr<AudioFileReader> openEmbeddedOggVorbis (std::span<const uint8_t> dataSlice,
+                                                            const MetadataMap& wavMetadata)
+    {
+        if (dataSlice.size() < 4 || std::memcmp (dataSlice.data(), "OggS", 4) != 0)
+            return nullptr;
+
+        auto oggCodec = createOggVorbisCodec();
+        if (! oggCodec)
+            return nullptr;
+
+        auto oggReader = oggCodec->openMemory (dataSlice);
+        if (! oggReader)
+            return nullptr;
+
+        // Preserve WAV container metadata (smpl, cue, LIST/INFO, bext) alongside Vorbis comments
+        for (const auto& [k, v] : wavMetadata)
+            oggReader->metadata.emplace (k, v);
+
+        return oggReader;
+    }
+
     // Trailing 14 bytes shared by KSDATAFORMAT_SUBTYPE_PCM and KSDATAFORMAT_SUBTYPE_IEEE_FLOAT
     constexpr uint8_t kSubFormatGuidTail[14] = {
         0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71
@@ -811,11 +844,10 @@ namespace
             const bool is64 = isRf64 || isBw64;
             auto reader = std::make_unique<WavReader>();
             reader->formatName = "WAV file";
-            reader->fileData.assign (bytes.begin(), bytes.end());
 
             uint64_t ds64RiffSize = 0, ds64DataSize = 0, ds64SampleCount = 0;
             std::map<std::string, uint64_t> ds64Table;
-            bool hasDs64 = false, hasFmt = false, hasData = false;
+            bool hasDs64 = false, hasFmt = false, hasData = false, isOggInWav = false;
 
             size_t pos = 12;
             bool firstChunk = true;
@@ -852,11 +884,21 @@ namespace
                 }
                 else if (std::memcmp (id, "fmt ", 4) == 0)
                 {
-                    if (! parseFmtChunk (bytes.data() + pos, chunkLen,
-                                         reader->numChannels, reader->sampleRate, reader->blockAlign,
-                                         reader->bitsPerSample, reader->channelMask, reader->audioFormat,
-                                         reader->usesFloatingPointData))
+                    if (parseFmtChunk (bytes.data() + pos, chunkLen,
+                                       reader->numChannels, reader->sampleRate, reader->blockAlign,
+                                       reader->bitsPerSample, reader->channelMask, reader->audioFormat,
+                                       reader->usesFloatingPointData))
+                    {
+                        isOggInWav = false;
+                    }
+                    else if (isOggVorbisFmtChunk (bytes.data() + pos, chunkLen))
+                    {
+                        isOggInWav = true;
+                    }
+                    else
+                    {
                         return nullptr;
+                    }
                     hasFmt = true;
                 }
                 else if (std::memcmp (id, "data", 4) == 0)
@@ -892,9 +934,20 @@ namespace
 
             (void) ds64RiffSize;
             (void) ds64SampleCount;
-            if ((is64 && ! hasDs64) || ! hasFmt || ! hasData || reader->numChannels <= 0 || reader->blockAlign == 0 || reader->sampleRate <= 0.0)
+            if ((is64 && ! hasDs64) || ! hasFmt || ! hasData)
                 return nullptr;
 
+            if (isOggInWav)
+            {
+                if (reader->dataOffset > bytes.size() || reader->dataBytes > bytes.size() - reader->dataOffset)
+                    return nullptr;
+                return openEmbeddedOggVorbis (bytes.subspan (reader->dataOffset, reader->dataBytes), reader->metadata);
+            }
+
+            if (reader->numChannels <= 0 || reader->blockAlign == 0 || reader->sampleRate <= 0.0)
+                return nullptr;
+
+            reader->fileData.assign (bytes.begin(), bytes.end());
             reader->lengthInSamples = static_cast<int64_t> (reader->dataBytes / reader->blockAlign);
             return reader;
         }
@@ -933,7 +986,7 @@ namespace
 
             uint64_t ds64RiffSize = 0, ds64DataSize = 0, ds64SampleCount = 0;
             std::map<std::string, uint64_t> ds64Table;
-            bool hasDs64 = false, hasFmt = false, hasData = false;
+            bool hasDs64 = false, hasFmt = false, hasData = false, isOggInWav = false;
 
             uint64_t pos = 12;
             bool firstChunk = true;
@@ -986,12 +1039,23 @@ namespace
                 else if (std::memcmp (id, "fmt ", 4) == 0)
                 {
                     std::vector<uint8_t> buf;
-                    if (! readSmall (4096u, buf)
-                        || ! parseFmtChunk (buf.data(), buf.size(),
-                                            reader->numChannels, reader->sampleRate, reader->blockAlign,
-                                            reader->bitsPerSample, reader->channelMask, reader->audioFormat,
-                                            reader->usesFloatingPointData))
+                    if (! readSmall (4096u, buf))
                         return nullptr;
+                    if (parseFmtChunk (buf.data(), buf.size(),
+                                       reader->numChannels, reader->sampleRate, reader->blockAlign,
+                                       reader->bitsPerSample, reader->channelMask, reader->audioFormat,
+                                       reader->usesFloatingPointData))
+                    {
+                        isOggInWav = false;
+                    }
+                    else if (isOggVorbisFmtChunk (buf.data(), buf.size()))
+                    {
+                        isOggInWav = true;
+                    }
+                    else
+                    {
+                        return nullptr;
+                    }
                     hasFmt = true;
                 }
                 else if (std::memcmp (id, "data", 4) == 0)
@@ -1035,7 +1099,24 @@ namespace
 
             (void) ds64RiffSize;
             (void) ds64SampleCount;
-            if ((is64 && ! hasDs64) || ! hasFmt || ! hasData || reader->numChannels <= 0 || reader->blockAlign == 0 || reader->sampleRate <= 0.0)
+            if ((is64 && ! hasDs64) || ! hasFmt || ! hasData)
+                return nullptr;
+
+            if (isOggInWav)
+            {
+                constexpr uint64_t kMaxEmbeddedOggBytes = 256ull << 20;
+                if (reader->dataBytes < 4 || reader->dataBytes > kMaxEmbeddedOggBytes
+                    || reader->dataOffset > fileSize || reader->dataBytes > fileSize - reader->dataOffset)
+                    return nullptr;
+                std::vector<uint8_t> oggBytes (static_cast<size_t> (reader->dataBytes));
+                in.clear();
+                in.seekg (static_cast<std::streamoff> (reader->dataOffset), std::ios::beg);
+                if (! in.read (reinterpret_cast<char*> (oggBytes.data()), static_cast<std::streamsize> (oggBytes.size())))
+                    return nullptr;
+                return openEmbeddedOggVorbis (oggBytes, reader->metadata);
+            }
+
+            if (reader->numChannels <= 0 || reader->blockAlign == 0 || reader->sampleRate <= 0.0)
                 return nullptr;
 
             reader->lengthInSamples = static_cast<int64_t> (reader->dataBytes / static_cast<uint64_t> (reader->blockAlign));

@@ -602,7 +602,7 @@ SessionPattern& SessionState::addPattern (const torq::String& name)
 //==============================================================================
 torq::int64 SessionPattern::lengthFrames (const Metronome::TempoMap& map) const noexcept
 {
-    const auto b = torq::jlimit (1, 16, bars);
+    const auto b = torq::jlimit (1, maxBars, bars);
     const auto beats = (double) b * (double) torq::jmax (1, map.beatsPerBarAt (0));
     return torq::jmax ((torq::int64) 1, map.frameAtBeatPosition (beats));
 }
@@ -5275,7 +5275,7 @@ namespace
 torq::uint32 addPattern (SessionState& s, const torq::String& name, int bars, int stepsPerBar)
 {
     auto& p = s.addPattern (name);
-    p.bars = torq::jlimit (1, 16, bars);
+    p.bars = torq::jlimit (1, SessionPattern::maxBars, bars);
     p.stepsPerBar = clampStepsPerBar (stepsPerBar);
     return p.id;
 }
@@ -5313,7 +5313,7 @@ bool setPatternGrid (SessionState& s, torq::uint32 patternId, int bars, int step
     if (p == nullptr)
         return false;
 
-    bars = torq::jlimit (1, 16, bars);
+    bars = torq::jlimit (1, SessionPattern::maxBars, bars);
     stepsPerBar = clampStepsPerBar (stepsPerBar);
     swing = torq::jlimit (0.5, NoteQuantize::maxSwing, swing);
 
@@ -5947,7 +5947,7 @@ std::pair<torq::uint32, torq::uint32> convertNoteClipsToPattern (SessionState& s
     const auto map = s.tempoMap();
     const double barFrames = (double) torq::jmax ((torq::int64) 1, map.frameAtBeatPosition ((double) torq::jmax (1, s.beatsPerBar)));
     const auto span = torq::jmax ((torq::int64) 1, latest - earliest);
-    const int bars = torq::jlimit (1, 16, (int) std::ceil ((double) span / barFrames));
+    const int bars = torq::jlimit (1, SessionPattern::maxBars, (int) std::ceil ((double) span / barFrames));
     const torq::String patName = name.isNotEmpty() ? name
                                                    : (sources.front().clip.name.isNotEmpty() ? sources.front().clip.name : torq::String());
 
@@ -7533,7 +7533,7 @@ Loaded load (const torq::File& file, torq::AudioFormatManager& formats)
         SessionPattern pat;
         pat.id = state.nextId++;
         pat.name = patXml->getStringAttribute ("name", "Pattern " + torq::String ((int) state.patterns.size() + 1));
-        pat.bars = torq::jlimit (1, 16, patXml->getIntAttribute ("bars", 1));
+        pat.bars = torq::jlimit (1, SessionPattern::maxBars, patXml->getIntAttribute ("bars", 1));
         pat.stepsPerBar = patXml->getIntAttribute ("stepsPerBar", 16);
         pat.swing = torq::jlimit (0.5, NoteQuantize::maxSwing, patXml->getDoubleAttribute ("swing", 0.5));
         pat.colour = torq::jlimit (-1, (int) TrackColours::palette.size() - 1, patXml->getIntAttribute ("colour", -1));
