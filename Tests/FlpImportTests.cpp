@@ -3,10 +3,12 @@
 
 #include "../Source/AudioEngine.h"
 #include "../Source/AudioFileIO.h"
+#include "../Source/DrumMachine.h"
 #include "../Source/FlpEffectMap.h"
 #include "../Source/FlpImport.h"
 #include "../Source/Sampler.h"
 #include "../Source/TrackColours.h"
+#include "../Source/WaveSynth.h"
 
 #include <cmath>
 #include <cstring>
@@ -1588,6 +1590,729 @@ namespace
                 hasCycleWarn = true;
         check (hasCycleWarn, "Cyclic bus-to-bus send rejection logged in Report::warnings");
     }
+
+    //==========================================================================
+    // Test 11 (Phase 3.1): Multi-arrangement inspectFile (.flp & .zip), active
+    //         arrangement selection, and arrangementIndex == -2 ArrangerSections
+
+    void testMultiArrangementInspectAndSections (AudioEngine& engine)
+    {
+        const auto workDir = torq::File::createTempFile ("flp_test_multi_arr");
+        workDir.createDirectory();
+
+        const auto stemWav = workDir.getChildFile ("Stem.wav");
+        check (writeTestWav (stemWav, 48000.0, 96000, 220.0, engine.formatManager), "created Stem.wav for multi-arrangement test");
+
+        FlpBuilder b (0, 3, 96, true);
+        b.writeAsciiString (199, "21.2.3");
+        b.writeU32 (156, 120000); // 120 BPM (1 bar = 384 ticks = 96000 frames at 48 kHz)
+        b.writeU8 (17, 4);
+        b.writeU8 (18, 4);
+        b.writeText (194, "Multi Arrangement Song");
+        b.writeU16 (100, 1); // Active arrangement = index 1 ("Radio Edit")
+
+        // Ch 0: Sampler Lead -> Insert 1
+        b.writeU16 (64, 0);
+        b.writeU8 (21, 0);
+        b.writeText (203, "Lead");
+        b.writeU16 (97, 1);
+
+        // Ch 1: Audio Clip -> Stem.wav
+        b.writeU16 (64, 1);
+        b.writeU8 (21, 4);
+        b.writeText (203, "VocalStem");
+        b.writeText (196, "Stem.wav");
+
+        // Ch 2: Automation Clip -> Insert 1 Pan (0 -> 1 over 4 beats)
+        b.writeU16 (64, 2);
+        b.writeU8 (21, 5);
+        b.writeText (203, "PanSweep");
+        b.writeAutomationClip (0.0f, 1.0f, {
+            { 0.0, 0.0, 0.0f, 0u },
+            { 4.0, 1.0, 0.0f, 0u }
+        });
+        b.writeAutomationLink (2u, 0x00C1u, static_cast<uint16_t> (0x4000u | (1u << 6)));
+
+        // Pattern 1 (1 bar)
+        b.writeU16 (65, 1);
+        b.writeText (193, "Hook");
+        {
+            std::vector<uint8_t> notes;
+            FlpBuilder::appendNoteRecord (notes, 0u, 0u, 0u, 384u, 60u);
+            b.writeData (224, notes);
+        }
+
+        // Arrangement 0: "Original" (1.5 bars of pattern/audio -> rounds up cleanly to 2 bars = 192000 frames)
+        {
+            std::vector<uint8_t> arrId { 0, 0, 0, 0 };
+            b.writeData (241, arrId);
+            b.writeText (242, "Original");
+            b.writePlaylistTrackInfo (1, 0, 0, 1, "Main Pattern");
+            b.writePlaylistTrackInfo (2, 0, 0, 1, "Main Audio");
+
+            std::vector<uint8_t> items;
+            // Pattern 1 at tick 0, length 576 ticks (1.5 bars) -> ceil bar boundary = 2 bars!
+            FlpBuilder::appendPlaylistPatternItem (items, 0u, 1u, 576u, 499u);
+            // Audio clip at tick 0, length 384 ticks (1 bar)
+            FlpBuilder::appendPlaylistAudioItem (items, 0u, 1u, 384u, 498u);
+            // Automation clip at tick 0, length 384 ticks (1 bar)
+            FlpBuilder::appendPlaylistAudioItem (items, 0u, 2u, 384u, 497u);
+            b.writeData (233, items);
+            b.writeTimeMarker (0u, 0, 0, 0, "Orig Start");
+        }
+
+        // Arrangement 1: "Radio Edit" (1 bar of pattern + marker)
+        {
+            std::vector<uint8_t> arrId { 1, 0, 0, 0 };
+            b.writeData (241, arrId);
+            b.writeText (242, "Radio Edit");
+            b.writePlaylistTrackInfo (1, 0, 0, 1, "Main Pattern");
+            b.writePlaylistTrackInfo (2, 0, 0, 1, "Main Audio");
+
+            std::vector<uint8_t> items;
+            FlpBuilder::appendPlaylistPatternItem (items, 0u, 1u, 384u, 499u);
+            FlpBuilder::appendPlaylistAudioItem (items, 0u, 1u, 192u, 498u);
+            FlpBuilder::appendPlaylistAudioItem (items, 0u, 2u, 384u, 497u);
+            b.writeData (233, items);
+            b.writeTimeMarker (96u, 0, 0, 0, "Radio Drop");
+        }
+
+        const auto flpFile = workDir.getChildFile ("MultiArr.flp");
+        const auto bytes = b.build();
+        flpFile.replaceWithData (bytes.data(), bytes.size());
+
+        // Also package into a .zip to verify inspectFile reads .zip in memory without extracting audio
+        const auto zipFile = workDir.getChildFile ("MultiArrPack.zip");
+        {
+            torq::ZipFile::Builder zb;
+            zb.addFile (flpFile, 6, "MultiArr.flp");
+            zb.addFile (stemWav, 6, "Stem.wav");
+            torq::FileOutputStream out (zipFile);
+            check (zb.writeToStream (out), "created MultiArrPack.zip");
+        }
+
+        // 1) inspectFile on .flp and .zip
+        const auto prevFlp = FlpImport::inspectFile (flpFile);
+        check (prevFlp.ok() && prevFlp.title == "Multi Arrangement Song"
+                   && prevFlp.arrangementNames.size() == 2
+                   && prevFlp.arrangementNames[0] == "Original"
+                   && prevFlp.arrangementNames[1] == "Radio Edit"
+                   && prevFlp.activeArrangement == 1,
+               "inspectFile (.flp) reads title, 2 arrangement names, and activeArrangement=1");
+
+        const auto prevZip = FlpImport::inspectFile (zipFile);
+        const auto notExtractedDir = workDir.getChildFile ("MultiArrPack Imported Files");
+        check (prevZip.ok() && prevZip.arrangementNames.size() == 2 && prevZip.activeArrangement == 1
+                   && ! notExtractedDir.exists(),
+               "inspectFile (.zip) reads arrangements in memory without extracting audio to disk");
+
+        // 2) Single arrangement selection: -1 picks activeArrangement (1 = Radio Edit), 0 picks Original
+        {
+            FlpImport::Options opts;
+            opts.sampleRate = 48000.0;
+            opts.arrangementIndex = -1;
+            const auto res = FlpImport::importFile (flpFile, engine.formatManager, opts);
+            check (res.ok() && res.report.arrangementsImported == 1
+                       && res.loaded.state.sections.empty()
+                       && res.loaded.state.markers.size() == 1
+                       && res.loaded.state.markers[0].name == "Radio Drop",
+                   "arrangementIndex == -1 selects active arrangement (Radio Edit) cleanly");
+        }
+        {
+            FlpImport::Options opts;
+            opts.sampleRate = 48000.0;
+            opts.arrangementIndex = 0;
+            const auto res = FlpImport::importFile (flpFile, engine.formatManager, opts);
+            check (res.ok() && res.report.arrangementsImported == 1
+                       && res.loaded.state.markers.size() == 1
+                       && res.loaded.state.markers[0].name == "Orig Start",
+                   "arrangementIndex == 0 selects first arrangement (Original) cleanly");
+        }
+
+        // 3) All arrangements sequentially as named ArrangerSections (arrangementIndex == -2)
+        {
+            FlpImport::Options opts;
+            opts.sampleRate = 48000.0;
+            opts.arrangementIndex = -2;
+            const auto res = FlpImport::importFile (flpFile, engine.formatManager, opts);
+            check (res.ok() && res.report.arrangementsImported == 2,
+                   "arrangementIndex == -2 imports both arrangements (arrangementsImported == 2)");
+            check (res.loaded.state.sections.size() == 2,
+                   "arrangementIndex == -2 creates 2 ArrangerSections");
+
+            if (res.loaded.state.sections.size() == 2)
+            {
+                const auto& s0 = res.loaded.state.sections[0];
+                const auto& s1 = res.loaded.state.sections[1];
+                // Arrangement 0 was 1.5 bars -> ceil to 2 bars = 192000 frames; Arrangement 1 is 1 bar = 96000 frames
+                check (s0.name == "Original" && s0.start == 0 && s0.length == 192000,
+                       "Section 0 ('Original') spans clean 2-bar boundary [0, 192000)");
+                check (s1.name == "Radio Edit" && s1.start == 192000 && s1.length == 96000,
+                       "Section 1 ('Radio Edit') starts at clean bar boundary 192000 with length 96000");
+            }
+
+            // Verify markers, pattern clips, audio clips, and automation were offset cleanly into Section 1
+            check (res.loaded.state.markers.size() == 2
+                       && res.loaded.state.markers[0].name == "Orig Start" && res.loaded.state.markers[0].start == 0
+                       && res.loaded.state.markers[1].name == "Radio Drop" && res.loaded.state.markers[1].start == 192000 + 24000,
+                   "Markers from both arrangements placed with exact section frame offset");
+
+            const SessionTrack* patTrack = nullptr;
+            const SessionTrack* audTrack = nullptr;
+            const SessionTrack* leadTrack = nullptr;
+            for (const auto& t : res.loaded.state.tracks)
+            {
+                if (t.isPattern && t.name == "Main Pattern") patTrack = &t;
+                if (! t.isPattern && ! t.isInstrument && ! t.isBus && ! t.isControl() && t.name == "Main Audio") audTrack = &t;
+                if (t.isInstrument && t.name == "Lead") leadTrack = &t;
+            }
+            check (patTrack != nullptr && patTrack->noteClips.size() == 2
+                       && patTrack->noteClips[0].position == 0 && patTrack->noteClips[1].position == 192000,
+                   "Pattern clips from both arrangements placed at 0 and 192000");
+            check (audTrack != nullptr && audTrack->clips.size() == 2
+                       && audTrack->clips[0].position == 0 && audTrack->clips[1].position == 192000,
+                   "Audio clips from both arrangements placed at 0 and 192000");
+            check (leadTrack != nullptr && ! leadTrack->panEnvelope.isEmpty()
+                       && std::abs (leadTrack->panEnvelope.valueAt (192000) - (-1.0f)) < 0.05f
+                       && std::abs (leadTrack->panEnvelope.valueAt (192000 + 96000) - 1.0f) < 0.05f,
+                   "Automation clips in Arrangement 2 offset cleanly onto Section 1 timeline");
+        }
+
+        workDir.deleteRecursively();
+    }
+
+    //==========================================================================
+    // Test 12 (Phase 3.2): Layer channel note fan-out & single-child midiFromTrackId
+
+    void testLayerChannelExpansion (AudioEngine& engine)
+    {
+        FlpBuilder b (0, 5, 96, true);
+        b.writeAsciiString (199, "21.2.0");
+        b.writeU32 (156, 120000);
+        b.writeU8 (17, 4);
+        b.writeU8 (18, 4);
+
+        // Ch 0: Child Synth A
+        b.writeU16 (64, 0); b.writeU8 (21, 0); b.writeText (203, "ChildA");
+        // Ch 1: Child Synth B
+        b.writeU16 (64, 1); b.writeU8 (21, 0); b.writeText (203, "ChildB");
+        // Ch 2: Layer channel stacking Ch 0 + Ch 1 (with pattern notes -> fan-out, no silent Layer track!)
+        b.writeU16 (64, 2); b.writeU8 (21, 3); b.writeText (203, "BigStack");
+        b.writeU16 (96, 0); // child 0
+        b.writeU16 (96, 1); // child 1
+
+        // Ch 3: Single child target for pass-through Layer
+        b.writeU16 (64, 3); b.writeU8 (21, 0); b.writeText (203, "SoloChild");
+        // Ch 4: Single-child Layer with NO pattern notes -> wires midiFromTrackId
+        b.writeU16 (64, 4); b.writeU8 (21, 3); b.writeText (203, "MidiPassLayer");
+        b.writeU16 (96, 3); // child 3
+
+        // Pattern 1: notes played on Layer Ch 2
+        b.writeU16 (65, 1);
+        b.writeText (193, "StackedChords");
+        {
+            std::vector<uint8_t> notes;
+            FlpBuilder::appendNoteRecord (notes, 0u,  0u, 2u, 192u, 60u, 0, 120, 64, 0, 64, 110);
+            FlpBuilder::appendNoteRecord (notes, 192u, 0u, 2u, 192u, 67u, 0, 120, 64, 0, 64, 100);
+            b.writeData (224, notes);
+        }
+
+        const auto parsed = FlpImport::parseBuffer (b.build());
+        check (parsed.ok(), "Layer channel FLP parses cleanly");
+        check (parsed.project.channels.size() == 5
+                   && parsed.project.channels[2].layerChildren.size() == 2
+                   && parsed.project.channels[2].layerChildren[0] == 0
+                   && parsed.project.channels[2].layerChildren[1] == 1,
+               "Event 96 parses Layer channel child indices into FlpChannel::layerChildren");
+
+        const auto res = FlpImport::buildSession (parsed.project, torq::File(), engine.formatManager, { 48000.0, {}, {} });
+        check (res.ok(), "Layer channel session builds cleanly");
+        check (res.report.layerChannelsExpanded == 2, "Report::layerChannelsExpanded == 2");
+
+        torq::uint32 idA = 0, idB = 0, idBigStack = 0, idSoloChild = 0, idPassLayer = 0;
+        for (const auto& t : res.loaded.state.tracks)
+        {
+            if (t.name == "ChildA")        idA = t.id;
+            if (t.name == "ChildB")        idB = t.id;
+            if (t.name == "BigStack")      idBigStack = t.id;
+            if (t.name == "SoloChild")     idSoloChild = t.id;
+            if (t.name == "MidiPassLayer") idPassLayer = t.id;
+        }
+
+        check (idA != 0 && idB != 0 && idBigStack == 0,
+               "Multi-child Layer fans out without creating a useless silent Layer track");
+        check (idSoloChild != 0 && idPassLayer != 0,
+               "Single-child pass-through Layer track created");
+
+        if (const auto* soloTrack = res.loaded.state.findTrack (idSoloChild))
+            check (soloTrack->midiFromTrackId == idPassLayer,
+                   "Single-child Layer wires SessionTrack::midiFromTrackId cleanly");
+
+        check (! res.loaded.state.patterns.empty(), "StackedChords pattern created");
+        if (! res.loaded.state.patterns.empty())
+        {
+            const auto& pat = res.loaded.state.patterns[0];
+            const auto* chA = pat.findChannel (idA);
+            const auto* chB = pat.findChannel (idB);
+            check (chA != nullptr && chA->notes.size() == 2
+                       && chA->notes[0].pitch == 60 && chA->notes[1].pitch == 67,
+                   "Layer notes fanned out to ChildA PatternChannel");
+            check (chB != nullptr && chB->notes.size() == 2
+                       && chB->notes[0].pitch == 60 && chB->notes[1].pitch == 67,
+                   "Layer notes fanned out identically to ChildB PatternChannel");
+        }
+    }
+
+    //==========================================================================
+    // Test 13 (Phase 3.3): Monophonic slide notes -> ControllerLane::pitchBend
+    //         AND polyphonic slide honest warning
+
+    void testMonophonicAndPolyphonicSlideNotes (AudioEngine& engine)
+    {
+        FlpBuilder b (0, 2, 96, true);
+        b.writeAsciiString (199, "21.2.0");
+        b.writeU32 (156, 120000); // 120 BPM (1 beat = 96 ticks = 24000 frames)
+        b.writeU8 (17, 4);
+        b.writeU8 (18, 4);
+
+        // Ch 0: Mono lead with +12 semitone slide
+        b.writeU16 (64, 0); b.writeU8 (21, 0); b.writeText (203, "MonoLead");
+        // Ch 1: Poly pad with overlapping chord + slide (must warn and skip)
+        b.writeU16 (64, 1); b.writeU8 (21, 0); b.writeText (203, "PolyPad");
+
+        b.writeU16 (65, 1);
+        b.writeText (193, "SlideTest");
+        {
+            std::vector<uint8_t> notes;
+            // Ch 0: Base note C4 (60) [0..384], Slide note C5 (72) [96..192] with flag 0x0001
+            FlpBuilder::appendNoteRecord (notes, 0u,  0x0000u, 0u, 384u, 60u);
+            FlpBuilder::appendNoteRecord (notes, 96u, 0x0001u, 0u, 96u,  72u);
+
+            // Ch 1: Polyphonic chord C4 (60) + E4 (64) [0..384], Slide note G4 (67) [96..192] with flag 0x0008
+            FlpBuilder::appendNoteRecord (notes, 0u,  0x0000u, 1u, 384u, 60u);
+            FlpBuilder::appendNoteRecord (notes, 0u,  0x0000u, 1u, 384u, 64u);
+            FlpBuilder::appendNoteRecord (notes, 96u, 0x0008u, 1u, 96u,  67u);
+            b.writeData (224, notes);
+        }
+
+        const auto parsed = FlpImport::parseBuffer (b.build());
+        check (parsed.ok(), "Slide note FLP parses cleanly");
+
+        // 1) With convertMonophonicSlides = true (default)
+        {
+            FlpImport::Options opts;
+            opts.sampleRate = 48000.0;
+            opts.convertMonophonicSlides = true;
+            const auto res = FlpImport::buildSession (parsed.project, torq::File(), engine.formatManager, opts);
+            check (res.ok(), "Slide note session builds cleanly");
+            check (res.report.slidesConverted == 1, "Exactly 1 monophonic slide converted (polyphonic slide skipped)");
+
+            torq::uint32 monoId = 0, polyId = 0;
+            for (const auto& t : res.loaded.state.tracks)
+            {
+                if (t.name == "MonoLead") monoId = t.id;
+                if (t.name == "PolyPad")  polyId = t.id;
+            }
+            check (monoId != 0 && polyId != 0 && ! res.loaded.state.patterns.empty(), "Tracks and SlideTest pattern exist");
+
+            if (! res.loaded.state.patterns.empty())
+            {
+                const auto& pat = res.loaded.state.patterns[0];
+                const auto* monoCh = pat.findChannel (monoId);
+                const auto* polyCh = pat.findChannel (polyId);
+
+                check (monoCh != nullptr && monoCh->notes.size() == 1 && monoCh->notes[0].pitch == 60,
+                       "Monophonic slide trigger omitted from ClipNotes (no double-trigger)");
+
+                const ControllerLane* pbLane = nullptr;
+                if (monoCh != nullptr)
+                    for (const auto& l : monoCh->lanes)
+                        if (l.controller == ControllerLane::pitchBend)
+                            pbLane = &l;
+
+                check (pbLane != nullptr && ! pbLane->envelope.isEmpty(),
+                       "Monophonic slide synthesized ControllerLane::pitchBend");
+                if (pbLane != nullptr)
+                {
+                    // Ramp from 0.5f at frame 24000 -> 1.0f at frame 48000, hold through note, return to 0.5f at frame 96000
+                    check (std::abs (pbLane->envelope.valueAt (24000) - 0.5f) < 0.01f,
+                           "Pitch bend starts at center (0.5) at slide start (frame 24000)");
+                    check (std::abs (pbLane->envelope.valueAt (36000) - 0.75f) < 0.02f,
+                           "Pitch bend ramps linearly through midpoint (0.75 at frame 36000)");
+                    check (std::abs (pbLane->envelope.valueAt (48000) - 1.0f) < 0.01f,
+                           "Pitch bend reaches +12 semitones (1.0) at slide end (frame 48000)");
+                    check (std::abs (pbLane->envelope.valueAt (72000) - 1.0f) < 0.01f,
+                           "Pitch bend holds target pitch until base note end");
+                    check (std::abs (pbLane->envelope.valueAt (96000) - 0.5f) < 0.01f,
+                           "Pitch bend returns to center (0.5) at base note end (frame 96000)");
+                }
+
+                check (polyCh != nullptr && polyCh->notes.size() == 2 && polyCh->lanes.empty(),
+                       "Polyphonic channel omits silent slide trigger and skips pitch bend synthesis");
+            }
+
+            bool hasPolyWarn = false;
+            for (const auto& w : res.report.warnings)
+                if (w.containsIgnoreCase ("polyphonic") && w.containsIgnoreCase ("slide"))
+                    hasPolyWarn = true;
+            check (hasPolyWarn, "Polyphonic slide logs honest warning in Report::warnings");
+        }
+
+        // 2) With convertMonophonicSlides = false
+        {
+            FlpImport::Options opts;
+            opts.sampleRate = 48000.0;
+            opts.convertMonophonicSlides = false;
+            const auto res = FlpImport::buildSession (parsed.project, torq::File(), engine.formatManager, opts);
+            check (res.ok() && res.report.slidesConverted == 0,
+                   "convertMonophonicSlides == false skips slide pitch bend synthesis");
+        }
+    }
+
+    //==========================================================================
+    // Test 14 (Phase 3.3): relinkMissingSamples restoring BOTH a missing Sampler
+    //         zone AND a missing Audio Clip from a newly provided folder
+
+    void testMissingSampleRelinker (AudioEngine& engine)
+    {
+        const auto workDir = torq::File::createTempFile ("flp_test_relink");
+        workDir.createDirectory();
+
+        FlpBuilder b (0, 3, 96, true);
+        b.writeAsciiString (199, "21.2.0");
+        b.writeU32 (156, 120000); // 120 BPM (1 bar = 384 ticks = 96000 frames)
+        b.writeU8 (17, 4);
+        b.writeU8 (18, 4);
+
+        // Ch 0: Sampler referencing missing Kick sample
+        b.writeU16 (64, 0);
+        b.writeU8 (21, 0);
+        b.writeText (203, "RelinkKick");
+        b.writeText (196, "C:\\OldDrive\\Packs\\Drums\\RelinkKick.wav");
+
+        // Ch 1: Audio Clip referencing missing Loop sample (+2 semitones)
+        b.writeU16 (64, 1);
+        b.writeU8 (21, 4);
+        b.writeText (203, "RelinkLoop");
+        b.writeText (196, "C:\\OldDrive\\Packs\\Loops\\RelinkLoop.wav");
+        b.writeBasicChanParams (6400, 10000, 200); // +2 semitones
+
+        // Ch 2: Sampler referencing permanently missing sample
+        b.writeU16 (64, 2);
+        b.writeU8 (21, 0);
+        b.writeText (203, "GhostSample");
+        b.writeText (196, "C:\\OldDrive\\NeverFound.wav");
+
+        // Playlist placing Audio Clip (Ch 1) at bar 1 (384 ticks), 0.25s offset, length 192 ticks (2 beats)
+        b.writePlaylistTrackInfo (1, 0, 0, 1, "Loop Lane");
+        {
+            std::vector<uint8_t> items;
+            FlpBuilder::appendPlaylistAudioItem (items, 384u, 1u, 192u, 499u, 0u, 0.25f, -1.0f);
+            b.writeData (233, items);
+        }
+
+        const auto flpFile = workDir.getChildFile ("MissingMedia.flp");
+        const auto bytes = b.build();
+        flpFile.replaceWithData (bytes.data(), bytes.size());
+
+        auto res = FlpImport::importFile (flpFile, engine.formatManager, { 48000.0, {}, {} });
+        check (res.ok(), "Project with missing samples imports cleanly");
+        check (res.report.missingSamples.size() == 3 && res.report.samplesResolved == 0,
+               "3 missing samples recorded initially");
+        check (res.report.missingAudioClips.size() == 1 && res.report.audioTracks == 1 && res.report.audioClipsPlaced == 0,
+               "Missing Audio Clip created target Audio Track and recorded MissingAudioPlacement");
+
+        torq::uint32 kickTrackId = 0, loopTrackId = 0;
+        for (const auto& t : res.loaded.state.tracks)
+        {
+            if (t.name == "RelinkKick") kickTrackId = t.id;
+            if (! t.isInstrument && ! t.isPattern && ! t.isBus && ! t.isControl() && t.name == "Loop Lane") loopTrackId = t.id;
+        }
+        check (kickTrackId != 0 && loopTrackId != 0, "Target Sampler and Audio tracks created");
+
+        // Load effects into engine -> Sampler zone exists with sample == nullptr
+        engine.session.reset (res.loaded.state, {});
+        engine.clearTrackEffects();
+        bool loadedDone = false;
+        torq::String loadErrors;
+        engine.loadTrackEffects (res.loaded.effects, [&] (const torq::String& err)
+        {
+            loadErrors = err;
+            loadedDone = true;
+        });
+        check (runUntil ([&] { return loadedDone; }, 5000) && loadErrors.isEmpty(),
+               "AudioEngine::loadTrackEffects succeeds with missing Sampler zones");
+
+        auto* kickSampler = dynamic_cast<BuiltInEffects::SamplerProcessor*> (engine.getTrackEffects().getInstrument (kickTrackId));
+        check (kickSampler != nullptr && kickSampler->getZones().size() == 1 && kickSampler->getZones()[0].sample == nullptr,
+               "Missing Sampler zone loaded with sample == nullptr and preserved path");
+
+        // Now populate a newly provided search folder containing Drums/RelinkKick.wav and Loops/RelinkLoop.wav
+        const auto foundDir = workDir.getChildFile ("RecoveredLibrary");
+        const auto foundDrums = foundDir.getChildFile ("Drums");
+        const auto foundLoops = foundDir.getChildFile ("Loops");
+        foundDrums.createDirectory();
+        foundLoops.createDirectory();
+        check (writeTestWav (foundDrums.getChildFile ("RelinkKick.wav"), 48000.0, 12000, 80.0, engine.formatManager),
+               "created Drums/RelinkKick.wav in recovery folder");
+        check (writeTestWav (foundLoops.getChildFile ("RelinkLoop.wav"), 44100.0, 88200, 440.0, engine.formatManager),
+               "created Loops/RelinkLoop.wav (44.1 kHz) in recovery folder");
+
+        auto stateCopy = *engine.session.getState();
+        const auto relinked = FlpImport::relinkMissingSamples (stateCopy, engine.getTrackEffects(),
+                                                               engine.formatManager, foundDir, res.report);
+
+        check (relinked.samplerZonesRelinked == 1 && relinked.clipsRelinked == 1,
+               "relinkMissingSamples restored 1 Sampler zone and 1 Audio Clip");
+        check (relinked.stillMissing.size() == 1 && relinked.stillMissing[0].contains ("NeverFound.wav"),
+               "Still-missing sample reported accurately in RelinkResult::stillMissing");
+        check (res.report.missingAudioClips.empty() && res.report.missingSamples.size() == 1 && res.report.samplesResolved == 2,
+               "Report updated cleanly after relinking");
+
+        // Verify Sampler zone is now populated with valid audio
+        if (kickSampler != nullptr)
+        {
+            const auto zones = kickSampler->getZones();
+            check (zones.size() == 1 && zones[0].sample != nullptr && zones[0].sample->getNumFrames() == 12000,
+                   "Relinked Sampler zone loaded with exact audio frames");
+        }
+
+        // Verify Audio Clip restored on Loop Lane with exact position, offset, length, and pitch
+        const auto* loopTrack = stateCopy.findTrack (loopTrackId);
+        check (loopTrack != nullptr && loopTrack->clips.size() == 1,
+               "Relinked Audio Clip inserted onto target Audio Track");
+        if (loopTrack != nullptr && loopTrack->clips.size() == 1)
+        {
+            const auto& c = loopTrack->clips[0];
+            check (c.position == 96000 && c.offset == 12000 && c.length == 48000
+                       && c.audio != nullptr && std::abs (c.effects.semitones - 2.0) < 0.01,
+                   "Relinked Audio Clip preserves exact position (96000), offset (12000), length (48000), and +2 st pitch");
+        }
+
+        engine.clearTrackEffects();
+        workDir.deleteRecursively();
+    }
+
+    //==========================================================================
+    // Test 15 (Phase 3.2): Specialized FL generators (3xOsc -> WaveSynth,
+    //         FPC -> Basic Drums, Slicex -> multi-zone Torqwave Sampler)
+    //         end-to-end XML restoration via AudioEngine::loadTrackEffects
+
+    void testSpecializedGenerators3xOscFpcSlicex (AudioEngine& engine)
+    {
+        const auto workDir = torq::File::createTempFile ("flp_test_generators");
+        workDir.createDirectory();
+
+        check (writeTestWav (workDir.getChildFile ("KickSoft.wav"),  48000.0, 12000, 65.0,  engine.formatManager), "created KickSoft.wav");
+        check (writeTestWav (workDir.getChildFile ("KickHard.wav"),  48000.0, 12000, 90.0,  engine.formatManager), "created KickHard.wav");
+        check (writeTestWav (workDir.getChildFile ("SnareHit.wav"),  48000.0, 12000, 200.0, engine.formatManager), "created SnareHit.wav");
+        check (writeTestWav (workDir.getChildFile ("BreakLoop.wav"), 48000.0, 24000, 140.0, engine.formatManager), "created BreakLoop.wav");
+
+        auto pushU16 = [] (std::vector<uint8_t>& v, uint16_t x)
+        {
+            v.push_back (static_cast<uint8_t> (x & 0xFFu));
+            v.push_back (static_cast<uint8_t> ((x >> 8) & 0xFFu));
+        };
+        auto pushU32 = [] (std::vector<uint8_t>& v, uint32_t x)
+        {
+            v.push_back (static_cast<uint8_t> (x & 0xFFu));
+            v.push_back (static_cast<uint8_t> ((x >> 8) & 0xFFu));
+            v.push_back (static_cast<uint8_t> ((x >> 16) & 0xFFu));
+            v.push_back (static_cast<uint8_t> ((x >> 24) & 0xFFu));
+        };
+        auto pushI64 = [] (std::vector<uint8_t>& v, int64_t x)
+        {
+            const uint64_t u = static_cast<uint64_t> (x);
+            for (int i = 0; i < 8; ++i)
+                v.push_back (static_cast<uint8_t> ((u >> (i * 8)) & 0xFFu));
+        };
+        auto pushF32 = [&] (std::vector<uint8_t>& v, float f)
+        {
+            uint32_t u = 0;
+            std::memcpy (&u, &f, 4);
+            pushU32 (v, u);
+        };
+
+        // 1) Build 3xOsc Format A (80 B) blob
+        std::vector<uint8_t> oscBlob { '3', 'X', 'O', 'S' };
+        pushU32 (oscBlob, 1u);
+        // Osc 1: saw (3), 0 semi, 0 ct, detune 10.0, mix 1.0, pan 0.0
+        pushU32 (oscBlob, 3u); pushU32 (oscBlob, 0u); pushU32 (oscBlob, 0u);
+        pushF32 (oscBlob, 10.0f); pushF32 (oscBlob, 1.0f); pushF32 (oscBlob, 0.0f);
+        // Osc 2: square (2), -12 semi, +7 ct, detune -10.0, mix 0.7, pan -0.3
+        pushU32 (oscBlob, 2u); pushU32 (oscBlob, static_cast<uint32_t> (-12)); pushU32 (oscBlob, 7u);
+        pushF32 (oscBlob, -10.0f); pushF32 (oscBlob, 0.7f); pushF32 (oscBlob, -0.3f);
+        // Osc 3: noise (5), 0 semi, 0 ct, detune 0.0, mix 0.25, pan 0.3
+        pushU32 (oscBlob, 5u); pushU32 (oscBlob, 0u); pushU32 (oscBlob, 0u);
+        pushF32 (oscBlob, 0.0f); pushF32 (oscBlob, 0.25f); pushF32 (oscBlob, 0.3f);
+
+        const auto decOsc = FlpEffectMap::decode3xOsc (oscBlob);
+        check (decOsc.valid && decOsc.shapes[0] == 3 && decOsc.shapes[1] == 2 && decOsc.shapes[2] == 5
+                   && decOsc.coarseSemi[1] == -12 && decOsc.fineCents[1] == 7,
+               "FlpEffectMap::decode3xOsc decodes Format A 3xOsc parameters accurately");
+
+        // 2) Build FPC Format A blob (2 pads: Kick on 36 with 2 velocity layers + Snare on 38)
+        std::vector<uint8_t> fpcBlob { 'F', 'P', 'C', '1' };
+        pushU32 (fpcBlob, 1u);
+        pushU32 (fpcBlob, 2u); // 2 pads
+        {
+            const std::string name = "Kick";
+            pushU16 (fpcBlob, static_cast<uint16_t> (name.size()));
+            fpcBlob.insert (fpcBlob.end(), name.begin(), name.end());
+            pushU32 (fpcBlob, 36u);   // midiNote = 36 (Kick)
+            pushF32 (fpcBlob, -1.0f); // gainDb
+            pushF32 (fpcBlob, 0.0f);  // pan
+            pushU32 (fpcBlob, 1u);    // cutGroup = 1
+            pushU32 (fpcBlob, 2u);    // mixerOffset = 2 -> outputBus 2
+            pushU32 (fpcBlob, 2u);    // 2 velocity layers
+
+            const std::string l0 = "KickSoft.wav";
+            pushU16 (fpcBlob, static_cast<uint16_t> (l0.size()));
+            fpcBlob.insert (fpcBlob.end(), l0.begin(), l0.end());
+            pushU32 (fpcBlob, 1u); pushU32 (fpcBlob, 63u); pushF32 (fpcBlob, -3.0f); pushF32 (fpcBlob, 0.0f);
+
+            const std::string l1 = "KickHard.wav";
+            pushU16 (fpcBlob, static_cast<uint16_t> (l1.size()));
+            fpcBlob.insert (fpcBlob.end(), l1.begin(), l1.end());
+            pushU32 (fpcBlob, 64u); pushU32 (fpcBlob, 127u); pushF32 (fpcBlob, 0.0f); pushF32 (fpcBlob, 0.0f);
+        }
+        {
+            const std::string name = "Snare";
+            pushU16 (fpcBlob, static_cast<uint16_t> (name.size()));
+            fpcBlob.insert (fpcBlob.end(), name.begin(), name.end());
+            pushU32 (fpcBlob, 38u);   // midiNote = 38 (Snare)
+            pushF32 (fpcBlob, -2.0f); // gainDb
+            pushF32 (fpcBlob, 0.2f);  // pan
+            pushU32 (fpcBlob, 2u);    // cutGroup = 2
+            pushU32 (fpcBlob, 3u);    // mixerOffset = 3 -> outputBus 3
+            pushU32 (fpcBlob, 1u);    // 1 velocity layer
+
+            const std::string l0 = "SnareHit.wav";
+            pushU16 (fpcBlob, static_cast<uint16_t> (l0.size()));
+            fpcBlob.insert (fpcBlob.end(), l0.begin(), l0.end());
+            pushU32 (fpcBlob, 1u); pushU32 (fpcBlob, 127u); pushF32 (fpcBlob, 0.0f); pushF32 (fpcBlob, 0.0f);
+        }
+
+        const auto decFpc = FlpEffectMap::decodeFpc (fpcBlob);
+        check (decFpc.valid && decFpc.pads.size() == 2 && decFpc.pads[0].midiNote == 36
+                   && decFpc.pads[0].layers.size() == 2 && decFpc.pads[0].cutGroup == 1 && decFpc.pads[0].mixerOffset == 2,
+               "FlpEffectMap::decodeFpc decodes Format A pads, velocity layers, choke, and mixer offset");
+
+        // 3) Build Slicex Format A blob (3 slice regions on keys 60, 61, 62)
+        std::vector<uint8_t> slxBlob { 'S', 'L', 'X', '1' };
+        pushU32 (slxBlob, 1u);
+        pushU32 (slxBlob, 60u); // rootKey
+        {
+            const std::string sp = "BreakLoop.wav";
+            pushU16 (slxBlob, static_cast<uint16_t> (sp.size()));
+            slxBlob.insert (slxBlob.end(), sp.begin(), sp.end());
+        }
+        pushU32 (slxBlob, 3u); // 3 slices
+        auto addSlice = [&] (const std::string& sname, int64_t startF, int64_t endF, int32_t key)
+        {
+            pushU16 (slxBlob, static_cast<uint16_t> (sname.size()));
+            slxBlob.insert (slxBlob.end(), sname.begin(), sname.end());
+            pushI64 (slxBlob, startF);
+            pushI64 (slxBlob, endF);
+            pushU32 (slxBlob, static_cast<uint32_t> (key));
+        };
+        addSlice ("KickSlice",  0,     8000,  60);
+        addSlice ("SnareSlice", 8000,  16000, 61);
+        addSlice ("HatSlice",   16000, 24000, 62);
+
+        const auto decSlx = FlpEffectMap::decodeSlicex (slxBlob);
+        check (decSlx.valid && decSlx.slices.size() == 3 && decSlx.rootKey == 60
+                   && decSlx.samplePath == "BreakLoop.wav" && decSlx.slices[1].startFrame == 8000,
+               "FlpEffectMap::decodeSlicex decodes Format A sample path and 3 slice regions");
+
+        // 4) Build synthetic FL 21 project with all 3 specialized generators and import end-to-end
+        FlpBuilder b (0, 3, 96, true);
+        b.writeAsciiString (199, "21.2.3");
+        b.writeU32 (156, 128000);
+        b.writeU8 (17, 4);
+        b.writeU8 (18, 4);
+
+        b.writeU16 (64, 0); b.writeU8 (21, 2); b.writeText (201, "3x Osc"); b.writeText (203, "Bass3xOsc"); b.writeData (213, oscBlob);
+        b.writeU16 (64, 1); b.writeU8 (21, 2); b.writeText (201, "FPC");    b.writeText (203, "FpcKit");    b.writeData (213, fpcBlob);
+        b.writeU16 (64, 2); b.writeU8 (21, 2); b.writeText (201, "Slicex"); b.writeText (203, "ChopBreak"); b.writeData (213, slxBlob);
+
+        const auto flpFile = workDir.getChildFile ("Generators.flp");
+        const auto bytes = b.build();
+        flpFile.replaceWithData (bytes.data(), bytes.size());
+
+        const auto res = FlpImport::importFile (flpFile, engine.formatManager, { 48000.0, {}, {} });
+        check (res.ok(), "Specialized generators FLP imports cleanly: " + res.loaded.error);
+        check (res.report.generatorsMapped == 3 && res.report.wrappersMapped == 0 && res.report.unmappedPlugins.isEmpty(),
+               "All 3 specialized FL generators mapped and counted in Report::generatorsMapped");
+
+        torq::uint32 oscTrackId = 0, fpcTrackId = 0, slxTrackId = 0;
+        for (const auto& t : res.loaded.state.tracks)
+        {
+            if (t.name == "Bass3xOsc") oscTrackId = t.id;
+            if (t.name == "FpcKit")    fpcTrackId = t.id;
+            if (t.name == "ChopBreak") slxTrackId = t.id;
+        }
+        check (oscTrackId != 0 && fpcTrackId != 0 && slxTrackId != 0, "All 3 generator instrument tracks created");
+
+        // Restore all 3 through AudioEngine::loadTrackEffects
+        engine.session.reset (res.loaded.state, {});
+        engine.clearTrackEffects();
+        bool loadedDone = false;
+        torq::String loadErrors;
+        engine.loadTrackEffects (res.loaded.effects, [&] (const torq::String& err)
+        {
+            loadErrors = err;
+            loadedDone = true;
+        });
+        check (runUntil ([&] { return loadedDone; }, 5000) && loadErrors.isEmpty(),
+               "AudioEngine::loadTrackEffects restores 3xOsc, FPC, and Slicex XML with zero errors: " + loadErrors);
+
+        auto* synth = dynamic_cast<BuiltInEffects::BasicSynthProcessor*> (engine.getTrackEffects().getInstrument (oscTrackId));
+        auto* drums = dynamic_cast<BuiltInEffects::BasicDrumsProcessor*> (engine.getTrackEffects().getInstrument (fpcTrackId));
+        auto* slicer = dynamic_cast<BuiltInEffects::SamplerProcessor*> (engine.getTrackEffects().getInstrument (slxTrackId));
+
+        check (synth != nullptr,  "3xOsc restored as BasicSynthProcessor (WaveSynth)");
+        check (drums != nullptr,  "FPC restored as BasicDrumsProcessor (Basic Drums)");
+        check (slicer != nullptr, "Slicex restored as SamplerProcessor (Torqwave Sampler)");
+
+        if (drums != nullptr)
+        {
+            const auto kickLayers = drums->getLayers (DrumMachine::Sound::kick);
+            const auto snareLayers = drums->getLayers (DrumMachine::Sound::snare);
+            check (kickLayers.size() == 2 && kickLayers[0].sample != nullptr && kickLayers[1].sample != nullptr
+                       && kickLayers[0].lowVelocity == 1 && kickLayers[0].highVelocity == 63
+                       && kickLayers[1].lowVelocity == 64 && kickLayers[1].highVelocity == 127,
+                   "FPC Kick pad restored 2 velocity-layered samples cleanly");
+            check (drums->getChoke ((int) DrumMachine::Sound::kick) == 1
+                       && drums->getOutputBus ((int) DrumMachine::Sound::kick) == 2,
+                   "FPC Kick pad restored choke group (1) and multi-out bus (2)");
+            check (snareLayers.size() == 1 && snareLayers[0].sample != nullptr
+                       && drums->getChoke ((int) DrumMachine::Sound::snare) == 2
+                       && drums->getOutputBus ((int) DrumMachine::Sound::snare) == 3,
+                   "FPC Snare pad restored sample layer, choke group (2), and multi-out bus (3)");
+        }
+
+        if (slicer != nullptr)
+        {
+            const auto zones = slicer->getZones();
+            check (zones.size() == 3, "Slicex restored 3 multi-zone Sampler regions");
+            if (zones.size() == 3)
+            {
+                check (zones[0].sample != nullptr && zones[0].lowKey == 60 && zones[0].highKey == 60
+                           && zones[0].start == 0 && zones[0].end == 8000 && zones[0].oneShot,
+                       "Slicex zone 0 mapped to key 60 [0..8000] oneShot with loaded sample");
+                check (zones[1].sample != nullptr && zones[1].lowKey == 61 && zones[1].highKey == 61
+                           && zones[1].start == 8000 && zones[1].end == 16000 && zones[1].oneShot,
+                       "Slicex zone 1 mapped to key 61 [8000..16000] oneShot with loaded sample");
+                check (zones[2].sample != nullptr && zones[2].lowKey == 62 && zones[2].highKey == 62
+                           && zones[2].start == 16000 && zones[2].end == 24000 && zones[2].oneShot,
+                       "Slicex zone 2 mapped to key 62 [16000..24000] oneShot with loaded sample");
+            }
+        }
+
+        engine.clearTrackEffects();
+        workDir.deleteRecursively();
+    }
 } // namespace
 
 void runFlpImportTests (AudioEngine& engine)
@@ -1603,4 +2328,9 @@ void runFlpImportTests (AudioEngine& engine)
     testMixerFxMappingAndSidechains (engine);
     testFruityWrapperDecodingAndMatching (engine);
     testBusToBusParallelSends (engine);
+    testMultiArrangementInspectAndSections (engine);
+    testLayerChannelExpansion (engine);
+    testMonophonicAndPolyphonicSlideNotes (engine);
+    testMissingSampleRelinker (engine);
+    testSpecializedGenerators3xOscFpcSlicex (engine);
 }

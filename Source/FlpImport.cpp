@@ -4,11 +4,14 @@
 #include "FlpEffectMap.h"
 #include "SampleRateConverter.h"
 #include "TrackColours.h"
+#include "TrackEffects.h"
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 #include <limits>
 #include <map>
 #include <set>
@@ -420,6 +423,9 @@ namespace
         for (auto& a : proj.arrangements)
             if (a.id == arrId)
                 return a;
+
+        if (proj.arrangements.size() >= maxArrangements)
+            return proj.arrangements.back();
 
         FlpArrangement a;
         a.id = arrId;
@@ -1334,7 +1340,8 @@ namespace
                                 int ppq,
                                 const Metronome::TempoMap& tempoMap,
                                 const ValueMapper& mapValue,
-                                float valueSpan)
+                                float valueSpan,
+                                double arrangementOffsetBeats = 0.0)
     {
         if (clip.points.empty())
             return;
@@ -1350,7 +1357,8 @@ namespace
             return;
 
         const double clipEndBeats = clipOffsetBeats + placementBeats;
-        const double sessionStartBeat = static_cast<double> (placement.position) / static_cast<double> (ppq);
+        const double sessionStartBeat = arrangementOffsetBeats
+                                      + static_cast<double> (placement.position) / static_cast<double> (ppq);
 
         auto beatToFrame = [&] (double clipBeat) -> torq::int64
         {
@@ -1791,7 +1799,12 @@ namespace
 
         auto* z = zones->createNewChildElement ("ZONE");
         z->setAttribute ("id", 1);
-        z->setAttribute ("file", resolvedFile != torq::File() ? resolvedFile.getFullPathName() : torq::String());
+        torq::String zoneFilePath;
+        if (resolvedFile != torq::File())
+            zoneFilePath = resolvedFile.getFullPathName();
+        else if (ch.samplePath.isNotEmpty())
+            zoneFilePath = ch.samplePath.replaceCharacter ('\\', '/');
+        z->setAttribute ("file", zoneFilePath);
 
         const torq::String zoneName = ch.name.isNotEmpty()
                                         ? ch.name
@@ -1871,9 +1884,9 @@ namespace
         if (ch.type == ChannelType::generator || ch.type == ChannelType::ts404 || ch.type == ChannelType::layer)
             return false;
 
-        // ChannelType::sampler: if it has a non-empty generator plugin DLL (e.g. Sytrus, Harmor, FLEX)
-        // and no sample path, treat as an unmapped generator.
-        if (ch.samplePath.isEmpty() && ch.pluginDll.isNotEmpty()
+        // ChannelType::sampler: if it has a non-empty generator plugin DLL (e.g. Sytrus, Harmor,
+        // FLEX, 3xOsc, FPC, Slicex, Fruity Slicer), route it through the generator mapper.
+        if (ch.pluginDll.isNotEmpty()
             && ! ch.pluginDll.equalsIgnoreCase ("Sampler")
             && ! ch.pluginDll.equalsIgnoreCase ("Audio Clip"))
         {
@@ -1955,68 +1968,172 @@ namespace
         report.ppq = ppq;
         report.warnings.addArray (project.parseWarnings);
 
-        // Pick active arrangement (first arrangement if present)
-        const FlpArrangement* activeArr = project.arrangements.empty() ? nullptr : &project.arrangements.front();
-        if (project.arrangements.size() > 1)
-        {
-            report.warnings.add ("Project contains " + torq::String (static_cast<int> (project.arrangements.size()))
-                                 + " FL Studio arrangements; imported arrangement \""
-                                 + (activeArr->name.isNotEmpty() ? activeArr->name : torq::String ("Arrangement 1"))
-                                 + "\".");
-        }
-
-        // Index automation clips and their non-muted playlist placements
+        // Index automation clips and channels by index for fast lookup
         std::map<int, const FlpAutomationClip*> autoClipByChan;
         for (const auto& ac : project.automationClips)
             autoClipByChan[ac.channelIndex] = &ac;
 
-        std::map<uint32_t, const FlpPlaylistTrack*> plTrackInfoGlobal;
-        std::map<int, std::vector<const FlpPlaylistItem*>> autoPlacementsByChan;
-        if (activeArr != nullptr)
-        {
-            for (const auto& t : activeArr->tracks)
-                plTrackInfoGlobal[t.index] = &t;
-
-            for (const auto& item : activeArr->items)
-            {
-                if (item.isPattern() || item.isMuted())
-                    continue;
-                const auto ptIt = plTrackInfoGlobal.find (item.trackIndex);
-                if (ptIt != plTrackInfoGlobal.end() && ! ptIt->second->enabled)
-                    continue;
-                const int chIdx = item.channelIndex();
-                if (autoClipByChan.count (chIdx) > 0)
-                    autoPlacementsByChan[chIdx].push_back (&item);
-            }
-
-            for (auto& [chIdx, list] : autoPlacementsByChan)
-            {
-                std::stable_sort (list.begin(), list.end(), [] (const FlpPlaylistItem* a, const FlpPlaylistItem* b)
-                {
-                    return a->position < b->position;
-                });
-            }
-        }
-
-        // Index channels by index for fast lookup
         std::map<int, const FlpChannel*> channelByIdx;
         for (const auto& ch : project.channels)
             channelByIdx[ch.index] = &ch;
+
+        // Select which arrangement(s) to import:
+        //   -2 = all arrangements laid out sequentially as named ArrangerSections
+        //   -1 = active arrangement (clamped to valid range, fallback 0)
+        //   >= 0 = specific arrangement index (clamped)
+        const bool allArrangementsMode = (options.arrangementIndex == -2);
+        std::vector<int> selectedArrangementIndices;
+        if (! project.arrangements.empty())
+        {
+            if (allArrangementsMode)
+            {
+                selectedArrangementIndices.reserve (project.arrangements.size());
+                for (size_t i = 0; i < project.arrangements.size(); ++i)
+                    selectedArrangementIndices.push_back (static_cast<int> (i));
+            }
+            else
+            {
+                const int rawIdx = (options.arrangementIndex >= 0) ? options.arrangementIndex : project.activeArrangement;
+                const int chosenIdx = std::clamp (rawIdx, 0, static_cast<int> (project.arrangements.size()) - 1);
+                selectedArrangementIndices.push_back (chosenIdx);
+
+                if (project.arrangements.size() > 1)
+                {
+                    const auto& chosen = project.arrangements[static_cast<size_t> (chosenIdx)];
+                    const torq::String chosenName = chosen.name.isNotEmpty()
+                                                      ? chosen.name
+                                                      : ("Arrangement " + torq::String (chosenIdx + 1));
+                    report.warnings.add ("Project contains " + torq::String (static_cast<int> (project.arrangements.size()))
+                                         + " FL Studio arrangements; imported arrangement \"" + chosenName + "\".");
+                }
+            }
+        }
+        report.arrangementsImported = selectedArrangementIndices.empty()
+                                        ? 1
+                                        : static_cast<int> (selectedArrangementIndices.size());
+
+        const double ticksPerBar = static_cast<double> (ppq) * static_cast<double> (beatsPerBar);
+        const int stepTicks = std::max (1, ppq / stepsPerBeat);
+
+        // Pre-compute per-pattern bar spans for estimating arrangement bar extents
+        std::map<int, uint32_t> patternTicksById;
+        for (const auto& flPat : project.patterns)
+        {
+            if (flPat.notes.empty() && flPat.editEvents.empty())
+                continue;
+            uint32_t maxEndTick = 0;
+            for (const auto& n : flPat.notes)
+            {
+                const uint32_t dur = n.length > 0 ? n.length : static_cast<uint32_t> (stepTicks);
+                const uint64_t endTick = static_cast<uint64_t> (n.position) + static_cast<uint64_t> (dur);
+                if (endTick > maxEndTick)
+                    maxEndTick = static_cast<uint32_t> (std::min<uint64_t> (endTick, std::numeric_limits<uint32_t>::max()));
+            }
+            for (const auto& ev : flPat.editEvents)
+            {
+                const uint64_t endTick = static_cast<uint64_t> (ev.position) + static_cast<uint64_t> (stepTicks);
+                if (endTick > maxEndTick)
+                    maxEndTick = static_cast<uint32_t> (std::min<uint64_t> (endTick, std::numeric_limits<uint32_t>::max()));
+            }
+            const int bars = std::clamp (static_cast<int> (std::ceil (static_cast<double> (std::max<uint32_t> (1u, maxEndTick)) / ticksPerBar)),
+                                         1, SessionPattern::maxBars);
+            patternTicksById[flPat.id] = static_cast<uint32_t> (std::min<double> (static_cast<double> (bars) * ticksPerBar,
+                                                                                  static_cast<double> (std::numeric_limits<uint32_t>::max())));
+        }
+
+        // Preliminary bar offsets for each selected arrangement (used for time-signature & tempo automation pre-pass)
+        std::vector<torq::int64> prelimArrStartBars;
+        prelimArrStartBars.reserve (selectedArrangementIndices.size());
+        {
+            torq::int64 barCursor = 0;
+            for (int arrIdx : selectedArrangementIndices)
+            {
+                prelimArrStartBars.push_back (barCursor);
+                if (! allArrangementsMode)
+                    continue;
+                const auto& arr = project.arrangements[static_cast<size_t> (arrIdx)];
+                uint64_t maxTicks = 0;
+                for (const auto& item : arr.items)
+                {
+                    uint64_t lenTicks = item.length;
+                    if (lenTicks == 0)
+                    {
+                        if (item.isPattern())
+                        {
+                            const auto pit = patternTicksById.find (item.patternId());
+                            lenTicks = pit != patternTicksById.end() ? pit->second : static_cast<uint64_t> (ticksPerBar);
+                        }
+                        else if (const auto acIt = autoClipByChan.find (item.channelIndex());
+                                 acIt != autoClipByChan.end() && ! acIt->second->points.empty())
+                        {
+                            lenTicks = static_cast<uint64_t> (std::ceil (std::max (1.0, acIt->second->points.back().timeBeats) * static_cast<double> (ppq)));
+                        }
+                        else
+                        {
+                            lenTicks = static_cast<uint64_t> (ticksPerBar);
+                        }
+                    }
+                    maxTicks = std::max<uint64_t> (maxTicks, static_cast<uint64_t> (item.position) + lenTicks);
+                }
+                for (const auto& m : arr.markers)
+                    maxTicks = std::max<uint64_t> (maxTicks, static_cast<uint64_t> (m.positionTicks) + 1u);
+
+                const torq::int64 arrBars = std::max<torq::int64> (1, static_cast<torq::int64> (std::ceil (static_cast<double> (maxTicks) / ticksPerBar)));
+                barCursor += arrBars;
+            }
+        }
+
+        // Collect tempo-automation placements across selected arrangements for TempoMap pre-pass
+        struct TempoAutoPlacement
+        {
+            const FlpPlaylistItem* item = nullptr;
+            torq::int64 arrStartBar = 0;
+        };
+        std::map<int, std::vector<TempoAutoPlacement>> tempoAutoPlacementsByChan;
+        for (size_t sIdx = 0; sIdx < selectedArrangementIndices.size(); ++sIdx)
+        {
+            const auto& arr = project.arrangements[static_cast<size_t> (selectedArrangementIndices[sIdx])];
+            const torq::int64 startBar = prelimArrStartBars[sIdx];
+
+            std::map<uint32_t, const FlpPlaylistTrack*> plTrackMap;
+            for (const auto& t : arr.tracks)
+                plTrackMap[t.index] = &t;
+
+            for (const auto& item : arr.items)
+            {
+                if (item.isPattern() || item.isMuted())
+                    continue;
+                const auto ptIt = plTrackMap.find (item.trackIndex);
+                if (ptIt != plTrackMap.end() && ! ptIt->second->enabled)
+                    continue;
+                const int chIdx = item.channelIndex();
+                if (autoClipByChan.count (chIdx) > 0)
+                    tempoAutoPlacementsByChan[chIdx].push_back ({ &item, startBar });
+            }
+        }
+        for (auto& [chIdx, list] : tempoAutoPlacementsByChan)
+        {
+            std::stable_sort (list.begin(), list.end(), [] (const TempoAutoPlacement& a, const TempoAutoPlacement& b)
+            {
+                return a.arrStartBar != b.arrStartBar ? (a.arrStartBar < b.arrStartBar) : (a.item->position < b.item->position);
+            });
+        }
 
         // First pass on time-signature markers + bar-quantized Tempo Automation Clips
         // so TempoMap is ready before frame conversions
         std::set<int> bakedAutoClipChannels;
         {
             std::map<torq::int64, Metronome::TempoChange> changesByBar;
-            const double ticksPerBar = static_cast<double> (ppq) * static_cast<double> (beatsPerBar);
 
-            if (activeArr != nullptr)
+            for (size_t sIdx = 0; sIdx < selectedArrangementIndices.size(); ++sIdx)
             {
-                for (const auto& m : activeArr->markers)
+                const auto& arr = project.arrangements[static_cast<size_t> (selectedArrangementIndices[sIdx])];
+                const torq::int64 barOffset = prelimArrStartBars[sIdx];
+                for (const auto& m : arr.markers)
                 {
                     if (m.type == 8 && m.numerator >= 1 && m.numerator <= 16)
                     {
-                        const auto bar = static_cast<torq::int64> (std::llround (static_cast<double> (m.positionTicks) / ticksPerBar));
+                        const auto bar = barOffset + static_cast<torq::int64> (std::llround (static_cast<double> (m.positionTicks) / ticksPerBar));
                         if (bar >= 1)
                         {
                             Metronome::TempoChange tc;
@@ -2036,9 +2153,9 @@ namespace
                     continue;
 
                 const auto clipIt = autoClipByChan.find (link.autoChannelIndex);
-                const auto placeIt = autoPlacementsByChan.find (link.autoChannelIndex);
+                const auto placeIt = tempoAutoPlacementsByChan.find (link.autoChannelIndex);
                 if (clipIt == autoClipByChan.end() || clipIt->second->points.empty()
-                    || placeIt == autoPlacementsByChan.end() || placeIt->second.empty())
+                    || placeIt == tempoAutoPlacementsByChan.end() || placeIt->second.empty())
                     continue;
 
                 const auto& clip = *clipIt->second;
@@ -2062,9 +2179,11 @@ namespace
                     return std::clamp (targetBpm, 20.0, 400.0);
                 };
 
-                for (const auto* placement : placeIt->second)
+                for (const auto& tp : placeIt->second)
                 {
-                    const double startBeat = static_cast<double> (placement->position) / static_cast<double> (ppq);
+                    const auto* placement = tp.item;
+                    const double startBeat = static_cast<double> (tp.arrStartBar) * static_cast<double> (beatsPerBar)
+                                           + static_cast<double> (placement->position) / static_cast<double> (ppq);
                     const double clipOffsetBeats = (placement->startOffsetSec > 0.0f && std::isfinite (placement->startOffsetSec))
                                                      ? static_cast<double> (placement->startOffsetSec)
                                                      : 0.0;
@@ -2152,23 +2271,15 @@ namespace
             return std::max<torq::int64> (0, tempoMap.frameAtBeatPosition (beats));
         };
 
-        // Import Playlist time markers
-        if (activeArr != nullptr)
+        auto ceilBarFrame = [&] (torq::int64 frame, torq::int64 minAfterStart) -> torq::int64
         {
-            for (const auto& m : activeArr->markers)
-            {
-                const auto frame = ticksToFrame (m.positionTicks);
-                torq::String label = m.name;
-                if (label.isEmpty() && m.type == 8 && m.numerator > 0)
-                    label = torq::String (static_cast<int> (m.numerator)) + "/" + torq::String (m.denominator > 0 ? static_cast<int> (m.denominator) : 4);
-                if (label.isEmpty())
-                    label = "Marker " + torq::String (report.markersImported + 1);
-
-                state.markers.push_back ({ frame, 0, label, -1 });
-                ++report.markersImported;
-            }
-            MarkerEdits::sort (state.markers);
-        }
+            const torq::int64 target = std::max (frame, minAfterStart);
+            const torq::int64 b = tempoMap.barAt (target);
+            const torq::int64 bStart = tempoMap.barFrame (b);
+            if (bStart >= target)
+                return bStart;
+            return tempoMap.barFrame (b + 1);
+        };
 
         // Scan patterns to detect which channels receive zero-length step sequencer triggers
         std::set<int> channelsWithZeroLengthNotes;
@@ -2240,10 +2351,10 @@ namespace
         // First sidechain-capable TrackEffects slot id per track/bus
         std::map<torq::uint32, torq::uint32> trackFirstSidechainSlotId;
 
-        // 1) Create Instrument Tracks for Sampler and Generator channels
+        // 1) Create Instrument Tracks for Sampler and Generator channels (non-Layer first so Layer children resolve cleanly)
         for (const auto& ch : project.channels)
         {
-            if (ch.type == ChannelType::audioClip || ch.type == ChannelType::automation)
+            if (ch.type == ChannelType::audioClip || ch.type == ChannelType::automation || ch.type == ChannelType::layer)
                 continue;
 
             auto& track = state.addInstrumentTrack();
@@ -2269,7 +2380,7 @@ namespace
             }
             else
             {
-                // Try third-party wrapper / plugin slot mapping (VST3/CLAP/AU); unmapped FL native synths stay empty
+                // Try specialized FL generator (3xOsc, FPC, Slicex, Fruity Slicer) or third-party wrapper (VST3/CLAP/AU)
                 const auto wrapperInfo = FlpEffectMap::decodeFruityWrapper (ch.pluginState);
                 const bool isWrapperGen = wrapperInfo.isWrapper || ch.pluginDll.containsIgnoreCase ("wrapper");
 
@@ -2282,13 +2393,16 @@ namespace
                     out.loaded.effects[track.id] = std::move (effectsXml);
                     trackNextSlotId[track.id] = 2u;
 
+                    if (ch.pluginDll.equalsIgnoreCase ("FPC"))
+                        track.drumGrid = true;
+
                     if (mapped.takesSidechain)
                         trackFirstSidechainSlotId[track.id] = mapped.slotId > 0 ? mapped.slotId : 1u;
 
                     if (isWrapperGen)
                         ++report.wrappersMapped;
                     else
-                        ++report.fxMapped;
+                        ++report.generatorsMapped;
 
                     if (mapped.note.isNotEmpty())
                         report.warnings.add (track.name + ": " + mapped.note);
@@ -2310,8 +2424,7 @@ namespace
                                                        ? mapped.displayName
                                                        : (ch.pluginDll.isNotEmpty()
                                                             ? ch.pluginDll
-                                                            : (ch.type == ChannelType::layer ? torq::String ("Layer")
-                                                               : ch.type == ChannelType::ts404 ? torq::String ("TS404")
+                                                            : (ch.type == ChannelType::ts404 ? torq::String ("TS404")
                                                                : torq::String ("Generator")));
                     report.unmappedPlugins.add (track.name + " (" + pluginLabel + ")");
                     if (isWrapperGen && mapped.note.isNotEmpty())
@@ -2320,7 +2433,74 @@ namespace
             }
         }
 
-        // 2) Build SessionPatterns (including Pattern Edit Events -> ControllerLane)
+        // 1b) Layer channel expansion: resolve Layer children, wire midiFromTrackId or fan out pattern notes
+        std::set<int> channelsWithPatternNotes;
+        for (const auto& pat : project.patterns)
+            for (const auto& n : pat.notes)
+                channelsWithPatternNotes.insert (static_cast<int> (n.rackChannel));
+
+        std::map<int, std::vector<torq::uint32>> layerChannelToChildTrackIds;
+        for (const auto& ch : project.channels)
+        {
+            if (ch.type != ChannelType::layer)
+                continue;
+
+            std::vector<torq::uint32> childTrackIds;
+            for (int childIdx : ch.layerChildren)
+            {
+                if (childIdx == ch.index)
+                    continue;
+                const auto it = channelToTrackId.find (childIdx);
+                if (it != channelToTrackId.end()
+                    && std::find (childTrackIds.begin(), childTrackIds.end(), it->second) == childTrackIds.end())
+                {
+                    childTrackIds.push_back (it->second);
+                }
+            }
+
+            if (childTrackIds.empty())
+            {
+                // Layer channel with no valid child instruments: keep an empty track so MIDI is not lost
+                auto& track = state.addInstrumentTrack();
+                track.name = displayNameForChannel (ch);
+                track.mute = ! ch.enabled;
+                track.colour = ch.hasColor ? nearestPaletteColour (ch.colorBgr) : -1;
+                track.musical = true;
+
+                channelToTrackId[ch.index] = track.id;
+                trackToMixerInsert[track.id] = std::clamp (ch.mixerInsert, 0, static_cast<int> (maxMixerInserts) - 1);
+                trackNextSlotId[track.id] = 1u;
+                ++report.instrumentTracks;
+                report.unmappedPlugins.add (track.name + " (Layer)");
+            }
+            else if (childTrackIds.size() == 1 && channelsWithPatternNotes.count (ch.index) == 0)
+            {
+                // Single-child MIDI pass-through with no direct pattern notes: wire SessionTrack::midiFromTrackId
+                auto& track = state.addInstrumentTrack();
+                track.name = displayNameForChannel (ch);
+                track.mute = ! ch.enabled;
+                track.colour = ch.hasColor ? nearestPaletteColour (ch.colorBgr) : -1;
+                track.musical = true;
+
+                const torq::uint32 layerTrackId = track.id;
+                channelToTrackId[ch.index] = layerTrackId;
+                trackToMixerInsert[layerTrackId] = std::clamp (ch.mixerInsert, 0, static_cast<int> (maxMixerInserts) - 1);
+                trackNextSlotId[layerTrackId] = 1u;
+                ++report.instrumentTracks;
+
+                SessionEdits::setMidiFrom (state, childTrackIds.front(), layerTrackId);
+                ++report.layerChannelsExpanded;
+            }
+            else
+            {
+                // Fan out pattern notes on this Layer channel into every child instrument track
+                // (avoids creating a silent Layer track)
+                layerChannelToChildTrackIds[ch.index] = std::move (childTrackIds);
+                ++report.layerChannelsExpanded;
+            }
+        }
+
+        // 2) Build SessionPatterns (Layer fan-out, monophonic slide -> pitchBend, Pattern Edit Events -> ControllerLane)
         // Map FL 1-based patternId -> { sessionPatternId, patternLengthFrames }
         struct BuiltPatternInfo
         {
@@ -2331,8 +2511,6 @@ namespace
         };
         std::map<int, BuiltPatternInfo> patternMap;
 
-        const double ticksPerBar = static_cast<double> (ppq) * static_cast<double> (beatsPerBar);
-        const int stepTicks = std::max (1, ppq / stepsPerBeat);
         const int patternStepsPerBar = std::clamp (beatsPerBar * stepsPerBeat, 1, 64);
         const double patternSwing = 0.5 + 0.25 * std::clamp (static_cast<double> (project.globalSwing) / 128.0, 0.0, 1.0);
 
@@ -2359,19 +2537,30 @@ namespace
             const int computedBars = std::clamp (static_cast<int> (std::ceil (static_cast<double> (std::max<uint32_t> (1u, maxEndTick)) / ticksPerBar)),
                                                  1, SessionPattern::maxBars);
 
-            auto& pat = state.addPattern (flPat.name.isNotEmpty() ? flPat.name : ("Pattern " + torq::String (flPat.id)));
+            const torq::String patName = flPat.name.isNotEmpty() ? flPat.name : ("Pattern " + torq::String (flPat.id));
+            auto& pat = state.addPattern (patName);
             pat.bars = computedBars;
             pat.stepsPerBar = patternStepsPerBar;
             pat.swing = patternSwing;
             if (flPat.hasColor)
                 pat.colour = nearestPaletteColour (flPat.colorBgr);
 
+            // Group pattern notes by FL rackChannel to handle Layer fan-out and monophonic slide conversion cleanly
+            std::map<int, std::vector<const FlpNote*>> notesByRackChan;
             for (const auto& n : flPat.notes)
+                notesByRackChan[static_cast<int> (n.rackChannel)].push_back (&n);
+
+            auto getTargetTrackIdsForChannel = [&] (int chIdx, bool createIfMissing) -> std::vector<torq::uint32>
             {
-                const int chIdx = static_cast<int> (n.rackChannel);
+                if (const auto layerIt = layerChannelToChildTrackIds.find (chIdx); layerIt != layerChannelToChildTrackIds.end())
+                    return layerIt->second;
+
                 auto trackIt = channelToTrackId.find (chIdx);
                 if (trackIt == channelToTrackId.end())
                 {
+                    if (! createIfMissing)
+                        return {};
+
                     // Note targets a channel not previously declared; create an empty instrument track for it
                     auto& extraTrack = state.addInstrumentTrack();
                     extraTrack.name = "Channel " + torq::String (chIdx + 1);
@@ -2380,27 +2569,165 @@ namespace
                     trackToMixerInsert[extraTrack.id] = 0;
                     trackNextSlotId[extraTrack.id] = 1u;
                     ++report.instrumentTracks;
-                    trackIt = channelToTrackId.find (chIdx);
+                    return { extraTrack.id };
+                }
+                return { trackIt->second };
+            };
+
+            auto appendToLane = [] (PatternChannel& pCh, int controller, const std::vector<AutomationPoint>& pts)
+            {
+                if (pts.empty())
+                    return;
+                ControllerLane* lane = nullptr;
+                for (auto& existing : pCh.lanes)
+                {
+                    if (existing.controller == controller)
+                    {
+                        lane = &existing;
+                        break;
+                    }
+                }
+                if (lane == nullptr)
+                {
+                    ControllerLane newLane;
+                    newLane.controller = controller;
+                    pCh.lanes.push_back (std::move (newLane));
+                    lane = &pCh.lanes.back();
+                }
+                lane->envelope.points.insert (lane->envelope.points.end(), pts.begin(), pts.end());
+            };
+
+            struct ResolvedNoteSpan
+            {
+                const FlpNote* raw = nullptr;
+                torq::int64 startFrame = 0;
+                torq::int64 endFrame = 1;
+                int key = 60;
+            };
+
+            for (const auto& [chIdx, chanNotes] : notesByRackChan)
+            {
+                const auto targetTrackIds = getTargetTrackIdsForChannel (chIdx, true);
+                if (targetTrackIds.empty())
+                    continue;
+
+                std::vector<ResolvedNoteSpan> baseNotes;
+                std::vector<ResolvedNoteSpan> slideNotes;
+                baseNotes.reserve (chanNotes.size());
+
+                for (const auto* n : chanNotes)
+                {
+                    const torq::int64 startFrame = ticksToFrame (n->position);
+                    const uint32_t effDurTicks = n->length > 0 ? n->length : static_cast<uint32_t> (stepTicks);
+                    const uint64_t endTick64 = static_cast<uint64_t> (n->position) + static_cast<uint64_t> (effDurTicks);
+                    const uint32_t endTick = static_cast<uint32_t> (std::min<uint64_t> (endTick64, std::numeric_limits<uint32_t>::max()));
+                    const torq::int64 endFrame = std::max<torq::int64> (startFrame + 1, ticksToFrame (endTick));
+
+                    ResolvedNoteSpan span;
+                    span.raw = n;
+                    span.startFrame = startFrame;
+                    span.endFrame = endFrame;
+                    span.key = std::clamp (static_cast<int> (n->key), 0, 127);
+
+                    const bool isSlide = ((n->flags & 0x0001u) != 0) || ((n->flags & 0x0008u) != 0);
+                    if (isSlide)
+                        slideNotes.push_back (span);
+                    else
+                        baseNotes.push_back (span);
                 }
 
-                auto& pCh = pat.getOrAddChannel (trackIt->second);
-                pCh.channel = std::clamp (static_cast<int> (n.midiChannel) + 1, 1, 16);
+                // Synthesize monophonic FL slide notes into ControllerLane::pitchBend (+/-12 semitone range)
+                std::vector<AutomationPoint> slidePitchBendPoints;
+                if (! slideNotes.empty() && options.convertMonophonicSlides)
+                {
+                    std::stable_sort (slideNotes.begin(), slideNotes.end(), [] (const ResolvedNoteSpan& a, const ResolvedNoteSpan& b)
+                    {
+                        return a.startFrame < b.startFrame;
+                    });
 
-                const torq::int64 startFrame = ticksToFrame (n.position);
-                const uint32_t effDurTicks = n.length > 0 ? n.length : static_cast<uint32_t> (stepTicks);
-                const uint64_t endTick64 = static_cast<uint64_t> (n.position) + static_cast<uint64_t> (effDurTicks);
-                const uint32_t endTick = static_cast<uint32_t> (std::min<uint64_t> (endTick64, std::numeric_limits<uint32_t>::max()));
-                const torq::int64 endFrame = ticksToFrame (endTick);
+                    std::map<size_t, float> baseCurrentBend;
+                    std::map<size_t, torq::int64> baseLastSlideEnd;
+                    bool warnedPolyphonic = false;
 
-                ClipNote cn;
-                cn.pitch = std::clamp (static_cast<int> (n.key), 0, 127);
-                cn.start = startFrame;
-                cn.length = std::max<torq::int64> (1, endFrame - startFrame);
-                cn.velocity = std::clamp (static_cast<float> (n.velocity) / 128.0f, 1.0f / 127.0f, 1.0f);
-                pCh.notes.push_back (cn);
+                    for (const auto& slide : slideNotes)
+                    {
+                        size_t matchedBaseIdx = 0;
+                        int overlapCount = 0;
+
+                        for (size_t bi = 0; bi < baseNotes.size(); ++bi)
+                        {
+                            const auto& base = baseNotes[bi];
+                            if (base.startFrame < slide.endFrame && base.endFrame > slide.startFrame)
+                            {
+                                matchedBaseIdx = bi;
+                                ++overlapCount;
+                                if (overlapCount >= 2)
+                                    break;
+                            }
+                        }
+
+                        if (overlapCount == 1)
+                        {
+                            const auto& base = baseNotes[matchedBaseIdx];
+                            const torq::int64 sStart = std::max (slide.startFrame, base.startFrame);
+                            const torq::int64 sEnd = std::clamp (slide.endFrame, sStart, base.endFrame);
+                            const float startVal = baseCurrentBend.count (matchedBaseIdx) > 0
+                                                     ? baseCurrentBend[matchedBaseIdx]
+                                                     : 0.5f;
+                            const float targetVal = std::clamp (0.5f + static_cast<float> (slide.key - base.key) / 24.0f, 0.0f, 1.0f);
+
+                            slidePitchBendPoints.push_back ({ sStart, startVal });
+                            slidePitchBendPoints.push_back ({ sEnd, targetVal });
+                            baseCurrentBend[matchedBaseIdx] = targetVal;
+                            baseLastSlideEnd[matchedBaseIdx] = sEnd;
+                            ++report.slidesConverted;
+                        }
+                        else if (overlapCount >= 2 && ! warnedPolyphonic)
+                        {
+                            warnedPolyphonic = true;
+                            const auto chIt = channelByIdx.find (chIdx);
+                            const torq::String chName = chIt != channelByIdx.end()
+                                                          ? displayNameForChannel (*chIt->second)
+                                                          : ("Channel " + torq::String (chIdx + 1));
+                            report.warnings.add ("Pattern \"" + patName + "\" channel \"" + chName
+                                                 + "\": polyphonic FL slide note(s) cannot be converted to monophonic MIDI Pitch Bend and were skipped.");
+                        }
+                    }
+
+                    // Hold target pitch until base note end, then return cleanly to center (0.5f)
+                    for (const auto& [baseIdx, lastEnd] : baseLastSlideEnd)
+                    {
+                        const auto& base = baseNotes[baseIdx];
+                        const float heldVal = baseCurrentBend[baseIdx];
+                        if (base.endFrame > lastEnd + 1)
+                            slidePitchBendPoints.push_back ({ base.endFrame - 1, heldVal });
+                        slidePitchBendPoints.push_back ({ base.endFrame, 0.5f });
+                    }
+                }
+
+                // Emit base notes + synthesized pitch bend points to all target track(s) (fan-out for Layer channels)
+                for (torq::uint32 targetTrackId : targetTrackIds)
+                {
+                    auto& pCh = pat.getOrAddChannel (targetTrackId);
+                    for (const auto& base : baseNotes)
+                    {
+                        pCh.channel = std::clamp (static_cast<int> (base.raw->midiChannel) + 1, 1, 16);
+
+                        ClipNote cn;
+                        cn.pitch = base.key;
+                        cn.start = base.startFrame;
+                        cn.length = std::max<torq::int64> (1, base.endFrame - base.startFrame);
+                        cn.velocity = std::clamp (static_cast<float> (base.raw->velocity) / 128.0f, 1.0f / 127.0f, 1.0f);
+                        pCh.notes.push_back (cn);
+                    }
+
+                    if (! slidePitchBendPoints.empty())
+                        appendToLane (pCh, ControllerLane::pitchBend, slidePitchBendPoints);
+                }
             }
 
             // Convert Pattern Edit Events (MIDI CC 0..127 and Pitch Bend) into PatternChannel::lanes
+            std::set<std::pair<torq::uint32, int>> editEventLaneKeys;
             for (const auto& ev : flPat.editEvents)
             {
                 const uint16_t low16 = static_cast<uint16_t> (ev.targetId & 0xFFFFu);
@@ -2454,32 +2781,20 @@ namespace
                 }
 
                 const int chIdx = static_cast<int> (high16 & 0x0FFFu);
-                const auto trackIt = channelToTrackId.find (chIdx);
-                if (trackIt == channelToTrackId.end())
+                const auto targetTrackIds = getTargetTrackIdsForChannel (chIdx, false);
+                if (targetTrackIds.empty())
                     continue;
 
-                auto& pCh = pat.getOrAddChannel (trackIt->second);
-                ControllerLane* lane = nullptr;
-                for (auto& existing : pCh.lanes)
+                const AutomationPoint pt { ticksToFrame (ev.position), normVal };
+                for (torq::uint32 targetTrackId : targetTrackIds)
                 {
-                    if (existing.controller == controller)
-                    {
-                        lane = &existing;
-                        break;
-                    }
+                    auto& pCh = pat.getOrAddChannel (targetTrackId);
+                    appendToLane (pCh, controller, { pt });
+                    editEventLaneKeys.emplace (targetTrackId, controller);
                 }
-                if (lane == nullptr)
-                {
-                    ControllerLane newLane;
-                    newLane.controller = controller;
-                    pCh.lanes.push_back (std::move (newLane));
-                    lane = &pCh.lanes.back();
-                }
-
-                lane->envelope.points.push_back ({ ticksToFrame (ev.position), normVal });
             }
 
-            // Sort notes and edit-event lanes inside each channel
+            // Sort notes and controller lanes inside each channel
             for (auto& pCh : pat.channels)
             {
                 std::stable_sort (pCh.notes.begin(), pCh.notes.end(), [] (const ClipNote& a, const ClipNote& b)
@@ -2491,7 +2806,7 @@ namespace
                 {
                     std::stable_sort (lane.envelope.points.begin(), lane.envelope.points.end(),
                                       [] (const AutomationPoint& a, const AutomationPoint& b) { return a.frame < b.frame; });
-                    if (! lane.envelope.isEmpty())
+                    if (! lane.envelope.isEmpty() && editEventLaneKeys.count ({ pCh.trackId, lane.controller }) > 0)
                         ++report.editEventLanes;
                 }
             }
@@ -2503,52 +2818,70 @@ namespace
             ++report.patternsImported;
         }
 
-        // 3) Convert Playlist Tracks & Items -> Pattern Tracks, Audio Tracks, and Folder splits
-        if (activeArr != nullptr && ! activeArr->items.empty())
+        // 3) Convert Playlist Tracks & Items -> Pattern Tracks, Audio Tracks, Folder splits,
+        //    Markers, and sequential ArrangerSections (when options.arrangementIndex == -2)
+        struct ScheduledAutoPlacement
         {
-            std::map<uint32_t, const FlpPlaylistTrack*> plTrackInfo;
-            for (const auto& t : activeArr->tracks)
-                plTrackInfo[t.index] = &t;
+            const FlpPlaylistItem* item = nullptr;
+            double offsetBeats = 0.0;
+        };
+        std::map<int, std::vector<ScheduledAutoPlacement>> autoPlacementsByChan;
 
-            std::map<uint32_t, std::vector<const FlpPlaylistItem*>> itemsByPlTrack;
-            for (const auto& item : activeArr->items)
-                itemsByPlTrack[item.trackIndex].push_back (&item);
-
-            for (const auto& [plIdx, items] : itemsByPlTrack)
+        if (! selectedArrangementIndices.empty())
+        {
+            // First scan selected arrangements to build shared Pattern / Audio / Folder lanes per playlist track index
+            struct PlLaneMeta
             {
-                std::vector<const FlpPlaylistItem*> patternItems;
-                std::vector<const FlpPlaylistItem*> audioItems;
+                bool hasPatterns = false;
+                bool hasAudio = false;
+                const FlpPlaylistTrack* info = nullptr;
+                torq::uint32 folderId = 0;
+                torq::uint32 patTrackId = 0;
+                torq::uint32 audioTrackId = 0;
+                int commonMixerInsert = -1;
+            };
+            std::map<uint32_t, PlLaneMeta> plLanes;
 
-                for (const auto* item : items)
+            for (int arrIdx : selectedArrangementIndices)
+            {
+                const auto& arr = project.arrangements[static_cast<size_t> (arrIdx)];
+                for (const auto& t : arr.tracks)
+                    if (plLanes[t.index].info == nullptr)
+                        plLanes[t.index].info = &t;
+
+                for (const auto& item : arr.items)
                 {
-                    if (item->isPattern())
+                    if (item.isPattern())
                     {
-                        if (patternMap.count (item->patternId()) > 0)
-                            patternItems.push_back (item);
+                        if (patternMap.count (item.patternId()) > 0)
+                            plLanes[item.trackIndex].hasPatterns = true;
                     }
                     else
                     {
-                        const int chIdx = item->channelIndex();
+                        const int chIdx = item.channelIndex();
                         const auto chIt = channelByIdx.find (chIdx);
                         if (chIt != channelByIdx.end() && chIt->second->type == ChannelType::automation)
-                            continue; // Already reported above
-                        audioItems.push_back (item);
+                            continue;
+                        if (autoClipByChan.count (chIdx) > 0)
+                            continue;
+                        plLanes[item.trackIndex].hasAudio = true;
                     }
                 }
+            }
 
-                if (patternItems.empty() && audioItems.empty())
+            // Create the Pattern Track / Audio Track / Folder hierarchy for every active playlist lane
+            for (auto& [plIdx, lane] : plLanes)
+            {
+                if (! lane.hasPatterns && ! lane.hasAudio)
                     continue;
 
-                const auto infoIt = plTrackInfo.find (plIdx);
-                const FlpPlaylistTrack* info = infoIt != plTrackInfo.end() ? infoIt->second : nullptr;
+                const FlpPlaylistTrack* info = lane.info;
                 const torq::String baseName = (info != nullptr && info->name.isNotEmpty())
                                                 ? info->name
                                                 : ("Track " + torq::String (static_cast<int> (plIdx)));
                 const int plColour = (info != nullptr && info->hasColor) ? nearestPaletteColour (info->colorBgr) : -1;
                 const bool plMuted = (info != nullptr && ! info->enabled);
-
-                const bool isMixed = ! patternItems.empty() && ! audioItems.empty();
-                torq::uint32 folderId = 0;
+                const bool isMixed = lane.hasPatterns && lane.hasAudio;
 
                 if (isMixed)
                 {
@@ -2556,31 +2889,90 @@ namespace
                     folder.name = baseName;
                     folder.colour = plColour;
                     folder.mute = plMuted;
-                    folderId = folder.id;
+                    lane.folderId = folder.id;
                 }
 
-                // Pattern lane
-                if (! patternItems.empty())
+                if (lane.hasPatterns)
                 {
                     auto& patTrack = state.addPatternTrack (isMixed ? (baseName + " (Patterns)") : baseName);
                     patTrack.colour = plColour;
                     patTrack.mute = plMuted;
-                    const torq::uint32 patTrackId = patTrack.id;
+                    lane.patTrackId = patTrack.id;
+                    if (lane.folderId != 0)
+                        SessionEdits::setTrackFolder (state, lane.patTrackId, lane.folderId);
+                }
 
-                    for (const auto* item : patternItems)
+                if (lane.hasAudio)
+                {
+                    auto& audioTrack = state.addTrack();
+                    audioTrack.name = isMixed ? (baseName + " (Audio)") : baseName;
+                    audioTrack.colour = plColour;
+                    audioTrack.mute = plMuted;
+                    lane.audioTrackId = audioTrack.id;
+                    ++report.audioTracks;
+                    if (lane.folderId != 0)
+                        SessionEdits::setTrackFolder (state, lane.audioTrackId, lane.folderId);
+                }
+            }
+
+            // Place each selected arrangement sequentially on clean bar boundaries
+            torq::int64 cursorFrames = 0;
+
+            for (int arrIdx : selectedArrangementIndices)
+            {
+                const auto& arr = project.arrangements[static_cast<size_t> (arrIdx)];
+                const torq::int64 arrStartFrame = cursorFrames;
+                const double arrStartBeats = tempoMap.beatPosition (arrStartFrame);
+                torq::int64 arrMaxEndFrame = arrStartFrame;
+
+                auto arrTicksToFrame = [&] (uint32_t ticks) -> torq::int64
+                {
+                    const double beats = arrStartBeats + static_cast<double> (ticks) / static_cast<double> (ppq);
+                    return std::max<torq::int64> (arrStartFrame, tempoMap.frameAtBeatPosition (beats));
+                };
+
+                // Map per-arrangement playlist track enabled state for automation muting check
+                std::map<uint32_t, const FlpPlaylistTrack*> arrPlTracks;
+                for (const auto& t : arr.tracks)
+                    arrPlTracks[t.index] = &t;
+
+                // Place Playlist time markers for this arrangement
+                for (const auto& m : arr.markers)
+                {
+                    const auto frame = arrTicksToFrame (m.positionTicks);
+                    torq::String label = m.name;
+                    if (label.isEmpty() && m.type == 8 && m.numerator > 0)
+                        label = torq::String (static_cast<int> (m.numerator)) + "/" + torq::String (m.denominator > 0 ? static_cast<int> (m.denominator) : 4);
+                    if (label.isEmpty())
+                        label = "Marker " + torq::String (report.markersImported + 1);
+
+                    state.markers.push_back ({ frame, 0, label, -1 });
+                    ++report.markersImported;
+                    arrMaxEndFrame = std::max (arrMaxEndFrame, frame + 1);
+                }
+
+                // Place Pattern, Audio, and Automation items for this arrangement
+                for (const auto& item : arr.items)
+                {
+                    if (item.isPattern())
                     {
-                        const auto& pInfo = patternMap.at (item->patternId());
-                        const torq::int64 posFrame = ticksToFrame (item->position);
-                        const torq::int64 offsetFrame = item->startOffsetTicks > 0
-                                                          ? ticksToFrame (static_cast<uint32_t> (item->startOffsetTicks))
+                        const auto pIt = patternMap.find (item.patternId());
+                        const auto laneIt = plLanes.find (item.trackIndex);
+                        if (pIt == patternMap.end() || laneIt == plLanes.end() || laneIt->second.patTrackId == 0)
+                            continue;
+
+                        const auto& pInfo = pIt->second;
+                        const torq::int64 posFrame = arrTicksToFrame (item.position);
+                        const torq::int64 offsetFrame = item.startOffsetTicks > 0
+                                                          ? ticksToFrame (static_cast<uint32_t> (item.startOffsetTicks))
                                                           : 0;
 
                         torq::int64 clipLenFrame = pInfo.lengthFrames;
-                        if (item->length > 0)
+                        if (item.length > 0)
                         {
-                            const uint64_t endTick64 = static_cast<uint64_t> (item->position) + static_cast<uint64_t> (item->length);
+                            const uint64_t endTick64 = static_cast<uint64_t> (item.position) + static_cast<uint64_t> (item.length);
                             const uint32_t endTick = static_cast<uint32_t> (std::min<uint64_t> (endTick64, std::numeric_limits<uint32_t>::max()));
-                            clipLenFrame = std::max<torq::int64> (1, ticksToFrame (endTick) - posFrame);
+                            clipLenFrame = std::max<torq::int64> (1, arrTicksToFrame (endTick) - posFrame);
                         }
 
                         NoteClip nc;
@@ -2591,10 +2983,10 @@ namespace
                         nc.offset = offsetFrame;
                         nc.length = clipLenFrame;
                         nc.loopLength = (offsetFrame + clipLenFrame > pInfo.lengthFrames) ? pInfo.lengthFrames : 0;
-                        nc.muted = item->isMuted();
+                        nc.muted = item.isMuted();
                         nc.colour = pInfo.colour;
 
-                        // Re-fetch track reference safely (no vector reallocation occurred inside loop)
+                        const torq::uint32 patTrackId = laneIt->second.patTrackId;
                         for (auto& t : state.tracks)
                         {
                             if (t.id == patTrackId)
@@ -2604,66 +2996,104 @@ namespace
                             }
                         }
                         ++report.patternClipsPlaced;
+                        arrMaxEndFrame = std::max (arrMaxEndFrame, posFrame + clipLenFrame);
                     }
-
-                    if (folderId != 0)
-                        SessionEdits::setTrackFolder (state, patTrackId, folderId);
-                }
-
-                // Audio lane
-                if (! audioItems.empty())
-                {
-                    auto& audioTrack = state.addTrack();
-                    audioTrack.name = isMixed ? (baseName + " (Audio)") : baseName;
-                    audioTrack.colour = plColour;
-                    audioTrack.mute = plMuted;
-                    const torq::uint32 audioTrackId = audioTrack.id;
-                    ++report.audioTracks;
-
-                    int commonMixerInsert = -1;
-                    bool mixerInsertUniform = true;
-
-                    for (const auto* item : audioItems)
+                    else
                     {
-                        const int chIdx = item->channelIndex();
+                        const int chIdx = item.channelIndex();
                         const auto chIt = channelByIdx.find (chIdx);
                         const FlpChannel* ch = chIt != channelByIdx.end() ? chIt->second : nullptr;
 
-                        if (ch != nullptr)
+                        // Automation clip placement? Record with this arrangement's beat offset for baking in step 7
+                        if ((ch != nullptr && ch->type == ChannelType::automation) || autoClipByChan.count (chIdx) > 0)
                         {
-                            const int ins = std::clamp (ch->mixerInsert, 0, static_cast<int> (maxMixerInserts) - 1);
-                            if (commonMixerInsert < 0)
-                                commonMixerInsert = ins;
-                            else if (commonMixerInsert != ins)
-                                mixerInsertUniform = false;
+                            if (! item.isMuted())
+                            {
+                                const auto ptIt = arrPlTracks.find (item.trackIndex);
+                                const bool trackEnabled = (ptIt == arrPlTracks.end()) || ptIt->second->enabled;
+                                if (trackEnabled && autoClipByChan.count (chIdx) > 0)
+                                {
+                                    autoPlacementsByChan[chIdx].push_back ({ &item, arrStartBeats });
+                                    const auto& ac = *autoClipByChan[chIdx];
+                                    const double lenBeats = item.length > 0
+                                                              ? (static_cast<double> (item.length) / static_cast<double> (ppq))
+                                                              : (ac.points.empty() ? 1.0 : std::max (1.0, ac.points.back().timeBeats));
+                                    const double endBeats = arrStartBeats
+                                                          + static_cast<double> (item.position) / static_cast<double> (ppq)
+                                                          + lenBeats;
+                                    arrMaxEndFrame = std::max (arrMaxEndFrame, tempoMap.frameAtBeatPosition (endBeats));
+                                }
+                            }
+                            continue;
                         }
 
-                        const auto fileIt = resolvedChannelFiles.find (chIdx);
-                        if (fileIt == resolvedChannelFiles.end() || ! fileIt->second.existsAsFile())
+                        const auto laneIt = plLanes.find (item.trackIndex);
+                        if (laneIt == plLanes.end() || laneIt->second.audioTrackId == 0)
                             continue;
+
+                        auto& lane = laneIt->second;
+                        if (ch != nullptr && lane.commonMixerInsert < 0)
+                            lane.commonMixerInsert = std::clamp (ch->mixerInsert, 0, static_cast<int> (maxMixerInserts) - 1);
+
+                        const torq::int64 posFrame = arrTicksToFrame (item.position);
+                        const auto fileIt = resolvedChannelFiles.find (chIdx);
+
+                        if (fileIt == resolvedChannelFiles.end() || ! fileIt->second.existsAsFile())
+                        {
+                            // Preserve exact missing Audio Clip placement metadata so relinkMissingSamples can restore it in place
+                            if (ch != nullptr && ch->samplePath.isNotEmpty())
+                            {
+                                MissingAudioPlacement mp;
+                                mp.trackId = lane.audioTrackId;
+                                mp.clipName = displayNameForChannel (*ch);
+                                mp.originalPath = ch->samplePath;
+                                mp.position = posFrame;
+                                if (item.startOffsetSec > 0.0f && std::isfinite (item.startOffsetSec))
+                                {
+                                    mp.offset = std::max<torq::int64> (0, static_cast<torq::int64> (
+                                        std::llround (static_cast<double> (item.startOffsetSec) * rate)));
+                                }
+                                if (item.length > 0)
+                                {
+                                    const uint64_t endTick64 = static_cast<uint64_t> (item.position) + static_cast<uint64_t> (item.length);
+                                    const uint32_t endTick = static_cast<uint32_t> (std::min<uint64_t> (endTick64, std::numeric_limits<uint32_t>::max()));
+                                    mp.length = std::max<torq::int64> (1, arrTicksToFrame (endTick) - posFrame);
+                                }
+                                mp.gainDb = std::clamp (flChannelVolumeToDb (ch->volume), SessionClip::minGainDb, SessionClip::maxGainDb);
+                                mp.muted = item.isMuted() || ! ch->enabled;
+                                mp.colour = ch->hasColor ? nearestPaletteColour (ch->colorBgr) : -1;
+                                if (ch->pitchCents != 0)
+                                {
+                                    mp.pitchSemitones = std::clamp (static_cast<double> (ch->pitchCents) / 100.0,
+                                                                    -SessionClip::Effects::maxSemitones,
+                                                                    SessionClip::Effects::maxSemitones);
+                                }
+                                report.missingAudioClips.push_back (mp);
+                                arrMaxEndFrame = std::max (arrMaxEndFrame, posFrame + mp.length);
+                            }
+                            continue;
+                        }
 
                         const auto snap = loadAudioOnce (fileIt->second);
                         if (snap == nullptr || snap->getNumFrames() <= 0)
                             continue;
 
                         const torq::int64 totalFrames = snap->getNumFrames();
-                        const torq::int64 posFrame = ticksToFrame (item->position);
-
                         torq::int64 offsetFrame = 0;
-                        if (item->startOffsetSec > 0.0f)
+                        if (item.startOffsetSec > 0.0f && std::isfinite (item.startOffsetSec))
                         {
                             offsetFrame = std::clamp<torq::int64> (
-                                static_cast<torq::int64> (std::llround (static_cast<double> (item->startOffsetSec) * rate)),
+                                static_cast<torq::int64> (std::llround (static_cast<double> (item.startOffsetSec) * rate)),
                                 0, std::max<torq::int64> (0, totalFrames - 1));
                         }
 
                         const torq::int64 availFrames = std::max<torq::int64> (1, totalFrames - offsetFrame);
                         torq::int64 lenFrame = availFrames;
-                        if (item->length > 0)
+                        if (item.length > 0)
                         {
-                            const uint64_t endTick64 = static_cast<uint64_t> (item->position) + static_cast<uint64_t> (item->length);
+                            const uint64_t endTick64 = static_cast<uint64_t> (item.position) + static_cast<uint64_t> (item.length);
                             const uint32_t endTick = static_cast<uint32_t> (std::min<uint64_t> (endTick64, std::numeric_limits<uint32_t>::max()));
-                            const torq::int64 reqLen = std::max<torq::int64> (1, ticksToFrame (endTick) - posFrame);
+                            const torq::int64 reqLen = std::max<torq::int64> (1, arrTicksToFrame (endTick) - posFrame);
                             lenFrame = std::min (reqLen, availFrames);
                         }
 
@@ -2675,7 +3105,7 @@ namespace
                         clip.position = posFrame;
                         clip.offset = offsetFrame;
                         clip.length = lenFrame;
-                        clip.muted = item->isMuted() || (ch != nullptr && ! ch->enabled);
+                        clip.muted = item.isMuted() || (ch != nullptr && ! ch->enabled);
                         if (ch != nullptr)
                         {
                             clip.gainDb = std::clamp (flChannelVolumeToDb (ch->volume), SessionClip::minGainDb, SessionClip::maxGainDb);
@@ -2689,6 +3119,7 @@ namespace
                             }
                         }
 
+                        const torq::uint32 audioTrackId = lane.audioTrackId;
                         for (auto& t : state.tracks)
                         {
                             if (t.id == audioTrackId)
@@ -2698,16 +3129,34 @@ namespace
                             }
                         }
                         ++report.audioClipsPlaced;
+                        arrMaxEndFrame = std::max (arrMaxEndFrame, posFrame + lenFrame);
                     }
-
-                    if (commonMixerInsert >= 0 && mixerInsertUniform)
-                        trackToMixerInsert[audioTrackId] = commonMixerInsert;
-                    else if (commonMixerInsert >= 0)
-                        trackToMixerInsert[audioTrackId] = commonMixerInsert;
-
-                    if (folderId != 0)
-                        SessionEdits::setTrackFolder (state, audioTrackId, folderId);
                 }
+
+                if (allArrangementsMode)
+                {
+                    const torq::int64 arrEndFrame = ceilBarFrame (arrMaxEndFrame, arrStartFrame + 1);
+                    const torq::String arrName = arr.name.isNotEmpty()
+                                                   ? arr.name
+                                                   : ("Arrangement " + torq::String (arrIdx + 1));
+                    (void) SessionEdits::addSection (state, arrStartFrame, arrEndFrame, arrName);
+                    cursorFrames = arrEndFrame;
+                }
+            }
+
+            // Assign audio tracks to their mixer inserts
+            for (const auto& [plIdx, lane] : plLanes)
+                if (lane.audioTrackId != 0 && lane.commonMixerInsert >= 0)
+                    trackToMixerInsert[lane.audioTrackId] = lane.commonMixerInsert;
+
+            // Sort markers and scheduled automation placements chronologically
+            MarkerEdits::sort (state.markers);
+            for (auto& [chIdx, list] : autoPlacementsByChan)
+            {
+                std::stable_sort (list.begin(), list.end(), [] (const ScheduledAutoPlacement& a, const ScheduledAutoPlacement& b)
+                {
+                    return a.offsetBeats != b.offsetBeats ? (a.offsetBeats < b.offsetBeats) : (a.item->position < b.item->position);
+                });
             }
         }
 
@@ -3198,8 +3647,8 @@ namespace
                 env = existingTrack->envelope (target);
 
             const size_t beforeCount = env.points.size();
-            for (const auto* placement : placeIt->second)
-                sampleAutomationCurve (env.points, clip, *placement, ppq, tempoMap, mapValue, valueSpan);
+            for (const auto& sp : placeIt->second)
+                sampleAutomationCurve (env.points, clip, *sp.item, ppq, tempoMap, mapValue, valueSpan, sp.offsetBeats);
 
             if (env.points.size() > beforeCount)
             {
@@ -3339,20 +3788,34 @@ torq::String Report::summaryText() const
                + torq::String (busesCreated) + " bus(es), "
                + torq::String (markersImported) + " marker(s)");
 
-    if (fxMapped > 0 || wrappersMapped > 0 || vst2Skipped > 0 || sidechainsWired > 0)
+    if (arrangementsImported > 1)
+        lines.add ("Arrangements: " + torq::String (arrangementsImported) + " arrangements imported as Arranger Sections");
+
+    if (fxMapped > 0 || generatorsMapped > 0 || wrappersMapped > 0 || vst2Skipped > 0 || sidechainsWired > 0 || layerChannelsExpanded > 0)
     {
-        lines.add ("Plug-ins & Routing: "
-                   + torq::String (fxMapped) + " stock FX mapped, "
-                   + torq::String (wrappersMapped) + " wrapper plug-in(s) mapped, "
-                   + torq::String (vst2Skipped) + " VST2 skipped, "
-                   + torq::String (sidechainsWired) + " sidechain(s) wired");
+        torq::StringArray parts;
+        if (generatorsMapped > 0)
+            parts.add (torq::String (generatorsMapped) + " generator(s) mapped");
+        if (fxMapped > 0 || wrappersMapped > 0 || vst2Skipped > 0 || sidechainsWired > 0)
+        {
+            parts.add (torq::String (fxMapped) + " stock FX mapped");
+            parts.add (torq::String (wrappersMapped) + " wrapper plug-in(s) mapped");
+            parts.add (torq::String (vst2Skipped) + " VST2 skipped");
+            parts.add (torq::String (sidechainsWired) + " sidechain(s) wired");
+        }
+        if (layerChannelsExpanded > 0)
+            parts.add (torq::String (layerChannelsExpanded) + " Layer channel(s) expanded");
+        lines.add ("Plug-ins & Routing: " + parts.joinIntoString (", "));
     }
 
-    if (automationClipsBaked > 0 || editEventLanes > 0)
+    if (automationClipsBaked > 0 || editEventLanes > 0 || slidesConverted > 0)
     {
-        lines.add ("Automation: "
-                   + torq::String (automationClipsBaked) + " automation clip(s) baked, "
-                   + torq::String (editEventLanes) + " pattern edit-event lane(s)");
+        torq::StringArray parts;
+        parts.add (torq::String (automationClipsBaked) + " automation clip(s) baked");
+        parts.add (torq::String (editEventLanes) + " pattern edit-event lane(s)");
+        if (slidesConverted > 0)
+            parts.add (torq::String (slidesConverted) + " monophonic slide(s) converted to Pitch Bend");
+        lines.add ("Automation: " + parts.joinIntoString (", "));
     }
 
     if (samplesResolved > 0 || ! missingSamples.isEmpty())
@@ -3615,6 +4078,19 @@ ParseResult parseBuffer (std::span<const uint8_t> data)
                     if (! proj.hasFineTempo && val > 0)
                         proj.tempo = static_cast<double> (val);
                     break;
+                case 96: // Layer channel child index
+                    if (auto* ch = getOrCreateChannel (proj, currentChannelIdx))
+                    {
+                        const int childIdx = static_cast<int> (val);
+                        if (childIdx >= 0 && static_cast<size_t> (childIdx) < maxChannels
+                            && childIdx != ch->index
+                            && ch->layerChildren.size() < 256u
+                            && std::find (ch->layerChildren.begin(), ch->layerChildren.end(), childIdx) == ch->layerChildren.end())
+                        {
+                            ch->layerChildren.push_back (childIdx);
+                        }
+                    }
+                    break;
                 case 97: // Channel target mixer insert (0 = Master, 1..125 = Insert)
                     if (auto* ch = getOrCreateChannel (proj, currentChannelIdx))
                     {
@@ -3623,6 +4099,10 @@ ParseResult parseBuffer (std::span<const uint8_t> data)
                         else if (val < maxMixerInserts)
                             ch->mixerInsert = static_cast<int> (val);
                     }
+                    break;
+                case 100: // FL 20+ Active arrangement index
+                    if (val < maxArrangements)
+                        proj.activeArrangement = static_cast<int> (val);
                     break;
                 default:
                     break;
@@ -4200,6 +4680,463 @@ Result importFile (const torq::File& file,
     }
 
     result.loaded.error = "Unsupported file type (expected .flp or .zip): " + file.getFileName();
+    return result;
+}
+
+ProjectPreview inspectFile (const torq::File& file)
+{
+    ProjectPreview preview;
+
+    if (! file.existsAsFile())
+    {
+        preview.error = "File does not exist: " + file.getFullPathName();
+        return preview;
+    }
+
+    ParseResult parsed;
+
+    if (file.hasFileExtension (".flp"))
+    {
+        parsed = parseFile (file);
+    }
+    else if (file.hasFileExtension (".zip"))
+    {
+        torq::ZipFile zip (file);
+        const int numEntries = zip.getNumEntries();
+        if (numEntries <= 0)
+        {
+            preview.error = "Invalid or empty ZIP archive: " + file.getFileName();
+            return preview;
+        }
+        if (static_cast<size_t> (numEntries) > maxZipEntries)
+        {
+            preview.error = "ZIP archive exceeds maximum entry limit (" + torq::String (static_cast<int> (maxZipEntries)) + ").";
+            return preview;
+        }
+
+        int flpEntryIndex = -1;
+        for (int i = 0; i < numEntries; ++i)
+        {
+            const auto* entry = zip.getEntry (i);
+            if (entry == nullptr)
+                continue;
+
+            const bool isDirEntry = entry->filename.endsWithChar ('/') || entry->filename.endsWithChar ('\\');
+            torq::String candidateName = entry->filename;
+            while (candidateName.endsWithChar ('/') || candidateName.endsWithChar ('\\'))
+                candidateName = candidateName.dropLastCharacters (1);
+
+            if (isDirEntry && candidateName.isEmpty())
+                continue;
+
+            torq::String safeRel;
+            if (! isSafeZipRelativePath (candidateName, safeRel))
+            {
+                preview.error = "Refused unsafe ZIP entry path (possible path traversal): " + entry->filename;
+                return preview;
+            }
+
+            if (isDirEntry || isMacOsMetadataPath (safeRel))
+                continue;
+
+            if (flpEntryIndex < 0 && safeRel.endsWithIgnoreCase (".flp"))
+                flpEntryIndex = i;
+        }
+
+        if (flpEntryIndex < 0)
+        {
+            preview.error = "ZIP archive does not contain an FL Studio project (.flp).";
+            return preview;
+        }
+
+        // Stream only the .flp entry into memory (without extracting audio files to disk)
+        std::unique_ptr<torq::InputStream> stream (zip.createStreamForEntry (flpEntryIndex));
+        if (stream == nullptr)
+        {
+            preview.error = "Could not read .flp entry from ZIP archive.";
+            return preview;
+        }
+
+        constexpr size_t kMaxInspectFlpBytes = 128u * 1024u * 1024u;
+        torq::MemoryBlock flpBytes;
+        uint8_t chunk[8192];
+        while (true)
+        {
+            const int got = stream->read (chunk, static_cast<int> (sizeof (chunk)));
+            if (got <= 0)
+                break;
+            if (flpBytes.getSize() + static_cast<size_t> (got) > kMaxInspectFlpBytes)
+            {
+                preview.error = "FL Studio project (.flp) inside ZIP exceeds inspection size limit.";
+                return preview;
+            }
+            flpBytes.append (chunk, static_cast<size_t> (got));
+        }
+
+        parsed = parseBuffer (std::span<const uint8_t> (static_cast<const uint8_t*> (flpBytes.getData()), flpBytes.getSize()));
+    }
+    else
+    {
+        preview.error = "Unsupported file type (expected .flp or .zip): " + file.getFileName();
+        return preview;
+    }
+
+    if (! parsed.ok())
+    {
+        preview.error = parsed.error;
+        return preview;
+    }
+
+    preview.title = parsed.project.title;
+    preview.flVersion = parsed.project.flVersion;
+    for (size_t i = 0; i < parsed.project.arrangements.size(); ++i)
+    {
+        const auto& arr = parsed.project.arrangements[i];
+        preview.arrangementNames.add (arr.name.isNotEmpty()
+                                        ? arr.name
+                                        : ("Arrangement " + torq::String (static_cast<int> (i + 1))));
+    }
+
+    if (! parsed.project.arrangements.empty())
+        preview.activeArrangement = std::clamp (parsed.project.activeArrangement, 0,
+                                                static_cast<int> (parsed.project.arrangements.size()) - 1);
+    else
+        preview.activeArrangement = 0;
+
+    return preview;
+}
+
+RelinkResult relinkMissingSamples (SessionState& state,
+                                   TrackEffects& trackEffects,
+                                   torq::AudioFormatManager& formats,
+                                   const torq::File& searchFolder,
+                                   Report& report)
+{
+    RelinkResult result;
+
+    if (! searchFolder.isDirectory())
+    {
+        result.stillMissing = report.missingSamples;
+        return result;
+    }
+
+    auto toLowerAscii = [] (std::string s) -> std::string
+    {
+        for (char& c : s)
+            c = static_cast<char> (std::tolower (static_cast<unsigned char> (c)));
+        return s;
+    };
+
+    auto normalizeMissingPathLower = [&] (const torq::String& raw) -> std::string
+    {
+        torq::String s = raw.trim().unquoted().replaceCharacter ('\\', '/');
+        if (s.startsWithIgnoreCase ("%FLStudioFactoryData%"))
+            s = s.substring (21);
+        else if (s.startsWithIgnoreCase ("%FLStudioUserData%"))
+            s = s.substring (18);
+
+        std::string out = toLowerAscii (s.toStdString());
+        if (out.size() >= 2 && out[1] == ':' && std::isalpha (static_cast<unsigned char> (out[0])))
+            out.erase (0, 2);
+        while (! out.empty() && out.front() == '/')
+            out.erase (0, 1);
+        return out;
+    };
+
+    auto fileNameLowerOf = [] (const std::string& normLower) -> std::string
+    {
+        const size_t slash = normLower.find_last_of ('/');
+        return (slash != std::string::npos) ? normLower.substr (slash + 1) : normLower;
+    };
+
+    auto splitComponents = [] (const std::string& normLower) -> std::vector<std::string>
+    {
+        std::vector<std::string> parts;
+        size_t pos = 0;
+        while (pos < normLower.size())
+        {
+            const size_t next = normLower.find ('/', pos);
+            if (next == std::string::npos)
+            {
+                if (pos < normLower.size())
+                    parts.push_back (normLower.substr (pos));
+                break;
+            }
+            if (next > pos)
+                parts.push_back (normLower.substr (pos, next - pos));
+            pos = next + 1;
+        }
+        return parts;
+    };
+
+    auto isAudioExtension = [] (const std::string& extLower) -> bool
+    {
+        static constexpr std::array<const char*, 14> kExts {
+            ".wav", ".wave", ".bwf", ".flac", ".ogg", ".mp3",
+            ".aif", ".aiff", ".aifc", ".m4a", ".aac", ".opus", ".caf", ".wv"
+        };
+        for (const char* e : kExts)
+            if (extLower == e)
+                return true;
+        return false;
+    };
+
+    // 1. Bounded recursive index of audio files under searchFolder (max 50,000 files)
+    struct IndexedFile
+    {
+        std::string relLower;
+        torq::File file;
+    };
+    std::unordered_map<std::string, torq::File> byLowerRelPath;
+    std::unordered_map<std::string, std::vector<IndexedFile>> byLowerFileName;
+
+    {
+        namespace fs = std::filesystem;
+        constexpr size_t kMaxRelinkFiles = 50000u;
+        size_t scanned = 0;
+        std::error_code ec;
+        const fs::path rootPath = searchFolder.nativePath();
+        fs::recursive_directory_iterator it (rootPath, fs::directory_options::skip_permission_denied, ec);
+        fs::recursive_directory_iterator end;
+
+        for (; ! ec && it != end && scanned < kMaxRelinkFiles; it.increment (ec))
+        {
+            std::error_code fileEc;
+            if (! it->is_regular_file (fileEc) || fileEc)
+                continue;
+
+            const fs::path p = it->path();
+            const std::string extLower = toLowerAscii (p.extension().string());
+            if (! isAudioExtension (extLower))
+                continue;
+
+            ++scanned;
+            const fs::path rel = fs::relative (p, rootPath, fileEc);
+            std::string relStr = fileEc ? p.filename().string() : rel.generic_string();
+            const std::string relLower = toLowerAscii (std::move (relStr));
+            const std::string fnLower = toLowerAscii (p.filename().string());
+
+            torq::File tf (p);
+            byLowerRelPath.emplace (relLower, tf);
+            byLowerFileName[fnLower].push_back ({ relLower, tf });
+        }
+    }
+
+    auto matchInIndex = [&] (const torq::String& rawPath) -> torq::File
+    {
+        const std::string normLower = normalizeMissingPathLower (rawPath);
+        if (normLower.empty())
+            return {};
+
+        if (const auto exact = byLowerRelPath.find (normLower); exact != byLowerRelPath.end() && exact->second.existsAsFile())
+            return exact->second;
+
+        const std::string fnLower = fileNameLowerOf (normLower);
+        if (fnLower.empty())
+            return {};
+
+        const auto fnIt = byLowerFileName.find (fnLower);
+        if (fnIt == byLowerFileName.end() || fnIt->second.empty())
+            return {};
+
+        if (fnIt->second.size() == 1)
+            return fnIt->second.front().file.existsAsFile() ? fnIt->second.front().file : torq::File();
+
+        // Multiple files share the same filename: pick the best trailing path suffix match
+        const auto queryParts = splitComponents (normLower);
+        const IndexedFile* best = nullptr;
+        size_t bestScore = 0;
+
+        for (const auto& cand : fnIt->second)
+        {
+            if (! cand.file.existsAsFile())
+                continue;
+
+            const auto candParts = splitComponents (cand.relLower);
+            size_t score = 0;
+            size_t qi = queryParts.size();
+            size_t ci = candParts.size();
+            while (qi > 0 && ci > 0 && queryParts[qi - 1] == candParts[ci - 1])
+            {
+                ++score;
+                --qi;
+                --ci;
+            }
+            if (best == nullptr || score > bestScore)
+            {
+                best = &cand;
+                bestScore = score;
+            }
+        }
+
+        return best != nullptr ? best->file : torq::File();
+    };
+
+    std::set<std::string> newlyResolvedNormPaths;
+    std::set<std::string> newlyResolvedFileNames;
+    std::set<std::string> stillNeededNormPaths;
+    std::set<std::string> stillNeededFileNames;
+
+    // 2. Relink missing SamplerProcessor zones across all tracks in trackEffects
+    for (auto* plugin : trackEffects.getAllPlugins())
+    {
+        auto* sampler = dynamic_cast<BuiltInEffects::SamplerProcessor*> (plugin);
+        if (sampler == nullptr)
+            continue;
+
+        auto zones = sampler->getZones();
+        bool changed = false;
+
+        for (auto& z : zones)
+        {
+            if (z.sample != nullptr || z.file == torq::File())
+                continue;
+
+            const torq::String rawPath = z.file.getFullPathName();
+            const std::string norm = normalizeMissingPathLower (rawPath);
+            const std::string fn = fileNameLowerOf (norm);
+            const torq::File found = matchInIndex (rawPath);
+
+            if (found.existsAsFile())
+            {
+                torq::String err;
+                auto sample = Sampler::sharedSample (found, err);
+                if (sample != nullptr && sampler->roomFor (sample).isEmpty())
+                {
+                    z.sample = sample;
+                    z.file = found;
+                    if (z.start >= sample->getNumFrames())
+                    {
+                        z.start = 0;
+                        z.end = -1;
+                    }
+                    changed = true;
+                    ++result.samplerZonesRelinked;
+                    if (! norm.empty()) newlyResolvedNormPaths.insert (norm);
+                    if (! fn.empty())   newlyResolvedFileNames.insert (fn);
+                    continue;
+                }
+            }
+
+            if (! norm.empty()) stillNeededNormPaths.insert (norm);
+            if (! fn.empty())   stillNeededFileNames.insert (fn);
+        }
+
+        if (changed)
+            sampler->setZones (std::move (zones));
+    }
+
+    // 3. Relink missing Audio Clips recorded in report.missingAudioClips
+    const double rate = (state.sampleRate > 8000.0 && state.sampleRate <= 768000.0) ? state.sampleRate : 48000.0;
+    std::map<torq::String, AudioDocument::Snapshot> audioCache;
+    auto loadAudioOnce = [&] (const torq::File& audioFile) -> AudioDocument::Snapshot
+    {
+        const auto key = audioFile.getFullPathName();
+        if (const auto it = audioCache.find (key); it != audioCache.end())
+            return it->second;
+
+        auto loaded = AudioFileIO::load (audioFile, formats);
+        if (loaded.snapshot != nullptr && loaded.error.isEmpty())
+        {
+            if (loaded.sampleRate > 0.0 && ! torq::exactlyEqual (loaded.sampleRate, rate))
+            {
+                if (auto converted = SampleRateConverter::convert (*loaded.snapshot, loaded.sampleRate, rate))
+                    loaded.snapshot = std::move (converted);
+            }
+            audioCache[key] = loaded.snapshot;
+            return loaded.snapshot;
+        }
+        audioCache[key] = nullptr;
+        return nullptr;
+    };
+
+    std::vector<MissingAudioPlacement> remainingAudioClips;
+    remainingAudioClips.reserve (report.missingAudioClips.size());
+
+    for (const auto& mp : report.missingAudioClips)
+    {
+        const std::string norm = normalizeMissingPathLower (mp.originalPath);
+        const std::string fn = fileNameLowerOf (norm);
+        const torq::File found = matchInIndex (mp.originalPath);
+
+        SessionTrack* targetTrack = nullptr;
+        for (auto& t : state.tracks)
+        {
+            if (t.id == mp.trackId && t.takesAudioClips())
+            {
+                targetTrack = &t;
+                break;
+            }
+        }
+
+        if (found.existsAsFile() && targetTrack != nullptr)
+        {
+            const auto snap = loadAudioOnce (found);
+            if (snap != nullptr && snap->getNumFrames() > 0)
+            {
+                const torq::int64 totalFrames = snap->getNumFrames();
+                const torq::int64 offsetFrame = std::clamp<torq::int64> (mp.offset, 0, std::max<torq::int64> (0, totalFrames - 1));
+                const torq::int64 availFrames = std::max<torq::int64> (1, totalFrames - offsetFrame);
+                const torq::int64 lenFrame = mp.length > 0 ? std::min (mp.length, availFrames) : availFrames;
+
+                SessionClip clip;
+                clip.id = state.nextId++;
+                clip.name = mp.clipName.isNotEmpty() ? mp.clipName : found.getFileNameWithoutExtension();
+                clip.source = found;
+                clip.audio = snap;
+                clip.position = std::max<torq::int64> (0, mp.position);
+                clip.offset = offsetFrame;
+                clip.length = lenFrame;
+                clip.gainDb = std::clamp (mp.gainDb, SessionClip::minGainDb, SessionClip::maxGainDb);
+                clip.muted = mp.muted;
+                clip.colour = mp.colour;
+                if (std::abs (mp.pitchSemitones) > 1.0e-6)
+                {
+                    clip.effects.semitones = std::clamp (mp.pitchSemitones,
+                                                         -SessionClip::Effects::maxSemitones,
+                                                         SessionClip::Effects::maxSemitones);
+                }
+
+                targetTrack->clips.push_back (std::move (clip));
+                ++result.clipsRelinked;
+                ++report.audioClipsPlaced;
+                if (! norm.empty()) newlyResolvedNormPaths.insert (norm);
+                if (! fn.empty())   newlyResolvedFileNames.insert (fn);
+                continue;
+            }
+        }
+
+        remainingAudioClips.push_back (mp);
+        if (! norm.empty()) stillNeededNormPaths.insert (norm);
+        if (! fn.empty())   stillNeededFileNames.insert (fn);
+    }
+
+    report.missingAudioClips = std::move (remainingAudioClips);
+
+    // 4. Update report.missingSamples and report.samplesResolved cleanly
+    torq::StringArray updatedMissing;
+    int newlyResolvedReportEntries = 0;
+
+    for (const auto& entry : report.missingSamples)
+    {
+        const std::string norm = normalizeMissingPathLower (entry);
+        const std::string fn = fileNameLowerOf (norm);
+        const bool wasResolved = (newlyResolvedNormPaths.count (norm) > 0) || (newlyResolvedFileNames.count (fn) > 0);
+        const bool stillNeeded = (stillNeededNormPaths.count (norm) > 0) || (stillNeededFileNames.count (fn) > 0);
+
+        if (wasResolved && ! stillNeeded)
+            ++newlyResolvedReportEntries;
+        else
+            updatedMissing.addIfNotAlreadyThere (entry);
+    }
+
+    if (newlyResolvedReportEntries > 0)
+        report.samplesResolved += newlyResolvedReportEntries;
+    else if (result.clipsRelinked > 0 || result.samplerZonesRelinked > 0)
+        report.samplesResolved += static_cast<int> (newlyResolvedFileNames.size());
+
+    report.missingSamples = updatedMissing;
+    result.stillMissing = updatedMissing;
     return result;
 }
 } // namespace FlpImport
