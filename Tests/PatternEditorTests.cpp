@@ -1437,6 +1437,115 @@ void runPatternEditorTests (AudioEngine& engine)
                     check (sized,
                            "track FX rack popover: renders full visual FX Rack for Pattern Track with bus FX slots and Pattern Channels");
                 }
+
+                // Stop -> Play residual pop regression: playing loud pattern + Reverb/AUDelay/third-party FX,
+                // stopping mid-sound, returning to silent pre-roll (bar 1.2) and pressing Play must produce
+                // exact digital silence (zero pop from frozen plugin delay/reverb/filter buffers).
+                {
+                    SessionState ps = SessionState::newEmpty (rate);
+                    ps.tempo = 120.0;
+                    const auto barF = (torq::int64) std::llround (2.0 * rate); // 120 bpm 4/4 = 2s/bar
+                    const auto drId = [&] { auto& t = ps.addInstrumentTrack(); t.name = "Basic Drums"; return t.id; }();
+                    const auto pId = SessionEdits::addPattern (ps, "P1", 1, 16);
+                    for (int st : { 0, 4, 8, 12 })
+                        SessionEdits::setPatternStep (ps, pId, drId, st, true, 36, 1.0f);
+                    // Place pattern starting at bar 2 (leaving bars 0..1 completely silent)
+                    SessionEdits::placePattern (ps, pId, -1, barF, 2);
+                    const auto ptId = ps.tracks[0].id;
+                    const auto busId = SessionEdits::ensurePatternTrackBus (ps, ptId);
+                    engine.session.reset (ps, {});
+
+                    torq::String e1, e2;
+                    engine.getTrackEffects().add (drId, engine.pluginFormatManager.createPluginInstance (builtInDesc (BuiltInEffects::basicDrumsId), rate, 512, e1));
+                    engine.getTrackEffects().add (busId, engine.pluginFormatManager.createPluginInstance (builtInDesc (BuiltInEffects::reverbId), rate, 512, e2));
+
+                    bool auTested = false;
+                    float auResidual = 0.0f;
+                   #if TORQ_MAC
+                    for (auto* fmt : engine.pluginFormatManager.getFormats())
+                    {
+                        if (fmt->getName() == "AudioUnit")
+                        {
+                            torq::OwnedArray<torq::PluginDescription> auTypes;
+                            fmt->findAllTypesForFile (auTypes, "AudioUnit:Effects/aufx,dely,appl");
+                            if (! auTypes.isEmpty())
+                            {
+                                torq::String auErr;
+                                if (auto auDelay = engine.pluginFormatManager.createPluginInstance (*auTypes[0], rate, 512, auErr))
+                                {
+                                    auDelay->prepareToPlay (rate, 512);
+                                    torq::AudioBuffer<float> tmp (2, 512);
+                                    torq::MidiBuffer emptyMidi;
+                                    // Feed loud impulse into AUDelay so its internal delay line is full
+                                    for (int b = 0; b < 8; ++b)
+                                    {
+                                        tmp.clear();
+                                        if (b == 0)
+                                            for (int ch = 0; ch < 2; ++ch)
+                                                for (int s = 0; s < 64; ++s)
+                                                    tmp.setSample (ch, s, 0.8f);
+                                        auDelay->processBlock (tmp, emptyMidi);
+                                    }
+                                    auDelay->reset();
+                                    // Process 2 seconds of silence and confirm AUDelay emits zero residual audio
+                                    for (int b = 0; b < 188; ++b)
+                                    {
+                                        tmp.clear();
+                                        auDelay->processBlock (tmp, emptyMidi);
+                                        auResidual = torq::jmax (auResidual, tmp.getMagnitude (0, 512));
+                                    }
+                                    auTested = true;
+                                }
+                            }
+                        }
+                    }
+                   #endif
+
+                    SessionSource src (engine.session, engine.getTrackEffects());
+                    src.prepareToPlay (512, rate);
+                    torq::AudioBuffer<float> buf (2, 512);
+                    // 1. Play into bar 2 where Basic Drums + Reverb are loud
+                    src.setNextReadPosition (barF);
+                    float playingPeak = 0.0f;
+                    for (int b = 0; b < 24; ++b)
+                    {
+                        buf.clear();
+                        src.getNextAudioBlock (torq::AudioSourceChannelInfo (&buf, 0, 512));
+                        playingPeak = torq::jmax (playingPeak, buf.getMagnitude (0, 512));
+                    }
+                    // 2. Stop mid-sound (endNotes + invalidate) and return to silent pre-roll (bar 1.2)
+                    engine.getTrackEffects().endNotes();
+                    src.invalidate();
+                    src.setNextReadPosition (barF / 4);
+                    // 3. Play again at bar 1.2: first 4 blocks must be 100% digital silence (zero residual pop)
+                    float restartPeak = 0.0f;
+                    for (int b = 0; b < 4; ++b)
+                    {
+                        buf.clear();
+                        src.getNextAudioBlock (torq::AudioSourceChannelInfo (&buf, 0, 512));
+                        restartPeak = torq::jmax (restartPeak, buf.getMagnitude (0, 512));
+                    }
+                    // 4. Verify playing directly from bar 2 right after Stop does NOT drop Beat 1 notes
+                    engine.getTrackEffects().endNotes();
+                    src.invalidate();
+                    src.setNextReadPosition (barF);
+                    float beat1Peak = 0.0f;
+                    for (int b = 0; b < 4; ++b)
+                    {
+                        buf.clear();
+                        src.getNextAudioBlock (torq::AudioSourceChannelInfo (&buf, 0, 512));
+                        beat1Peak = torq::jmax (beat1Peak, buf.getMagnitude (0, 512));
+                    }
+
+                    engine.getTrackEffects().clear();
+
+                    check (playingPeak > 0.05f && restartPeak < 1.0e-5f && beat1Peak > 0.05f
+                               && (! auTested || auResidual < 1.0e-5f),
+                           "stop-play pop fix: stopping mid-playback and restarting at silent pre-roll yields zero residual pop (play="
+                               + torq::String (playingPeak, 3) + ", restart=" + torq::String (restartPeak, 6)
+                               + ", beat1=" + torq::String (beat1Peak, 3)
+                               + (auTested ? ", AUDelay reset=" + torq::String (auResidual, 6) : "") + ")");
+                }
             }
         }
     }

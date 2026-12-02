@@ -253,6 +253,15 @@ namespace
             }
         }
 
+        void reset() override
+        {
+            if (active && instance && desc)
+            {
+                if (desc->deactivate) desc->deactivate (instance);
+                if (desc->activate)   desc->activate (instance);
+            }
+        }
+
         void processBlock (AudioBuffer<float>& audio, MidiBuffer& midi) override
         {
             if (! instance || ! desc || ! desc->run || ! desc->connect_port)

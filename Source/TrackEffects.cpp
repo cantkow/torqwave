@@ -740,6 +740,8 @@ void TrackEffects::reset (torq::uint32 trackId)
         {
             slot->plugin->reset();
             slot->allOff = true;
+            slot->heldOff = false;
+            slot->notesEnded = notesEnded;
 
             for (auto& c : slot->copies)
                 if (c != nullptr)

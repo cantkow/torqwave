@@ -560,6 +560,19 @@ namespace
             }
         }
 
+        void reset() override
+        {
+            if (effect != nullptr && active)
+            {
+                dispatch (effect, kEffStopProcess);
+                dispatch (effect, kEffMainsChanged, 0, 0);
+                dispatch (effect, kEffMainsChanged, 0, 1);
+                dispatch (effect, kEffStartProcess);
+                scratchIn.clear();
+                scratchOut.clear();
+            }
+        }
+
         void processBlock (AudioBuffer<float>& audio, MidiBuffer& midi) override
         {
             if (effect == nullptr)

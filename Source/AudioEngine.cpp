@@ -873,10 +873,16 @@ void DocumentPlayerProcessor::processBlock (torq::AudioBuffer<float>& buffer, to
     // end their notes the next time they run (at once, while an instrument's window is open or a
     // note was played live).
     if (std::exchange (wasPlaying, playing) && ! playing && mode == Mode::session)
+    {
         inserts.endNotes();
+        sessionSource.invalidate();
+    }
 
     if (silenceAsked.exchange (false))
+    {
         inserts.endNotes();
+        sessionSource.invalidate();
+    }
     const auto blocksRead = sessionSource.getBlocksRead();
 
     // Live MIDI for the chosen track's instrument this block; while playing a session at the

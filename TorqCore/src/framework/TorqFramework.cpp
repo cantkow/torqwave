@@ -170,6 +170,7 @@ namespace
             }
         }
         void releaseResources() override { if (inner) inner->releaseResources(); }
+        void reset() override { if (inner) inner->reset(); }
 
         void processBlock (AudioBuffer<float>& audio, MidiBuffer& midi) override
         {

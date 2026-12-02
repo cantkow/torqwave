@@ -1305,10 +1305,46 @@ namespace torq
         }
         void getNextAudioBlock (const AudioSourceChannelInfo& info) override
         {
-            if (! source || ! playing.load()) { info.clearActiveBufferRegion(); return; }
+            if (! source || ! playing.load())
+            {
+                info.clearActiveBufferRegion();
+
+                // De-click a mid-waveform Stop by ramping the last played sample smoothly to 0 over
+                // ~64 samples (~1.3 ms at 48 kHz) without advancing the source position.
+                if (wasPlayingBlock && info.buffer != nullptr && info.numSamples > 0)
+                {
+                    wasPlayingBlock = false;
+                    const int fadeN = jmin (64, info.numSamples);
+                    const int chCount = jmin (static_cast<int> (lastSamples.size()), info.buffer->getNumChannels());
+
+                    for (int ch = 0; ch < chCount; ++ch)
+                    {
+                        const float startVal = lastSamples[static_cast<size_t> (ch)];
+                        lastSamples[static_cast<size_t> (ch)] = 0.0f;
+
+                        if (std::abs (startVal) > 1.0e-5f)
+                        {
+                            float* dst = info.buffer->getWritePointer (ch, info.startSample);
+                            for (int i = 0; i < fadeN; ++i)
+                            {
+                                const float t = static_cast<float> (fadeN - 1 - i) / static_cast<float> (fadeN);
+                                dst[i] = startVal * t;
+                            }
+                        }
+                    }
+                }
+                return;
+            }
             if (resampler) resampler->getNextAudioBlock (info);
             else           source->getNextAudioBlock (info);
             if (info.buffer && gain != 1.0f) info.buffer->applyGain (info.startSample, info.numSamples, gain);
+            if (info.buffer != nullptr && info.numSamples > 0)
+            {
+                const int chCount = jmin (static_cast<int> (lastSamples.size()), info.buffer->getNumChannels());
+                for (int ch = 0; ch < chCount; ++ch)
+                    lastSamples[static_cast<size_t> (ch)] = info.buffer->getSample (ch, info.startSample + info.numSamples - 1);
+                wasPlayingBlock = true;
+            }
             const int64 effectivePos = source->getNextReadPosition() - (resampler ? resampler->getBufferedInputSamples() : 0);
             if (! source->isLooping() && effectivePos >= source->getTotalLength())
             {
@@ -1331,6 +1367,8 @@ namespace torq
         int blockSize = 512, numCh = 2;
         float gain = 1.0f;
         bool pendingStop = false;
+        bool wasPlayingBlock = false;
+        std::array<float, 32> lastSamples {};
         std::atomic<bool> playing { false };
         std::atomic<bool> streamFinished { false };
     };

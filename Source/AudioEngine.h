@@ -109,6 +109,10 @@ public:
         an instrument played live sounds. */
     void renderIdle (const torq::AudioSourceChannelInfo&);
 
+    /** Marks playback continuity broken (e.g., on Stop) so the next Play always primes and resets
+        all instruments, effects, and PDC buffers even if resuming at the same frame. Audio thread. */
+    void invalidate() noexcept                                { nextFrame = -1; }
+
     /** Scrubbing the stopped session: adds the scrubber's sound of the mix to the first two channels
         of the buffer's first numFrames. The mix is the clips through their tracks' volume, pan,
         polarity, mute and solo, buses and folders, and with effects true their track and bus

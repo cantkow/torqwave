@@ -1610,6 +1610,26 @@ namespace
             if (active && component)     { component->setActive (0); active = false; }
         }
 
+        void reset() override
+        {
+            if (! processor || ! active)
+                return;
+
+            if (processing)
+                processor->setProcessing (0);
+
+            processor->setProcessing (1);
+            processing = true;
+
+            for (auto& b : inBuses)
+                for (auto& ch : b.storage)
+                    std::fill (ch.begin(), ch.end(), 0.0f);
+
+            for (auto& b : outBuses)
+                for (auto& ch : b.storage)
+                    std::fill (ch.begin(), ch.end(), 0.0f);
+        }
+
         void processBlock (AudioBuffer<float>& audio, MidiBuffer& midi) override
         {
             if (! processor || ! active || audio.getNumSamples() <= 0)

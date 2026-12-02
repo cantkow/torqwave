@@ -613,6 +613,16 @@ namespace
             }
         }
 
+        void reset() override
+        {
+            if (unit && initialized)
+            {
+                AudioUnitReset (unit, kAudioUnitScope_Global, 0);
+                sampleTime = 0;
+                outputScratch.clear();
+            }
+        }
+
         void processBlock (AudioBuffer<float>& audio, MidiBuffer& midi) override
         {
             if (! unit || ! initialized || audio.getNumSamples() <= 0)

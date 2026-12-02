@@ -83,6 +83,7 @@ namespace tq
         [[nodiscard]] virtual std::string getName() const = 0;
         virtual void prepareToPlay (double sampleRate, int maxBlockSize) = 0;
         virtual void releaseResources() {}
+        virtual void reset() {}
         virtual void processBlock (AudioBuffer<float>& audio, MidiBuffer& midi) = 0;
 
         [[nodiscard]] virtual int getNumInputChannels() const noexcept  { return 2; }
