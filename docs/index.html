@@ -1,49 +1,49 @@
 ---
 layout: default
-title: "Torqwave: an audio editor and DAW in one"
-description: "Torqwave is a free, open-source, zero-telemetry audio editor and multitrack DAW for macOS, Windows, and Linux."
+title: "Torqwave: record, clean up, compose, mix, and master audio"
+description: "Record, repair, compose, mix, and master audio in one free, open-source, zero-telemetry desktop app for macOS, Windows, and Linux."
 section: home
 home: true
 wide: true
 ---
 <div class="hero">
-  <div class="hero-badge">v{{ site.version }} · Feature Lock Toward 1.0.0 · Zero Telemetry · AGPL-3.0</div>
+  <div class="hero-badge">v{{ site.version }} · Free &amp; Open Source (AGPL-3.0) · Zero Telemetry</div>
   <h1>TORQ<span>WAVE</span></h1>
-  <p class="tag">An audio editor and a multitrack DAW in one free, offline native app.</p>
-  <p class="sub">Waveform and spectral repair, mastering, multitrack sessions, an FL-style Pattern Editor, FL Studio project import, four built-in instruments, 3D spatial mixing, a UCS Sound Library, and video tools for macOS, Windows, and Linux. No account, no subscription, and zero background network calls.</p>
-  <div class="raw-notice">
-    <strong>Feature Lock toward 1.0.0:</strong> Our clean-room, zero-JUCE <strong>TorqCore</strong> C++20 audio engine has now been hammered by <strong>13.79B+ ASan+UBSan parser fuzz runs</strong> (0 open crashes), <strong>3,256+ automated cross-platform checks</strong>, 100% WaveSynth bit-identity verification, and real-world plug-in audits. <strong>0.26.1</strong> ships our first studio dogfooding and polish pass while feature work stays locked toward <strong>1.0.0</strong>. Please <a href="https://github.com/BobClawblaw/torqwave/issues">report bugs on GitHub</a>.
-  </div>
+  <p class="tag">Record, clean up, compose, mix, and master audio in one offline desktop app.</p>
+  <p class="sub">Paint out a cough in a podcast, hit broadcast loudness in one click, program beats and arrange full songs, open existing FL Studio projects, cut sound effects to video, and run the plug-ins you already own. Works 100% offline on macOS, Windows, and Linux with no account, no subscription, and zero tracking.</p>
   <div class="actions">
     <a class="button primary" href="https://github.com/BobClawblaw/torqwave/releases/latest">Download Torqwave {{ site.version }}</a>
-    <a class="button plain" href="#hear">Hear Built-in Sounds</a>
+    <a class="button plain" href="#hear">Hear What It Makes</a>
     <a class="button plain" href="guide/">User Guide</a>
     <a class="button plain" href="compare/">Compare vs 15 DAWs</a>
   </div>
   <p class="meta">macOS 13+ (Apple Silicon &amp; Intel Universal) · Windows 10+ (64-bit) · Linux (x86_64) · 100% offline-first.</p>
+  <div class="raw-notice">
+    <strong>Pre-1.0 Feature Lock (v{{ site.version }}):</strong> New features are frozen while we dogfood real studio workflows and polish rough edges toward <strong>1.0.0</strong>. Hit a snag? <a href="https://github.com/BobClawblaw/torqwave/issues">File a bug on GitHub</a> or check our <a href="DOGFOODING.html">151-item studio fix log</a>.
+  </div>
 </div>
 
 <figure>
-  <img src="screenshots/editor.png" alt="Torqwave 0.26.0 Editor: stereo waveform over spectrogram, loaded Effects Rack, transport, and stereo level meters" width="1600" height="990">
-  <figcaption>The Editing workspace on TorqCore (zero JUCE): waveform over spectrogram, live Effects Rack, and level meters.</figcaption>
+  <img src="screenshots/editor.png" alt="Torqwave editing a stereo recording with waveform over spectrogram, live Effects Rack, and level meters" width="1600" height="990">
+  <figcaption>Spot a noise in the spectrogram, audition an effect chain live, and watch loudness and peaks in one window.</figcaption>
 </figure>
 
 <section id="overview">
-  <h2>One tool from cleanup to mixdown</h2>
-  <p class="lede">Built to bridge the gap between a dedicated waveform editor like Audition and a full music production DAW.</p>
+  <h2>What you can do with Torqwave</h2>
+  <p class="lede">Go from fixing a noisy voice recording to producing and mastering a full multitrack session without bouncing between two apps.</p>
   <div class="grid">
-    <div class="card"><h3>Audio Editor &amp; Spectral Repair</h3><p>Box, lasso, and brush spectral selections, Heal, Noise Reduction, Dialogue Isolation, Click/Hum/De-clip repair, and Batch Process.</p><p class="more"><a href="guide/03-spectral-editing-and-repair.html">Spectral repair guide</a></p></div>
-    <div class="card"><h3>Mastering &amp; Loudness</h3><p>EBU R128 loudness and true-peak meters, one-step Meet Delivery Spec (R128 / ATSC A/85), thermal-heatmap linear-phase EQ, multiband dynamics, and Maximizer.</p><p class="more"><a href="quality/#loudness">Measured results</a></p></div>
-    <div class="card"><h3>Multitrack, Patterns &amp; FL Import</h3><p>Audio, instrument, and Pattern Tracks, FL-style Channel Rack &amp; Pattern Picker, clean-room <code>.flp</code>/<code>.zip</code> project import, <code>.mid</code> export, Grand-Staff Score, and Audio-to-MIDI.</p><p class="more"><a href="guide/06-multitrack-sessions.html">Multitrack guide</a></p></div>
-    <div class="card"><h3>Four Built-in Instruments</h3><p>9-oscillator wavetable synth (with Decrypt audio-to-patch), 64-pad drum machine (Maschine/Battery 4/MPC import), SFZ/SF2 sampler, and StringSwarm with portamento.</p><p class="more"><a href="#instruments">See instruments</a></p></div>
-    <div class="card"><h3>36 Built-in FX + 5 Plug-in Formats</h3><p>Live Creative FX, 4 Live MIDI FX, and out-of-process <strong>64-bit VST2, VST3, Audio Unit, CLAP 1.2, and LV2</strong> hosting so a bad plug-in never crashes your session.</p><p class="more"><a href="guide/04-effects-and-the-rack.html">Effects &amp; plug-ins</a></p></div>
-    <div class="card"><h3>Video, 3D Spatial &amp; Sound Library</h3><p>Clean-room <strong>3D object mixing (7.1.2 bed + 118 objects)</strong> with dual-profile <strong>ADM BWF</strong> export/import, 5.1/7.1/7.1.4/9.1.6 monitoring, docked Video panel, and a fast <strong>UCS Sound Library</strong>.</p><p class="more"><a href="guide/09-video-and-surround.html">3D Spatial &amp; Video guide</a></p></div>
+    <div class="card"><h3>Clean up bad recordings</h3><p>Draw around a cough, chair squeak, or siren in the spectrogram and heal it out cleanly. Strip hum, hiss, clicks, clipping, or room reverb, isolate dialogue, and batch-process whole folders at once.</p><p class="more"><a href="guide/03-spectral-editing-and-repair.html">See repair workflows</a></p></div>
+    <div class="card"><h3>Master to delivery spec</h3><p>Bring podcasts, music, or broadcast mixes straight to EBU R128, ATSC A/85, or custom loudness and true-peak targets in one step, using real-time thermal EQ, multiband dynamics, and limiting.</p><p class="more"><a href="quality/#loudness">Hear before &amp; after</a></p></div>
+    <div class="card"><h3>Write beats &amp; arrange songs</h3><p>Sketch drum and synth grooves in a step sequencer, paint patterns onto a timeline, record live audio or MIDI, write in Piano Roll or Grand-Staff notation, or open your existing FL Studio (<code>.flp</code> / <code>.zip</code>) projects.</p><p class="more"><a href="guide/06-multitrack-sessions.html">See multitrack workflows</a></p></div>
+    <div class="card"><h3>Design or match sounds</h3><p>Play thousands of ready-to-use synth, drum, and guitar sounds right out of the box, import your Maschine, Battery, MPC, SFZ, or SoundFont libraries, or drop a recorded clip into Decrypt to build a matching synth patch.</p><p class="more"><a href="#instruments">Explore instruments</a></p></div>
+    <div class="card"><h3>Run the plug-ins you own</h3><p>Load your 64-bit VST2, VST3, Audio Unit, CLAP, and LV2 instruments and effects on any track or bus, scanned safely out of process so a misbehaving plug-in never crashes your project.</p><p class="more"><a href="guide/04-effects-and-the-rack.html">Plug-in &amp; effects guide</a></p></div>
+    <div class="card"><h3>Cut sound to picture &amp; mix in 3D</h3><p>Play video in sync with your timeline, find effects in your local UCS sound library in milliseconds and drag them onto a track, and deliver stereo, 5.1/7.1 surround, or 3D spatial mixes (ADM BWF).</p><p class="more"><a href="guide/09-video-and-surround.html">Video &amp; spatial guide</a></p></div>
   </div>
 </section>
 
 <section id="hear">
-  <h2>Hear it right here</h2>
-  <p class="lede">Four quick clips rendered straight out of Torqwave's built-in instruments and effects, with zero external processing.</p>
+  <h2>Hear what it can make</h2>
+  <p class="lede">Four clips rendered start-to-finish inside Torqwave with zero third-party plug-ins.</p>
 <!-- clips:start -->
 <div class="clips">
   <div class="clip"><div class="kind">Torqwave Synth</div><h3>Synth Arp &amp; 4-Scene Evolve</h3><p class="what">Built-in arpeggiator morphing live across four 9-oscillator scenes (128 BPM).</p><div class="fill"></div><audio controls preload="none" src="sounds/audio/023/01-synth-arp-and-4scene-evolve-morph.mp3"></audio></div>
@@ -59,141 +59,136 @@ wide: true
 </div>
 </section>
 
-<section id="new">
-  <h2>What is new in 0.26.1</h2>
-  <p class="lede"><strong>Studio Dogfooding &amp; Polish Pass (Feature Lock toward 1.0.0):</strong> Visual <strong>Track FX Rack</strong> popover on every track, full 3-row mix parity on <strong>Pattern Tracks</strong>, dedicated visual <strong>Loop Strip</strong>, <strong>PDC-compensated loop tail carryover</strong>, <strong>Stop-Play pop fix</strong> (real AU/VST3/VST2/LV2 <code>reset()</code> + Stop tail ring-out + stubborn VST3 flush), <strong>Sends &amp; macOS popover fixes</strong>, <strong>crash torture hardening</strong>, and the offline <strong>Ask Torq</strong> upgrade, with zero JUCE and zero telemetry.</p>
-  <div class="numbers">
-    <div><b>49 / 53</b><span>documented comparison rows (+VST2)</span></div>
-    <div><b>3,256+</b><span>automated checks (+3 crash torture suites)</span></div>
-    <div><b>13.79B+</b><span>ASan+UBSan fuzz runs (8 targets, 0 crashes)</span></div>
-    <div><b>0</b><span>telemetry calls, accounts, or subscriptions</span></div>
-  </div>
-  <figure>
-    <img loading="lazy" src="compare/graphics/0-release-hero.png" alt="Torqwave 0.26.1 release overview: Visual Track FX Rack and Pattern Track mix parity, dedicated visual Loop Strip, PDC loop tail carryover, Stop-Play pop fix across AU/VST3/VST2/LV2, Sends and macOS popover fixes, crash torture hardening, offline Ask Torq upgrade, and zero telemetry" width="1600" height="900">
-    <figcaption>0.26.1 at a glance. Full details live in the <a href="https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md">Changelog</a>, <a href="compare/">15-Product Comparison</a>, and <a href="FUZZING.html">Live Fuzzing Log</a>.</figcaption>
-  </figure>
-  <div class="grid">
-    <div class="card"><h3>Visual Track FX Rack &amp; Pattern Parity</h3><p>Master-style visual FX rack popover on every track (bypass, Edit, reorder, sidechain key, remove, + Add Effect), <code>PATTERN CHANNELS</code> drill-in, and full 3-row Volume/Pan/Sends/A + Track Inspector parity on Pattern Tracks.</p><p class="more"><a href="guide/07-instruments-and-midi.html#pattern-editor-and-pattern-picker">Pattern workflow guide</a></p></div>
-    <div class="card"><h3>Visual Loop Strip &amp; PDC Loop Tails</h3><p>Dedicated 18px Loop Strip at the top of the timeline with draggable orange loop brackets and auto-enable Loop Playback, plus PDC-compensated loop folding so latent bus plug-ins carry reverb/delay tails cleanly across the loop.</p><p class="more"><a href="guide/06-multitrack-sessions.html">Multitrack guide</a></p></div>
-    <div class="card"><h3>Stop-Play Pop Fix &amp; Plug-in Polish</h3><p>Real <code>reset()</code> across AU, VST3, VST2, and LV2 hosts, natural 4s tail ring-out on Stop, silent flush for stubborn VST3 amp sims (such as Guitar Rig 7), working Plug-ins table sorting, and macOS popover/Sends UI fixes.</p><p class="more"><a href="guide/04-effects-and-the-rack.html">Plug-in hosting guide</a></p></div>
-    <div class="card"><h3>Crash Hardening &amp; Offline Ask Torq</h3><p>Fixed Duck Under Pattern Track and mono/0-channel mixer segfaults with 3 harsh crash torture suites (3,256+ checks), plus PR #105 offline DirectPlanner, 64 session tools, selective apply, and zero telemetry.</p><p class="more"><a href="AI.html">Ask Torq guide</a></p></div>
-  </div>
-</section>
-
 <section id="editor">
-  <h2>Edit, repair &amp; master</h2>
-  <p class="lede">Fix a cough in the spectrogram, clean hiss or hum, and hit a broadcast loudness spec in one workspace.</p>
+  <h2>Clean up a recording and deliver a finished master</h2>
+  <p class="lede">Drop in a messy recording, remove what should not be there visually, shape the tone, and export to loudness spec.</p>
   <div class="area">
     <div class="words">
       <ul>
-        <li><b>Spectral selection:</b> draw a box, freehand lasso, or brush around an unwanted sound, then heal, attenuate, or remove it cleanly.</li>
-        <li><b>Repair &amp; stretch:</b> Noise Reduction, Dialogue Isolation, Click/Hum/Clip/Reverb repair, Spectral Recovery, Rebalance, and transient-preserving stretch.</li>
-        <li><b>Mastering &amp; Thermal EQ:</b> EBU R128 / ATSC A/85 delivery compliance, linear-phase &amp; M/S Parametric EQ with dual-layer thermal heatmap + frosted FFT histogram, multiband compression, Maximizer true-peak limiting, and dither.</li>
-        <li><b>Batch &amp; live rack:</b> preview effects live before applying, or run folders of files through a chain in one pass.</li>
+        <li><b>Erase unwanted sounds visually:</b> draw a box, lasso, or brush right over a cough, buzz, or phone chime in the spectrogram and heal, attenuate, or remove it without touching the rest of the take.</li>
+        <li><b>Rescue difficult speech and field audio:</b> learn a room noise print, run adaptive noise reduction, isolate dialogue, pull back room reverb, repair clipping and clicks, or rebalance vocals and instruments.</li>
+        <li><b>Shape tone and hit loudness targets:</b> read energy across octaves with the thermal heatmap EQ, tame peaks with multiband dynamics and limiting, and conform to EBU R128 or ATSC A/85 in one step.</li>
+        <li><b>Automate repetitive cleanup:</b> audition your entire effect chain live before committing, or run a folder of hundreds of files through a saved chain and format conversion in one batch pass.</li>
       </ul>
-      <p class="read"><a href="guide/02-editing-audio.html">Editing guide</a> · <a href="guide/03-spectral-editing-and-repair.html">Repair guide</a> · <a href="quality/">Before &amp; after numbers</a></p>
+      <p class="read"><a href="guide/02-editing-audio.html">Editing guide</a> · <a href="guide/03-spectral-editing-and-repair.html">Repair guide</a> · <a href="quality/">Before &amp; after measurements</a></p>
     </div>
     <figure>
-      <img loading="lazy" src="screenshots/guide-eq-dialog.png" alt="Torqwave 0.26.0 Parametric EQ with dual-layer thermal heatmap, frosted FFT histogram, C1-C9 octave and mix-band header, and 5-band curve">
-      <figcaption>Parametric EQ with the 0.26.0 dual-layer thermal heatmap, frosted FFT histogram, and octave / mix-band header.</figcaption>
+      <img loading="lazy" src="screenshots/guide-eq-dialog.png" alt="Parametric EQ showing real-time thermal heatmap, frosted FFT histogram, octave mix-band header, and 5-band curve">
+      <figcaption>See resonant build-ups immediately with the dual-layer thermal heatmap, frosted FFT histogram, and octave mix-band header.</figcaption>
     </figure>
   </div>
 </section>
 
 <section id="sessions">
-  <h2>Multitrack, patterns, MIDI &amp; notation</h2>
-  <p class="lede">Switch straight from single-file editing into a full session, write beats in the Channel Rack, or import an FL Studio project.</p>
+  <h2>Build a beat, arrange a track, or finish a score</h2>
+  <p class="lede">Jump from editing a single audio clip straight into a multitrack session, program multi-channel patterns, or import an FL Studio project.</p>
   <div class="area flip">
     <div class="words">
       <ul>
-        <li><b>FL-style Pattern Editor &amp; Picker:</b> multi-channel step sequencing up to 256 bars, inline Pan/Volume knobs, Velocity/Pitch/Pan Graph drawer, Pattern Brush painting, Merge Clips, and Quick Render to audio.</li>
-        <li><b>Full mixer &amp; routing:</b> audio, instrument, and Pattern Tracks, folders, acyclic bus-to-bus parallel sends, VCAs, sidechain, full latency compensation, and track modulators.</li>
-        <li><b>Piano Roll, Score &amp; MIDI export:</b> per-note ratchets, micro-timing, groove templates, ghost notes, Audio-to-MIDI, 4 live MIDI FX, Grand-Staff Score (<kbd>Option-S</kbd>) with MusicXML 3.1, and Type 1 <code>.mid</code> export.</li>
-        <li><b>Sequence Library:</b> 1,024 unique patterns and 116 starter kits in 37 styles, auditioned live on your selected track.</li>
+        <li><b>Program beats and paint arrangements:</b> step-sequence drums and melodies up to 256 bars, tweak per-step velocity, pitch, and pan, brush linked patterns onto Pattern Tracks, and bounce any pattern straight to audio.</li>
+        <li><b>Mix with full routing and latency compensation:</b> group tracks in folders, send tracks or buses in parallel, sidechain or duck one track under another, manage every track's inserts in a visual FX rack, and automate any parameter.</li>
+        <li><b>Edit MIDI or write sheet music:</b> sketch chords and ratchets with ghost notes in the Piano Roll, extract MIDI from an audio clip, switch into the Grand-Staff Score (<kbd>Option-S</kbd>) for MusicXML export, or export Type 1 <code>.mid</code> files.</li>
+        <li><b>Start fast from real grooves:</b> audition 1,024 patterns and 116 multi-part kits live through whatever instrument is on your selected track, then drag them straight into your arrangement.</li>
       </ul>
       <p class="read"><a href="guide/06-multitrack-sessions.html">Multitrack guide</a> · <a href="guide/07-instruments-and-midi.html">Patterns, MIDI &amp; Score guide</a></p>
     </div>
     <figure>
-      <img loading="lazy" src="screenshots/multitrack.png" alt="Torqwave 0.26.0 multitrack workspace with Sequence Library, audio and instrument tracks, Track Inspector, and Mixer" width="1600" height="990">
-      <figcaption>Multitrack workspace with live Sequence Library audition, Track Inspector, and Mixer.</figcaption>
+      <img loading="lazy" src="screenshots/multitrack.png" alt="Multitrack session with Sequence Library, audio and instrument tracks, Track Inspector, and Mixer" width="1600" height="990">
+      <figcaption>Arrange audio, MIDI, and patterns on one timeline with live groove auditioning, Track Inspector, and full Mixer.</figcaption>
     </figure>
   </div>
   <div class="pair" style="margin-top:24px">
     <figure>
-      <img loading="lazy" src="screenshots/guide-pattern-editor.png" alt="Torqwave 0.26.0 FL-style multi-channel Pattern Editor with beat-grouped step pads, inline Pan and Volume knobs, and melodic preview">
-      <figcaption><b>Pattern Editor (Channel Rack):</b> multi-channel steps, inline Pan/Volume knobs, Graph drawer, and collapsible pattern rows.</figcaption>
+      <img loading="lazy" src="screenshots/guide-pattern-editor.png" alt="Multi-channel Pattern Editor with beat-grouped step pads, inline Pan and Volume knobs, and melodic preview">
+      <figcaption><b>Pattern Editor:</b> program multi-channel drums and melodies, tweak per-step velocity/pitch/pan, and paint clips directly onto Pattern Tracks.</figcaption>
     </figure>
     <figure>
-      <img loading="lazy" src="screenshots/guide-score.png" alt="Torqwave Score and Notation window showing a grand-staff passage with treble and bass clefs and MusicXML export">
-      <figcaption>Dedicated <b>Score / Notation</b> window (<kbd>Option-S</kbd>) with MusicXML 3.1 export.</figcaption>
+      <img loading="lazy" src="screenshots/guide-score.png" alt="Grand-staff Score and Notation window showing treble and bass clefs and MusicXML export">
+      <figcaption><b>Score / Notation (<kbd>Option-S</kbd>):</b> read, edit, and export parts as standard MusicXML 3.1.</figcaption>
     </figure>
   </div>
 </section>
 
 <section id="instruments">
-  <h2>Four built-in instruments</h2>
-  <p class="lede">Everything needed to write and design sounds out of the box, plus your own 64-bit VST2, VST3, AU, CLAP, and LV2 plug-ins.</p>
+  <h2>Play and sculpt sounds out of the box</h2>
+  <p class="lede">Write complete tracks without buying extra synths or drum libraries, or mix them freely with your own VST2, VST3, AU, CLAP, and LV2 instruments.</p>
   <div class="pair">
     <figure>
-      <img loading="lazy" src="screenshots/guide-synth.png" alt="Torqwave Synth nine-oscillator wavetable synthesizer window">
-      <figcaption><b>Torqwave Synth:</b> 9 wavetable oscillators, 478 parameters, 3,685 factory + Complex patches, <b>Decrypt</b> (patch matching from a recording), and experimental Massive X <code>.nksf</code> import. <a href="sounds/synth.html">Hear it</a></figcaption>
+      <img loading="lazy" src="screenshots/guide-synth.png" alt="Torqwave Synth wavetable synthesizer window">
+      <figcaption><b>Torqwave Synth:</b> dial in basses, pads, leads, and evolving arps across 3,685 patches, or drop a recorded clip into <b>Decrypt</b> to reverse-engineer a matching patch. <a href="sounds/synth.html">Hear it</a></figcaption>
     </figure>
     <figure>
       <img loading="lazy" src="screenshots/guide-drums.png" alt="Basic Drums 64-pad drum synth and sampler window">
-      <figcaption><b>Basic Drums:</b> 64 pads, 54 synth sources + 16-layer sampling, 8 stereo Aux buses, and clean-room <b>NI Maschine, Battery 4, and Akai MPC</b> kit import. <a href="sounds/drums-and-sampler.html">Hear it</a></figcaption>
+      <figcaption><b>Basic Drums:</b> synthesize kicks, snares, and percussion, layer your own samples with 8 Aux outs, or load your licensed <b>Maschine, Battery 4, and MPC</b> kits directly. <a href="sounds/drums-and-sampler.html">Hear it</a></figcaption>
     </figure>
   </div>
   <div class="pair" style="margin-top:24px">
     <figure>
       <img loading="lazy" src="screenshots/guide-sampler.png" alt="Torqwave Sampler multisample and loop slicing window">
-      <figcaption><b>Torqwave Sampler:</b> 128 key/velocity zones, loop slicing, round-robin groups, Signalsmith tempo-synced Warp, plus <b>SFZ, SoundFont 2, and MPC Keygroup</b> import. <a href="guide/07-instruments-and-midi.html#torqwave-sampler">Guide</a></figcaption>
+      <figcaption><b>Torqwave Sampler:</b> map multisampled instruments across the keyboard, slice and tempo-warp loops cleanly, and open <b>SFZ, SoundFont 2, and MPC Keygroup</b> banks. <a href="guide/07-instruments-and-midi.html#torqwave-sampler">Guide</a></figcaption>
     </figure>
     <figure>
-      <img loading="lazy" src="screenshots/guide-swarm.png" alt="StringSwarm multi-string guitar and oscillator swarm synth with Poly/Legato/Mono portamento">
-      <figcaption><b>StringSwarm:</b> sympathetic multi-string guitar and oscillator swarm engine through crunch or fuzz amps, with <b>Poly / Legato / Mono portamento</b> (CC 5 / CC 65) and 296 presets. <a href="sounds/stringswarm.html">Hear it</a></figcaption>
+      <img loading="lazy" src="screenshots/guide-swarm.png" alt="StringSwarm multi-string guitar and oscillator swarm synth">
+      <figcaption><b>StringSwarm:</b> play plucked sympathetic strings or dense oscillator swarms through built-in crunch/fuzz amps with smooth poly, legato, and mono portamento. <a href="sounds/stringswarm.html">Hear it</a></figcaption>
     </figure>
   </div>
 </section>
 
 <section id="extras">
-  <h2>Sound Library, video, surround &amp; Ask Torq</h2>
-  <p class="lede">Built for working sound designers as well as musicians.</p>
+  <h2>Work to picture, search SFX fast, and speed up routine edits</h2>
+  <p class="lede">Designed for sound designers, podcasters, and post-production editors as well as musicians.</p>
   <div class="pair">
     <figure>
       <img loading="lazy" src="screenshots/guide-library.png" alt="Torqwave Sound Library browsing by UCS category with waveform preview">
-      <figcaption><b>UCS Sound Library:</b> background-indexed local folders, keyword &amp; UCS category search, tags, ratings, waveform scrubbing, and drag-and-drop.</figcaption>
+      <figcaption><b>Find sounds in milliseconds:</b> index your local SFX drives by UCS category, search by keyword, scrub waveforms, select just the part you want, and drop it straight onto a track.</figcaption>
     </figure>
     <figure>
       <img loading="lazy" src="screenshots/guide-video.png" alt="Torqwave editor with docked Video panel following the playhead">
-      <figcaption><b>Video &amp; 3D Spatial / Surround:</b> docked video synced to the playhead, scene cut detection, audio-into-video export (via ffmpeg), 5.1/7.1/7.1.2/7.1.4/9.1.6 monitoring, and ADM BWF export.</figcaption>
+      <figcaption><b>Cut and mix to picture:</b> scrub video frame-accurately with scene cut detection, pan objects in a 3D spatial room (ADM BWF), and bounce your finished mix back into video (via ffmpeg).</figcaption>
     </figure>
   </div>
   <div class="grid" style="margin-top:24px">
-    <div class="card"><h3>Ten Themes &amp; Custom Workspaces</h3><p>Dark, Light, Paper, Fog, High Contrast, dockable/floating panels, and fully searchable/exportable shortcuts (including Audition-style keys).</p><p class="more"><a href="SHORTCUTS.html">Keyboard shortcuts</a></p></div>
-    <div class="card"><h3>Ask Torq (Optional, Off by Default)</h3><p>Turn plain English into an editable, one-step-undo plan using your own local OpenAI-compatible LLM (Ollama, LM Studio, llama.cpp). Ships no model.</p><p class="more"><a href="guide/13-ask-torq.html">Ask Torq guide</a></p></div>
+    <div class="card"><h3>Tailor the workspace to your eyes</h3><p>Switch between 10 themes (Dark, Light, Paper, Fog, High Contrast), dock or float any panel, and remap or export every shortcut (including Audition-style keys).</p><p class="more"><a href="SHORTCUTS.html">Keyboard shortcuts</a></p></div>
+    <div class="card"><h3>Describe routine edits in plain English</h3><p>Optional <b>Ask Torq</b> (off by default) runs direct commands offline with zero setup, or connects to your own local LLM (Ollama, LM Studio, llama.cpp), showing a previewable, one-step-undo plan before changing anything.</p><p class="more"><a href="guide/13-ask-torq.html">Ask Torq guide</a></p></div>
+  </div>
+</section>
+
+<section id="new">
+  <h2>What improved in {{ site.version }}</h2>
+  <p class="lede">Our first studio dogfooding pass under Feature Lock: faster track FX management, easier timeline looping, seamless loop tails with latent plug-ins, and zero-pop Stop/Play with third-party amp sims.</p>
+  <figure>
+    <img loading="lazy" src="compare/graphics/0-release-hero.png" alt="Torqwave 0.26.1 overview: visual Track FX Rack and Pattern Track mix parity, visual Loop Strip, seamless PDC loop tails, zero-pop Stop-Play, Sends and popover fixes, crash hardening, and offline Ask Torq" width="1600" height="900">
+    <figcaption>0.26.1 at a glance. Full details live in the <a href="https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md">Changelog</a> and <a href="DOGFOODING.html">Dogfooding Fix Log</a>.</figcaption>
+  </figure>
+  <div class="grid">
+    <div class="card"><h3>Manage track &amp; pattern FX in one click</h3><p>Clicking <code>FX</code> on any track now opens a visual rack (bypass, Edit, reorder, sidechain, remove, add) with direct drill-in to every Pattern Channel, plus full Volume, Pan, Sends, and Track Inspector controls on Pattern Tracks.</p><p class="more"><a href="guide/07-instruments-and-midi.html#pattern-editor-and-pattern-picker">Pattern workflow guide</a></p></div>
+    <div class="card"><h3>Draw loops directly on the timeline</h3><p>Drag across the new 18px Loop Strip at the top of the timeline to set loop brackets and start looping immediately, while latent bus plug-ins carry reverb, delay, and distortion tails cleanly across the loop point.</p><p class="more"><a href="guide/06-multitrack-sessions.html">Multitrack guide</a></p></div>
+    <div class="card"><h3>Stop and restart cleanly without pops</h3><p>Audio Units, VST3, VST2, and LV2 plug-ins now reset properly, reverb and amp-sim tails ring out naturally on Stop, and stubborn third-party VST3 racks (such as Guitar Rig 7) flush cleanly so pressing Play never pops.</p><p class="more"><a href="DOGFOODING.html">Read the fix log</a></p></div>
+    <div class="card"><h3>Smoother routing, sorting &amp; offline Ask Torq</h3><p>Fixed Sends popover sizing and macOS popover dismissal, fixed Plug-ins table sorting, hardened audio-thread edge cases under 3 new crash torture suites, and added zero-LLM offline commands to Ask Torq.</p><p class="more"><a href="AI.html">Ask Torq guide</a></p></div>
   </div>
 </section>
 
 <section id="about">
-  <h2>Why I built it &amp; evidence</h2>
-  <p class="lede">AI-generated code directed by the hands of a retired 20-year video game sound designer, verified by measurements instead of marketing copy.</p>
+  <h2>Why it exists &amp; how it is verified</h2>
+  <p class="lede">Built by a retired 20-year video game sound designer directing AI-written C++20 code, backed by public measurements, fuzzing logs, and honest limitations instead of hype.</p>
   <ul class="plain">
-    <li><b>Why it exists:</b> After two decades of shipping game audio, I wanted one fast, offline native tool that combines spectral editing, UCS library search, broadcast loudness, surround/video, and deep synth/DAW workflows with zero subscriptions and zero telemetry.</li>
-    <li><b>Transparent AI history:</b> <b>Claude Opus</b> and <b>Fable</b> built the early foundation; <b>Google Antigravity (Gemini)</b> drove the synth, FX, notation, clean-room importers, FL-style patterns, 64-bit VST2 hosting, and the zero-JUCE <b>TorqCore</b> engine rewrite. Local <b>Qwen3.8-27B</b> was used only on local hardware to test optional Ask Torq.</li>
-    <li><b>Honesty first:</b> Every comparison cell is cited from first-party docs, every DSP claim is measured, and what has not been tested by hand is stated plainly.</li>
+    <li><b>Why it exists:</b> After two decades shipping game audio, I wanted one fast, offline native app that covers spectral repair, UCS library search, broadcast loudness, video/surround, and full music production with zero subscriptions and zero telemetry.</li>
+    <li><b>Built clean-room in C++20:</b> Runs on our own zero-JUCE <b>TorqCore</b> runtime across macOS, Windows, and Linux, verified by <b>3,256+ automated checks</b>, <b>14.33B+ ASan+UBSan parser fuzz runs</b> across 9 targets, and 100% WaveSynth bit-identity tests.</li>
+    <li><b>Transparent AI history:</b> <b>Claude Opus</b> and <b>Fable</b> built the early foundation; <b>Google Antigravity (Gemini)</b> drove the synth, FX, notation, clean-room importers, FL-style patterns, 64-bit VST2 hosting, and TorqCore rewrite. Local <b>Qwen3.8-27B</b> was used only on local hardware to test optional Ask Torq.</li>
+    <li><b>Honesty first:</b> Every comparison cell is cited from first-party docs, every DSP claim is measured, and what has not been tested by hand (unsigned installers, extended Windows/Linux desktop hand-testing, Dolby Atmos Renderer hand-testing) is stated plainly.</li>
   </ul>
   <div class="grid" style="margin-top:24px">
     <a class="card" href="TORQCORE_VERIFICATION.html"><div class="count">TorqCore Audit</div><h3>Engine Verification</h3><p>0 JUCE symbols, 100% WaveSynth bit-identity, 1,050-plug-in audit, 83 native-GUI tests, and 29 video checks.</p></a>
     <a class="card" href="quality/"><div class="count">Quality</div><h3>Before &amp; After</h3><p>Rendered repair and loudness clips with measurements and plain statements of what was not checked.</p></a>
     <a class="card" href="compare/"><div class="count">Compare</div><h3>15-Product Matrix</h3><p>49 of 53 documented rows against 15 editors and DAWs, showing every gap as plainly as what ships.</p></a>
     <a class="card" href="verification/"><div class="count">Formal Proofs</div><h3>20/20 Z3 &amp; RT Safety</h3><p>Formal proofs for mixer acyclicity, PDC alignment, zero audio-thread allocations, and safe parsers.</p></a>
-    <a class="card" href="FUZZING.html"><div class="count">ASan + UBSan</div><h3>Parser Fuzzing Log</h3><p>8 coverage-guided fuzzers across 13.79B+ executions, tracking 8 codec, font, and marker parser fixes.</p></a>
+    <a class="card" href="FUZZING.html"><div class="count">ASan + UBSan</div><h3>Parser Fuzzing Log</h3><p>9 coverage-guided fuzzers across 14.33B+ live executions, with an open remediation log.</p></a>
   </div>
 </section>
 
 <section id="get">
   <h2>Get Torqwave {{ site.version }}</h2>
-  <p class="lede">Free, open source (AGPL-3.0), zero telemetry. <strong>0.26.x</strong> is in <strong>Feature Lock</strong> as we dogfood and stabilize toward <strong>1.0.0</strong>.</p>
+  <p class="lede">Free, open source (AGPL-3.0), zero telemetry. <strong>0.26.x</strong> is in <strong>Feature Lock</strong> while we dogfood and polish toward <strong>1.0.0</strong>.</p>
   <div class="actions">
     <a class="button primary" href="https://github.com/BobClawblaw/torqwave/releases/latest">Download Torqwave {{ site.version }}</a>
     <a class="button plain" href="guide/01-getting-started.html">Getting started</a>
