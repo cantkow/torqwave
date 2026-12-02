@@ -871,9 +871,10 @@ void DocumentPlayerProcessor::processBlock (torq::AudioBuffer<float>& buffer, to
     const auto blocksRead = sessionSource.getBlocksRead();
 
     // Live MIDI for the chosen track's instrument this block; while playing a session at the
-    // device's rate, its notes are captured at their session frames.
+    // device's rate, its notes are captured at their session frames (or pattern-loop frames in PAT mode).
     const auto liveAny = liveMidi.takeBlock (liveBlock, numFrames);
-    const auto blockFrame = sessionSource.getNextReadPosition();
+    const auto blockFrame = sessionSource.getSoloPattern() != 0 ? sessionSource.getPatternPlayheadFrame()
+                                                                : sessionSource.getNextReadPosition();
     inserts.setLiveMidi (liveMidi.getPlayingTrack(), &liveBlock);   // with the editor in front too: an instrument's window may be open over it
 
     const auto atSessionFrames = playing && mode == Mode::session && torq::exactlyEqual (sourceRate, deviceRate);

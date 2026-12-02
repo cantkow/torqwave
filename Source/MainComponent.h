@@ -277,6 +277,7 @@ private:
     void openPatternInEditor (torq::uint32 patternId);
     void placePatternAtCursor (torq::uint32 patternId);
     void savePatternToSequenceLibrary (torq::uint32 patternId);
+    void savePatternChannelToSequenceLibrary (torq::uint32 patternId, torq::uint32 trackId);
     void importSequenceAsPattern (const torq::File& file, int placeOnPatternTrack = -1, torq::int64 placeFrame = -1);
     void loadSequenceIntoPatternChannel (const torq::File& file, torq::uint32 patternId, torq::uint32 trackId);
     void importMidiFilesAsPattern (const torq::StringArray& files, int patternTrackIndex, torq::int64 frame);
@@ -636,6 +637,7 @@ private:
         instrument track, else on a new track from its voice, whose plug-ins then load. */
     void editInSequencer (const torq::File&);   // shows the Sequencer with it open
     void sendIdeaBoardToSession (const IdeaBoard&);
+    void sendIdeaBoardSceneAsPattern (const IdeaBoard&, int sceneIndex);
     void addSequenceToSession (const torq::File&, int track, torq::int64 frame, bool onTrack);
 
     /** New Sequence (the Sequence Library's New...): asks for a name, folder, instrument and length,
@@ -688,6 +690,7 @@ private:
     torq::uint32 auditionTrack = 0;   // the track a note from the piano roll is sounding on, or 0
     void routeLiveMidi();
     torq::int64 noteRecordStart = 0;
+    torq::uint32 noteRecordPatternId = 0;   // non-zero: recording live MIDI directly into this SessionPattern in PAT mode
 
     /** Standard MIDI Files into the session: each file's tracks with notes as note clips on new
         tracks at the frame. */

@@ -497,6 +497,67 @@ void runPatternEditorTests (AudioEngine& engine)
                    && selSetsAndNotifies && prSyncsSelection && selClears && t3Id != 0,
                "pattern editor folds, selection & sequence drop: unused-track folding (1->3), pattern collapse (0), empty shows all (3), All-patterns folds (6->4), channel selection sync, and .tqseq drop targets exact channel");
     }
+
+    // 8. Convert Standalone MIDI Clips to Pattern, Solo Channel, Shift Steps, and PAT-Mode Overdub Merge.
+    {
+        SessionState s = SessionState::newEmpty (rate);
+        s.tempo = 120.0;
+        const auto drumsId = [&] { auto& t = s.addInstrumentTrack(); t.name = "Drums"; t.drumGrid = true; return t.id; }();
+        const auto bassId  = [&] { auto& t = s.addInstrumentTrack(); t.name = "Bass"; return t.id; }();
+
+        NoteClip drumClip;
+        drumClip.name = "Verse Groove";
+        drumClip.position = 24000;
+        drumClip.length = 96000;
+        drumClip.notes = { { 36, 0, 6000, 0.9f }, { 38, 24000, 6000, 0.85f } };
+        const auto c1 = SessionEdits::addNoteClip (s, drumsId, drumClip);
+
+        NoteClip bassClip;
+        bassClip.name = "Verse Bass";
+        bassClip.position = 48000;
+        bassClip.length = 48000;
+        bassClip.notes = { { 45, 0, 12000, 0.8f } };
+        const auto c2 = SessionEdits::addNoteClip (s, bassId, bassClip);
+
+        // Convert both standalone clips into one linked multi-channel SessionPattern on a Pattern Track.
+        const auto [patId, placedId] = SessionEdits::convertNoteClipsToPattern (s, { c1, c2 });
+        const auto* pat = s.findPattern (patId);
+        const auto wherePlaced = s.findNoteClip (placedId);
+        const bool convertedOk = pat != nullptr && wherePlaced.has_value()
+                              && s.tracks[(size_t) wherePlaced->first].takesPatternClips()
+                              && s.tracks[(size_t) wherePlaced->first].noteClips[(size_t) wherePlaced->second].position == 24000
+                              && s.tracks[0].noteClips.empty() && s.tracks[1].noteClips.empty()
+                              && pat->findChannel (drumsId) != nullptr && pat->findChannel (drumsId)->notes.size() == 2
+                              && pat->findChannel (bassId) != nullptr && pat->findChannel (bassId)->notes.size() == 1
+                              && pat->findChannel (bassId)->notes[0].start == 24000;   // shifted relative to earliest=24000!
+
+        // Solo Drums channel -> Bass muted, Drums unmuted; solo again -> both unmuted.
+        const bool solo1 = SessionEdits::soloPatternChannel (s, patId, drumsId);
+        const bool soloState1 = ! s.findPattern (patId)->findChannel (drumsId)->muted
+                             && s.findPattern (patId)->findChannel (bassId)->muted;
+        const bool solo2 = SessionEdits::soloPatternChannel (s, patId, drumsId);
+        const bool soloState2 = ! s.findPattern (patId)->findChannel (drumsId)->muted
+                             && ! s.findPattern (patId)->findChannel (bassId)->muted;
+
+        // Shift Drums left by 1 step (6000 frames) -> note at 0 wraps to patLen - 6000 (90000); shift right restores 0.
+        const auto stepDur = s.findPattern (patId)->stepDuration (s.tempoMap());
+        const auto patLen = s.findPattern (patId)->lengthFrames (s.tempoMap());
+        const bool shiftL = SessionEdits::shiftPatternChannelSteps (s, patId, drumsId, -1);
+        const bool wrappedOk = s.findPattern (patId)->findChannel (drumsId)->notes.back().start == patLen - stepDur;
+        const bool shiftR = SessionEdits::shiftPatternChannelSteps (s, patId, drumsId, 1);
+        const bool restoredOk = s.findPattern (patId)->findChannel (drumsId)->notes.front().start == 0;
+
+        // PAT-mode overdub merge wraps notes past patLen cleanly into [0..patLen) while keeping existing notes.
+        const bool mergedOk = SessionEdits::mergePatternChannelNotes (s, patId, bassId,
+                                                                      { { 52, patLen + 6000, 12000, 0.9f } }, {});
+        const auto* bassCh = s.findPattern (patId)->findChannel (bassId);
+        const bool overdubOk = mergedOk && bassCh != nullptr && bassCh->notes.size() == 2
+                            && bassCh->notes[0].start == 6000 && bassCh->notes[0].pitch == 52
+                            && bassCh->notes[1].start == 24000 && bassCh->notes[1].pitch == 45;
+
+        check (convertedOk && solo1 && soloState1 && solo2 && soloState2 && shiftL && wrappedOk && shiftR && restoredOk && overdubOk,
+               "pattern workflow tools: Convert to Pattern bundles multi-track clips, Solo toggles cleanly, Shift wraps modulo length, and PAT-mode overdub merges wrapped MIDI");
+    }
 }
 
 void savePatternEditorSnapshots (AudioEngine& engine, const torq::File& folder)

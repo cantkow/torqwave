@@ -62,6 +62,7 @@ public:
     std::function<void (torq::uint32 trackId)> onOpenTrackInstrument;
     std::function<void (const torq::PluginDescription&)> onAddInstrumentTrack;
     std::function<void (torq::uint32 patternId)> onSavePatternToLibrary;
+    std::function<void (torq::uint32 patternId, torq::uint32 trackId)> onSaveChannelToLibrary;
     std::function<void (torq::uint32 patternId)> onPlacePatternAtCursor;
     std::function<void (bool patMode)> onPlayModeChanged;
     std::function<void()> onTogglePlay;
@@ -88,6 +89,7 @@ private:
     void showAddInstrumentMenu();
     void showMoreMenu();
     void showSplitMenu();
+    void askToRenamePattern (torq::uint32 patternId);
     void fillSteps (torq::uint32 trackId, int everyN);
     void auditionStepNote (torq::uint32 trackId, int pitch, float velocity);
     void releaseStepAudition();
@@ -101,6 +103,7 @@ private:
     int lastStepHighlight = -1;
     bool updatingControls = false;
     bool showAllPatterns = false;
+    std::optional<PatternChannel> copiedChannel;
     torq::uint32 stepAuditionTrackId = 0;
     int stepAuditionPitch = -1;
     double stepAuditionReleaseMs = 0.0;

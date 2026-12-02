@@ -1283,9 +1283,9 @@ torq::PopupMenu MultitrackView::parameterMenu (torq::AudioPluginInstance& plugin
         if (onChoose != nullptr)
         {
             torq::PopupMenu::Item item (label);
-            item.setID (firstId + (int) targets.size());
-            item.setTicked (showing == target);
-            item.setAction ([onChoose, target] { onChoose (target); });
+            item = item.setID (firstId + (int) targets.size());
+            item = item.setTicked (showing == target);
+            item = item.setAction ([onChoose, target] { onChoose (target); });
             into.addItem (std::move (item));
         }
         else
@@ -5374,6 +5374,27 @@ void MultitrackView::showNoteClipMenu (torq::uint32 clipId)
         menu.addItem ("Merge with Next", nextNoteClip (clipId) != 0, false, [safe, clipId] { if (safe != nullptr) safe->mergeWithNext (clipId); });
         menu.addItem ("Add to Sequence Library...", onAddToSequenceLibrary != nullptr, false,
                       [safe, clipId] { if (safe != nullptr && safe->onAddToSequenceLibrary != nullptr) safe->onAddToSequenceLibrary (clipId); });
+        menu.addItem ("Convert to Pattern", true, false, [safe, clipId]
+        {
+            if (safe == nullptr)
+                return;
+
+            std::vector<torq::uint32> ids;
+            if (safe->isNoteClipSelected (clipId) && safe->selectedNoteClips.size() > 1)
+                ids.assign (safe->selectedNoteClips.begin(), safe->selectedNoteClips.end());
+            else
+                ids.push_back (clipId);
+
+            auto next = *safe->engine.session.getState();
+            const auto [patId, placedId] = SessionEdits::convertNoteClipsToPattern (next, ids);
+            if (patId != 0 && placedId != 0)
+            {
+                safe->engine.session.apply (std::move (next), ids.size() > 1 ? "Convert Clips to Pattern" : "Convert Clip to Pattern");
+                safe->selectNoteClip (placedId, false);
+                if (safe->onOpenPattern != nullptr)
+                    safe->onOpenPattern (patId);
+            }
+        });
     }
     menu.addItem ("Mute", true, clip.muted, [safe, clipId, muted = clip.muted]
     {
@@ -8232,6 +8253,7 @@ void MultitrackView::mouseDrag (const torq::MouseEvent& e)
             break;
         }
         case Drag::none:
+        case Drag::brushPattern:
         case Drag::range:
         case Drag::rubberBand:
         case Drag::scrub:

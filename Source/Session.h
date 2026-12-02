@@ -1700,10 +1700,13 @@ namespace SessionEdits
     bool setPatternColour (SessionState&, torq::uint32 patternId, int colour);
     bool setPatternGrid (SessionState&, torq::uint32 patternId, int bars, int stepsPerBar, double swing);
     bool setPatternChannelMute (SessionState&, torq::uint32 patternId, torq::uint32 trackId, bool muted);
+    bool soloPatternChannel (SessionState&, torq::uint32 patternId, torq::uint32 trackId);
     bool setPatternStep (SessionState&, torq::uint32 patternId, torq::uint32 trackId, int step, bool active, int pitch = 60, float velocity = 0.85f);
     bool togglePatternStep (SessionState&, torq::uint32 patternId, torq::uint32 trackId, int step, int pitch = 60, float velocity = 0.85f);
     bool setPatternStepVelocity (SessionState&, torq::uint32 patternId, torq::uint32 trackId, int step, float velocity);
     bool setPatternChannelNotes (SessionState&, torq::uint32 patternId, torq::uint32 trackId, std::vector<ClipNote> notes, std::vector<ControllerLane> lanes);
+    bool mergePatternChannelNotes (SessionState&, torq::uint32 patternId, torq::uint32 trackId, const std::vector<ClipNote>& addedNotes, const std::vector<ControllerLane>& addedLanes);
+    bool shiftPatternChannelSteps (SessionState&, torq::uint32 patternId, torq::uint32 trackId, int stepDelta);
     bool clearPatternChannel (SessionState&, torq::uint32 patternId, torq::uint32 trackId);
     torq::uint32 clonePattern (SessionState&, torq::uint32 patternId, const torq::String& newName = {});
     bool removePattern (SessionState&, torq::uint32 patternId);
@@ -1724,6 +1727,11 @@ namespace SessionEdits
         When replacePlacedClips is true, replaces placed instances of patternId on the timeline
         with stacked clips on each channel's track. Returns the newly created pattern ids. */
     std::vector<torq::uint32> splitPatternByChannel (SessionState&, torq::uint32 patternId, bool replacePlacedClips = false);
+
+    /** Bundles 1+ standalone (non-pattern) MIDI clips across instrument tracks into one linked
+        multi-channel SessionPattern placed on a dedicated Pattern Track at the earliest clip's
+        position, removing the original standalone clips. Returns { patternId, placedClipId }. */
+    std::pair<torq::uint32, torq::uint32> convertNoteClipsToPattern (SessionState&, const std::vector<torq::uint32>& clipIds, const torq::String& name = {});
 }
 
 //==============================================================================

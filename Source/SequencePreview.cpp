@@ -354,7 +354,11 @@ void SequencePreview::play (const torq::File& file)
             torq::int64 delayFrames = 0;
 
             if (auto& transport = engine.getPlayer(); transport.isPlaying())
-                delayFrames = framesToNextBar (map, transport.getPositionFrames());
+            {
+                const auto phaseFrame = transport.getSoloPattern() != 0 ? transport.getPatternPlayheadFrame()
+                                                                        : transport.getPositionFrames();
+                delayFrames = framesToNextBar (map, phaseFrame);
+            }
 
             engine.getPreviewMidi().start (target.trackId, std::move (clip), delayFrames);
             liveTrackId = target.trackId;
@@ -502,7 +506,9 @@ void SequencePreview::start (std::shared_ptr<const torq::AudioBuffer<float>> aud
     {
         const auto session = engine.session.getState();
         const auto rate = engine.getOutputSampleRate();
-        const auto frames = framesToNextBar (session->tempoMap(), transport.getPositionFrames());
+        const auto phaseFrame = transport.getSoloPattern() != 0 ? transport.getPatternPlayheadFrame()
+                                                                : transport.getPositionFrames();
+        const auto frames = framesToNextBar (session->tempoMap(), phaseFrame);
         delay = rate > 0.0 && session->sampleRate > 0.0 ? (torq::int64) std::llround ((double) frames * rate / session->sampleRate) : frames;
     }
 

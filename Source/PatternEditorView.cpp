@@ -634,6 +634,14 @@ public:
                 {
                     owner.ensureActivePatternExists();
                     const auto usePatId = patId != 0 ? patId : owner.activePatternId;
+                    if (e.mods.isAltDown())
+                    {
+                        editSession (owner.engine, "Solo Pattern Channel", [&] (SessionState& s)
+                        {
+                            return SessionEdits::soloPatternChannel (s, usePatId, trackId);
+                        });
+                        return;
+                    }
                     const auto sNow = owner.engine.session.getState();
                     const auto* pNow = sNow->findPattern (usePatId);
                     const auto* ch = pNow != nullptr ? pNow->findChannel (trackId) : nullptr;
@@ -684,24 +692,66 @@ public:
                     const auto usePatId = patId != 0 ? patId : owner.activePatternId;
                     if (e.mods.isPopupMenu())
                     {
+                        const auto* chNow = pat != nullptr ? pat->findChannel (trackId) : nullptr;
+                        const bool hasContent = chNow != nullptr && (! chNow->notes.empty() || ! chNow->lanes.empty());
                         torq::PopupMenu menu;
                         menu.addItem (1, "Open Piano Roll");
                         menu.addItem (2, "Open Instrument Editor");
+                        menu.addItem (10, "Solo Channel (Option+Click LED)", usePatId != 0);
+                        menu.addSeparator();
+                        menu.addItem (11, "Copy Channel", hasContent);
+                        menu.addItem (12, "Paste Channel", owner.copiedChannel.has_value());
+                        menu.addItem (13, "Shift Left (1 Step)", hasContent);
+                        menu.addItem (14, "Shift Right (1 Step)", hasContent);
                         menu.addSeparator();
                         menu.addItem (3, "Fill Each 2 Steps");
                         menu.addItem (4, "Fill Each 4 Steps");
                         menu.addItem (5, "Fill Each 8 Steps");
                         menu.addSeparator();
-                        menu.addItem (6, "Clear Channel");
+                        menu.addItem (15, "Save Channel to Sequence Library...", hasContent && owner.onSaveChannelToLibrary != nullptr);
+                        menu.addItem (6, "Clear Channel", hasContent);
                         menu.showMenuAsync (torq::PopupMenu::Options(), [this, trackId, usePatId] (int id)
                         {
                             if (usePatId != 0)
                                 owner.setActivePattern (usePatId);
                             if (id == 1) { owner.ensureActivePatternExists(); owner.openPianoRoll (trackId); }
                             else if (id == 2 && owner.onOpenTrackInstrument != nullptr) owner.onOpenTrackInstrument (trackId);
+                            else if (id == 10 && owner.activePatternId != 0)
+                            {
+                                editSession (owner.engine, "Solo Pattern Channel", [this, trackId] (SessionState& s)
+                                {
+                                    return SessionEdits::soloPatternChannel (s, owner.activePatternId, trackId);
+                                });
+                            }
+                            else if (id == 11 && owner.activePatternId != 0)
+                            {
+                                const auto sNow = owner.engine.session.getState();
+                                if (const auto* pNow = sNow->findPattern (owner.activePatternId))
+                                    if (const auto* cNow = pNow->findChannel (trackId))
+                                        owner.copiedChannel = *cNow;
+                            }
+                            else if (id == 12 && owner.copiedChannel.has_value())
+                            {
+                                owner.ensureActivePatternExists();
+                                const auto copied = *owner.copiedChannel;
+                                editSession (owner.engine, "Paste Pattern Channel", [this, trackId, copied] (SessionState& s)
+                                {
+                                    return SessionEdits::setPatternChannelNotes (s, owner.activePatternId, trackId, copied.notes, copied.lanes);
+                                });
+                            }
+                            else if ((id == 13 || id == 14) && owner.activePatternId != 0)
+                            {
+                                const int delta = id == 13 ? -1 : 1;
+                                editSession (owner.engine, delta < 0 ? "Shift Channel Left" : "Shift Channel Right", [this, trackId, delta] (SessionState& s)
+                                {
+                                    return SessionEdits::shiftPatternChannelSteps (s, owner.activePatternId, trackId, delta);
+                                });
+                            }
                             else if (id == 3) owner.fillSteps (trackId, 2);
                             else if (id == 4) owner.fillSteps (trackId, 4);
                             else if (id == 5) owner.fillSteps (trackId, 8);
+                            else if (id == 15 && owner.activePatternId != 0 && owner.onSaveChannelToLibrary != nullptr)
+                                owner.onSaveChannelToLibrary (owner.activePatternId, trackId);
                             else if (id == 6 && owner.activePatternId != 0)
                                 editSession (owner.engine, "Clear Pattern Channel", [this, trackId] (SessionState& s)
                                 {
@@ -784,6 +834,17 @@ public:
 
         for (const auto& item : items)
         {
+            if (item.kind == Item::Kind::patternFold)
+            {
+                const auto bar = torq::Rectangle<int> (6, item.y, getWidth() - 12, item.h);
+                if (bar.contains (pos))
+                {
+                    owner.askToRenamePattern (item.patternId);
+                    return;
+                }
+                continue;
+            }
+
             if (item.kind != Item::Kind::channelRow)
                 continue;
 
@@ -1455,6 +1516,7 @@ void PatternEditorView::showMoreMenu()
 {
     torq::PopupMenu menu;
     const bool hasPat = activePatternId != 0;
+    menu.addItem (6, "Rename Active Pattern...", hasPat);
     menu.addItem (1, "Clone Active Pattern", hasPat);
     menu.addItem (2, "Split by Channel (Keep Placed Clips)", hasPat);
     menu.addItem (3, "Split by Channel & Replace Placed Clips", hasPat);
@@ -1465,7 +1527,11 @@ void PatternEditorView::showMoreMenu()
 
     menu.showMenuAsync (torq::PopupMenu::Options(), [this] (int id)
     {
-        if (id == 1 && activePatternId != 0)
+        if (id == 6 && activePatternId != 0)
+        {
+            askToRenamePattern (activePatternId);
+        }
+        else if (id == 1 && activePatternId != 0)
         {
             torq::uint32 cloned = 0;
             editSession (engine, "Clone Pattern", [&] (SessionState& s)
@@ -1501,6 +1567,34 @@ void PatternEditorView::showMoreMenu()
             syncFromSession();
         }
     });
+}
+
+void PatternEditorView::askToRenamePattern (torq::uint32 patternId)
+{
+    const auto s = engine.session.getState();
+    const auto* pat = s != nullptr ? s->findPattern (patternId) : nullptr;
+    if (pat == nullptr)
+        return;
+
+    auto* box = new torq::AlertWindow ("Rename Pattern", "Enter a new name for this pattern:", torq::MessageBoxIconType::NoIcon);
+    box->addTextEditor ("name", pat->name, "Name:");
+    box->addButton ("Rename", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+
+    torq::Component::SafePointer<PatternEditorView> safe (this);
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([safe, box, patternId] (int result)
+    {
+        if (result == 1 && safe != nullptr)
+        {
+            const auto name = box->getTextEditorContents ("name").trim();
+            if (name.isNotEmpty())
+                editSession (safe->engine, "Rename Pattern", [patternId, name] (SessionState& st)
+                {
+                    return SessionEdits::renamePattern (st, patternId, name);
+                });
+        }
+        delete box;
+    }), false);
 }
 
 void PatternEditorView::showSplitMenu()
