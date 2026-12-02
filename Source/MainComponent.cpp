@@ -4866,6 +4866,7 @@ void MainComponent::importFlpProject (const torq::File& file)
     FlpImport::Options opts;
     const auto rate = engine.session.getSampleRate();
     opts.sampleRate = rate > 0.0 ? rate : 48000.0;
+    opts.knownPlugins = &engine.knownPlugins;
 
     auto result = FlpImport::importFile (file, engine.formatManager, opts);
 

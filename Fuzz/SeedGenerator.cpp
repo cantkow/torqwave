@@ -412,6 +412,161 @@ namespace
 
         const auto utf16Flp = buildMinimalFlp ("21.2.3", true);
         writeFile (dir / "minimal_fl21.flp.seed", utf16Flp.data(), utf16Flp.size());
+
+        // Phase 2 seed: Automation clip + link, Pattern Edit Events, Mixer FX, and Fruity Wrapper TLV blob
+        {
+            auto pushU64 = [] (std::vector<uint8_t>& v, uint64_t x)
+            {
+                for (int i = 0; i < 8; ++i)
+                    v.push_back (static_cast<uint8_t> ((x >> (i * 8)) & 0xFFu));
+            };
+            auto pushF32 = [&] (std::vector<uint8_t>& v, float f)
+            {
+                uint32_t u = 0;
+                std::memcpy (&u, &f, 4);
+                pushU32 (v, u);
+            };
+            auto pushF64 = [&] (std::vector<uint8_t>& v, double d)
+            {
+                uint64_t u = 0;
+                std::memcpy (&u, &d, 8);
+                pushU64 (v, u);
+            };
+            auto pushVlq = [] (std::vector<uint8_t>& v, size_t n)
+            {
+                do
+                {
+                    uint8_t b = static_cast<uint8_t> (n & 0x7Fu);
+                    n >>= 7u;
+                    if (n != 0) b |= 0x80u;
+                    v.push_back (b);
+                } while (n != 0);
+            };
+            auto writeData = [&] (std::vector<uint8_t>& ev, uint8_t id, const std::vector<uint8_t>& payload)
+            {
+                ev.push_back (id);
+                pushVlq (ev, payload.size());
+                ev.insert (ev.end(), payload.begin(), payload.end());
+            };
+            auto writeUtf16 = [&] (std::vector<uint8_t>& ev, uint8_t id, const char* ascii)
+            {
+                std::vector<uint8_t> p;
+                for (const char* s = ascii; *s != '\0'; ++s)
+                {
+                    p.push_back (static_cast<uint8_t> (*s));
+                    p.push_back (0);
+                }
+                p.push_back (0);
+                p.push_back (0);
+                writeData (ev, id, p);
+            };
+            auto appendTlv = [&] (std::vector<uint8_t>& blob, uint32_t tag, const std::vector<uint8_t>& val)
+            {
+                pushU32 (blob, tag);
+                pushU64 (blob, static_cast<uint64_t> (val.size()));
+                blob.insert (blob.end(), val.begin(), val.end());
+            };
+
+            std::vector<uint8_t> ev;
+            const char* ver = "21.2.3";
+            ev.push_back (199);
+            ev.push_back (static_cast<uint8_t> (std::strlen (ver) + 1));
+            ev.insert (ev.end(), ver, ver + std::strlen (ver) + 1);
+            ev.push_back (156); pushU32 (ev, 128000u);
+            ev.push_back (17); ev.push_back (4);
+            ev.push_back (18); ev.push_back (4);
+
+            // Channel 0: Sampler Kick -> Insert 1
+            ev.push_back (64); pushU16 (ev, 0);
+            ev.push_back (21); ev.push_back (0);
+            ev.push_back (97); pushU16 (ev, 1);
+            writeUtf16 (ev, 203, "Kick");
+
+            // Channel 1: Fruity Wrapper VST3 generator -> Insert 2
+            ev.push_back (64); pushU16 (ev, 1);
+            ev.push_back (21); ev.push_back (2);
+            ev.push_back (97); pushU16 (ev, 2);
+            writeUtf16 (ev, 201, "Fruity wrapper");
+            writeUtf16 (ev, 203, "LeadSynth");
+            {
+                std::vector<uint8_t> wrap;
+                pushU32 (wrap, 1u); // wrapper version
+                std::vector<uint8_t> fmt3 { 2, 0, 0, 0 }; // vst3
+                appendTlv (wrap, 30u, fmt3);
+                std::vector<uint8_t> fuid (16, 0xABu);
+                appendTlv (wrap, 51u, fuid);
+                std::string pname = "FuzzSynth";
+                appendTlv (wrap, 53u, std::vector<uint8_t> (pname.begin(), pname.end()));
+                std::vector<uint8_t> rawState { 1, 2, 3, 4, 5, 6, 7, 8 };
+                appendTlv (wrap, 1u, rawState);
+                writeData (ev, 213, wrap);
+            }
+
+            // Channel 2: Automation Clip (event 223 + event 227 link to Insert 1 volume)
+            ev.push_back (64); pushU16 (ev, 2);
+            ev.push_back (21); ev.push_back (5);
+            writeUtf16 (ev, 203, "VolAuto");
+            {
+                std::vector<uint8_t> ac;
+                pushU32 (ac, 1u);
+                pushU32 (ac, 0u);
+                pushF32 (ac, 0.0f);
+                pushF32 (ac, 1.0f);
+                pushU32 (ac, 3u); // 3 points
+                pushF64 (ac, 0.0); pushF64 (ac, 0.2); pushF32 (ac, 0.5f); pushU32 (ac, 0u); // singleCurve tension +0.5
+                pushF64 (ac, 2.0); pushF64 (ac, 0.9); pushF32 (ac, 0.0f); pushU32 (ac, 2u); // hold
+                pushF64 (ac, 2.0); pushF64 (ac, 0.5); pushF32 (ac, 0.0f); pushU32 (ac, 0u);
+                writeData (ev, 223, ac);
+            }
+            {
+                std::vector<uint8_t> link;
+                pushU16 (link, 0u);
+                pushU16 (link, 2u);      // autoChannelIndex = 2
+                pushU16 (link, 0x00C0u); // volume
+                pushU16 (link, static_cast<uint16_t> (0x4000u | (1u << 6))); // Insert 1
+                writeData (ev, 227, link);
+            }
+
+            // Pattern 1: note + Pattern Edit Events (CC1 + Pitch Bend)
+            ev.push_back (65); pushU16 (ev, 1);
+            {
+                std::vector<uint8_t> ee;
+                pushU32 (ee, 0u);  pushU32 (ee, 0x00011001u); pushU32 (ee, 64u);   // ch 1 CC 1
+                pushU32 (ee, 96u); pushU32 (ee, 0x00011080u); pushU32 (ee, 12000u); // ch 1 Pitch Bend
+                writeData (ev, 225, ee);
+            }
+
+            // Playlist item placing automation clip channel 2 at tick 0, len 384
+            {
+                std::vector<uint8_t> pl;
+                pushU32 (pl, 0u); pushU16 (pl, 20480u); pushU16 (pl, 2u); pushU32 (pl, 384u);
+                pushU32 (pl, 499u); pushU16 (pl, 0u); pushU16 (pl, 0u); pushU16 (pl, 0u); pushU16 (pl, 0u);
+                pushF32 (pl, -1.0f); pushF32 (pl, -1.0f);
+                writeData (ev, 233, pl);
+            }
+
+            // Mixer Inserts 0, 1, 2 with stock FX + 0% sidechain route
+            writeUtf16 (ev, 204, "Master");
+            writeUtf16 (ev, 201, "Fruity Limiter");
+            writeUtf16 (ev, 204, "KickIns");
+            writeUtf16 (ev, 201, "Fruity parametric EQ 2");
+            writeUtf16 (ev, 204, "LeadIns");
+            writeUtf16 (ev, 201, "Fruity Compressor");
+            writeUtf16 (ev, 201, "Fruity Reeverb 2");
+            {
+                std::vector<uint8_t> mp;
+                pushU32 (mp, 0x14u); mp.push_back (0xC4u); mp.push_back (1); mp.push_back (2); mp.push_back (0); pushU32 (mp, 0u); // sidechain 1->2
+                writeData (ev, 236, mp);
+            }
+
+            std::vector<uint8_t> flp;
+            flp.insert (flp.end(), { 'F', 'L', 'h', 'd' });
+            pushU32 (flp, 6u); pushU16 (flp, 0); pushU16 (flp, 3); pushU16 (flp, 96);
+            flp.insert (flp.end(), { 'F', 'L', 'd', 't' });
+            pushU32 (flp, static_cast<uint32_t> (ev.size()));
+            flp.insert (flp.end(), ev.begin(), ev.end());
+            writeFile (dir / "phase2_auto_fx_wrapper.flp.seed", flp.data(), flp.size());
+        }
     }
 }
 

@@ -1,6 +1,7 @@
 #include "FlpImport.h"
 
 #include "AudioFileIO.h"
+#include "FlpEffectMap.h"
 #include "SampleRateConverter.h"
 #include "TrackColours.h"
 
@@ -93,6 +94,16 @@ namespace
             if (! readU32 (u))
                 return false;
             std::memcpy (&out, &u, sizeof (float));
+            return true;
+        }
+
+        bool readF64 (double& out) noexcept
+        {
+            uint32_t lo = 0, hi = 0;
+            if (! readU32 (lo) || ! readU32 (hi))
+                return false;
+            const uint64_t u = static_cast<uint64_t> (lo) | (static_cast<uint64_t> (hi) << 32);
+            std::memcpy (&out, &u, sizeof (double));
             return true;
         }
 
@@ -845,10 +856,638 @@ namespace
                     }
                     break;
                 }
+                case 0xC5u: // FX slot enabled / bypassed (dstInsert = slot index 0..15, value != 0 = enabled)
+                {
+                    const int slotIdx = static_cast<int> (dstInsert);
+                    if (slotIdx >= 0 && slotIdx < 16)
+                    {
+                        for (auto& slot : ins->fxSlots)
+                        {
+                            if (slot.slotIndex == slotIdx)
+                            {
+                                slot.enabled = (value != 0);
+                                break;
+                            }
+                        }
+                    }
+                    break;
+                }
                 default:
                     break;
             }
         }
+    }
+
+    void parseAutomationClipData (FlpProject& proj, int channelIndex, std::span<const uint8_t> payload)
+    {
+        if (channelIndex < 0 || static_cast<size_t> (channelIndex) >= maxChannels || payload.size() < 16)
+            return;
+
+        auto readU32At = [&] (size_t off) -> uint32_t
+        {
+            if (off + 4 > payload.size())
+                return 0;
+            return static_cast<uint32_t> (payload[off])
+                 | (static_cast<uint32_t> (payload[off + 1]) << 8)
+                 | (static_cast<uint32_t> (payload[off + 2]) << 16)
+                 | (static_cast<uint32_t> (payload[off + 3]) << 24);
+        };
+
+        auto readF32At = [&] (size_t off) -> float
+        {
+            const uint32_t u = readU32At (off);
+            float f = 0.0f;
+            std::memcpy (&f, &u, sizeof (float));
+            return f;
+        };
+
+        constexpr size_t kPointBytes = 24;
+        size_t pointsOffset = 0;
+        uint32_t pointCount = 0;
+        float minVal = 0.0f;
+        float maxVal = 1.0f;
+        bool foundLayout = false;
+
+        // Layout A: 20-byte header [u32 version, u32 flags, f32 minVal, f32 maxVal, u32 count] + count * 24 bytes
+        if (payload.size() >= 20)
+        {
+            const uint32_t cnt20 = readU32At (16);
+            const float mn = readF32At (8);
+            const float mx = readF32At (12);
+            const size_t needed = 20u + static_cast<size_t> (cnt20) * kPointBytes;
+            if (cnt20 <= maxAutoPoints && needed <= payload.size() && (payload.size() - needed) <= 64u)
+            {
+                const bool exactMatch = (payload.size() == needed);
+                const bool saneRange = std::isfinite (mn) && std::isfinite (mx)
+                                       && mn >= -1000.0f && mn <= 1000.0f
+                                       && mx >= -1000.0f && mx <= 1000.0f
+                                       && (mn != 0.0f || mx != 0.0f);
+                if (exactMatch || saneRange)
+                {
+                    pointsOffset = 20;
+                    pointCount = cnt20;
+                    if (saneRange)
+                    {
+                        minVal = mn;
+                        maxVal = mx;
+                    }
+                    foundLayout = true;
+                }
+            }
+        }
+
+        // Layout B: 24-byte FL 12+ header (pointCount at offset 20) + count * 24 bytes + optional trailer
+        if (! foundLayout && payload.size() >= 24)
+        {
+            const uint32_t cnt24 = readU32At (20);
+            const size_t needed = 24u + static_cast<size_t> (cnt24) * kPointBytes;
+            if (cnt24 > 0 && cnt24 <= maxAutoPoints && needed <= payload.size() && (payload.size() - needed) <= 128u)
+            {
+                pointsOffset = 24;
+                pointCount = cnt24;
+                if (payload.size() >= needed + 24)
+                {
+                    const float trMin = readF32At (needed + 16);
+                    const float trMax = readF32At (needed + 20);
+                    if (std::isfinite (trMin) && std::isfinite (trMax)
+                        && trMin >= 0.0f && trMin <= 1.0f && trMax >= 0.0f && trMax <= 1.0f
+                        && (trMin != 0.0f || trMax != 0.0f))
+                    {
+                        minVal = trMin;
+                        maxVal = trMax;
+                    }
+                }
+                foundLayout = true;
+            }
+        }
+
+        // Layout C: 16-byte header (pointCount at offset 12) + count * 24 bytes + optional trailer
+        if (! foundLayout && payload.size() >= 16)
+        {
+            const uint32_t cnt16 = readU32At (12);
+            const size_t needed = 16u + static_cast<size_t> (cnt16) * kPointBytes;
+            if (cnt16 > 0 && cnt16 <= maxAutoPoints && needed <= payload.size() && (payload.size() - needed) <= 128u)
+            {
+                pointsOffset = 16;
+                pointCount = cnt16;
+                if (payload.size() >= needed + 8)
+                {
+                    const float trMin = readF32At (needed);
+                    const float trMax = readF32At (needed + 4);
+                    if (std::isfinite (trMin) && std::isfinite (trMax)
+                        && trMin >= 0.0f && trMin <= 1.0f && trMax >= 0.0f && trMax <= 1.0f
+                        && (trMin != 0.0f || trMax != 0.0f))
+                    {
+                        minVal = trMin;
+                        maxVal = trMax;
+                    }
+                }
+                foundLayout = true;
+            }
+        }
+
+        if (! foundLayout)
+            return;
+
+        FlpAutomationClip clip;
+        clip.channelIndex = channelIndex;
+        clip.minVal = minVal;
+        clip.maxVal = maxVal;
+        clip.points.reserve (static_cast<size_t> (pointCount));
+
+        ByteReader r (payload.subspan (pointsOffset));
+        double accumBeats = 0.0;
+        for (uint32_t i = 0; i < pointCount; ++i)
+        {
+            if (r.remaining() < kPointBytes)
+                break;
+
+            double deltaBeats = 0.0;
+            double value = 0.0;
+            float tension = 0.0f;
+            uint32_t rawMode = 0;
+
+            (void) r.readF64 (deltaBeats);
+            (void) r.readF64 (value);
+            (void) r.readF32 (tension);
+            (void) r.readU32 (rawMode);
+
+            if (! std::isfinite (deltaBeats) || deltaBeats < 0.0)
+                deltaBeats = 0.0;
+            if (deltaBeats > 100000.0)
+                deltaBeats = 100000.0;
+            accumBeats = std::min (accumBeats + deltaBeats, 1000000.0);
+
+            if (! std::isfinite (value))
+                value = 0.0;
+            value = std::clamp (value, 0.0, 1.0);
+
+            if (! std::isfinite (tension))
+                tension = 0.0f;
+            tension = std::clamp (tension, -1.0f, 1.0f);
+
+            FlpAutoPoint pt;
+            pt.timeBeats = accumBeats;
+            pt.value = value;
+            pt.tension = tension;
+            pt.mode = static_cast<uint8_t> (rawMode & 0x07u);
+            clip.points.push_back (pt);
+        }
+
+        // Ensure channel is typed as automation when unset
+        if (auto* ch = getOrCreateChannel (proj, channelIndex))
+            if (ch->type == ChannelType::sampler && ch->samplePath.isEmpty() && ch->pluginDll.isEmpty())
+                ch->type = ChannelType::automation;
+
+        for (auto& existing : proj.automationClips)
+        {
+            if (existing.channelIndex == channelIndex)
+            {
+                existing = std::move (clip);
+                return;
+            }
+        }
+
+        if (proj.automationClips.size() < maxAutoClips)
+            proj.automationClips.push_back (std::move (clip));
+    }
+
+    void parseSingleAutomationLink (FlpProject& proj, std::span<const uint8_t> rec)
+    {
+        if (rec.size() < 8 || proj.automationLinks.size() >= maxAutoLinks)
+            return;
+
+        ByteReader r (rec);
+        uint16_t flags = 0;
+        uint16_t rawChan = 0;
+        uint16_t paramId = 0;
+        uint16_t targetId = 0;
+
+        (void) r.readU16 (flags);
+        (void) r.readU16 (rawChan);
+        (void) r.readU16 (paramId);
+        (void) r.readU16 (targetId);
+
+        if (rawChan == 0xFFFFu)
+            return; // External MIDI link, not an internal automation clip
+
+        const int autoCh = static_cast<int> (rawChan & 0x7FFFu);
+        if (autoCh < 0 || static_cast<size_t> (autoCh) >= maxChannels)
+            return;
+
+        FlpAutomationLink link;
+        link.autoChannelIndex = autoCh;
+        link.paramId = paramId;
+
+        if ((targetId == 0x8000u || targetId == 0x0000u) && paramId == 5u)
+        {
+            link.isTempo = true;
+        }
+        else if ((targetId >= 0x4000u && targetId < 0x6000u) || (targetId >= 0x0040u && targetId < 0x2000u))
+        {
+            const uint16_t base = (targetId >= 0x4000u) ? 0x4000u : 0x0040u;
+            const int insIdx = static_cast<int> ((targetId - base) >> 6);
+            const int subSlot = static_cast<int> ((targetId - base) & 0x3Fu);
+
+            if (insIdx < 0 || static_cast<size_t> (insIdx) >= maxMixerInserts)
+                return;
+
+            link.targetMixerInsert = insIdx;
+
+            if (paramId == 0x00C0u || paramId == 0xC000u || (subSlot == 0x3Fu && paramId == 0u))
+                link.isVolume = true;
+            else if (paramId == 0x00C1u || paramId == 0xC001u || (subSlot == 0x3Fu && paramId == 1u))
+                link.isPan = true;
+            else if (subSlot < 16)
+                link.targetFxSlot = subSlot;
+            else
+                return;
+        }
+        else if ((targetId >= 0x2000u && targetId < 0x4000u) || targetId < 0x0040u)
+        {
+            const int chIdx = (targetId >= 0x2000u)
+                                ? static_cast<int> (targetId - 0x2000u)
+                                : static_cast<int> (targetId);
+            if (chIdx < 0 || static_cast<size_t> (chIdx) >= maxChannels)
+                return;
+
+            link.targetChannel = chIdx;
+            if (paramId == 0u)
+                link.isVolume = true;
+            else if (paramId == 1u)
+                link.isPan = true;
+        }
+        else
+        {
+            return;
+        }
+
+        proj.automationLinks.push_back (link);
+    }
+
+    void parseAutomationLink (FlpProject& proj, std::span<const uint8_t> payload)
+    {
+        if (payload.size() < 8)
+            return;
+
+        if (payload.size() >= 40 && (payload.size() % 20u) == 0)
+        {
+            for (size_t off = 0; off + 20u <= payload.size(); off += 20u)
+                parseSingleAutomationLink (proj, payload.subspan (off, 20u));
+        }
+        else
+        {
+            parseSingleAutomationLink (proj, payload);
+        }
+    }
+
+    //==========================================================================
+    // FL Automation Clip curve evaluation & adaptive resampling
+
+    double evaluateClipAtBeat (const FlpAutomationClip& clip, double beat) noexcept
+    {
+        if (clip.points.empty())
+            return 0.0;
+
+        if (beat <= clip.points.front().timeBeats)
+            return clip.points.front().value;
+
+        if (beat >= clip.points.back().timeBeats)
+            return clip.points.back().value;
+
+        for (size_t i = 0; i + 1 < clip.points.size(); ++i)
+        {
+            const auto& p0 = clip.points[i];
+            const auto& p1 = clip.points[i + 1];
+            if (beat <= p1.timeBeats)
+            {
+                const double dt = p1.timeBeats - p0.timeBeats;
+                if (dt <= 1.0e-9)
+                    return p1.value;
+
+                const double u = std::clamp ((beat - p0.timeBeats) / dt, 0.0, 1.0);
+                return evaluateAutomationCurve (u, p0.value, p1.value, p0.tension, p0.mode);
+            }
+        }
+
+        return clip.points.back().value;
+    }
+
+    template <typename ValueMapper>
+    void sampleAutomationSegment (std::vector<AutomationPoint>& dst,
+                                  const Metronome::TempoMap& tempoMap,
+                                  double sessionStartBeat,
+                                  double clipOffsetBeats,
+                                  double segStartBeat,
+                                  double segEndBeat,
+                                  double clipA,
+                                  double clipB,
+                                  double y0,
+                                  double y1,
+                                  float tension,
+                                  uint8_t mode,
+                                  float minVal,
+                                  float maxVal,
+                                  const ValueMapper& mapValue,
+                                  float valueSpan)
+    {
+        constexpr size_t kMaxEnvelopePoints = 65536u;
+        if (dst.size() >= kMaxEnvelopePoints || clipB < clipA)
+            return;
+
+        auto beatToFrame = [&] (double clipBeat) -> torq::int64
+        {
+            const double sb = sessionStartBeat + (clipBeat - clipOffsetBeats);
+            return std::max<torq::int64> (0, tempoMap.frameAtBeatPosition (std::max (0.0, sb)));
+        };
+
+        auto evalMapped = [&] (double u) -> float
+        {
+            const double rawY = evaluateAutomationCurve (u, y0, y1, tension, mode);
+            const double ranged = static_cast<double> (minVal) + rawY * (static_cast<double> (maxVal) - static_cast<double> (minVal));
+            return mapValue (ranged);
+        };
+
+        const double dt = segEndBeat - segStartBeat;
+        const double uStart = (dt > 1.0e-9) ? std::clamp ((clipA - segStartBeat) / dt, 0.0, 1.0) : 0.0;
+        const double uEnd = (dt > 1.0e-9) ? std::clamp ((clipB - segStartBeat) / dt, 0.0, 1.0) : 1.0;
+
+        const torq::int64 fStart = beatToFrame (clipA);
+        const torq::int64 fEnd = beatToFrame (clipB);
+
+        auto pushPoint = [&] (torq::int64 frame, float val)
+        {
+            if (dst.size() >= kMaxEnvelopePoints)
+                return;
+            if (! dst.empty() && dst.back().frame == frame && std::abs (dst.back().value - val) < 1.0e-5f)
+                return;
+            dst.push_back ({ frame, val });
+        };
+
+        if (dt <= 1.0e-9 || fEnd <= fStart)
+        {
+            pushPoint (fStart, evalMapped (uEnd));
+            return;
+        }
+
+        const auto curveMode = static_cast<AutoCurveMode> (mode & 0x07u);
+
+        // Hold mode: flat step, jump at end of segment (if segment end wasn't clipped early)
+        if (curveMode == AutoCurveMode::hold)
+        {
+            const float vHold = evalMapped (0.0);
+            pushPoint (fStart, vHold);
+            if (uEnd >= 1.0 - 1.0e-9)
+            {
+                if (fEnd > fStart + 1)
+                    pushPoint (fEnd - 1, vHold);
+                pushPoint (fEnd, evalMapped (1.0));
+            }
+            else
+            {
+                pushPoint (fEnd, vHold);
+            }
+            return;
+        }
+
+        // Pure linear or flat segment: keep sparse (endpoints only)
+        const bool isLinearMode = (curveMode == AutoCurveMode::singleCurve || curveMode == AutoCurveMode::doubleCurve)
+                                  && std::abs (tension) < 1.0e-4f;
+        const bool isFlat = std::abs (y1 - y0) < 1.0e-6;
+        if (isLinearMode || isFlat)
+        {
+            pushPoint (fStart, evalMapped (uStart));
+            pushPoint (fEnd, evalMapped (uEnd));
+            return;
+        }
+
+        // Adaptive recursive subdivision for curved / oscillatory modes (< 0.4% error)
+        const float tol = std::max (1.0e-5f, 0.004f * std::max (1.0e-4f, valueSpan));
+
+        std::function<void (double, double, torq::int64, torq::int64, float, float, int)> subdivide =
+            [&] (double uA, double uB, torq::int64 fA, torq::int64 fB, float vA, float vB, int depth)
+        {
+            if (dst.size() >= kMaxEnvelopePoints)
+                return;
+
+            if (depth >= 8 || (fB - fA) <= automationStepFrames * 2)
+            {
+                pushPoint (fB, vB);
+                return;
+            }
+
+            const double uM = 0.5 * (uA + uB);
+            const double uQ1 = 0.25 * (3.0 * uA + uB);
+            const double uQ3 = 0.25 * (uA + 3.0 * uB);
+            const float vM = evalMapped (uM);
+            const float vQ1 = evalMapped (uQ1);
+            const float vQ3 = evalMapped (uQ3);
+
+            const float errM = std::abs (vM - 0.5f * (vA + vB));
+            const float errQ1 = std::abs (vQ1 - (0.75f * vA + 0.25f * vB));
+            const float errQ3 = std::abs (vQ3 - (0.25f * vA + 0.75f * vB));
+
+            if (std::max ({ errM, errQ1, errQ3 }) > tol)
+            {
+                const double bM = segStartBeat + uM * dt;
+                const torq::int64 fM = beatToFrame (bM);
+                subdivide (uA, uM, fA, fM, vA, vM, depth + 1);
+                subdivide (uM, uB, fM, fB, vM, vB, depth + 1);
+            }
+            else
+            {
+                pushPoint (fB, vB);
+            }
+        };
+
+        // Oscillatory modes seed initial uniform knots so high-frequency cycles do not alias
+        int initialSteps = 1;
+        if (curveMode == AutoCurveMode::stairs || curveMode == AutoCurveMode::smoothStairs
+            || curveMode == AutoCurveMode::pulse || curveMode == AutoCurveMode::wave)
+        {
+            const double cycles = std::pow (2.0, (1.0 - static_cast<double> (tension)) * 2.5);
+            initialSteps = std::clamp (static_cast<int> (std::ceil (cycles * 8.0 * (uEnd - uStart))), 8, 64);
+        }
+
+        double prevU = uStart;
+        torq::int64 prevF = fStart;
+        float prevV = evalMapped (uStart);
+        pushPoint (prevF, prevV);
+
+        for (int s = 1; s <= initialSteps; ++s)
+        {
+            const double nextU = uStart + (uEnd - uStart) * (static_cast<double> (s) / static_cast<double> (initialSteps));
+            const double nextB = segStartBeat + nextU * dt;
+            const torq::int64 nextF = (s == initialSteps) ? fEnd : beatToFrame (nextB);
+            const float nextV = evalMapped (nextU);
+            subdivide (prevU, nextU, prevF, nextF, prevV, nextV, 0);
+            prevU = nextU;
+            prevF = nextF;
+            prevV = nextV;
+        }
+    }
+
+    template <typename ValueMapper>
+    void sampleAutomationCurve (std::vector<AutomationPoint>& dst,
+                                const FlpAutomationClip& clip,
+                                const FlpPlaylistItem& placement,
+                                int ppq,
+                                const Metronome::TempoMap& tempoMap,
+                                const ValueMapper& mapValue,
+                                float valueSpan)
+    {
+        if (clip.points.empty())
+            return;
+
+        const double clipOffsetBeats = (placement.startOffsetSec > 0.0f && std::isfinite (placement.startOffsetSec))
+                                         ? static_cast<double> (placement.startOffsetSec)
+                                         : 0.0;
+        const double clipIntrinsicBeats = std::max (0.0, clip.points.back().timeBeats);
+        const double placementBeats = (placement.length > 0)
+                                        ? (static_cast<double> (placement.length) / static_cast<double> (ppq))
+                                        : std::max (1.0, clipIntrinsicBeats - clipOffsetBeats);
+        if (placementBeats <= 0.0)
+            return;
+
+        const double clipEndBeats = clipOffsetBeats + placementBeats;
+        const double sessionStartBeat = static_cast<double> (placement.position) / static_cast<double> (ppq);
+
+        auto beatToFrame = [&] (double clipBeat) -> torq::int64
+        {
+            const double sb = sessionStartBeat + (clipBeat - clipOffsetBeats);
+            return std::max<torq::int64> (0, tempoMap.frameAtBeatPosition (std::max (0.0, sb)));
+        };
+
+        auto mapRawY = [&] (double rawY) -> float
+        {
+            const double ranged = static_cast<double> (clip.minVal)
+                                + rawY * (static_cast<double> (clip.maxVal) - static_cast<double> (clip.minVal));
+            return mapValue (ranged);
+        };
+
+        auto pushUnique = [&] (torq::int64 frame, float val)
+        {
+            if (dst.size() >= 65536u)
+                return;
+            if (! dst.empty() && dst.back().frame == frame && std::abs (dst.back().value - val) < 1.0e-5f)
+                return;
+            dst.push_back ({ frame, val });
+        };
+
+        // Leading flat hold if placement begins before clip's first point
+        if (clipOffsetBeats < clip.points.front().timeBeats)
+        {
+            const float v0 = mapRawY (clip.points.front().value);
+            pushUnique (beatToFrame (clipOffsetBeats), v0);
+            const double leadEnd = std::min (clipEndBeats, clip.points.front().timeBeats);
+            pushUnique (beatToFrame (leadEnd), v0);
+        }
+
+        // Single-point clip
+        if (clip.points.size() == 1)
+        {
+            const float v = mapRawY (clip.points.front().value);
+            pushUnique (beatToFrame (clipOffsetBeats), v);
+            pushUnique (beatToFrame (clipEndBeats), v);
+            return;
+        }
+
+        // Sample each segment intersecting [clipOffsetBeats, clipEndBeats]
+        for (size_t i = 0; i + 1 < clip.points.size(); ++i)
+        {
+            const auto& p0 = clip.points[i];
+            const auto& p1 = clip.points[i + 1];
+
+            if (p1.timeBeats < clipOffsetBeats)
+                continue;
+            if (p0.timeBeats > clipEndBeats)
+                break;
+
+            const double clipA = std::max (p0.timeBeats, clipOffsetBeats);
+            const double clipB = std::min (p1.timeBeats, clipEndBeats);
+
+            sampleAutomationSegment (dst, tempoMap, sessionStartBeat, clipOffsetBeats,
+                                     p0.timeBeats, p1.timeBeats, clipA, clipB,
+                                     p0.value, p1.value, p0.tension, p0.mode,
+                                     clip.minVal, clip.maxVal, mapValue, valueSpan);
+        }
+
+        // Trailing flat hold if placement extends past clip's last point
+        if (clipEndBeats > clip.points.back().timeBeats)
+        {
+            const float vLast = mapRawY (clip.points.back().value);
+            const double trailStart = std::max (clipOffsetBeats, clip.points.back().timeBeats);
+            pushUnique (beatToFrame (trailStart), vLast);
+            pushUnique (beatToFrame (clipEndBeats), vLast);
+        }
+    }
+
+    // Check if adding a send from srcBusId -> dstBusId creates a cycle through any combination of
+    // outputBusId and bus-to-bus sends (works both before and after SessionState::feeds checks sends).
+    bool busSendWouldCycle (const SessionState& state, torq::uint32 srcBusId, torq::uint32 dstBusId)
+    {
+        if (srcBusId == dstBusId)
+            return true;
+
+        if (const auto* dst = state.findTrack (dstBusId))
+            if (state.feeds (*dst, srcBusId))
+                return true;
+
+        std::set<torq::uint32> visited;
+        std::vector<torq::uint32> stack { dstBusId };
+        while (! stack.empty())
+        {
+            const torq::uint32 cur = stack.back();
+            stack.pop_back();
+            if (cur == srcBusId)
+                return true;
+            if (! visited.insert (cur).second)
+                continue;
+
+            const auto* t = state.findTrack (cur);
+            if (t == nullptr)
+                continue;
+
+            if (t->outputBusId != 0)
+                stack.push_back (t->outputBusId);
+            for (const auto& s : t->sends)
+                if (s.busId != 0)
+                    stack.push_back (s.busId);
+        }
+
+        return false;
+    }
+
+    bool addBusSendAcyclic (SessionState& state, torq::uint32 srcBusId, const SessionSend& send)
+    {
+        const auto* dst = state.findTrack (send.busId);
+        if (dst == nullptr || ! dst->takesBusInput())
+            return false;
+
+        if (busSendWouldCycle (state, srcBusId, send.busId))
+            return false;
+
+        if (SessionEdits::setSend (state, srcBusId, send))
+            return true;
+
+        // Direct fallback for bus-to-bus parallel sends when setSend still restricts track->isBus
+        for (auto& t : state.tracks)
+        {
+            if (t.id == srcBusId && t.isBus && ! t.isMaster)
+            {
+                for (auto& existing : t.sends)
+                {
+                    if (existing.busId == send.busId)
+                    {
+                        existing = send;
+                        return true;
+                    }
+                }
+                t.sends.push_back (send);
+                return true;
+            }
+        }
+        return false;
     }
 
     //==========================================================================
@@ -1326,28 +1965,183 @@ namespace
                                  + "\".");
         }
 
-        // First pass on time-signature markers so TempoMap is ready before frame conversions
+        // Index automation clips and their non-muted playlist placements
+        std::map<int, const FlpAutomationClip*> autoClipByChan;
+        for (const auto& ac : project.automationClips)
+            autoClipByChan[ac.channelIndex] = &ac;
+
+        std::map<uint32_t, const FlpPlaylistTrack*> plTrackInfoGlobal;
+        std::map<int, std::vector<const FlpPlaylistItem*>> autoPlacementsByChan;
         if (activeArr != nullptr)
+        {
+            for (const auto& t : activeArr->tracks)
+                plTrackInfoGlobal[t.index] = &t;
+
+            for (const auto& item : activeArr->items)
+            {
+                if (item.isPattern() || item.isMuted())
+                    continue;
+                const auto ptIt = plTrackInfoGlobal.find (item.trackIndex);
+                if (ptIt != plTrackInfoGlobal.end() && ! ptIt->second->enabled)
+                    continue;
+                const int chIdx = item.channelIndex();
+                if (autoClipByChan.count (chIdx) > 0)
+                    autoPlacementsByChan[chIdx].push_back (&item);
+            }
+
+            for (auto& [chIdx, list] : autoPlacementsByChan)
+            {
+                std::stable_sort (list.begin(), list.end(), [] (const FlpPlaylistItem* a, const FlpPlaylistItem* b)
+                {
+                    return a->position < b->position;
+                });
+            }
+        }
+
+        // Index channels by index for fast lookup
+        std::map<int, const FlpChannel*> channelByIdx;
+        for (const auto& ch : project.channels)
+            channelByIdx[ch.index] = &ch;
+
+        // First pass on time-signature markers + bar-quantized Tempo Automation Clips
+        // so TempoMap is ready before frame conversions
+        std::set<int> bakedAutoClipChannels;
         {
             std::map<torq::int64, Metronome::TempoChange> changesByBar;
             const double ticksPerBar = static_cast<double> (ppq) * static_cast<double> (beatsPerBar);
-            for (const auto& m : activeArr->markers)
+
+            if (activeArr != nullptr)
             {
-                if (m.type == 8 && m.numerator >= 1 && m.numerator <= 16)
+                for (const auto& m : activeArr->markers)
                 {
-                    const auto bar = static_cast<torq::int64> (std::llround (static_cast<double> (m.positionTicks) / ticksPerBar));
-                    if (bar >= 1)
+                    if (m.type == 8 && m.numerator >= 1 && m.numerator <= 16)
                     {
-                        Metronome::TempoChange tc;
-                        tc.bar = bar;
-                        tc.tempo = bpm;
-                        tc.beatsPerBar = static_cast<int> (m.numerator);
-                        changesByBar[bar] = tc;
+                        const auto bar = static_cast<torq::int64> (std::llround (static_cast<double> (m.positionTicks) / ticksPerBar));
+                        if (bar >= 1)
+                        {
+                            Metronome::TempoChange tc;
+                            tc.bar = bar;
+                            tc.tempo = bpm;
+                            tc.beatsPerBar = static_cast<int> (m.numerator);
+                            changesByBar[bar] = tc;
+                        }
                     }
                 }
             }
+
+            // Quantize Tempo Automation Clips to whole bar boundaries
+            for (const auto& link : project.automationLinks)
+            {
+                if (! link.isTempo)
+                    continue;
+
+                const auto clipIt = autoClipByChan.find (link.autoChannelIndex);
+                const auto placeIt = autoPlacementsByChan.find (link.autoChannelIndex);
+                if (clipIt == autoClipByChan.end() || clipIt->second->points.empty()
+                    || placeIt == autoPlacementsByChan.end() || placeIt->second.empty())
+                    continue;
+
+                const auto& clip = *clipIt->second;
+                bool bakedAny = false;
+
+                auto mapTempoBpm = [&] (double rawY) -> double
+                {
+                    double targetBpm = 120.0;
+                    if (clip.maxVal > 2.0f || clip.minVal > 2.0f)
+                    {
+                        targetBpm = static_cast<double> (clip.minVal)
+                                  + rawY * (static_cast<double> (clip.maxVal) - static_cast<double> (clip.minVal));
+                    }
+                    else
+                    {
+                        const double ranged = std::clamp (static_cast<double> (clip.minVal)
+                                                          + rawY * (static_cast<double> (clip.maxVal) - static_cast<double> (clip.minVal)),
+                                                          0.0, 1.0);
+                        targetBpm = 10.0 + ranged * 512.0; // FL tempo range: 10..522 BPM
+                    }
+                    return std::clamp (targetBpm, 20.0, 400.0);
+                };
+
+                for (const auto* placement : placeIt->second)
+                {
+                    const double startBeat = static_cast<double> (placement->position) / static_cast<double> (ppq);
+                    const double clipOffsetBeats = (placement->startOffsetSec > 0.0f && std::isfinite (placement->startOffsetSec))
+                                                     ? static_cast<double> (placement->startOffsetSec)
+                                                     : 0.0;
+                    const double clipSpan = std::max (1.0, clip.points.back().timeBeats - clipOffsetBeats);
+                    const double lenBeats = placement->length > 0
+                                              ? (static_cast<double> (placement->length) / static_cast<double> (ppq))
+                                              : clipSpan;
+                    const double endBeat = startBeat + lenBeats;
+
+                    const torq::int64 firstBar = std::max<torq::int64> (0, static_cast<torq::int64> (std::floor (startBeat / static_cast<double> (beatsPerBar))));
+                    const torq::int64 lastBar = std::min<torq::int64> (firstBar + 4096, static_cast<torq::int64> (std::ceil (endBeat / static_cast<double> (beatsPerBar))));
+
+                    for (torq::int64 bar = firstBar; bar <= lastBar; ++bar)
+                    {
+                        const double barBeat = static_cast<double> (bar) * static_cast<double> (beatsPerBar);
+                        if (barBeat + 1.0e-6 < startBeat || barBeat > endBeat + 1.0e-6)
+                            continue;
+
+                        const double clipBeat = clipOffsetBeats + (barBeat - startBeat);
+                        const double rawY = evaluateClipAtBeat (clip, clipBeat);
+                        const double barBpm = mapTempoBpm (rawY);
+
+                        if (bar == 0)
+                        {
+                            state.tempo = barBpm;
+                            report.tempo = barBpm;
+                            bpm = barBpm;
+                        }
+                        else
+                        {
+                            auto it = changesByBar.find (bar);
+                            if (it != changesByBar.end())
+                            {
+                                it->second.tempo = barBpm;
+                            }
+                            else
+                            {
+                                Metronome::TempoChange tc;
+                                tc.bar = bar;
+                                tc.tempo = barBpm;
+                                tc.beatsPerBar = beatsPerBar;
+                                changesByBar[bar] = tc;
+                            }
+                        }
+                        bakedAny = true;
+                    }
+                }
+
+                if (bakedAny)
+                {
+                    bakedAutoClipChannels.insert (link.autoChannelIndex);
+                    ++report.automationClipsBaked;
+                    const auto chIt = channelByIdx.find (link.autoChannelIndex);
+                    const torq::String clipName = (chIt != channelByIdx.end())
+                                                    ? displayNameForChannel (*chIt->second)
+                                                    : ("Automation " + torq::String (link.autoChannelIndex + 1));
+                    report.warnings.add ("Tempo automation clip \"" + clipName
+                                         + "\" was quantized to whole bar boundaries (sub-bar tempo ramps are not yet supported).");
+                }
+            }
+
+            // Propagate current beatsPerBar & drop redundant identical consecutive tempo changes
+            int runningBpb = beatsPerBar;
+            double runningTempo = state.tempo;
             for (auto& [bar, tc] : changesByBar)
-                state.tempoChanges.push_back (tc);
+            {
+                const bool sigChanged = (tc.beatsPerBar != runningBpb);
+                const bool tempoChanged = (std::abs (tc.tempo - runningTempo) > 0.01);
+                if (sigChanged || tempoChanged)
+                {
+                    if (! sigChanged)
+                        tc.beatsPerBar = runningBpb;
+                    runningBpb = tc.beatsPerBar;
+                    runningTempo = tc.tempo;
+                    state.tempoChanges.push_back (tc);
+                }
+            }
         }
 
         const auto tempoMap = state.tempoMap();
@@ -1385,6 +2179,7 @@ namespace
 
         // Build sample resolver and audio file cache
         SampleResolver resolver (extractedZipDir, sourceDir, project.dataPath, options.extraSampleFolder, allowHostFlScan);
+        auto resolveSampleFn = [&resolver] (const torq::String& p) -> torq::File { return resolver.resolve (p); };
         std::map<int, torq::File> resolvedChannelFiles;
         std::map<torq::String, AudioDocument::Snapshot> audioCache;
 
@@ -1440,24 +2235,16 @@ namespace
         std::map<int, torq::uint32> channelToTrackId;
         // Track mixer insert assignment: Torqwave trackId -> FL mixer insert index (0..125)
         std::map<torq::uint32, int> trackToMixerInsert;
-
-        // Index channels by index for fast lookup
-        std::map<int, const FlpChannel*> channelByIdx;
-        for (const auto& ch : project.channels)
-            channelByIdx[ch.index] = &ch;
+        // Next available TrackEffects slot id per track
+        std::map<torq::uint32, torq::uint32> trackNextSlotId;
+        // First sidechain-capable TrackEffects slot id per track/bus
+        std::map<torq::uint32, torq::uint32> trackFirstSidechainSlotId;
 
         // 1) Create Instrument Tracks for Sampler and Generator channels
         for (const auto& ch : project.channels)
         {
-            if (ch.type == ChannelType::audioClip)
+            if (ch.type == ChannelType::audioClip || ch.type == ChannelType::automation)
                 continue;
-
-            if (ch.type == ChannelType::automation)
-            {
-                report.warnings.add ("Automation clip channel \"" + displayNameForChannel (ch)
-                                     + "\" is not baked in Phase 1 (scheduled for Phase 2).");
-                continue;
-            }
 
             auto& track = state.addInstrumentTrack();
             track.name = displayNameForChannel (ch);
@@ -1467,6 +2254,7 @@ namespace
 
             channelToTrackId[ch.index] = track.id;
             trackToMixerInsert[track.id] = std::clamp (ch.mixerInsert, 0, static_cast<int> (maxMixerInserts) - 1);
+            trackNextSlotId[track.id] = 1u;
             ++report.instrumentTracks;
 
             if (isSamplerChannel (ch))
@@ -1477,20 +2265,62 @@ namespace
                 const bool oneShot = channelsWithZeroLengthNotes.count (ch.index) > 0;
 
                 out.loaded.effects[track.id] = buildSamplerEffectsXml (ch, sampleFile, totalFrames, oneShot);
+                trackNextSlotId[track.id] = 2u;
             }
             else
             {
-                // Unmapped FL native synth or third-party generator (approved decision: leave track empty, MIDI intact)
-                const torq::String pluginLabel = ch.pluginDll.isNotEmpty()
-                                                   ? ch.pluginDll
-                                                   : (ch.type == ChannelType::layer ? torq::String ("Layer")
-                                                      : ch.type == ChannelType::ts404 ? torq::String ("TS404")
-                                                      : torq::String ("Generator"));
-                report.unmappedPlugins.add (track.name + " (" + pluginLabel + ")");
+                // Try third-party wrapper / plugin slot mapping (VST3/CLAP/AU); unmapped FL native synths stay empty
+                const auto wrapperInfo = FlpEffectMap::decodeFruityWrapper (ch.pluginState);
+                const bool isWrapperGen = wrapperInfo.isWrapper || ch.pluginDll.containsIgnoreCase ("wrapper");
+
+                auto mapped = FlpEffectMap::mapSlot (ch.pluginDll, track.name, ch.pluginState, false, 1u,
+                                                     options.knownPlugins, resolveSampleFn);
+                if (mapped.mapped && mapped.pluginXml != nullptr)
+                {
+                    auto effectsXml = std::make_shared<torq::XmlElement> ("EFFECTS");
+                    effectsXml->addChildElement (mapped.pluginXml.release());
+                    out.loaded.effects[track.id] = std::move (effectsXml);
+                    trackNextSlotId[track.id] = 2u;
+
+                    if (mapped.takesSidechain)
+                        trackFirstSidechainSlotId[track.id] = mapped.slotId > 0 ? mapped.slotId : 1u;
+
+                    if (isWrapperGen)
+                        ++report.wrappersMapped;
+                    else
+                        ++report.fxMapped;
+
+                    if (mapped.note.isNotEmpty())
+                        report.warnings.add (track.name + ": " + mapped.note);
+                }
+                else if (mapped.isVst2Skipped)
+                {
+                    ++report.vst2Skipped;
+                    const torq::String label = mapped.displayName.isNotEmpty()
+                                                 ? mapped.displayName
+                                                 : (ch.pluginDll.isNotEmpty() ? ch.pluginDll : torq::String ("VST2"));
+                    report.unmappedPlugins.add (track.name + " (" + label + " - VST2 skipped)");
+                    if (mapped.note.isNotEmpty())
+                        report.warnings.add (track.name + ": " + mapped.note);
+                }
+                else
+                {
+                    // Unmapped FL native synth or missing third-party generator (leave track empty, MIDI intact)
+                    const torq::String pluginLabel = mapped.displayName.isNotEmpty()
+                                                       ? mapped.displayName
+                                                       : (ch.pluginDll.isNotEmpty()
+                                                            ? ch.pluginDll
+                                                            : (ch.type == ChannelType::layer ? torq::String ("Layer")
+                                                               : ch.type == ChannelType::ts404 ? torq::String ("TS404")
+                                                               : torq::String ("Generator")));
+                    report.unmappedPlugins.add (track.name + " (" + pluginLabel + ")");
+                    if (isWrapperGen && mapped.note.isNotEmpty())
+                        report.warnings.add (track.name + ": " + mapped.note);
+                }
             }
         }
 
-        // 2) Build SessionPatterns
+        // 2) Build SessionPatterns (including Pattern Edit Events -> ControllerLane)
         // Map FL 1-based patternId -> { sessionPatternId, patternLengthFrames }
         struct BuiltPatternInfo
         {
@@ -1508,7 +2338,7 @@ namespace
 
         for (const auto& flPat : project.patterns)
         {
-            if (flPat.notes.empty())
+            if (flPat.notes.empty() && flPat.editEvents.empty())
                 continue;
 
             uint32_t maxEndTick = 0;
@@ -1519,9 +2349,15 @@ namespace
                 if (endTick > maxEndTick)
                     maxEndTick = static_cast<uint32_t> (std::min<uint64_t> (endTick, std::numeric_limits<uint32_t>::max()));
             }
+            for (const auto& ev : flPat.editEvents)
+            {
+                const uint64_t endTick = static_cast<uint64_t> (ev.position) + static_cast<uint64_t> (stepTicks);
+                if (endTick > maxEndTick)
+                    maxEndTick = static_cast<uint32_t> (std::min<uint64_t> (endTick, std::numeric_limits<uint32_t>::max()));
+            }
 
             const int computedBars = std::clamp (static_cast<int> (std::ceil (static_cast<double> (std::max<uint32_t> (1u, maxEndTick)) / ticksPerBar)),
-                                                 1, 256);
+                                                 1, SessionPattern::maxBars);
 
             auto& pat = state.addPattern (flPat.name.isNotEmpty() ? flPat.name : ("Pattern " + torq::String (flPat.id)));
             pat.bars = computedBars;
@@ -1542,6 +2378,7 @@ namespace
                     extraTrack.musical = true;
                     channelToTrackId[chIdx] = extraTrack.id;
                     trackToMixerInsert[extraTrack.id] = 0;
+                    trackNextSlotId[extraTrack.id] = 1u;
                     ++report.instrumentTracks;
                     trackIt = channelToTrackId.find (chIdx);
                 }
@@ -1563,13 +2400,100 @@ namespace
                 pCh.notes.push_back (cn);
             }
 
-            // Sort notes inside each channel by start frame then pitch
+            // Convert Pattern Edit Events (MIDI CC 0..127 and Pitch Bend) into PatternChannel::lanes
+            for (const auto& ev : flPat.editEvents)
+            {
+                const uint16_t low16 = static_cast<uint16_t> (ev.targetId & 0xFFFFu);
+                const uint16_t high16 = static_cast<uint16_t> ((ev.targetId >> 16) & 0xFFFFu);
+
+                int controller = -1;
+                float normVal = 0.0f;
+
+                if (low16 >= 0x1000u && low16 <= 0x107Fu)
+                {
+                    controller = static_cast<int> (low16 - 0x1000u);
+                    if (ev.value <= 0)
+                        normVal = 0.0f;
+                    else if (ev.value <= 127)
+                        normVal = static_cast<float> (ev.value) / 127.0f;
+                    else if (ev.value == 128)
+                        normVal = 1.0f;
+                    else if (ev.value <= 16383)
+                        normVal = static_cast<float> (ev.value) / 16383.0f;
+                    else
+                        normVal = std::clamp (static_cast<float> (ev.value) / 65536.0f, 0.0f, 1.0f);
+                }
+                else if (low16 >= 0x8000u && low16 <= 0x807Fu)
+                {
+                    controller = static_cast<int> (low16 - 0x8000u);
+                    if (ev.value <= 0)
+                        normVal = 0.0f;
+                    else if (ev.value <= 127)
+                        normVal = static_cast<float> (ev.value) / 127.0f;
+                    else if (ev.value == 128)
+                        normVal = 1.0f;
+                    else
+                        normVal = std::clamp (static_cast<float> (ev.value) / 65536.0f, 0.0f, 1.0f);
+                }
+                else if (low16 == 0x1080u)
+                {
+                    controller = ControllerLane::pitchBend;
+                    if (ev.value < 0)
+                        normVal = std::clamp (0.5f + static_cast<float> (ev.value) / 16384.0f, 0.0f, 1.0f);
+                    else
+                        normVal = std::clamp (static_cast<float> (ev.value) / 16383.0f, 0.0f, 1.0f);
+                }
+                else if (low16 == 0x0002u)
+                {
+                    controller = ControllerLane::pitchBend;
+                    normVal = std::clamp (0.5f + static_cast<float> (ev.value) / 2400.0f, 0.0f, 1.0f);
+                }
+                else
+                {
+                    continue;
+                }
+
+                const int chIdx = static_cast<int> (high16 & 0x0FFFu);
+                const auto trackIt = channelToTrackId.find (chIdx);
+                if (trackIt == channelToTrackId.end())
+                    continue;
+
+                auto& pCh = pat.getOrAddChannel (trackIt->second);
+                ControllerLane* lane = nullptr;
+                for (auto& existing : pCh.lanes)
+                {
+                    if (existing.controller == controller)
+                    {
+                        lane = &existing;
+                        break;
+                    }
+                }
+                if (lane == nullptr)
+                {
+                    ControllerLane newLane;
+                    newLane.controller = controller;
+                    pCh.lanes.push_back (std::move (newLane));
+                    lane = &pCh.lanes.back();
+                }
+
+                lane->envelope.points.push_back ({ ticksToFrame (ev.position), normVal });
+            }
+
+            // Sort notes and edit-event lanes inside each channel
             for (auto& pCh : pat.channels)
             {
                 std::stable_sort (pCh.notes.begin(), pCh.notes.end(), [] (const ClipNote& a, const ClipNote& b)
                 {
                     return a.start != b.start ? a.start < b.start : a.pitch < b.pitch;
                 });
+
+                for (auto& lane : pCh.lanes)
+                {
+                    std::stable_sort (lane.envelope.points.begin(), lane.envelope.points.end(),
+                                      [] (const AutomationPoint& a, const AutomationPoint& b) { return a.frame < b.frame; });
+                    if (! lane.envelope.isEmpty())
+                        ++report.editEventLanes;
+                }
             }
 
             const torq::int64 patLenFrames = std::max<torq::int64> (
@@ -1787,20 +2711,21 @@ namespace
             }
         }
 
-        // 4) Basic Mixer Routing (1:1 collapse vs shared Bus creation + Master Insert 0)
+        // 4) Mixer Routing (1:1 collapse vs shared Bus creation, bus-to-bus parallel sends, Master Insert 0)
         std::map<int, std::vector<torq::uint32>> tracksTargetingInsert;
         for (const auto& [tid, insIdx] : trackToMixerInsert)
             if (insIdx >= 1)
                 tracksTargetingInsert[insIdx].push_back (tid);
 
-        // Count incoming inter-insert routes (so return / submix buses are created even if 0 direct channels target them)
+        // Count incoming inter-insert AUDIO routes (sendLevel > 0) so return/submix buses are created
+        // even if 0 direct channels target them; 0%-level sidechain routes do not force 1:1 tracks into buses.
         std::map<int, int> incomingInsertRoutes;
         for (const auto& [insIdx, ins] : mixerByIdx)
         {
             if (insIdx <= 0)
                 continue;
             for (const auto& rt : ins->routes)
-                if (rt.targetInsert >= 1 && rt.targetInsert != insIdx)
+                if (rt.targetInsert >= 1 && rt.targetInsert != insIdx && rt.sendLevel > 0)
                     ++incomingInsertRoutes[rt.targetInsert];
         }
 
@@ -1815,6 +2740,9 @@ namespace
         for (const auto& [dstIdx, count] : incomingInsertRoutes)
             if (count > 0)
                 busInsertIndices.insert (dstIdx);
+
+        // Map every active FL mixer insert (0=Master, 1:1 collapsed tracks, shared Buses) -> Torqwave trackId
+        std::map<int, torq::uint32> insertToTargetTrackId;
 
         // Create Bus tracks
         for (int insIdx : busInsertIndices)
@@ -1839,6 +2767,8 @@ namespace
             }
 
             insertToBusId[insIdx] = bus.id;
+            insertToTargetTrackId[insIdx] = bus.id;
+            trackNextSlotId[bus.id] = 1u;
             ++report.busesCreated;
         }
 
@@ -1860,24 +2790,43 @@ namespace
             }
         };
 
-        // Helper to determine primary output and parallel sends for a mixer insert
-        auto getRoutesForInsert = [&] (int insIdx) -> std::pair<bool, std::vector<FlpMixerRoute>>
+        struct InsertRoutes
         {
+            bool routesToMaster = true;
+            std::vector<FlpMixerRoute> audioRoutes;     // sendLevel > 0
+            std::vector<FlpMixerRoute> sidechainRoutes; // sendLevel == 0
+        };
+
+        auto getRoutesForInsert = [&] (int insIdx) -> InsertRoutes
+        {
+            InsertRoutes res;
             const auto it = mixerByIdx.find (insIdx);
             if (it == mixerByIdx.end() || ! it->second->hasExplicitRoutes)
-                return { true, {} }; // Default: routes to Master (0) only
+                return res; // Default: routes to Master (0) only
 
-            bool routesToMaster = false;
-            std::vector<FlpMixerRoute> nonMasterRoutes;
+            res.routesToMaster = false;
             for (const auto& rt : it->second->routes)
             {
                 if (rt.targetInsert == 0)
-                    routesToMaster = true;
+                {
+                    if (rt.sendLevel > 0)
+                        res.routesToMaster = true;
+                }
                 else if (rt.targetInsert >= 1 && rt.targetInsert != insIdx)
-                    nonMasterRoutes.push_back (rt);
+                {
+                    if (rt.sendLevel > 0)
+                        res.audioRoutes.push_back (rt);
+                    else
+                        res.sidechainRoutes.push_back (rt);
+                }
             }
-            return { routesToMaster, nonMasterRoutes };
+            // If only 0%-level sidechain routes were written without explicit master routing, keep Master active
+            if (! res.routesToMaster && res.audioRoutes.empty() && ! res.sidechainRoutes.empty())
+                res.routesToMaster = true;
+            return res;
         };
+
+        std::vector<std::pair<int, int>> pendingSidechains; // { srcInsert, dstInsert }
 
         // Wire source tracks to their insert (either 1:1 collapse or Bus output)
         for (const auto& [insIdx, tids] : tracksTargetingInsert)
@@ -1892,20 +2841,24 @@ namespace
             {
                 // 1:1 collapse onto the single source track
                 const torq::uint32 tid = tids.front();
+                insertToTargetTrackId[insIdx] = tid;
                 if (const auto insIt = mixerByIdx.find (insIdx); insIt != mixerByIdx.end())
                     applyInsertPropsToTrack (tid, *insIt->second);
 
-                const auto [routesToMaster, nonMasterRoutes] = getRoutesForInsert (insIdx);
-                if (! routesToMaster && ! nonMasterRoutes.empty())
+                const auto routes = getRoutesForInsert (insIdx);
+                for (const auto& sc : routes.sidechainRoutes)
+                    pendingSidechains.emplace_back (insIdx, sc.targetInsert);
+
+                if (! routes.routesToMaster && ! routes.audioRoutes.empty())
                 {
-                    // Primary output to the first destination bus, remaining as sends
-                    const auto firstDst = nonMasterRoutes.front().targetInsert;
+                    // Primary output to the first destination bus, remaining as parallel sends
+                    const auto firstDst = routes.audioRoutes.front().targetInsert;
                     if (const auto dstBusIt = insertToBusId.find (firstDst); dstBusIt != insertToBusId.end())
                         SessionEdits::setTrackOutput (state, tid, dstBusIt->second);
 
-                    for (size_t i = 1; i < nonMasterRoutes.size(); ++i)
+                    for (size_t i = 1; i < routes.audioRoutes.size(); ++i)
                     {
-                        const auto& rt = nonMasterRoutes[i];
+                        const auto& rt = routes.audioRoutes[i];
                         if (const auto dstBusIt = insertToBusId.find (rt.targetInsert); dstBusIt != insertToBusId.end())
                         {
                             SessionSend send;
@@ -1918,7 +2871,7 @@ namespace
                 else
                 {
                     // Routes to Master + parallel sends to return buses
-                    for (const auto& rt : nonMasterRoutes)
+                    for (const auto& rt : routes.audioRoutes)
                     {
                         if (const auto dstBusIt = insertToBusId.find (rt.targetInsert); dstBusIt != insertToBusId.end())
                         {
@@ -1932,27 +2885,59 @@ namespace
             }
         }
 
-        // Wire bus-to-bus routing (primary output supported in Phase 1; parallel bus sends noted honestly)
+        // Wire bus-to-bus routing (primary output + acyclic parallel bus-to-bus sends)
         for (const auto& [insIdx, busId] : insertToBusId)
         {
-            const auto [routesToMaster, nonMasterRoutes] = getRoutesForInsert (insIdx);
-            if (! routesToMaster && ! nonMasterRoutes.empty())
+            const auto routes = getRoutesForInsert (insIdx);
+            for (const auto& sc : routes.sidechainRoutes)
+                pendingSidechains.emplace_back (insIdx, sc.targetInsert);
+
+            if (! routes.routesToMaster && ! routes.audioRoutes.empty())
             {
-                const auto firstDst = nonMasterRoutes.front().targetInsert;
+                const auto firstDst = routes.audioRoutes.front().targetInsert;
                 if (const auto dstBusIt = insertToBusId.find (firstDst); dstBusIt != insertToBusId.end())
                     SessionEdits::setTrackOutput (state, busId, dstBusIt->second);
 
-                if (nonMasterRoutes.size() > 1)
-                    report.warnings.add ("Bus Insert " + torq::String (insIdx) + " has parallel bus-to-bus sends (scheduled for Phase 2).");
+                for (size_t i = 1; i < routes.audioRoutes.size(); ++i)
+                {
+                    const auto& rt = routes.audioRoutes[i];
+                    if (const auto dstBusIt = insertToBusId.find (rt.targetInsert); dstBusIt != insertToBusId.end())
+                    {
+                        SessionSend send;
+                        send.busId = dstBusIt->second;
+                        send.gainDb = flMixerVolumeToDb (rt.sendLevel);
+                        if (! addBusSendAcyclic (state, busId, send))
+                        {
+                            report.warnings.add ("Skipped cyclic bus-to-bus send from Insert "
+                                                 + torq::String (insIdx) + " to Insert " + torq::String (rt.targetInsert) + ".");
+                        }
+                    }
+                }
             }
-            else if (routesToMaster && ! nonMasterRoutes.empty())
+            else if (routes.routesToMaster && ! routes.audioRoutes.empty())
             {
-                report.warnings.add ("Bus Insert " + torq::String (insIdx) + " has parallel bus-to-bus sends to return bus(es) (scheduled for Phase 2).");
+                for (const auto& rt : routes.audioRoutes)
+                {
+                    if (const auto dstBusIt = insertToBusId.find (rt.targetInsert); dstBusIt != insertToBusId.end())
+                    {
+                        SessionSend send;
+                        send.busId = dstBusIt->second;
+                        send.gainDb = flMixerVolumeToDb (rt.sendLevel);
+                        if (! addBusSendAcyclic (state, busId, send))
+                        {
+                            report.warnings.add ("Skipped cyclic bus-to-bus send from Insert "
+                                                 + torq::String (insIdx) + " to Insert " + torq::String (rt.targetInsert) + ".");
+                        }
+                    }
+                }
             }
         }
 
         // Apply Insert 0 (Master) settings
         auto& master = state.addMaster();
+        const torq::uint32 masterId = master.id;
+        insertToTargetTrackId[0] = masterId;
+        trackNextSlotId[masterId] = 1u;
         if (const auto it = mixerByIdx.find (0); it != mixerByIdx.end())
         {
             const auto* ins0 = it->second;
@@ -1964,9 +2949,370 @@ namespace
         }
         state.tidyMaster();
 
+        // 5) Map Mixer Insert FX Slots (Master Insert 0, collapsed 1:1 tracks, and shared Buses)
+        std::map<std::pair<int, int>, torq::uint32> mixerFxSlotToTorqSlotId;
+
+        for (const auto& [insIdx, targetTrackId] : insertToTargetTrackId)
+        {
+            const auto insIt = mixerByIdx.find (insIdx);
+            if (insIt == mixerByIdx.end() || insIt->second->fxSlots.empty())
+                continue;
+
+            const auto& flSlots = insIt->second->fxSlots;
+            std::vector<const FlpFxSlot*> orderedSlots;
+            orderedSlots.reserve (flSlots.size());
+            for (const auto& s : flSlots)
+                orderedSlots.push_back (&s);
+            std::stable_sort (orderedSlots.begin(), orderedSlots.end(), [] (const FlpFxSlot* a, const FlpFxSlot* b)
+            {
+                return a->slotIndex < b->slotIndex;
+            });
+
+            auto& effectsXml = out.loaded.effects[targetTrackId];
+            const bool createdNewEffects = (effectsXml == nullptr);
+            if (createdNewEffects)
+                effectsXml = std::make_shared<torq::XmlElement> ("EFFECTS");
+
+            torq::uint32 nextSlotId = trackNextSlotId.count (targetTrackId) > 0 ? trackNextSlotId[targetTrackId] : 1u;
+
+            for (const auto* flSlot : orderedSlots)
+            {
+                if (flSlot->pluginDll.isEmpty() && flSlot->name.isEmpty() && flSlot->state.empty())
+                    continue;
+
+                const bool isWrapperSlot = flSlot->pluginDll.containsIgnoreCase ("wrapper")
+                                           || FlpEffectMap::decodeFruityWrapper (flSlot->state).isWrapper;
+
+                auto mappedList = FlpEffectMap::mapMixerFxSlot (flSlot->pluginDll, flSlot->name, flSlot->state,
+                                                                ! flSlot->enabled, nextSlotId,
+                                                                options.knownPlugins, resolveSampleFn);
+
+                if (mappedList.empty())
+                {
+                    const torq::String label = flSlot->name.isNotEmpty() ? flSlot->name : flSlot->pluginDll;
+                    report.warnings.add ("Insert " + torq::String (insIdx) + " slot "
+                                         + torq::String (flSlot->slotIndex + 1) + " (" + label + ") skipped (unmapped effect).");
+                    continue;
+                }
+
+                for (auto& m : mappedList)
+                {
+                    if (m.mapped && m.pluginXml != nullptr)
+                    {
+                        const torq::uint32 resolvedSlotId = m.slotId > 0
+                                                              ? m.slotId
+                                                              : static_cast<torq::uint32> (std::max (1, m.pluginXml->getIntAttribute ("id", 1)));
+                        effectsXml->addChildElement (m.pluginXml.release());
+                        mixerFxSlotToTorqSlotId.emplace (std::make_pair (insIdx, flSlot->slotIndex), resolvedSlotId);
+
+                        if (m.takesSidechain && trackFirstSidechainSlotId.count (targetTrackId) == 0)
+                            trackFirstSidechainSlotId[targetTrackId] = resolvedSlotId;
+
+                        if (isWrapperSlot)
+                            ++report.wrappersMapped;
+                        else
+                            ++report.fxMapped;
+
+                        if (m.note.isNotEmpty())
+                        {
+                            report.warnings.add ("Insert " + torq::String (insIdx) + " slot "
+                                                 + torq::String (flSlot->slotIndex + 1) + ": " + m.note);
+                        }
+                    }
+                    else if (m.isVst2Skipped)
+                    {
+                        ++report.vst2Skipped;
+                        const torq::String label = m.displayName.isNotEmpty()
+                                                     ? m.displayName
+                                                     : (flSlot->name.isNotEmpty() ? flSlot->name : flSlot->pluginDll);
+                        report.unmappedPlugins.add ("Insert " + torq::String (insIdx) + " Slot "
+                                                    + torq::String (flSlot->slotIndex + 1) + ": " + label + " (VST2 skipped)");
+                        if (m.note.isNotEmpty())
+                        {
+                            report.warnings.add ("Insert " + torq::String (insIdx) + " slot "
+                                                 + torq::String (flSlot->slotIndex + 1) + ": " + m.note);
+                        }
+                    }
+                    else
+                    {
+                        const torq::String label = m.displayName.isNotEmpty()
+                                                     ? m.displayName
+                                                     : (flSlot->name.isNotEmpty() ? flSlot->name : flSlot->pluginDll);
+                        torq::String msg = "Insert " + torq::String (insIdx) + " slot "
+                                         + torq::String (flSlot->slotIndex + 1) + " (" + label + ") skipped";
+                        if (m.note.isNotEmpty())
+                            msg += ": " + m.note;
+                        report.warnings.add (msg);
+                    }
+                }
+            }
+
+            trackNextSlotId[targetTrackId] = nextSlotId;
+            if (createdNewEffects && effectsXml->getNumChildElements() == 0)
+                out.loaded.effects.erase (targetTrackId);
+        }
+
+        // 6) Wire FL 0%-level Sidechain routes onto SessionTrack::sidechains
+        for (const auto& [srcInsIdx, dstInsIdx] : pendingSidechains)
+        {
+            const auto srcTrackIt = insertToTargetTrackId.find (srcInsIdx);
+            const auto dstTrackIt = insertToTargetTrackId.find (dstInsIdx);
+            if (srcTrackIt == insertToTargetTrackId.end() || dstTrackIt == insertToTargetTrackId.end())
+                continue;
+
+            torq::uint32 keyTrackId = srcTrackIt->second;
+            const torq::uint32 dstTrackId = dstTrackIt->second;
+
+            // If source insert is a bus fed by a single non-bus track, fall back to that key track
+            if (const auto* srcTrack = state.findTrack (keyTrackId); srcTrack != nullptr && srcTrack->isBus)
+            {
+                const auto tIt = tracksTargetingInsert.find (srcInsIdx);
+                if (tIt != tracksTargetingInsert.end() && tIt->second.size() == 1)
+                    keyTrackId = tIt->second.front();
+            }
+
+            const auto slotIt = trackFirstSidechainSlotId.find (dstTrackId);
+            if (slotIt == trackFirstSidechainSlotId.end())
+            {
+                report.warnings.add ("Sidechain route from Insert " + torq::String (srcInsIdx)
+                                     + " to Insert " + torq::String (dstInsIdx)
+                                     + " skipped (no sidechain-capable FX slot on destination).");
+                continue;
+            }
+
+            const auto* keyTrack = state.findTrack (keyTrackId);
+            if (keyTrack == nullptr || keyTrack->isBus || keyTrack->isControl())
+            {
+                report.warnings.add ("Sidechain route from bus Insert " + torq::String (srcInsIdx)
+                                     + " to Insert " + torq::String (dstInsIdx)
+                                     + " skipped (Torqwave sidechains require a non-bus key track).");
+                continue;
+            }
+
+            if (SessionEdits::setSidechain (state, dstTrackId, slotIt->second, keyTrackId))
+            {
+                ++report.sidechainsWired;
+            }
+            else if (const auto* dstTrack = state.findTrack (dstTrackId);
+                     dstTrack == nullptr || dstTrack->sidechainKey (slotIt->second) != keyTrackId)
+            {
+                report.warnings.add ("Sidechain route from Insert " + torq::String (srcInsIdx)
+                                     + " to Insert " + torq::String (dstInsIdx)
+                                     + " skipped (routing conflict or cycle).");
+            }
+        }
+
+        // 7) Bake non-tempo Automation Clips onto volumeEnvelope, panEnvelope, or effectEnvelopes
+        for (const auto& link : project.automationLinks)
+        {
+            if (link.isTempo)
+                continue;
+
+            const auto clipIt = autoClipByChan.find (link.autoChannelIndex);
+            const auto placeIt = autoPlacementsByChan.find (link.autoChannelIndex);
+            if (clipIt == autoClipByChan.end() || clipIt->second->points.empty()
+                || placeIt == autoPlacementsByChan.end() || placeIt->second.empty())
+                continue;
+
+            const auto& clip = *clipIt->second;
+
+            torq::uint32 targetTrackId = 0;
+            if (link.targetMixerInsert >= 0)
+            {
+                const auto it = insertToTargetTrackId.find (link.targetMixerInsert);
+                if (it != insertToTargetTrackId.end())
+                    targetTrackId = it->second;
+            }
+            else if (link.targetChannel >= 0)
+            {
+                const auto it = channelToTrackId.find (link.targetChannel);
+                if (it != channelToTrackId.end())
+                    targetTrackId = it->second;
+            }
+
+            if (targetTrackId == 0)
+                continue;
+
+            AutomationTarget target;
+            float valueSpan = 1.0f;
+            std::function<float (double)> mapValue;
+
+            if (link.isVolume)
+            {
+                target = AutomationTarget (AutomationParameter::volume);
+                valueSpan = 72.0f; // -60 dB .. +12 dB
+                if (link.targetMixerInsert >= 0)
+                {
+                    mapValue = [] (double norm) -> float
+                    {
+                        const int32_t raw = static_cast<int32_t> (std::llround (std::clamp (norm, 0.0, 1.0) * 16000.0));
+                        return flMixerVolumeToDb (raw);
+                    };
+                }
+                else
+                {
+                    mapValue = [] (double norm) -> float
+                    {
+                        const int32_t raw = static_cast<int32_t> (std::llround (std::clamp (norm, 0.0, 1.0) * 12800.0));
+                        return flChannelVolumeToDb (raw);
+                    };
+                }
+            }
+            else if (link.isPan)
+            {
+                target = AutomationTarget (AutomationParameter::pan);
+                valueSpan = 2.0f; // -1 .. +1
+                mapValue = [] (double norm) -> float
+                {
+                    return static_cast<float> (std::clamp (norm, 0.0, 1.0) * 2.0 - 1.0);
+                };
+            }
+            else if (link.targetMixerInsert >= 0 && link.targetFxSlot >= 0)
+            {
+                const auto slotIt = mixerFxSlotToTorqSlotId.find ({ link.targetMixerInsert, link.targetFxSlot });
+                if (slotIt == mixerFxSlotToTorqSlotId.end())
+                    continue;
+                target = AutomationTarget::effect (slotIt->second, torq::String (static_cast<int> (link.paramId)));
+                valueSpan = 1.0f;
+                mapValue = [] (double norm) -> float
+                {
+                    return static_cast<float> (std::clamp (norm, 0.0, 1.0));
+                };
+            }
+            else if (link.targetChannel >= 0)
+            {
+                target = AutomationTarget::effect (1u, torq::String (static_cast<int> (link.paramId)));
+                valueSpan = 1.0f;
+                mapValue = [] (double norm) -> float
+                {
+                    return static_cast<float> (std::clamp (norm, 0.0, 1.0));
+                };
+            }
+            else
+            {
+                continue;
+            }
+
+            Envelope env;
+            if (const auto* existingTrack = state.findTrack (targetTrackId))
+                env = existingTrack->envelope (target);
+
+            const size_t beforeCount = env.points.size();
+            for (const auto* placement : placeIt->second)
+                sampleAutomationCurve (env.points, clip, *placement, ppq, tempoMap, mapValue, valueSpan);
+
+            if (env.points.size() > beforeCount)
+            {
+                SessionEdits::setEnvelope (state, targetTrackId, target, std::move (env));
+                SessionEdits::setAutomationMode (state, targetTrackId, AutomationMode::read);
+                bakedAutoClipChannels.insert (link.autoChannelIndex);
+                ++report.automationClipsBaked;
+            }
+        }
+
+        // Warn honestly about any Automation Clip channel that had no linked target or placement
+        for (const auto& ch : project.channels)
+        {
+            if (ch.type == ChannelType::automation && bakedAutoClipChannels.count (ch.index) == 0)
+            {
+                report.warnings.add ("Automation clip \"" + displayNameForChannel (ch)
+                                     + "\" has no linked target or active playlist placement and was skipped.");
+            }
+        }
+
         return out;
     }
 } // namespace
+
+//==============================================================================
+// FL Automation Curve evaluation (public for precision testing)
+
+double evaluateAutomationCurve (double u, double y0, double y1, float tension, uint8_t mode) noexcept
+{
+    u = std::clamp (std::isfinite (u) ? u : 0.0, 0.0, 1.0);
+    const double t = std::clamp (static_cast<double> (std::isfinite (tension) ? tension : 0.0f), -1.0, 1.0);
+    constexpr double kPi = 3.14159265358979323846;
+
+    double s = u;
+    switch (static_cast<AutoCurveMode> (mode & 0x07u))
+    {
+        case AutoCurveMode::singleCurve:
+        {
+            if (std::abs (t) < 1.0e-4)
+            {
+                s = u;
+            }
+            else
+            {
+                const double p = std::pow (2.0, t * 4.0);
+                s = std::pow (u, p);
+            }
+            break;
+        }
+        case AutoCurveMode::doubleCurve:
+        {
+            if (std::abs (t) < 1.0e-4)
+            {
+                s = u;
+            }
+            else
+            {
+                const double p = std::pow (2.0, t * 4.0);
+                if (u < 0.5)
+                    s = 0.5 * std::pow (2.0 * u, p);
+                else
+                    s = 1.0 - 0.5 * std::pow (2.0 * (1.0 - u), p);
+            }
+            break;
+        }
+        case AutoCurveMode::hold:
+            s = (u >= 1.0) ? 1.0 : 0.0;
+            break;
+        case AutoCurveMode::stairs:
+        {
+            const int steps = std::clamp (static_cast<int> (std::llround (std::pow (2.0, (1.0 - t) * 2.5))), 2, 32);
+            if (u >= 1.0)
+                s = 1.0;
+            else
+                s = std::floor (u * static_cast<double> (steps)) / static_cast<double> (steps);
+            break;
+        }
+        case AutoCurveMode::smoothStairs:
+        {
+            const int steps = std::clamp (static_cast<int> (std::llround (std::pow (2.0, (1.0 - t) * 2.5))), 2, 32);
+            const double scaled = u * static_cast<double> (steps);
+            const double whole = std::floor (scaled);
+            const double frac = scaled - whole;
+            const double smooth = 0.5 - 0.5 * std::cos (kPi * frac);
+            s = std::clamp ((whole + smooth) / static_cast<double> (steps), 0.0, 1.0);
+            break;
+        }
+        case AutoCurveMode::pulse:
+        {
+            const double cycles = std::pow (2.0, (1.0 - t) * 2.0);
+            const double phase = std::fmod (u * cycles, 1.0);
+            s = (phase < 0.5) ? 0.0 : 1.0;
+            break;
+        }
+        case AutoCurveMode::wave:
+        {
+            const double cycles = std::pow (2.0, (1.0 - t) * 2.0);
+            s = 0.5 - 0.5 * std::cos (2.0 * kPi * u * cycles);
+            break;
+        }
+        case AutoCurveMode::halfSine:
+        {
+            const double p = std::pow (2.0, t * 2.0);
+            s = 0.5 - 0.5 * std::cos (kPi * std::pow (u, p));
+            break;
+        }
+        default:
+            s = u;
+            break;
+    }
+
+    return y0 + (y1 - y0) * std::clamp (s, 0.0, 1.0);
+}
 
 //==============================================================================
 // Report::summaryText
@@ -1993,6 +3339,22 @@ torq::String Report::summaryText() const
                + torq::String (busesCreated) + " bus(es), "
                + torq::String (markersImported) + " marker(s)");
 
+    if (fxMapped > 0 || wrappersMapped > 0 || vst2Skipped > 0 || sidechainsWired > 0)
+    {
+        lines.add ("Plug-ins & Routing: "
+                   + torq::String (fxMapped) + " stock FX mapped, "
+                   + torq::String (wrappersMapped) + " wrapper plug-in(s) mapped, "
+                   + torq::String (vst2Skipped) + " VST2 skipped, "
+                   + torq::String (sidechainsWired) + " sidechain(s) wired");
+    }
+
+    if (automationClipsBaked > 0 || editEventLanes > 0)
+    {
+        lines.add ("Automation: "
+                   + torq::String (automationClipsBaked) + " automation clip(s) baked, "
+                   + torq::String (editEventLanes) + " pattern edit-event lane(s)");
+    }
+
     if (samplesResolved > 0 || ! missingSamples.isEmpty())
     {
         lines.add ("Samples: " + torq::String (samplesResolved) + " resolved, "
@@ -2008,7 +3370,7 @@ torq::String Report::summaryText() const
 
     if (! unmappedPlugins.isEmpty())
     {
-        lines.add ("Unmapped generators (tracks left empty with MIDI intact):");
+        lines.add ("Unmapped generators / plug-ins (tracks left empty with MIDI intact):");
         for (const auto& p : unmappedPlugins)
             lines.add ("  - " + p);
     }
@@ -2122,6 +3484,8 @@ ParseResult parseBuffer (std::span<const uint8_t> data)
     int mixerNameCursor = 0;
     int mixerColorCursor = 0;
     int mixerRouteCursor = 0;
+    int currentMixerInsertIdx = -1;
+    int currentFxSlotIdx = -1;
     bool inMixerSection = false;
     bool hasPendingTimeMarkerPos = false;
     uint32_t pendingTimeMarkerPos = 0;
@@ -2145,9 +3509,17 @@ ParseResult parseBuffer (std::span<const uint8_t> data)
 
             switch (eventId)
             {
-                case 0: // Channel enabled (0 = muted, non-zero = enabled)
-                    if (auto* ch = getOrCreateChannel (proj, currentChannelIdx))
+                case 0: // Channel or mixer FX slot enabled (0 = muted/bypassed, non-zero = enabled)
+                    if (inMixerSection && currentMixerInsertIdx >= 0 && currentFxSlotIdx >= 0)
+                    {
+                        if (auto* ins = getOrCreateMixerInsert (proj, currentMixerInsertIdx))
+                            if (static_cast<size_t> (currentFxSlotIdx) < ins->fxSlots.size())
+                                ins->fxSlots[static_cast<size_t> (currentFxSlotIdx)].enabled = (val != 0);
+                    }
+                    else if (auto* ch = getOrCreateChannel (proj, currentChannelIdx))
+                    {
                         ch->enabled = (val != 0);
+                    }
                     break;
                 case 2: // Legacy channel volume (0..128)
                     if (auto* ch = getOrCreateChannel (proj, currentChannelIdx))
@@ -2231,6 +3603,7 @@ ParseResult parseBuffer (std::span<const uint8_t> data)
             {
                 case 64: // New channel
                     inMixerSection = false;
+                    currentFxSlotIdx = -1;
                     currentChannelIdx = static_cast<int> (val);
                     (void) getOrCreateChannel (proj, currentChannelIdx);
                     break;
@@ -2356,15 +3729,24 @@ ParseResult parseBuffer (std::span<const uint8_t> data)
                     const auto dll = decodeFlpString (payload, proj.useUtf16).trim();
                     if (inMixerSection)
                     {
-                        const int insIdx = std::max (0, mixerNameCursor > 0 ? mixerNameCursor - 1 : 0);
+                        const int insIdx = currentMixerInsertIdx >= 0
+                                             ? currentMixerInsertIdx
+                                             : std::max (0, mixerNameCursor > 0 ? mixerNameCursor - 1 : 0);
+                        currentMixerInsertIdx = insIdx;
                         if (auto* ins = getOrCreateMixerInsert (proj, insIdx))
                         {
-                            if (ins->fxSlots.size() < 16u)
+                            if (currentFxSlotIdx >= 0 && static_cast<size_t> (currentFxSlotIdx) < ins->fxSlots.size()
+                                && ins->fxSlots[static_cast<size_t> (currentFxSlotIdx)].pluginDll.isEmpty())
+                            {
+                                ins->fxSlots[static_cast<size_t> (currentFxSlotIdx)].pluginDll = dll;
+                            }
+                            else if (ins->fxSlots.size() < 16u)
                             {
                                 FlpFxSlot slot;
                                 slot.slotIndex = static_cast<int> (ins->fxSlots.size());
                                 slot.pluginDll = dll;
                                 ins->fxSlots.push_back (std::move (slot));
+                                currentFxSlotIdx = static_cast<int> (ins->fxSlots.size()) - 1;
                             }
                         }
                     }
@@ -2377,13 +3759,26 @@ ParseResult parseBuffer (std::span<const uint8_t> data)
                 case 202: // Project data path
                     proj.dataPath = decodeFlpString (payload, proj.useUtf16).trim();
                     break;
-                case 203: // Channel display name
-                    if (auto* ch = getOrCreateChannel (proj, currentChannelIdx))
-                        ch->name = decodeFlpString (payload, proj.useUtf16).trim();
+                case 203: // Channel or mixer FX slot display name
+                {
+                    const auto decodedName = decodeFlpString (payload, proj.useUtf16).trim();
+                    if (inMixerSection && currentMixerInsertIdx >= 0 && currentFxSlotIdx >= 0)
+                    {
+                        if (auto* ins = getOrCreateMixerInsert (proj, currentMixerInsertIdx))
+                            if (static_cast<size_t> (currentFxSlotIdx) < ins->fxSlots.size())
+                                ins->fxSlots[static_cast<size_t> (currentFxSlotIdx)].name = decodedName;
+                    }
+                    else if (auto* ch = getOrCreateChannel (proj, currentChannelIdx))
+                    {
+                        ch->name = decodedName;
+                    }
                     break;
+                }
                 case 204: // Mixer insert name
                     inMixerSection = true;
-                    if (auto* ins = getOrCreateMixerInsert (proj, mixerNameCursor++))
+                    currentMixerInsertIdx = mixerNameCursor++;
+                    currentFxSlotIdx = -1;
+                    if (auto* ins = getOrCreateMixerInsert (proj, currentMixerInsertIdx))
                         ins->name = decodeFlpString (payload, proj.useUtf16).trim();
                     break;
                 case 205: // Classic FL time marker name (paired with event 148)
@@ -2407,8 +3802,49 @@ ParseResult parseBuffer (std::span<const uint8_t> data)
                 case 207: // Project author
                     proj.author = decodeFlpString (payload, proj.useUtf16).trim();
                     break;
-                case 212: // Plugin slot metadata (accepted cleanly; full slot header parsed in Phase 2)
+                case 212: // Plugin / mixer FX slot metadata header
+                {
+                    if (inMixerSection && (payload.size() == 4u || payload.size() == 5u))
+                    {
+                        ByteReader sr (payload);
+                        uint16_t insIdx = 0, slotIdx = 0;
+                        uint8_t enabled = 1;
+                        (void) sr.readU16 (insIdx);
+                        (void) sr.readU16 (slotIdx);
+                        const bool hasEnabled = sr.readU8 (enabled);
+                        if (insIdx < maxMixerInserts && slotIdx < 16u)
+                        {
+                            currentMixerInsertIdx = static_cast<int> (insIdx);
+                            if (auto* ins = getOrCreateMixerInsert (proj, currentMixerInsertIdx))
+                            {
+                                int foundIdx = -1;
+                                for (size_t i = 0; i < ins->fxSlots.size(); ++i)
+                                {
+                                    if (ins->fxSlots[i].slotIndex == static_cast<int> (slotIdx))
+                                    {
+                                        foundIdx = static_cast<int> (i);
+                                        break;
+                                    }
+                                }
+                                if (foundIdx < 0 && ins->fxSlots.size() < 16u)
+                                {
+                                    FlpFxSlot slot;
+                                    slot.slotIndex = static_cast<int> (slotIdx);
+                                    if (hasEnabled)
+                                        slot.enabled = (enabled != 0);
+                                    ins->fxSlots.push_back (std::move (slot));
+                                    foundIdx = static_cast<int> (ins->fxSlots.size()) - 1;
+                                }
+                                else if (foundIdx >= 0 && hasEnabled)
+                                {
+                                    ins->fxSlots[static_cast<size_t> (foundIdx)].enabled = (enabled != 0);
+                                }
+                                currentFxSlotIdx = foundIdx;
+                            }
+                        }
+                    }
                     break;
+                }
                 case 213: // Plugin state blob (Fruity Wrapper or native plugin state)
                 {
                     constexpr size_t kMaxPluginBlobBytes = 16u * 1024u * 1024u;
@@ -2416,10 +3852,14 @@ ParseResult parseBuffer (std::span<const uint8_t> data)
                     {
                         if (inMixerSection)
                         {
-                            const int insIdx = std::max (0, mixerNameCursor > 0 ? mixerNameCursor - 1 : 0);
+                            const int insIdx = currentMixerInsertIdx >= 0
+                                                 ? currentMixerInsertIdx
+                                                 : std::max (0, mixerNameCursor > 0 ? mixerNameCursor - 1 : 0);
                             if (auto* ins = getOrCreateMixerInsert (proj, insIdx))
                             {
-                                if (! ins->fxSlots.empty())
+                                if (currentFxSlotIdx >= 0 && static_cast<size_t> (currentFxSlotIdx) < ins->fxSlots.size())
+                                    ins->fxSlots[static_cast<size_t> (currentFxSlotIdx)].state.assign (payload.begin(), payload.end());
+                                else if (! ins->fxSlots.empty())
                                     ins->fxSlots.back().state.assign (payload.begin(), payload.end());
                             }
                         }
@@ -2438,6 +3878,9 @@ ParseResult parseBuffer (std::span<const uint8_t> data)
                     if (auto* ch = getOrCreateChannel (proj, currentChannelIdx))
                         parseChannelExtendedParams (*ch, payload);
                     break;
+                case 223: // Automation clip envelope data
+                    parseAutomationClipData (proj, currentChannelIdx, payload);
+                    break;
                 case 224: // Piano roll notes
                     if (auto* pat = getOrCreatePattern (proj, currentPatternId))
                         parsePianoRollNotes (*pat, payload, proj.parseWarnings);
@@ -2445,6 +3888,9 @@ ParseResult parseBuffer (std::span<const uint8_t> data)
                 case 225: // Pattern edit events / init automation
                     if (auto* pat = getOrCreatePattern (proj, currentPatternId))
                         parsePatternEditEvents (*pat, payload);
+                    break;
+                case 227: // Automation clip target link / remote control record
+                    parseAutomationLink (proj, payload);
                     break;
                 case 229: // Sample trim / start / end / pitch / loop / reverse params
                     if (auto* ch = getOrCreateChannel (proj, currentChannelIdx))
