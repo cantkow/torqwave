@@ -242,35 +242,111 @@ namespace
         return master != nullptr ? latencyOf (inserts, master->id) : 0;
     }
 
-    /** The latency from a bus's input to the master's output: its own, that of the buses its
-        output goes through, and the master's when it ends in the mix. Its input is the audio at
-        start + this. */
-    int pathLatency (const SessionState& state, const SessionTrack& bus, Inserts* inserts)
+    int pathLatencyMemo (const SessionState& state, const SessionTrack& bus, Inserts* inserts,
+                         int* memo, uint8_t* visitState, size_t capacity, int remaining)
     {
-        int total = 0;
-        const auto* last = &bus;
-        const auto* b = &bus;
+        const auto idx = (size_t) (&bus - state.tracks.data());
+        const auto inRange = &bus >= state.tracks.data() && idx < state.tracks.size() && idx < capacity;
 
-        for (size_t steps = 0; b != nullptr && steps <= state.tracks.size(); ++steps, b = outputBus (state, *b))
+        if (inRange)
         {
-            total += latencyOf (inserts, b->id);
-            last = b;
+            if (visitState[idx] == 2)
+                return memo[idx];
+
+            if (visitState[idx] == 1)
+                return 0;   // cycle guard
+
+            visitState[idx] = 1;
+        }
+        else if (remaining <= 0)
+        {
+            return 0;
         }
 
-        // Into the mix: the master's effects come after.
-        return total + (last->deviceOutput < 0 ? mixLatency (state, inserts) : 0);
+        int outAhead = 0;
+
+        if (const auto* next = outputBus (state, bus))
+            outAhead = pathLatencyMemo (state, *next, inserts, memo, visitState, capacity, remaining - 1);
+        else if (bus.deviceOutput < 0)
+            outAhead = mixLatency (state, inserts);
+
+        for (auto& send : bus.sends)
+            if (const auto* dest = state.findTrack (send.busId); dest != nullptr && dest->takesBusInput() && dest->id != bus.id)
+                outAhead = torq::jmax (outAhead, pathLatencyMemo (state, *dest, inserts, memo, visitState, capacity, remaining - 1));
+
+        const auto total = latencyOf (inserts, bus.id) + outAhead;
+
+        if (inRange)
+        {
+            memo[idx] = total;
+            visitState[idx] = 2;
+        }
+
+        return total;
     }
 
-    /** How many buses a bus's output passes through to the mix: 0 when it plays into the mix.
-        Buses are mixed deepest first, so each comes before the buses it plays into. */
-    int depthOf (const SessionState& state, const SessionTrack& bus)
+    /** The latency from a bus's input to the final output: its own, plus the maximum latency of
+        every path it feeds through its output bus, its sends, and the master when ending in the
+        mix. Its input is the audio at start + this. Uses stack memoization (zero audio-thread
+        allocations) with a cycle guard. */
+    int pathLatency (const SessionState& state, const SessionTrack& bus, Inserts* inserts)
     {
+        constexpr size_t stackCap = 256;
+        std::array<int, stackCap> memo;
+        std::array<uint8_t, stackCap> visitState;
+        std::fill_n (visitState.data(), torq::jmin (state.tracks.size(), stackCap), (uint8_t) 0);
+        return pathLatencyMemo (state, bus, inserts, memo.data(), visitState.data(), stackCap, (int) state.tracks.size() + 1);
+    }
+
+    int depthOfMemo (const SessionState& state, const SessionTrack& bus,
+                     int* memo, uint8_t* visitState, size_t capacity, int remaining)
+    {
+        const auto idx = (size_t) (&bus - state.tracks.data());
+        const auto inRange = &bus >= state.tracks.data() && idx < state.tracks.size() && idx < capacity;
+
+        if (inRange)
+        {
+            if (visitState[idx] == 2)
+                return memo[idx];
+
+            if (visitState[idx] == 1)
+                return 0;   // cycle guard
+
+            visitState[idx] = 1;
+        }
+        else if (remaining <= 0)
+        {
+            return 0;
+        }
+
         int depth = 0;
 
-        for (const auto* b = outputBus (state, bus); b != nullptr && depth <= (int) state.tracks.size(); b = outputBus (state, *b))
-            ++depth;
+        if (const auto* next = outputBus (state, bus))
+            depth = torq::jmax (depth, 1 + depthOfMemo (state, *next, memo, visitState, capacity, remaining - 1));
+
+        for (auto& send : bus.sends)
+            if (const auto* dest = state.findTrack (send.busId); dest != nullptr && dest->takesBusInput() && dest->id != bus.id)
+                depth = torq::jmax (depth, 1 + depthOfMemo (state, *dest, memo, visitState, capacity, remaining - 1));
+
+        if (inRange)
+        {
+            memo[idx] = depth;
+            visitState[idx] = 2;
+        }
 
         return depth;
+    }
+
+    /** Longest path length (in hops) from a bus to the mix through both outputBusId and sends:
+        0 when it feeds no other buses. Buses are mixed deepest first so every bus runs before
+        all buses it plays or sends into. Uses stack memoization with a cycle guard. */
+    int depthOf (const SessionState& state, const SessionTrack& bus)
+    {
+        constexpr size_t stackCap = 256;
+        std::array<int, stackCap> memo;
+        std::array<uint8_t, stackCap> visitState;
+        std::fill_n (visitState.data(), torq::jmin (state.tracks.size(), stackCap), (uint8_t) 0);
+        return depthOfMemo (state, bus, memo.data(), visitState.data(), stackCap, (int) state.tracks.size() + 1);
     }
 
     /** The most latency among the buses the track feeds: how far its sends and output must run ahead. */
@@ -1184,8 +1260,9 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
                 send (s, volume);
     }
 
-    // Buses, each before the buses it plays into: their input is the audio at start + the latency
-    // from there to the mix, so their effects bring it to the time their output's input needs.
+    // Buses, each before all buses it plays or sends into: their input is the audio at start +
+    // pathLatency, so their effects bring it to start + outAhead, and each outgoing path (output
+    // and sends) is held back by what it lacks to stay sample-aligned.
     buffers.busOrder.clear();
 
     for (size_t i = 0; i < state.tracks.size(); ++i)
@@ -1204,36 +1281,54 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
 
         auto& input = buffers.buses[bus.id];
 
-        // Its output is the audio at this frame, where its envelopes are read: its input's, less
-        // its own latency.
-        const auto outAt = start + pathLatency (state, bus, inserts) - latencyOf (inserts, bus.id);
+        // Its output is the audio at outAt (start + outAhead), where its pan and volume envelopes
+        // are read: its input's read-ahead less its own insert latency.
+        const auto inAhead = pathLatency (state, bus, inserts);
+        const auto outAhead = inAhead - latencyOf (inserts, bus.id);
+        const auto outAt = start + outAhead;
 
         if (inserts != nullptr && inserts->isActive (bus.id))
-            inserts->process (bus, start + pathLatency (state, bus, inserts), input, numFrames,
-                              sidechainKeys (state, bus, pathLatency (state, bus, inserts), numFrames, buffers, inserts));
+            inserts->process (bus, start + inAhead, input, numFrames,
+                              sidechainKeys (state, bus, inAhead, numFrames, buffers, inserts));
 
         if (bus.invertPolarity)
             for (int ch = 0; ch < 2; ++ch)
                 torq::FloatVectorOperations::negate (input.getWritePointer (ch), input.getReadPointer (ch), numFrames);
 
-        const auto index = busIndex;
+        const auto sendBus = [&] (const SessionSend& s, const torq::AudioBuffer<float>& src, float vol, const float* weights)
+        {
+            const auto* destBus = state.findTrack (s.busId);
+
+            if (destBus == nullptr || ! destBus->takesBusInput() || destBus->id == bus.id || ! plays (state, *destBus))
+                return;
+
+            const auto gain = torq::Decibels::decibelsToGain (s.gainDb, -150.0f) * (s.preFader ? 1.0f : vol);
+            const auto hold = torq::jmax (0, outAhead - pathLatency (state, *destBus, inserts));
+            addHeld (buffers, { bus.id, destBus->id }, hold, src, numFrames, buffers.buses[destBus->id], 0, gain, 0, 2, nullptr, weights);
+        };
+
+        const auto* vca = state.vcaOf (bus);
+        const auto panAutomated = bus.follows (AutomationParameter::pan);
+        const auto volumeAutomated = bus.follows (AutomationParameter::volume) || (vca != nullptr && vca->follows (AutomationParameter::volume));
         const auto folder = state.folderGain (bus);
 
-        // Its output: the mix or an interface pair, or the bus it plays into (nothing when that
-        // bus doesn't play, or in a mixdown for an interface pair).
-        const auto channel = outputChannel (bus, dest, buffers);
-        auto* out = channel >= 0 ? &dest : nullptr;
-        auto outStart = destStart, outChannel = torq::jmax (0, channel);
+        const auto [panL, panR] = panAutomated ? std::pair { 1.0f, 1.0f } : panGains (bus.pan, 2);
+        const float panPair[2] { panL, panR };
+        const float* panWeights = (! torq::exactlyEqual (panL, 1.0f) || ! torq::exactlyEqual (panR, 1.0f)) ? panPair : nullptr;
 
-        if (const auto* next = outputBus (state, bus))
-        {
-            out = plays (state, *next) ? &buffers.buses[next->id] : nullptr;
-            outStart = outChannel = 0;
-        }
+        // Primary output target and hold-back frames (non-zero when a downstream bus send
+        // requires more read-ahead than the primary output path).
+        const auto* next = outputBus (state, bus);
+        const auto channel = next == nullptr ? outputChannel (bus, dest, buffers) : -1;
+        auto* out = next != nullptr ? (plays (state, *next) ? &buffers.buses[next->id] : nullptr)
+                                    : (channel >= 0 ? &dest : nullptr);
+        auto outStart = next != nullptr ? 0 : destStart;
+        auto outChannel = next != nullptr ? 0 : torq::jmax (0, channel);
+        const auto outHold = next != nullptr ? torq::jmax (0, outAhead - pathLatency (state, *next, inserts))
+                                             : torq::jmax (0, outAhead - (bus.deviceOutput < 0 ? mixLatency (state, inserts) : 0));
 
-        // Into a 5.1/7.1 or 3D spatial master: through panIn, then panned into surround or spatial renderer.
-        const auto toSpatial = state.spatial && out == &dest && bus.deviceOutput < 0;
-        const auto toMaster = state.surround && out == &dest && bus.deviceOutput < 0;
+        const auto toSpatial = next == nullptr && state.spatial && out == &dest && bus.deviceOutput < 0;
+        const auto toMaster = next == nullptr && state.surround && out == &dest && bus.deviceOutput < 0;
         const auto panned = toMaster && ! plainSurround (bus);
 
         if (toSpatial)
@@ -1244,39 +1339,32 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
         }
         else if (toMaster)
         {
+            if (panned)
+                buffers.panIn.clear (0, numFrames);
+
             out = panned ? &buffers.panIn : &buffers.master;
             outStart = outChannel = 0;
         }
 
-        const auto routeSpatialBus = [&] ()
-        {
-            if (! toSpatial)
-                return;
-
-            routeSpatialSource (buffers, state, bus, outAt, numFrames);
-        };
-
-        const auto* vca = state.vcaOf (bus);
-
-        if (! bus.follows (AutomationParameter::volume) && ! bus.follows (AutomationParameter::pan)
-            && (vca == nullptr || ! vca->follows (AutomationParameter::volume)))
+        if (! panAutomated && ! volumeAutomated)
         {
             const auto volume = torq::Decibels::decibelsToGain (bus.gainDb + (vca != nullptr ? vca->gainDb : 0.0f), -150.0f) * folder;
-            const auto [left, right] = panGains (bus.pan, 2);
 
             if (out != nullptr)
-            {
-                out->addFrom (outChannel, outStart, input, 0, 0, numFrames, volume * left);
-                out->addFrom (outChannel + 1, outStart, input, 1, 0, numFrames, volume * right);
-            }
+                addHeld (buffers, { bus.id, 0 }, outHold, input, numFrames, *out, outStart, volume, outChannel, 2, nullptr, panWeights);
 
             if (buffers.levels != nullptr)
-                buffers.levels->raise (index, peakOf (input, 0, numFrames) * (volume * left), peakOf (input, 1, numFrames) * (volume * right));
+                buffers.levels->raise (busIndex, peakOf (input, 0, numFrames) * (volume * panL), peakOf (input, 1, numFrames) * (volume * panR));
 
             if (panned)
-                addPanned (buffers, state, bus, outAt, numFrames);
+                addPanned (buffers, state, bus, start + outAhead - outHold, numFrames);
 
-            routeSpatialBus();
+            if (toSpatial)
+                routeSpatialSource (buffers, state, bus, start + outAhead - outHold, numFrames);
+
+            for (auto& s : bus.sends)
+                sendBus (s, input, volume, panWeights);
+
             continue;
         }
 
@@ -1291,35 +1379,78 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
         if (vca != nullptr)
             addVca (*vca, outAt, volumes, vcaVolumes, numFrames);
 
-        const auto* inLeft = input.getReadPointer (0);
-        const auto* inRight = input.getReadPointer (1);
-        auto* outLeft = out != nullptr ? out->getWritePointer (outChannel, outStart) : nullptr;
-        auto* outRight = out != nullptr ? out->getWritePointer (outChannel + 1, outStart) : nullptr;
+        // Pre-fader bus sends tap after effects, polarity and pan, and before volume/VCA/folder.
+        const auto hasPreFader = std::any_of (bus.sends.begin(), bus.sends.end(), [] (auto& s) { return s.preFader; });
 
+        if (hasPreFader)
+        {
+            if (panAutomated)
+            {
+                const auto* inL = input.getReadPointer (0);
+                const auto* inR = input.getReadPointer (1);
+                auto* preL = buffers.track.getWritePointer (0);
+                auto* preR = buffers.track.getWritePointer (1);
+
+                for (int i = 0; i < numFrames; ++i)
+                {
+                    const auto [l, r] = panGains (pans[i], 2);
+                    preL[i] = inL[i] * l;
+                    preR[i] = inR[i] * r;
+                }
+
+                for (auto& s : bus.sends)
+                    if (s.preFader)
+                        sendBus (s, buffers.track, 1.0f, nullptr);
+            }
+            else
+            {
+                for (auto& s : bus.sends)
+                    if (s.preFader)
+                        sendBus (s, input, 1.0f, panWeights);
+            }
+        }
+
+        auto* inLeft = input.getWritePointer (0);
+        auto* inRight = input.getWritePointer (1);
+        const auto directOut = out != nullptr && outHold == 0;
+        auto* outLeft = directOut ? out->getWritePointer (outChannel, outStart) : nullptr;
+        auto* outRight = directOut ? out->getWritePointer (outChannel + 1, outStart) : nullptr;
         auto peakLeft = 0.0f, peakRight = 0.0f;
 
         for (int i = 0; i < numFrames; ++i)
         {
-            const auto volume = torq::Decibels::decibelsToGain (volumes[i], -150.0f) * folder;
+            const auto vol = torq::Decibels::decibelsToGain (volumes[i], -150.0f) * folder;
             const auto [left, right] = panGains (pans[i], 2);
+            const auto gl = vol * left, gr = vol * right;
+            const auto sl = inLeft[i], sr = inRight[i];
 
             if (outLeft != nullptr)
             {
-                outLeft[i] += inLeft[i] * (volume * left);
-                outRight[i] += inRight[i] * (volume * right);
+                outLeft[i] += sl * gl;
+                outRight[i] += sr * gr;
             }
 
-            peakLeft = torq::jmax (peakLeft, std::abs (inLeft[i] * (volume * left)));
-            peakRight = torq::jmax (peakRight, std::abs (inRight[i] * (volume * right)));
+            inLeft[i] = sl * gl;
+            inRight[i] = sr * gr;
+            peakLeft = torq::jmax (peakLeft, std::abs (inLeft[i]));
+            peakRight = torq::jmax (peakRight, std::abs (inRight[i]));
         }
 
+        if (out != nullptr && ! directOut)
+            addHeld (buffers, { bus.id, 0 }, outHold, input, numFrames, *out, outStart, 1.0f, outChannel);
+
         if (buffers.levels != nullptr)
-            buffers.levels->raise (index, peakLeft, peakRight);
+            buffers.levels->raise (busIndex, peakLeft, peakRight);
 
         if (panned)
-            addPanned (buffers, state, bus, outAt, numFrames);
+            addPanned (buffers, state, bus, start + outAhead - outHold, numFrames);
 
-        routeSpatialBus();
+        if (toSpatial)
+            routeSpatialSource (buffers, state, bus, start + outAhead - outHold, numFrames);
+
+        for (auto& s : bus.sends)
+            if (! s.preFader)
+                sendBus (s, input, 1.0f, nullptr);
     }
 
     if (state.spatial)
@@ -1439,12 +1570,20 @@ void prime (const SessionState& state, torq::int64 start, Buffers& buffers, Inse
 
     buffers.ducks.clear();
 
-    // The longest path: a track's own latency plus that of the buses it feeds.
+    // The longest path: a track's own latency plus that of the buses it feeds (through outputs
+    // and bus-to-bus sends), or any active bus's full path latency.
     int longest = 0;
 
     for (auto& track : state.tracks)
-        if (! track.isBus && plays (state, track))
+    {
+        if (! plays (state, track))
+            continue;
+
+        if (! track.isBus)
             longest = torq::jmax (longest, latencyOf (&inserts, track) + aheadOf (state, track, &inserts));
+        else if (track.takesBusInput())
+            longest = torq::jmax (longest, pathLatency (state, track, &inserts));
+    }
 
     const auto chunk = torq::jmax (1, buffers.discard.getNumSamples());
 
