@@ -1391,9 +1391,15 @@ namespace
                                                          57u, std::vector<uint8_t> (auId.begin(), auId.end()), auState);
 
         const std::vector<uint8_t> vst2Id { 0x53, 0x72, 0x6D, 0x31 }; // 'Srm1'
+        const std::vector<uint8_t> vst2State { 'C', 'c', 'n', 'K', 0x00, 0x00, 0x00, 0x10 };
         const auto vst2Blob = FlpBuilder::makeWrapperBlob (1u, "Serum", "Xfer",
                                                            "C:\\VstPlugins\\Serum_x64.dll",
-                                                           50u, vst2Id, { 0x01, 0x02, 0x03 });
+                                                           50u, vst2Id, vst2State);
+
+        const std::vector<uint8_t> missingVst2Id { 0x4D, 0x53, 0x47, 0x32 }; // 'MSG2'
+        const auto missingVst2Blob = FlpBuilder::makeWrapperBlob (1u, "LegacyMissingSynth", "OldCo",
+                                                                  "C:\\VstPlugins\\LegacyMissingSynth.dll",
+                                                                  50u, missingVst2Id, { 0x01, 0x02 });
 
         // 1) Direct decodeFruityWrapper checks
         const auto w3 = FlpEffectMap::decodeFruityWrapper (vst3Blob);
@@ -1453,18 +1459,19 @@ namespace
             kp.addType (d);
         }
         {
-            // Installed VST3 equivalent of the VST2 "Serum"
+            // Installed 64-bit VST2 "Serum" (matched directly by VST2 4CC uniqueId with state transfer!)
             torq::PluginDescription d;
             d.name = "Serum";
             d.descriptiveName = "Serum";
-            d.pluginFormatName = "VST3";
+            d.pluginFormatName = "VST2";
             d.manufacturerName = "Xfer";
-            d.fileOrIdentifier = "/Library/Audio/Plug-Ins/VST3/Serum.vst3";
+            d.uniqueId = 0x53726D31; // 'Srm1'
+            d.fileOrIdentifier = "/Library/Audio/Plug-Ins/VST/Serum.vst";
             d.isInstrument = true;
             kp.addType (d);
         }
 
-        FlpBuilder b (0, 2, 96, true);
+        FlpBuilder b (0, 3, 96, true);
         b.writeAsciiString (199, "21.2.0");
         b.writeU32 (156, 124000);
 
@@ -1476,13 +1483,21 @@ namespace
         b.writeData (213, vst3Blob);
         b.writeU16 (97, 1);
 
-        // Ch 1: VST2 Generator (Serum) -> Insert 2 (must be skipped cleanly with VST2 notice!)
+        // Ch 1: Installed 64-bit VST2 Generator (Serum) -> Insert 2 (mapped natively with raw VST2 state!)
         b.writeU16 (64, 1);
         b.writeU8 (21, 2);
         b.writeText (201, "Fruity wrapper");
         b.writeText (203, "Serum Bass");
         b.writeData (213, vst2Blob);
         b.writeU16 (97, 2);
+
+        // Ch 2: Missing VST2 Generator (LegacyMissingSynth) -> Insert 3 (skipped cleanly in Report::vst2Skipped)
+        b.writeU16 (64, 2);
+        b.writeU8 (21, 2);
+        b.writeText (201, "Fruity wrapper");
+        b.writeText (203, "Missing Synth");
+        b.writeData (213, missingVst2Blob);
+        b.writeU16 (97, 3);
 
         // Mixer Insert 0 (Master) + Insert 1 (CLAP + AU wrapper FX)
         b.writeText (204, "Master");
@@ -1502,24 +1517,30 @@ namespace
         opts.knownPlugins = &kp;
         const auto res = FlpImport::buildSession (parsed.project, torq::File(), engine.formatManager, opts);
         check (res.ok(), "Wrapper test session builds cleanly");
-        check (res.report.wrappersMapped == 3, "3 third-party wrappers mapped (VST3 gen + CLAP FX + AU FX)");
-        check (res.report.vst2Skipped == 1, "1 VST2 plugin skipped and counted in Report::vst2Skipped");
+        check (res.report.wrappersMapped == 4, "4 third-party wrappers mapped (VST3 gen + VST2 gen + CLAP FX + AU FX)");
+        check (res.report.vst2Skipped == 1, "1 missing VST2 plugin skipped and counted in Report::vst2Skipped");
 
-        torq::uint32 leadId = 0, serumId = 0;
+        torq::uint32 leadId = 0, serumId = 0, missingId = 0;
         for (const auto& t : res.loaded.state.tracks)
         {
             if (t.name == "SuperSynth Lead") leadId = t.id;
             if (t.name == "Serum Bass") serumId = t.id;
+            if (t.name == "Missing Synth") missingId = t.id;
         }
-        check (leadId != 0 && serumId != 0, "Generator tracks created");
+        check (leadId != 0 && serumId != 0 && missingId != 0, "Generator tracks created");
         check (res.loaded.effects.count (leadId) == 1 && res.loaded.effects.at (leadId)->getNumChildElements() == 3,
                "SuperSynth Lead has 3 <SLOT> children (VST3 generator + CLAP FX + AU FX)");
-        check (res.loaded.effects.count (serumId) == 0,
-               "Skipped VST2 Serum track has empty effects chain");
+        const bool serumMappedWithState = res.loaded.effects.count (serumId) == 1
+                                       && res.loaded.effects.at (serumId)->getNumChildElements() == 1
+                                       && res.loaded.effects.at (serumId)->getChildElement (0)->getChildByName ("STATE") != nullptr;
+        check (serumMappedWithState,
+               "Installed 64-bit VST2 Serum mapped with raw VST2 state preserved in <STATE>");
+        check (res.loaded.effects.count (missingId) == 0,
+               "Missing VST2 track has empty effects chain");
 
         const auto summary = res.report.summaryText();
-        check (summary.contains ("VST2 skipped") && summary.contains ("Serum"),
-               "Report::summaryText includes VST2 skipped notice and Serum details");
+        check (summary.contains ("VST2 skipped") && summary.contains ("LegacyMissingSynth"),
+               "Report::summaryText includes VST2 skipped notice and LegacyMissingSynth details");
     }
 
     //==========================================================================

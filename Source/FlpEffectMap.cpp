@@ -396,7 +396,7 @@ namespace
             case WrapperFormat::vst3: return "VST3";
             case WrapperFormat::clap: return "CLAP";
             case WrapperFormat::au:   return "AudioUnit";
-            case WrapperFormat::vst2:
+            case WrapperFormat::vst2: return "VST2";
             case WrapperFormat::unknown: break;
         }
         return "";
@@ -404,14 +404,15 @@ namespace
 
     bool isSupportedThirdPartyFormat (const torq::String& formatName)
     {
-        return formatName == "VST3" || formatName == "CLAP" || formatName == "AudioUnit";
+        return formatName == "VST3" || formatName == "CLAP" || formatName == "AudioUnit" || formatName == "VST2";
     }
 
     int thirdPartyFormatPriority (const torq::String& formatName) noexcept
     {
-        if (formatName == "VST3")      return 3;
-        if (formatName == "CLAP")      return 2;
-        if (formatName == "AudioUnit") return 1;
+        if (formatName == "VST3")      return 4;
+        if (formatName == "CLAP")      return 3;
+        if (formatName == "AudioUnit") return 2;
+        if (formatName == "VST2")      return 1;
         return 0;
     }
 
@@ -745,6 +746,20 @@ namespace
                     || desc.fileOrIdentifier.equalsIgnoreCase (info.uniqueId);
             }
             case WrapperFormat::vst2:
+            {
+                if (info.uniqueId.length() == 8 && desc.uniqueId != 0)
+                {
+                    const uint32_t be = static_cast<uint32_t> (info.uniqueId.getHexValue32());
+                    const uint32_t le = ((be & 0xffu) << 24)
+                                      | ((be & 0xff00u) << 8)
+                                      | ((be >> 8) & 0xff00u)
+                                      | ((be >> 24) & 0xffu);
+                    const uint32_t descUid = static_cast<uint32_t> (desc.uniqueId);
+                    if (descUid == be || descUid == le)
+                        return true;
+                }
+                return false;
+            }
             case WrapperFormat::unknown:
                 return false;
         }
@@ -870,31 +885,11 @@ namespace
         if (out.displayName.isEmpty())
             out.displayName = "Fruity Wrapper";
 
-        // VST2 is explicitly out of scope; skip cleanly and check for installed VST3/CLAP/AU equivalent.
-        if (info.format == WrapperFormat::vst2)
-        {
-            out.mapped = false;
-            out.isVst2Skipped = true;
-
-            if (knownPlugins != nullptr)
-            {
-                bool unusedExact = false;
-                if (const auto alt = findBestInstalledMatch (*knownPlugins, info, out.displayName, unusedExact))
-                {
-                    out.note = "VST2 plug-in '" + out.displayName
-                             + "' skipped (VST2 out of scope; installed " + alt->pluginFormatName
-                             + " equivalent available: " + alt->name + ")";
-                    return out;
-                }
-            }
-
-            out.note = "VST2 plug-in '" + out.displayName + "' skipped (VST2 out of scope in Torqwave)";
-            return out;
-        }
-
         if (knownPlugins == nullptr)
         {
             out.mapped = false;
+            if (info.format == WrapperFormat::vst2)
+                out.isVst2Skipped = true;
             out.note = "Third-party " + torq::String (formatDisplayName (info.format))
                      + " plug-in '" + out.displayName + "' skipped (no scanned plug-in list available)";
             return out;
@@ -905,8 +900,10 @@ namespace
         if (! match.has_value())
         {
             out.mapped = false;
+            if (info.format == WrapperFormat::vst2)
+                out.isVst2Skipped = true;
             if (info.format == WrapperFormat::unknown)
-                out.note = "Fruity Wrapper plug-in '" + out.displayName + "' could not be matched to an installed VST3/CLAP/AU plug-in";
+                out.note = "Fruity Wrapper plug-in '" + out.displayName + "' could not be matched to an installed VST3/CLAP/AU/VST2 plug-in";
             else
                 out.note = "Third-party " + torq::String (formatDisplayName (info.format))
                          + " plug-in '" + out.displayName + "' is not installed";
