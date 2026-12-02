@@ -3571,8 +3571,11 @@ bool pasteTime (SessionState& s, const SessionTime& t, torq::int64 at)
             track.clips.push_back (std::move (c));
         }
 
-        for (auto c : ! track.takesNoteClips() ? std::vector<NoteClip>() : copied.noteClips)
+        for (auto c : copied.noteClips)
         {
+            if (! (c.isPattern() ? track.takesPatternClips() : track.takesNoteClips()))
+                continue;
+
             c.id = s.nextId++;
             c.position += at;
             track.noteClips.push_back (std::move (c));
@@ -4626,7 +4629,7 @@ torq::uint32 addNoteClip (SessionState& s, torq::uint32 trackId, NoteClip clip)
 {
     const auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
 
-    if (track == s.tracks.end() || ! track->takesNoteClips())
+    if (track == s.tracks.end() || ! (clip.isPattern() ? track->takesPatternClips() : track->takesNoteClips()))
         return 0;
 
     clip = tidiedNoteClip (std::move (clip));
@@ -4875,9 +4878,15 @@ bool splitNoteClip (SessionState& s, torq::uint32 clipId, torq::int64 frame)
 
 torq::uint32 placeNoteClip (SessionState& s, int track, const NoteClip& clip, torq::int64 position)
 {
-    if (track < 0 || track >= (int) s.tracks.size() || ! s.tracks[(size_t) track].takesNoteClips())
+    const bool accepts = track >= 0 && track < (int) s.tracks.size()
+                      && (clip.isPattern() ? s.tracks[(size_t) track].takesPatternClips()
+                                           : s.tracks[(size_t) track].takesNoteClips());
+    if (! accepts)
     {
-        s.addInstrumentTrack();
+        if (clip.isPattern())
+            s.addPatternTrack();
+        else
+            s.addInstrumentTrack();
         track = (int) s.tracks.size() - 1;
     }
 

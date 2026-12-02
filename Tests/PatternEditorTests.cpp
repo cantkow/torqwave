@@ -559,6 +559,19 @@ void runPatternEditorTests (AudioEngine& engine)
         check (convertedOk && solo1 && soloState1 && solo2 && soloState2 && shiftL && wrappedOk && shiftR && restoredOk && overdubOk,
                "pattern workflow tools: Convert to Pattern bundles multi-track clips, Solo toggles cleanly, Shift wraps modulo length, and PAT-mode overdub merges wrapped MIDI");
 
+        // Verify Option/Alt+Drag copy (SessionEdits::placeNoteClip) keeps a copied PAT clip on the SAME Pattern Track
+        // instead of creating a new Instrument track.
+        const auto patTrackIdx = wherePlaced->first;
+        const auto trackCountBeforeCopy = s.tracks.size();
+        const auto origPatClip = s.tracks[(size_t) patTrackIdx].noteClips[(size_t) wherePlaced->second];
+        const auto copiedPatId = SessionEdits::placeNoteClip (s, patTrackIdx, origPatClip, origPatClip.getEnd());
+        const auto whereCopied = s.findNoteClip (copiedPatId);
+        check (copiedPatId != 0 && whereCopied.has_value()
+                   && whereCopied->first == patTrackIdx
+                   && s.tracks.size() == trackCountBeforeCopy
+                   && s.tracks[(size_t) patTrackIdx].noteClips.size() == 2,
+               "pattern Alt+Drag copy (placeNoteClip): keeps copied PAT clip on the same Pattern Track without creating a new track");
+
         // Verify ClipProperties displays real multi-channel pattern stats instead of "0 notes, 0 lanes".
         engine.session.reset (std::move (s), {});
         ClipProperties props (engine, [] { return 0u; }, [placedId] { return placedId; });
