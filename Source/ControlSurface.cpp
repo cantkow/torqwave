@@ -360,7 +360,7 @@ void ControlSurface::handle (const torq::MidiMessage& m)
             ExternalControl::setSwitch (engine, id, false, ! t->mute);
         else if (note >= Mackie::solo)
             ExternalControl::setSwitch (engine, id, true, ! t->solo);
-        else if (! t->isBus && ! t->isControl() && isArmed != nullptr && setArmed != nullptr)
+        else if (! t->isBus && ! t->isControl() && ! t->isPattern && isArmed != nullptr && setArmed != nullptr)
             setArmed (id, ! isArmed (id));
 
         refresh();

@@ -11,6 +11,8 @@
 #include "../Source/SequenceLibraryView.h"
 #include "../Source/ClipProperties.h"
 #include "../Source/MultitrackView.h"
+#include "../Source/TrackInspector.h"
+#include "../Source/MixerView.h"
 #include "../Source/Bounce.h"
 #include "../Source/OfflineRender.h"
 #include "../Source/AudioEdits.h"
@@ -931,6 +933,272 @@ void runPatternEditorTests (AudioEngine& engine)
 
                 check (rejectsPatternKey && rejectsPatternTarget && rejectsPatternSidechain && allowsInstKey,
                        "pattern usability: Duck Under & Sidechain reject Pattern Track keys and SessionMixer safely guards malformed keys");
+            }
+
+            // Crash Torture 1: Exhaustive forbidden SessionEdits fuzzing on Pattern Tracks, Folders, VCAs, Master, and invalid IDs
+            {
+                SessionState ts = SessionState::newEmpty (rate);
+                const auto ptId     = ts.addPatternTrack ("Pattern Track 1").id;
+                const auto instId   = [&] { auto& t = ts.addInstrumentTrack(); t.name = "Drums"; return t.id; }();
+                const auto audioId  = [&] { auto& t = ts.addTrack(); t.name = "Vocals"; return t.id; }();
+                const auto busId    = ts.addBus().id;
+                const auto folderId = ts.addFolder().id;
+                const auto vcaId    = ts.addVca().id;
+                const auto masterId = ts.addMaster().id;
+                const auto bogusId  = (torq::uint32) 999999u;
+
+                torq::AudioBuffer<float> dummyBuf (2, 128);
+                dummyBuf.clear();
+                auto dummyAudio = AudioEdits::fromBuffer (std::move (dummyBuf));
+
+                bool allRejected = true;
+                for (auto badTarget : { ptId, folderId, vcaId, bogusId })
+                {
+                    allRejected = allRejected
+                               && ! SessionEdits::setDucking (ts, badTarget, { audioId, -12.0f, -40.0f, 10.0f, 300.0f })
+                               && ! SessionEdits::setSidechain (ts, badTarget, 1u, audioId)
+                               && ! SessionEdits::freezeTrack (ts, badTarget, torq::File(), dummyAudio)
+                               && ! SessionEdits::setMidiFrom (ts, badTarget, instId)
+                               && ! SessionEdits::setMidiOut (ts, badTarget, "port-1", "Synth", 1, 0.0)
+                               && ! SessionEdits::setTrackVca (ts, badTarget, vcaId)
+                               && ! SessionEdits::setTrackOutput (ts, badTarget, busId)
+                               && ! SessionEdits::setTrackDeviceOutput (ts, badTarget, 2)
+                               && ! SessionEdits::setTrackChannels (ts, badTarget, 6)
+                               && ! SessionEdits::setTrackChannels (ts, badTarget, 8)
+                               && ! SessionEdits::setTrackSpatialRole (ts, badTarget, SpatialRole::object)
+                               && ! SessionEdits::setTrackBinauralMode (ts, badTarget, BinauralMode::nearField)
+                               && ! SessionEdits::setTrackSpatialObjectStereo (ts, badTarget, true)
+                               && ! SessionEdits::setSurroundPan (ts, badTarget, { 0.5f, 0.5f, 1.0f, SurroundPan::lfeOff, 0.5f, 0.2f });
+                }
+
+                // Pattern/Folder/VCA/Bus/Master/Bogus must never be accepted as ducking or sidechain keys
+                for (auto badKey : { ptId, folderId, vcaId, busId, masterId, bogusId, audioId })
+                {
+                    allRejected = allRejected
+                               && ! SessionEdits::setDucking (ts, audioId, { badKey, -12.0f, -40.0f, 10.0f, 300.0f })
+                               && ! SessionEdits::setSidechain (ts, audioId, 1u, badKey);
+                }
+                allRejected = allRejected && ! SessionEdits::setMidiFrom (ts, instId, ptId);
+
+                check (allRejected,
+                       "crash torture (SessionEdits): Pattern Tracks, Folders, VCAs, Master, and invalid IDs reject every forbidden audio/routing/spatial/freeze edit");
+            }
+
+            // Crash Torture 2: Hostile SessionMixer::render audio-thread corruption, malformed keys, out-of-range hardware outs, odd blocks, and surround/spatial fold-downs
+            {
+                SessionState hs = SessionState::newEmpty (rate);
+                hs.tempo = 128.0;
+                const auto ptId     = hs.addPatternTrack ("Pattern Track 1").id;
+                const auto drumId   = [&] { auto& t = hs.addInstrumentTrack(); t.name = "Basic Drums"; t.rackOnly = true; return t.id; }();
+                const auto leadId   = [&] { auto& t = hs.addInstrumentTrack(); t.name = "Lead"; t.rackOnly = true; return t.id; }();
+                const auto audioIdx = (int) hs.tracks.size();
+                const auto audioId  = [&] { auto& t = hs.addTrack(); t.name = "Audio"; return t.id; }();
+                const auto busAId   = hs.addBus().id;
+                const auto busBId   = hs.addBus().id;
+                const auto folderId = hs.addFolder().id;
+                const auto vcaId    = hs.addVca().id;
+                const auto masterId = hs.addMaster().id;
+                const auto patBusId = SessionEdits::ensurePatternTrackBus (hs, ptId);
+
+                const auto patId = SessionEdits::addPattern (hs, "Torture Beat", 1, 16);
+                SessionEdits::setPatternStep (hs, patId, drumId, 0, true, 36, 0.95f);
+                SessionEdits::setPatternStep (hs, patId, drumId, 4, true, 38, 0.85f);
+                SessionEdits::setPatternStep (hs, patId, leadId, 0, true, 60, 0.8f);
+                SessionEdits::placePattern (hs, patId, 0, 0, 2);
+
+                // Put real audio clip on audioId so signal flows through every corrupted path
+                torq::AudioBuffer<float> tone (2, 4800);
+                for (int i = 0; i < 4800; ++i)
+                {
+                    const float v = 0.25f * std::sin (2.0f * 3.14159265f * 220.0f * (float) i / (float) rate);
+                    tone.setSample (0, i, v);
+                    tone.setSample (1, i, v);
+                }
+                SessionEdits::addClip (hs, audioIdx, torq::File(), AudioEdits::fromBuffer (std::move (tone)), 0);
+
+                // Load real instrument + sidechain compressor on TrackEffects
+                TrackEffects fx;
+                fx.prepare (rate);
+                torq::String e1, e2, e3, e4;
+                fx.add (drumId, engine.pluginFormatManager.createPluginInstance (builtInDesc (BuiltInEffects::basicDrumsId), rate, 512, e1));
+                fx.add (leadId, engine.pluginFormatManager.createPluginInstance (builtInDesc (BuiltInEffects::swarmGuitarId), rate, 512, e2));
+                fx.add (audioId, engine.pluginFormatManager.createPluginInstance (builtInDesc (BuiltInEffects::compressorId), rate, 512, e3));
+                fx.add (patBusId, engine.pluginFormatManager.createPluginInstance (builtInDesc (BuiltInEffects::compressorId), rate, 512, e4));
+                const auto audioCompSlot = fx.getSlotId (audioId, 0);
+                const auto busCompSlot = fx.getSlotId (patBusId, 0);
+
+                // Corrupt keys, sidechains, bus loops, and out-of-range hardware outputs directly in SessionState
+                auto corruptAndRender = [&] (SessionState corrupt, bool checkFinite)
+                {
+                    SessionMixer::Buffers mb;
+                    mb.reserve (513);
+                    mb.interfaceChannel = 2;
+
+                    // Hostile buffer shapes & edge-case block sizes
+                    for (int n : { 0, 1, 7, 37, 256, 513 })
+                    {
+                        torq::AudioBuffer<float> stereo (2, torq::jmax (1, n));
+                        stereo.clear();
+                        SessionMixer::render (corrupt, 0, stereo, 0, n, mb, &fx, nullptr);
+                        if (checkFinite && n > 0)
+                            for (int ch = 0; ch < 2; ++ch)
+                                for (int i = 0; i < n; ++i)
+                                    if (! std::isfinite (stereo.getSample (ch, i)))
+                                        return false;
+                    }
+
+                    // Mono (1-ch), empty (0-ch), 8-ch dest, and out-of-bounds destStart
+                    torq::AudioBuffer<float> mono (1, 128);
+                    mono.clear();
+                    SessionMixer::render (corrupt, 0, mono, 0, 128, mb, &fx, nullptr);
+
+                    torq::AudioBuffer<float> emptyBuf (0, 64);
+                    SessionMixer::render (corrupt, 0, emptyBuf, 0, 64, mb, &fx, nullptr);
+
+                    torq::AudioBuffer<float> wideDest (8, 128);
+                    wideDest.clear();
+                    SessionMixer::render (corrupt, 0, wideDest, 0, 128, mb, &fx, nullptr);
+
+                    // Out-of-bounds destStart / negative destStart / negative numFrames must early-return safely
+                    SessionMixer::render (corrupt, 0, wideDest, 100, 64, mb, &fx, nullptr);
+                    SessionMixer::render (corrupt, 0, wideDest, -4, 32, mb, &fx, nullptr);
+                    SessionMixer::render (corrupt, 0, wideDest, 0, -16, mb, &fx, nullptr);
+                    return true;
+                };
+
+                bool mixerSurvived = true;
+
+                // Case A: Every bogus ducking & sidechain key kind (Pattern, Folder, VCA, Bus, Master, self, deleted 999999)
+                for (auto badKey : { ptId, folderId, vcaId, busAId, masterId, audioId, (torq::uint32) 999999u })
+                {
+                    auto c = hs;
+                    for (auto& tr : c.tracks)
+                    {
+                        if (tr.id == audioId)
+                        {
+                            tr.ducking = { badKey, -18.0f, -35.0f, 5.0f, 120.0f };
+                            tr.sidechains = { { audioCompSlot, badKey } };
+                        }
+                        if (tr.id == patBusId)
+                            tr.sidechains = { { busCompSlot, badKey } };
+                    }
+                    mixerSurvived = mixerSurvived && corruptAndRender (std::move (c), true);
+                }
+
+                // Case B: Cyclic bus-to-bus routing + dangling outputBusId + out-of-range hardware deviceOutput pair (Out 7/8 on 2-ch dest)
+                {
+                    auto c = hs;
+                    for (auto& tr : c.tracks)
+                    {
+                        if (tr.id == busAId) { tr.outputBusId = busBId; tr.sends = { { busBId, -3.0f, true } }; }
+                        if (tr.id == busBId) { tr.outputBusId = busAId; tr.sends = { { busAId, -3.0f, false } }; }
+                        if (tr.id == audioId) { tr.outputBusId = 0; tr.deviceOutput = 6; }
+                        if (tr.id == leadId)  { tr.outputBusId = 999999u; }
+                    }
+                    mixerSurvived = mixerSurvived && corruptAndRender (std::move (c), true);
+                }
+
+                // Case C: Surround 5.1, Surround 7.1, and Spatial 7.1.2 with Pattern Track + collapsed instruments + wide track + hardware out
+                for (int mode = 0; mode < 3; ++mode)
+                {
+                    auto c = hs;
+                    c.surround = (mode == 0 || mode == 1);
+                    c.sevenOne = (mode == 1);
+                    c.spatial  = (mode == 2);
+                    for (auto& tr : c.tracks)
+                    {
+                        if (tr.id == audioId)
+                        {
+                            tr.spatialRole = SpatialRole::object;
+                            tr.spatialObjectStereo = true;
+                            tr.ducking = { drumId, -12.0f, -40.0f, 10.0f, 200.0f };
+                        }
+                        if (tr.id == busAId)
+                            tr.deviceOutput = 4;
+                    }
+                    mixerSurvived = mixerSurvived && corruptAndRender (std::move (c), true);
+                }
+
+                check (mixerSurvived,
+                       "crash torture (SessionMixer): survived corrupt duck/sidechain keys, bus cycles, dangling IDs, out-of-range outputs, odd/empty buffers, and 5.1/7.1/Spatial with finite audio");
+            }
+
+            // Crash Torture 3: Rapid UI lifecycle churn across MultitrackView, PatternEditorView, TrackInspector, and MixerView
+            {
+                SessionState us = SessionState::newEmpty (rate);
+                const auto ptId    = us.addPatternTrack ("Pattern Track 1").id;
+                const auto drumId  = [&] { auto& t = us.addInstrumentTrack(); t.name = "Basic Drums"; t.drumGrid = true; t.rackOnly = true; return t.id; }();
+                const auto swarmId = [&] { auto& t = us.addInstrumentTrack(); t.name = "StringSwarm"; t.rackOnly = true; return t.id; }();
+                const auto audioId = [&] { auto& t = us.addTrack(); t.name = "Guitar"; return t.id; }();
+                const auto patId   = SessionEdits::addPattern (us, "Churn Pat", 1, 16);
+                SessionEdits::setPatternStep (us, patId, drumId, 0, true, 36, 0.9f);
+                SessionEdits::setPatternStep (us, patId, swarmId, 0, true, 60, 0.8f);
+                SessionEdits::placePattern (us, patId, 0, 0, 2);
+
+                engine.session.reset (us, {});
+
+                MultitrackView mt (engine);
+                mt.setBounds (0, 0, 1000, 420);
+                PatternEditorView pe (engine);
+                pe.setBounds (0, 0, 900, 280);
+                TrackInspector insp (engine, [&mt] { return mt.getSelectedTrackId(); });
+                insp.setBounds (0, 0, 260, 420);
+                MixerView mixer (engine);
+                mixer.setBounds (0, 0, 900, 320);
+
+                for (int round = 0; round < 12; ++round)
+                {
+                    // Toggle collapse/expand rapidly
+                    mt.setPatternTrackCollapsed (ptId, (round % 2) == 0);
+                    mt.selectTrackWithId (round % 4 == 0 ? ptId : (round % 4 == 1 ? drumId : (round % 4 == 2 ? swarmId : audioId)));
+                    pe.setActivePattern (patId);
+                    pe.setSelectedChannel ((round % 2) == 0 ? drumId : swarmId, false);
+                    pe.setChannelForcePads (patId, swarmId, (round % 3) == 0);
+                    pe.refreshNow();
+
+                    // Create & delete Pattern FX Bus and extra buses underneath live UI views
+                    {
+                        auto next = *engine.session.getState();
+                        const auto pBus = SessionEdits::ensurePatternTrackBus (next, ptId);
+                        const auto tmpBus = next.addBus().id;
+                        SessionEdits::setSend (next, audioId, { tmpBus, -6.0f, false });
+                        engine.session.apply (std::move (next), "Churn Add Bus");
+
+                        torq::MessageManager::getInstance()->runDispatchLoopUntil (10);
+                        (void) mt.createComponentSnapshot (mt.getLocalBounds(), true, 1.0f);
+                        (void) insp.createComponentSnapshot (insp.getLocalBounds(), true, 1.0f);
+                        (void) mixer.createComponentSnapshot (mixer.getLocalBounds(), true, 1.0f);
+
+                        auto del = *engine.session.getState();
+                        SessionEdits::removeTrack (del, tmpBus);
+                        if (round % 3 == 0 && pBus != 0)
+                            SessionEdits::removeTrack (del, pBus);
+                        engine.session.apply (std::move (del), "Churn Remove Bus");
+                    }
+
+                    torq::MessageManager::getInstance()->runDispatchLoopUntil (10);
+
+                    // Verify selectedTrack index is always in bounds after track deletion/collapse
+                    const auto curState = engine.session.getState();
+                    const int selIdx = mt.getSelectedTrack();
+                    check (selIdx == -1 || torq::isPositiveAndBelow (selIdx, (int) curState->tracks.size()),
+                           "crash torture (UI churn): selected track index stays in bounds after rapid collapse & bus deletion");
+                }
+
+                // Select last track, delete it, verify TrackInspector & MultitrackView recover cleanly
+                mt.selectTrackWithId (audioId);
+                {
+                    auto next = *engine.session.getState();
+                    SessionEdits::removeTrack (next, audioId);
+                    engine.session.apply (std::move (next), "Delete Selected Track");
+                }
+                torq::MessageManager::getInstance()->runDispatchLoopUntil (20);
+                (void) mt.createComponentSnapshot (mt.getLocalBounds(), true, 1.0f);
+                (void) insp.createComponentSnapshot (insp.getLocalBounds(), true, 1.0f);
+                const auto finalState = engine.session.getState();
+                const int finalSel = mt.getSelectedTrack();
+                check (finalSel == -1 || torq::isPositiveAndBelow (finalSel, (int) finalState->tracks.size()),
+                       "crash torture (UI churn): MultitrackView, PatternEditorView, TrackInspector, and MixerView survived rapid lifecycle churn and selected-track deletion");
             }
         }
     }

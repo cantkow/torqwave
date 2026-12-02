@@ -1216,9 +1216,38 @@ private:
                 Theme::follow (row->pre, torq::TextButton::buttonOnColourId, Theme::accentDeep);
 
                 // Turning a level or Pre on a send that is off turns it on.
-                row->on.onClick = [this, row] { apply (*row, row->on.getToggleState() ? "Add Send" : "Remove Send", false); };
-                row->level.onValueChange = [this, row] { row->on.setToggleState (true, torq::dontSendNotification); apply (*row, "Send Level", true); };
-                row->pre.onClick = [this, row] { row->on.setToggleState (true, torq::dontSendNotification); apply (*row, "Send Before or After Volume", false); };
+                const torq::Component::SafePointer<SendsPanel> safe (this);
+                const auto bid = bus->id;
+                auto findRow = [safe, bid]() -> Row*
+                {
+                    if (safe == nullptr)
+                        return nullptr;
+                    for (auto* r : safe->rows)
+                        if (r->busId == bid)
+                            return r;
+                    return nullptr;
+                };
+                row->on.onClick = [safe, findRow]
+                {
+                    if (auto* r = findRow())
+                        safe->apply (*r, r->on.getToggleState() ? "Add Send" : "Remove Send", false);
+                };
+                row->level.onValueChange = [safe, findRow]
+                {
+                    if (auto* r = findRow())
+                    {
+                        r->on.setToggleState (true, torq::dontSendNotification);
+                        safe->apply (*r, "Send Level", true);
+                    }
+                };
+                row->pre.onClick = [safe, findRow]
+                {
+                    if (auto* r = findRow())
+                    {
+                        r->on.setToggleState (true, torq::dontSendNotification);
+                        safe->apply (*r, "Send Before or After Volume", false);
+                    }
+                };
 
                 for (auto* c : std::initializer_list<torq::Component*> { &row->on, &row->level, &row->pre })
                     addAndMakeVisible (c);
@@ -2212,7 +2241,7 @@ torq::PopupMenu MultitrackView::instrumentMenuFor (torq::uint32 trackId)
     // An external instrument: the notes go out of a MIDI port, to a hardware synth.
     const auto now = engine.session.getState();
 
-    if (const auto* t = now->findTrack (trackId); t != nullptr && ! t->isBus && ! t->isControl())
+    if (const auto* t = now->findTrack (trackId); t != nullptr && ! t->isBus && ! t->isControl() && ! t->isPattern)
     {
         menu.addSeparator();
         torq::PopupMenu out;
@@ -2410,7 +2439,7 @@ void MultitrackView::addTrackItems (torq::PopupMenu& menu, torq::uint32 trackId)
     const auto around = track != nullptr && ! track->isFolder ? trackId : 0u;
     menu.addItem (around != 0 ? "Add Folder Around " + track->name : torq::String ("Add Folder"),
                   [safe, around] { if (safe != nullptr) safe->addFolderAround (around); });
-    menu.addItem ("Add VCA Fader", [safe, joining = track != nullptr && ! track->isControl() ? trackId : 0u]
+    menu.addItem ("Add VCA Fader", [safe, joining = track != nullptr && ! track->isControl() && ! track->isPattern ? trackId : 0u]
                   { if (safe != nullptr) safe->addVca (joining); });
 }
 
@@ -2436,7 +2465,7 @@ torq::PopupMenu MultitrackView::laneMenuAt (torq::Point<int> p)
     };
 
     torq::PopupMenu menu;
-    if (track != nullptr && ! track->isFolder)
+    if (track != nullptr && ! track->isFolder && ! track->isPattern)
     {
         menu.addSubMenu ("Automation", automationMenuFor (trackId));
         if (! track->isMaster && ! track->isControl())

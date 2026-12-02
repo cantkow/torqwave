@@ -141,12 +141,16 @@ torq::String TrackInspector::layoutKey (const SessionState& s) const
 {
     torq::String key;
     auto& effects = engine.getTrackEffects();
+    const auto* shown = findTrack (s, shownTrack);
+    const auto fxId = (shown != nullptr && shown->isPattern && shown->patternBusId != 0 && findTrack (s, shown->patternBusId) != nullptr)
+                          ? shown->patternBusId
+                          : shownTrack;
 
-    for (int i = 0; i < effects.getNumSlots (shownTrack); ++i)
-        if (auto* p = effects.getPlugin (shownTrack, i))
-            key << p->getName() << (effects.isBypassed (shownTrack, i) ? "~" : "") << "|";
+    for (int i = 0; i < effects.getNumSlots (fxId); ++i)
+        if (auto* p = effects.getPlugin (fxId, i))
+            key << p->getName() << (effects.isBypassed (fxId, i) ? "~" : "") << "|";
 
-    key << "#";
+    key << "#" << (int) fxId << "#";
 
     for (auto& t : s.tracks)
         if (t.isBus || t.id == shownTrack)
@@ -199,16 +203,22 @@ void TrackInspector::refresh()
     mute.setToggleState (track->mute, torq::dontSendNotification);
     solo.setToggleState (track->solo, torq::dontSendNotification);
 
-    // A folder has no mix of its own to show; a VCA fader only its volume.
+    // A folder or Pattern Track has no audio volume/pan/output/sends of its own; a VCA fader only its volume.
     for (auto* c : std::initializer_list<torq::Component*> { &volumeLabel, &volume })
-        c->setVisible (! track->isFolder);
+        c->setVisible (! track->isFolder && ! track->isPattern);
 
-    for (auto* c : std::initializer_list<torq::Component*> { &panLabel, &pan, &outputLabel, &output, &insertsLabel, &sendsLabel })
-        c->setVisible (! track->isControl());
+    for (auto* c : std::initializer_list<torq::Component*> { &panLabel, &pan, &outputLabel, &output, &sendsLabel })
+        c->setVisible (! track->isControl() && ! track->isPattern);
+
+    insertsLabel.setVisible (! track->isControl());
+
+    const auto fxTrackId = (track->isPattern && track->patternBusId != 0 && state->findTrack (track->patternBusId) != nullptr)
+                               ? track->patternBusId
+                               : track->id;
 
     auto& effects = engine.getTrackEffects();
     auto* plays = effects.getInstrument (track->id);
-    const auto showInstrument = track->isInstrument && ! track->isFolder;
+    const auto showInstrument = track->isInstrument && ! track->isFolder && ! track->isPattern;
     instrumentLabel.setVisible (showInstrument);
     instrument.setVisible (showInstrument);
     instrumentMenu.setVisible (showInstrument && showInstrumentMenu != nullptr);
@@ -239,18 +249,18 @@ void TrackInspector::refresh()
         // The inserts: every slot but the instrument, a click opening its window.
         inserts.clear();
 
-        for (int i = 0; i < effects.getNumSlots (track->id); ++i)
+        for (int i = 0; i < effects.getNumSlots (fxTrackId); ++i)
         {
-            auto* plugin = effects.getPlugin (track->id, i);
+            auto* plugin = effects.getPlugin (fxTrackId, i);
 
             if (plugin == nullptr || plugin == plays)
                 continue;
 
-            auto* b = inserts.add (new torq::TextButton (plugin->getName() + (effects.isBypassed (track->id, i) ? "  (bypassed)" : "")));
+            auto* b = inserts.add (new torq::TextButton (plugin->getName() + (effects.isBypassed (fxTrackId, i) ? "  (bypassed)" : "")));
             b->setTooltip ("Open " + plugin->getName() + "'s window");
-            b->onClick = [this, slot = effects.getSlotId (track->id, i)]
+            b->onClick = [this, fxTrackId, slot = effects.getSlotId (fxTrackId, i)]
             {
-                if (auto* p = engine.getTrackEffects().findSlot (shownTrack, slot); p != nullptr && showEditor)
+                if (auto* p = engine.getTrackEffects().findSlot (fxTrackId, slot); p != nullptr && showEditor)
                     showEditor (*p);
             };
             content.addAndMakeVisible (b);
@@ -318,7 +328,7 @@ void TrackInspector::refresh()
     }
 
     noInserts.setVisible (! track->isControl() && inserts.isEmpty());
-    noSends.setVisible (! track->isControl() && sends.empty());
+    noSends.setVisible (! track->isControl() && ! track->isPattern && sends.empty());
     resized();
 }
 

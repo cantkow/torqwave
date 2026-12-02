@@ -142,14 +142,17 @@ namespace
 {
     float peakOf (const torq::AudioBuffer<float>& b, int channel, int numFrames)
     {
+        if (numFrames <= 0 || channel < 0 || channel >= b.getNumChannels() || numFrames > b.getNumSamples())
+            return 0.0f;
+
         const auto range = torq::FloatVectorOperations::findMinAndMax (b.getReadPointer (channel), numFrames);
         return torq::jmax (-range.getStart(), range.getEnd());
     }
 
     bool plays (const SessionState& state, const SessionTrack& track)
     {
-        // A folder's mute and solo act on its members, as if their own.
-        if (track.isControl() || state.isMuted (track))
+        // A folder's mute and solo act on its members, as if their own. Pattern Tracks carry no audio.
+        if (track.isControl() || track.isPattern || state.isMuted (track))
             return false;
 
         // Solo safe: played whatever else is soloed (a bus still hears only what plays into it).
@@ -407,6 +410,10 @@ namespace
                   int n, torq::AudioBuffer<float>& dest, int destStart, float gain, int destChannel = 0, int channels = 2,
                   const int* destChannels = nullptr, const float* channelGains = nullptr)
     {
+        if (n <= 0 || channels <= 0 || src.getNumChannels() < channels || src.getNumSamples() < n
+            || destStart < 0 || destStart + n > dest.getNumSamples())
+            return;
+
         const torq::AudioBuffer<float>* from = &src;
 
         if (frames > 0)
@@ -447,8 +454,12 @@ namespace
         }
 
         for (int ch = 0; ch < channels; ++ch)
-            dest.addFrom (destChannels != nullptr ? destChannels[ch] : destChannel + ch, destStart, *from, ch, 0, n,
-                          channelGains != nullptr ? gain * channelGains[ch] : gain);
+        {
+            const auto dstCh = destChannels != nullptr ? destChannels[ch] : destChannel + ch;
+            if (torq::isPositiveAndBelow (dstCh, dest.getNumChannels()))
+                dest.addFrom (dstCh, destStart, *from, ch, 0, n,
+                              channelGains != nullptr ? gain * channelGains[ch] : gain);
+        }
     }
 
     /** The first of dest's channels a track's or bus's output goes to when it isn't a bus: 0 for
@@ -457,10 +468,10 @@ namespace
     int outputChannel (const SessionTrack& track, const torq::AudioBuffer<float>& dest, const Buffers& buffers)
     {
         if (track.deviceOutput < 0)
-            return 0;
+            return dest.getNumChannels() >= 2 ? 0 : -1;
 
         const auto first = buffers.interfaceChannel + track.deviceOutput;
-        return buffers.interfaceChannel >= 0 && first + 2 <= dest.getNumChannels() ? first : -1;
+        return buffers.interfaceChannel >= 0 && first >= 0 && first + 2 <= dest.getNumChannels() ? first : -1;
     }
 
     /** True when a track's or bus's surround pan is as it starts, unautomated: left to L, right to R. */
@@ -595,7 +606,8 @@ namespace
             const auto keyOut = key != nullptr ? buffers.keys.find (key->id) : buffers.keys.end();
             const auto before = inserts->getLatencyBefore (t.id, chain.slotId);
 
-            if (keyOut == buffers.keys.end() || before < 0)
+            if (keyOut == buffers.keys.end() || before < 0
+                || keyOut->second.getNumChannels() < 2 || keyOut->second.getNumSamples() < numFrames)
                 continue;
 
             auto& lined = buffers.sidechains[chain.slotId];
@@ -931,6 +943,9 @@ namespace
 void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<float>& dest, int destStart, int numFrames,
              Buffers& buffers, Inserts* inserts, const Live* live)
 {
+    if (numFrames <= 0 || destStart < 0 || destStart + numFrames > dest.getNumSamples())
+        return;
+
     for (int ch = 0; ch < dest.getNumChannels(); ++ch)
         dest.clear (ch, destStart, numFrames);
 
@@ -1423,7 +1438,9 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
 
         auto* inLeft = input.getWritePointer (0);
         auto* inRight = input.getWritePointer (1);
-        const auto directOut = out != nullptr && outHold == 0;
+        const auto directOut = out != nullptr && outHold == 0
+                            && outChannel >= 0 && outChannel + 1 < out->getNumChannels()
+                            && outStart >= 0 && outStart + numFrames <= out->getNumSamples();
         auto* outLeft = directOut ? out->getWritePointer (outChannel, outStart) : nullptr;
         auto* outRight = directOut ? out->getWritePointer (outChannel + 1, outStart) : nullptr;
         auto peakLeft = 0.0f, peakRight = 0.0f;
@@ -1476,45 +1493,51 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
 
     if (const auto* master = state.findMaster())
     {
-        const auto latency = mixLatency (state, inserts);
-        torq::AudioBuffer<float> mix (usesMasterBuf ? buffers.master.getArrayOfWritePointers() : dest.getArrayOfWritePointers(),
-                                      usesMasterBuf ? state.masterChannels() : 2, usesMasterBuf ? 0 : destStart, numFrames);
+        const int mixChannels = usesMasterBuf ? torq::jmin (state.masterChannels(), buffers.master.getNumChannels())
+                                              : torq::jmin (2, dest.getNumChannels());
 
-        if (inserts != nullptr && inserts->isActive (master->id))
-            inserts->process (*master, start + latency, mix, numFrames, sidechainKeys (state, *master, latency, numFrames, buffers, inserts));
-
-        if (master->invertPolarity)
+        if (mixChannels > 0)
         {
-            masterInvertPolarity = true;
-            for (int ch = 0; ch < mix.getNumChannels(); ++ch)
-                torq::FloatVectorOperations::negate (mix.getWritePointer (ch), mix.getReadPointer (ch), numFrames);
+            const auto latency = mixLatency (state, inserts);
+            torq::AudioBuffer<float> mix (usesMasterBuf ? buffers.master.getArrayOfWritePointers() : dest.getArrayOfWritePointers(),
+                                          mixChannels, usesMasterBuf ? 0 : destStart, numFrames);
+
+            if (inserts != nullptr && inserts->isActive (master->id))
+                inserts->process (*master, start + latency, mix, numFrames, sidechainKeys (state, *master, latency, numFrames, buffers, inserts));
+
+            if (master->invertPolarity)
+            {
+                masterInvertPolarity = true;
+                for (int ch = 0; ch < mix.getNumChannels(); ++ch)
+                    torq::FloatVectorOperations::negate (mix.getWritePointer (ch), mix.getReadPointer (ch), numFrames);
+            }
+
+            if (master->mute)
+            {
+                masterMuted = true;
+                mix.clear();
+            }
+            else if (master->follows (AutomationParameter::volume))
+            {
+                master->volumeEnvelope.fill (start, volumes, numFrames);
+
+                for (int i = 0; i < numFrames; ++i)
+                    volumes[i] = torq::Decibels::decibelsToGain (volumes[i], -150.0f);
+
+                for (int ch = 0; ch < mix.getNumChannels(); ++ch)
+                    torq::FloatVectorOperations::multiply (mix.getWritePointer (ch), volumes, numFrames);
+
+                masterGainCurve = volumes;
+            }
+            else if (! torq::exactlyEqual (master->gainDb, 0.0f))
+            {
+                masterStaticGain = torq::Decibels::decibelsToGain (master->gainDb, -150.0f);
+                mix.applyGain (masterStaticGain);
+            }
+
+            if (buffers.levels != nullptr)
+                buffers.levels->raise ((int) (master - state.tracks.data()), peakOf (mix, 0, numFrames), peakOf (mix, 1, numFrames));
         }
-
-        if (master->mute)
-        {
-            masterMuted = true;
-            mix.clear();
-        }
-        else if (master->follows (AutomationParameter::volume))
-        {
-            master->volumeEnvelope.fill (start, volumes, numFrames);
-
-            for (int i = 0; i < numFrames; ++i)
-                volumes[i] = torq::Decibels::decibelsToGain (volumes[i], -150.0f);
-
-            for (int ch = 0; ch < mix.getNumChannels(); ++ch)
-                torq::FloatVectorOperations::multiply (mix.getWritePointer (ch), volumes, numFrames);
-
-            masterGainCurve = volumes;
-        }
-        else if (! torq::exactlyEqual (master->gainDb, 0.0f))
-        {
-            masterStaticGain = torq::Decibels::decibelsToGain (master->gainDb, -150.0f);
-            mix.applyGain (masterStaticGain);
-        }
-
-        if (buffers.levels != nullptr)
-            buffers.levels->raise ((int) (master - state.tracks.data()), peakOf (mix, 0, numFrames), peakOf (mix, 1, numFrames));
     }
 
     // A 5.1, 7.1, or 3D spatial master: metered, then L and R to the mix, and the rest to their channels, or folded down.
@@ -1546,7 +1569,7 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
             for (int ch = 0; ch < channels; ++ch)
                 dest.addFrom (ch < 2 ? ch : first + ch - 2, destStart, buffers.master, ch, 0, numFrames);
         }
-        else
+        else if (dest.getNumChannels() >= 2)
         {
             Surround::foldDown (buffers.master.getArrayOfReadPointers(), state.masterLayout(), dest.getWritePointer (0, destStart),
                                 dest.getWritePointer (1, destStart), numFrames);

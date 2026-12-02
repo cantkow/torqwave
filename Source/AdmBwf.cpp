@@ -3920,7 +3920,7 @@ ExportResult exportSession (const SessionState& state,
 
     for (const auto& t : state.tracks)
     {
-        if (t.isMaster || t.isControl() || t.isBus || t.deviceOutput >= 0)
+        if (t.isMaster || t.isControl() || t.isBus || t.isPattern || t.deviceOutput >= 0)
             continue;
         if (state.isMuted (t))
             continue;
@@ -4002,7 +4002,7 @@ ExportResult exportSession (const SessionState& state,
     bedState.spatial = true;
     bedState.spatialMonitor = SpatialMonitorMode::spatial712;
     for (auto& t : bedState.tracks)
-        if (t.spatialRole == SpatialRole::object && t.outputBusId == 0 && ! t.isBus && ! t.isControl())
+        if (t.spatialRole == SpatialRole::object && t.outputBusId == 0 && ! t.isBus && ! t.isControl() && ! t.isPattern)
             t.mute = true;
 
     StreamingWriter writer;
@@ -4028,7 +4028,7 @@ ExportResult exportSession (const SessionState& state,
         s.sevenOne = false;
         for (auto& tr : s.tracks)
         {
-            if (tr.isMaster || tr.isControl())
+            if (tr.isMaster || tr.isControl() || tr.isPattern)
                 continue;
             const bool keep = (tr.id == ot->id);
             tr.mute = ! keep;

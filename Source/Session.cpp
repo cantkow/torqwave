@@ -4157,7 +4157,7 @@ bool freezeTrack (SessionState& s, torq::uint32 trackId, const torq::File& file,
 {
     const auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
 
-    if (track == s.tracks.end() || track->isBus || track->isControl() || audio == nullptr)
+    if (track == s.tracks.end() || track->isBus || track->isControl() || track->isPattern || audio == nullptr)
         return false;
 
     track->frozenAudio = std::move (audio);
@@ -4362,8 +4362,8 @@ bool setMidiFrom (SessionState& s, torq::uint32 trackId, torq::uint32 fromId)
     auto* track = found != s.tracks.end() ? &*found : nullptr;
     const auto* from = fromId != 0 ? s.findTrack (fromId) : nullptr;
 
-    if (track == nullptr || track->isBus || track->isControl() || track->midiFromTrackId == fromId
-        || (fromId != 0 && (from == nullptr || from == track || from->isBus || from->isControl())))
+    if (track == nullptr || track->isBus || track->isControl() || track->isPattern || track->midiFromTrackId == fromId
+        || (fromId != 0 && (from == nullptr || from == track || from->isBus || from->isControl() || from->isPattern)))
         return false;
 
     track->midiFromTrackId = fromId;
@@ -4375,7 +4375,7 @@ bool setMidiOut (SessionState& s, torq::uint32 trackId, const torq::String& port
     const auto found = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
     auto* track = found != s.tracks.end() ? &*found : nullptr;
 
-    if (track == nullptr || track->isBus || track->isControl())
+    if (track == nullptr || track->isBus || track->isControl() || track->isPattern)
         return false;
 
     const auto before = std::make_tuple (track->midiOutPort, track->midiOutName, track->midiOutChannel, track->midiOutOffsetMs);
@@ -4395,7 +4395,7 @@ bool setTrackVca (SessionState& s, torq::uint32 trackId, torq::uint32 vcaId)
     const auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
     const auto* vca = vcaId != 0 ? s.findTrack (vcaId) : nullptr;
 
-    if (track == s.tracks.end() || track->isControl() || track->isMaster || track->vcaId == vcaId || (vcaId != 0 && (vca == nullptr || ! vca->isVca)))
+    if (track == s.tracks.end() || track->isControl() || track->isMaster || track->isPattern || track->vcaId == vcaId || (vcaId != 0 && (vca == nullptr || ! vca->isVca)))
         return false;
 
     track->vcaId = vcaId;
@@ -4418,7 +4418,7 @@ bool setTrackOutput (SessionState& s, torq::uint32 trackId, torq::uint32 busId)
     const auto* bus = busId != 0 ? s.findTrack (busId) : nullptr;
     auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
 
-    if (track == s.tracks.end() || track->isControl() || (track->outputBusId == busId && track->deviceOutput < 0)
+    if (track == s.tracks.end() || track->isControl() || track->isPattern || (track->outputBusId == busId && track->deviceOutput < 0)
         || (busId != 0 && (bus == nullptr || ! bus->takesBusInput() || track->isMaster)))
         return false;
 
@@ -4435,7 +4435,7 @@ bool setTrackDeviceOutput (SessionState& s, torq::uint32 trackId, int firstChann
 {
     auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
 
-    if (track == s.tracks.end() || track->isControl() || firstChannel < -1 || firstChannel >= SessionTrack::maxDeviceOutputs - 1
+    if (track == s.tracks.end() || track->isControl() || track->isPattern || firstChannel < -1 || firstChannel >= SessionTrack::maxDeviceOutputs - 1
         || (track->deviceOutput == firstChannel && track->outputBusId == 0))
         return false;
 
@@ -4453,7 +4453,7 @@ bool setTrackChannels (SessionState& s, torq::uint32 trackId, int channels)
 {
     auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
 
-    if ((channels != 2 && channels != 6 && channels != 8) || track == s.tracks.end() || track->isBus || track->isControl()
+    if ((channels != 2 && channels != 6 && channels != 8) || track == s.tracks.end() || track->isBus || track->isControl() || track->isPattern
         || track->isFrozen() || torq::jmax (2, track->wideChannels()) == channels)
         return false;
 
@@ -4505,7 +4505,7 @@ bool setTrackSpatialRole (SessionState& s, torq::uint32 trackId, SpatialRole rol
 {
     auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
 
-    if (track == s.tracks.end() || track->isMaster || track->isControl()
+    if (track == s.tracks.end() || track->isMaster || track->isControl() || track->isPattern
         || (track->isBus && role == SpatialRole::object) || track->spatialRole == role)
         return false;
 
@@ -4517,7 +4517,7 @@ bool setTrackBinauralMode (SessionState& s, torq::uint32 trackId, BinauralMode m
 {
     auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
 
-    if (track == s.tracks.end() || track->isMaster || track->isControl() || track->binauralMode == mode)
+    if (track == s.tracks.end() || track->isMaster || track->isControl() || track->isPattern || track->binauralMode == mode)
         return false;
 
     track->binauralMode = mode;
@@ -4528,7 +4528,7 @@ bool setTrackSpatialObjectStereo (SessionState& s, torq::uint32 trackId, bool st
 {
     auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
 
-    if (track == s.tracks.end() || track->isMaster || track->isControl() || track->spatialObjectStereo == stereo)
+    if (track == s.tracks.end() || track->isMaster || track->isControl() || track->isPattern || track->spatialObjectStereo == stereo)
         return false;
 
     track->spatialObjectStereo = stereo;
@@ -4539,7 +4539,7 @@ bool setSurroundPan (SessionState& s, torq::uint32 trackId, SurroundPan pan)
 {
     auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
 
-    if (track == s.tracks.end() || track->isControl())
+    if (track == s.tracks.end() || track->isControl() || track->isPattern)
         return false;
 
     pan.x = torq::jlimit (-1.0f, 1.0f, std::isfinite (pan.x) ? pan.x : 0.0f);

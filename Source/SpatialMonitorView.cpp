@@ -378,13 +378,14 @@ void SpatialMonitorView::syncFromSession()
 
     const auto selId = getSelectedTrackId ? getSelectedTrackId() : (torq::uint32) 0;
     const SessionTrack* track = selId != 0 ? state->findTrack (selId) : nullptr;
-    if (track == nullptr)
+    if (track == nullptr || track->isPattern)
     {
+        track = nullptr;
         for (const auto& t : state->tracks)
-            if (! t.isMaster && ! t.isControl()) { track = &t; break; }
+            if (! t.isMaster && ! t.isControl() && ! t.isPattern) { track = &t; break; }
     }
 
-    if (track != nullptr && ! track->isMaster && ! track->isControl())
+    if (track != nullptr && ! track->isMaster && ! track->isControl() && ! track->isPattern)
     {
         lastTrackId = track->id;
         trackTitle.setText (track->name + (track->spatialRole == SpatialRole::object ? "  [3D Object]" : "  [7.1.2 Bed]"), torq::dontSendNotification);
@@ -575,7 +576,7 @@ void SpatialMonitorView::paint (torq::Graphics& g)
 
         for (const auto& tr : state->tracks)
         {
-            if (tr.isMaster || tr.isControl())
+            if (tr.isMaster || tr.isControl() || tr.isPattern)
                 continue;
 
             const bool isObj = (tr.spatialRole == SpatialRole::object);

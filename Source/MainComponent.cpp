@@ -2919,11 +2919,16 @@ void MainComponent::describeCommand (torq::CommandID id, torq::ApplicationComman
                             info.addDefaultKeypress (torq::KeyPress::downKey, cmd | alt);
                             info.setActive (multitrackMode && multitrack.getSelectedTrack() >= 0
                                             && multitrack.getSelectedTrack() < (int) engine.session.getState()->tracks.size() - 1); break;
-        case cmdBounceTrack: info.setInfo ("Bounce Track", "Render the selected track through its effects onto a new track, and mute it", "Multitrack", 0);
-                            info.setActive (multitrackMode && backgroundJob == nullptr && multitrack.getSelectedTrack() >= 0
-                                            && ! engine.session.getState()->tracks[(size_t) multitrack.getSelectedTrack()].isBus
-                                            && engine.session.getState()->tracks[(size_t) multitrack.getSelectedTrack()].hasClips());
-                            break;
+        case cmdBounceTrack:
+        {
+            info.setInfo ("Bounce Track", "Render the selected track through its effects onto a new track, and mute it", "Multitrack", 0);
+            const auto state = engine.session.getState();
+            const auto index = multitrack.getSelectedTrack();
+            const auto* track = torq::isPositiveAndBelow (index, (int) state->tracks.size()) ? &state->tracks[(size_t) index] : nullptr;
+            info.setActive (multitrackMode && backgroundJob == nullptr && track != nullptr
+                            && ! track->isBus && ! track->isControl() && ! track->isPattern && track->hasClips());
+            break;
+        }
         case cmdFreezeTrack:
         {
             const auto state = engine.session.getState();
@@ -2933,7 +2938,8 @@ void MainComponent::describeCommand (torq::CommandID id, torq::ApplicationComman
             info.setInfo (frozen ? "Unfreeze Track" : "Freeze Track",
                           "Render the selected track through its effects to a file it plays instead, freeing the CPU; or play its clips live again", "Multitrack", 0);
             info.setTicked (frozen);
-            info.setActive (multitrackMode && backgroundJob == nullptr && track != nullptr && ! track->isBus && (frozen || track->hasClips()));
+            info.setActive (multitrackMode && backgroundJob == nullptr && track != nullptr
+                            && ! track->isBus && ! track->isControl() && ! track->isPattern && (frozen || track->hasClips()));
             break;
         }
         case cmdDuplicateClip: info.setInfo ("Duplicate Clip", "Place a copy of the selected clip (or note clip) right after it", "Multitrack", 0);
@@ -2971,7 +2977,7 @@ void MainComponent::describeCommand (torq::CommandID id, torq::ApplicationComman
             const auto index = multitrack.getSelectedTrack();
             const auto* t = multitrackMode && torq::isPositiveAndBelow (index, (int) state->tracks.size()) ? &state->tracks[(size_t) index] : nullptr;
             info.setTicked (t != nullptr && t->musical);
-            info.setActive (t != nullptr && ! t->isBus && ! t->isControl() && ! isRecording());
+            info.setActive (t != nullptr && ! t->isBus && ! t->isControl() && ! t->isPattern && ! isRecording());
             break;
         }
         case cmdTempoChange: info.setInfo ("Tempo Change at Cursor...", "Change the tempo or beats in a bar from the bar the cursor is in, or remove a change there", "Multitrack", 0);
@@ -3083,9 +3089,15 @@ void MainComponent::describeCommand (torq::CommandID id, torq::ApplicationComman
                             info.setActive (multitrackMode && multitrack.getSelectedClip() != 0 && backgroundJob == nullptr); break;
         case cmdSaveCopyWithAudio: info.setInfo ("Save a Copy with Audio...", "Save a copy of the session with every audio file it uses in a folder beside it", "File", 0);
                             info.setActive (multitrackMode); break;
-        case cmdSaveTrackTemplate: info.setInfo ("Save Track as Template...", "Save the selected track's settings, sends, effects and automation to start new tracks from", "Multitrack", 0);
-                            info.setActive (multitrackMode && multitrack.getSelectedTrack() >= 0
-                                            && ! engine.session.getState()->tracks[(size_t) multitrack.getSelectedTrack()].isControl()); break;
+        case cmdSaveTrackTemplate:
+        {
+            info.setInfo ("Save Track as Template...", "Save the selected track's settings, sends, effects and automation to start new tracks from", "Multitrack", 0);
+            const auto state = engine.session.getState();
+            const auto index = multitrack.getSelectedTrack();
+            const auto* t = torq::isPositiveAndBelow (index, (int) state->tracks.size()) ? &state->tracks[(size_t) index] : nullptr;
+            info.setActive (multitrackMode && t != nullptr && ! t->isControl() && ! t->isPattern);
+            break;
+        }
         case cmdLoopToSelection: info.setInfo ("Loop to Selection", "Make the session's loop the time range, or the selected clips' span: the band along the top of the ruler that Loop Playback goes round", "Transport", 0);
                             info.addDefaultKeypress ('p', alt);
                             info.setActive (multitrackMode && (! multitrack.getTimeSelection().isEmpty() || ! multitrack.getSelectedClips().empty()
@@ -3737,7 +3749,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         {
             const auto state = engine.session.getState();
             const auto* t = state->findTrack (multitrack.getSelectedTrackId());
-            multitrack.addVca (t != nullptr && ! t->isControl() ? t->id : 0u);
+            multitrack.addVca (t != nullptr && ! t->isControl() && ! t->isPattern ? t->id : 0u);
             break;
         }
         case cmdControlSurface: showControlSurfaceDialog(); break;
@@ -5943,7 +5955,7 @@ void MainComponent::bounceTrackById (torq::uint32 trackId, torq::Range<torq::int
     const auto state = engine.session.getState();
     const auto* found = state->findTrack (trackId);
 
-    if (found == nullptr || found->isBus || found->isControl() || backgroundJob != nullptr)
+    if (found == nullptr || found->isBus || found->isControl() || found->isPattern || backgroundJob != nullptr)
         return;
 
     // The time range if there is one, otherwise from the start to the track's last clip.
@@ -6249,7 +6261,7 @@ void MainComponent::freezeTrackById (torq::uint32 trackId, std::function<void()>
     const auto state = engine.session.getState();
     const auto* found = state->findTrack (trackId);
 
-    if (found == nullptr || found->isBus || found->isControl() || found->isFrozen() || backgroundJob != nullptr)
+    if (found == nullptr || found->isBus || found->isControl() || found->isPattern || found->isFrozen() || backgroundJob != nullptr)
         return;
 
     const auto& track = *found;
