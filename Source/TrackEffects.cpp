@@ -431,6 +431,8 @@ torq::uint32 TrackEffects::add (torq::uint32 trackId, std::unique_ptr<torq::Audi
 {
     auto slot = std::make_unique<Slot>();
     slot->plugin = std::move (plugin);
+    slot->thirdPartyEffect = ! isInstrument (*slot->plugin) && ! isMidiFx (*slot->plugin)
+                             && slot->plugin->getPluginDescription().pluginFormatName != BuiltInEffects::formatName;
     slot->parameters = parametersById (*slot->plugin);
 
     // Prepared before it joins the chain, so the audio thread waits only for the insertion.
@@ -743,9 +745,36 @@ void TrackEffects::reset (torq::uint32 trackId)
             slot->heldOff = false;
             slot->notesEnded = notesEnded;
 
+            // Some third-party VST3/AU effects (such as amp sims, cabinet convolvers, and multi-FX
+            // racks like Guitar Rig) ignore setProcessing(0->1) / AudioUnitReset and retain stale
+            // audio in internal delay/filter buffers. Feed silent blocks until output decays below
+            // -100 dBFS (capped at 32 blocks) so restarting playback never emits a residual pop.
+            auto flushSilent = [&] (torq::AudioPluginInstance& inst)
+            {
+                if (! slot->thirdPartyEffect || slot->work.getNumChannels() <= 0 || slot->work.getNumSamples() <= 0)
+                    return;
+
+                const int flushN = torq::jmin (512, slot->work.getNumSamples());
+                torq::AudioBuffer<float> flushBuf (slot->work.getArrayOfWritePointers(), slot->work.getNumChannels(), flushN);
+                torq::MidiBuffer emptyMidi;
+
+                for (int b = 0; b < 32; ++b)
+                {
+                    flushBuf.clear();
+                    inst.processBlock (flushBuf, emptyMidi);
+                    if (flushBuf.getMagnitude (0, flushN) < 1.0e-5f)
+                        break;
+                }
+            };
+
+            flushSilent (*slot->plugin);
+
             for (auto& c : slot->copies)
                 if (c != nullptr)
+                {
                     c->reset();
+                    flushSilent (*c);
+                }
         }
 }
 

@@ -232,6 +232,7 @@ private:
         Copies copies;                         // on a 5.1 track: for C LFE and Ls Rs (7.1: and Lss Rss)
         torq::uint32 id = 0;
         bool bypassed = false;
+        bool thirdPartyEffect = false;        // non-built-in audio effect: flushed with silence on reset() if it ignores host reset
         std::atomic<bool> allOff { false };   // an instrument: every note off before its next block (after a reset)
         std::atomic<bool> heldOff { false };  // an instrument: an off for each held note only, its sound left to ring out
         int notesEnded = 0;                    // the audio thread's: the endNotes() it has acted on

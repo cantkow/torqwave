@@ -869,19 +869,29 @@ void DocumentPlayerProcessor::processBlock (torq::AudioBuffer<float>& buffer, to
     if (loopChanged.exchange (false) && playing)
         countFromSource();
 
-    // Stopped (by hand or at the end): a clip's note sounding will get no off, so the instruments
-    // end their notes the next time they run (at once, while an instrument's window is open or a
-    // note was played live).
+    if (playing)
+    {
+        stopTailFrames = 0;
+        silentTailFrames = 0;
+    }
+
+    // Stopped (by hand or at the end): end sounding clip notes and let effect/instrument tails
+    // ring out cleanly via renderIdle() so stubborn third-party plugins (amp sims, reverbs,
+    // delays) drain naturally to silence instead of freezing with hot audio in their buffers.
     if (std::exchange (wasPlaying, playing) && ! playing && mode == Mode::session)
     {
         inserts.endNotes();
         sessionSource.invalidate();
+        stopTailFrames = (int) torq::jmax (1.0, deviceRate * 4.0);
+        silentTailFrames = 0;
     }
 
     if (silenceAsked.exchange (false))
     {
         inserts.endNotes();
         sessionSource.invalidate();
+        stopTailFrames = 0;
+        silentTailFrames = 0;
     }
     const auto blocksRead = sessionSource.getBlocksRead();
 
@@ -920,9 +930,32 @@ void DocumentPlayerProcessor::processBlock (torq::AudioBuffer<float>& buffer, to
     if (! playing && sessionSource.getBlocksRead() == blocksRead)
     {
         if (monitoring)
+        {
             sessionSource.renderLive (info);
+        }
         else if (! scrubber.isSounding() && (liveMidi.getSoundingFrames() > 0 || (previewMidi != nullptr && previewMidi->isSounding())))
+        {
             sessionSource.renderIdle (info);
+        }
+        else if (mode == Mode::session && ! scrubber.isSounding() && stopTailFrames > 0)
+        {
+            sessionSource.renderIdle (info);
+            const float mag = buffer.getMagnitude (0, numFrames);
+            silentTailFrames = mag < 3.0e-5f ? (silentTailFrames + numFrames) : 0;
+            stopTailFrames = torq::jmax (0, stopTailFrames - numFrames);
+
+            if (silentTailFrames >= (int) torq::jmax (1.0, deviceRate * 0.15))
+                stopTailFrames = 0;
+
+            // If the 4 s max tail window expires while a high-gain amp sim still has a noise floor,
+            // fade out the final 64 samples cleanly so going idle never clicks.
+            if (stopTailFrames == 0 && mag >= 3.0e-5f)
+            {
+                const int fadeN = torq::jmin (64, numFrames);
+                for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+                    buffer.applyGainRamp (ch, numFrames - fadeN, fadeN, 1.0f, 0.0f);
+            }
+        }
     }
 
     // Scrubbing a stopped session: its mix's sound, through its effects unless they are playing

@@ -407,6 +407,8 @@ private:
     torq::AudioBuffer<float> monitorInput;     // audio thread: this cycle's input, two channels a track
     SessionMixer::Live monitorLayout;
     int monitorFrames = 0;
+    int stopTailFrames = 0;       // audio thread: lets instrument & effect tails ring out cleanly after Stop
+    int silentTailFrames = 0;     // audio thread: consecutive silent tail frames to auto-idle CPU
     double deviceRate = 0.0;
 
     TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DocumentPlayerProcessor)

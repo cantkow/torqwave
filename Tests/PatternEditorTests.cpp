@@ -1546,6 +1546,96 @@ void runPatternEditorTests (AudioEngine& engine)
                                + ", beat1=" + torq::String (beat1Peak, 3)
                                + (auTested ? ", AUDelay reset=" + torq::String (auResidual, 6) : "") + ")");
                 }
+
+                // Stubborn third-party VST3 plugin (ignores reset(), like Guitar Rig 7):
+                // TrackEffects::reset() must flush its residual delay buffer with silent blocks so
+                // restarting playback at a silent bar emits zero pop.
+                {
+                    struct StubbornVst3 final : public torq::AudioPluginInstance
+                    {
+                        StubbornVst3() : AudioPluginInstance (BusesProperties()
+                            .withInput ("Input", torq::AudioChannelSet::stereo(), true)
+                            .withOutput ("Output", torq::AudioChannelSet::stereo(), true)) {}
+                        const torq::String getName() const override { return "StubbornVST3"; }
+                        void prepareToPlay (double, int) override { ring.assign (1024, 0.0f); pos = 0; }
+                        void releaseResources() override {}
+                        void reset() override {} // intentionally ignores reset(), like Guitar Rig 7 VST3
+                        void processBlock (torq::AudioBuffer<float>& b, torq::MidiBuffer&) override
+                        {
+                            for (int i = 0; i < b.getNumSamples(); ++i)
+                            {
+                                const float in = b.getNumChannels() > 0 ? b.getSample (0, i) : 0.0f;
+                                const float out = ring[(size_t) pos];
+                                ring[(size_t) pos] = in;
+                                pos = (pos + 1) % (int) ring.size();
+                                for (int ch = 0; ch < b.getNumChannels(); ++ch)
+                                    b.setSample (ch, i, out);
+                            }
+                        }
+                        double getTailLengthSeconds() const override { return 0.1; }
+                        bool acceptsMidi() const override { return false; }
+                        bool producesMidi() const override { return false; }
+                        torq::AudioProcessorEditor* createEditor() override { return nullptr; }
+                        bool hasEditor() const override { return false; }
+                        int getNumPrograms() override { return 1; }
+                        int getCurrentProgram() override { return 0; }
+                        void setCurrentProgram (int) override {}
+                        const torq::String getProgramName (int) override { return {}; }
+                        void changeProgramName (int, const torq::String&) override {}
+                        void getStateInformation (torq::MemoryBlock&) override {}
+                        void setStateInformation (const void*, int) override {}
+                        void fillInPluginDescription (torq::PluginDescription& d) const override
+                        {
+                            d.name = "StubbornVST3";
+                            d.pluginFormatName = "VST3";
+                            d.isInstrument = false;
+                        }
+                        std::vector<float> ring;
+                        int pos = 0;
+                    };
+
+                    SessionState ss = SessionState::newEmpty (rate);
+                    ss.tempo = 120.0;
+                    const auto barF = (torq::int64) std::llround (2.0 * rate);
+                    const auto drId = [&] { auto& t = ss.addInstrumentTrack(); t.name = "Drums"; return t.id; }();
+                    const auto pId = SessionEdits::addPattern (ss, "P1", 1, 16);
+                    for (int st : { 0, 4, 8, 12 })
+                        SessionEdits::setPatternStep (ss, pId, drId, st, true, 36, 1.0f);
+                    SessionEdits::placePattern (ss, pId, -1, barF, 2);
+                    engine.session.reset (ss, {});
+
+                    torq::String err;
+                    engine.getTrackEffects().add (drId, engine.pluginFormatManager.createPluginInstance (builtInDesc (BuiltInEffects::basicDrumsId), rate, 512, err));
+                    engine.getTrackEffects().add (drId, std::make_unique<StubbornVst3>());
+
+                    SessionSource src (engine.session, engine.getTrackEffects());
+                    src.prepareToPlay (512, rate);
+                    torq::AudioBuffer<float> buf (2, 512);
+                    src.setNextReadPosition (barF);
+                    float activePeak = 0.0f;
+                    for (int b = 0; b < 16; ++b)
+                    {
+                        buf.clear();
+                        src.getNextAudioBlock (torq::AudioSourceChannelInfo (&buf, 0, 512));
+                        activePeak = torq::jmax (activePeak, buf.getMagnitude (0, 512));
+                    }
+                    // Instant Stop -> Play back at silent bar 1.2 without waiting for idle tail
+                    engine.getTrackEffects().endNotes();
+                    src.invalidate();
+                    src.setNextReadPosition (barF / 4);
+                    float stubbornRestartPeak = 0.0f;
+                    for (int b = 0; b < 4; ++b)
+                    {
+                        buf.clear();
+                        src.getNextAudioBlock (torq::AudioSourceChannelInfo (&buf, 0, 512));
+                        stubbornRestartPeak = torq::jmax (stubbornRestartPeak, buf.getMagnitude (0, 512));
+                    }
+                    engine.getTrackEffects().clear();
+
+                    check (activePeak > 0.05f && stubbornRestartPeak < 1.0e-5f,
+                           "stubborn VST3 flush: plugin ignoring reset() still restarts with zero residual pop (play="
+                               + torq::String (activePeak, 3) + ", restart=" + torq::String (stubbornRestartPeak, 6) + ")");
+                }
             }
         }
     }
