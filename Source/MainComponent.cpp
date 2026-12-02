@@ -3126,8 +3126,8 @@ void MainComponent::describeCommand (torq::CommandID id, torq::ApplicationComman
                             info.setActive (multitrackMode && ! isRecording()); break;
         case cmdSessionNotes: info.setInfo ("Session Notes", "A panel of free text kept with the session: lyrics, takes, things to do", "Multitrack", 0);
                             info.setTicked (dock->isShown (Panels::notes)); break;
-        case cmdAskTorqwave: info.setInfo (Ai::askName() + "...", "Experimental: describe an edit in words, for a language model on your own server to plan; set it up in Settings > AI", "Edit", 0);
-                            info.setActive (hasAudio && ! multitrackMode); break;
+        case cmdAskTorqwave: info.setInfo (Ai::askName() + "...", "Describe an edit in words: built-in offline commands run with no server, or connect a local LLM in Settings > AI for open-ended requests", "Edit", 0);
+                            info.setActive (hasAudio || multitrackMode); break;
         case cmdUndoHistory: info.setInfo ("Undo History", "A panel listing the undo steps of the file or the session showing; click one to go back or forward to it", "Edit", 0);
                             info.setTicked (dock->isShown (Panels::history)); break;
         case cmdShiftPitch: info.setInfo ("Shift Clip Pitch...", "Raise or lower the selected clip's pitch without changing its length", "Multitrack", 0);
@@ -16504,19 +16504,102 @@ void MainComponent::showPluginCatalogue()
     catalogueWindow->toFront (true);
 }
 
+namespace
+{
+    /** In-memory AudioFormatReader over an immutable AudioDocument::Snapshot for plan auditioning. */
+    class SnapshotAudioReader final : public torq::AudioFormatReader
+    {
+    public:
+        SnapshotAudioReader (AudioDocument::Snapshot snap, double rate)
+            : torq::AudioFormatReader (nullptr, "Plan Audition"), snapshot (std::move (snap))
+        {
+            sampleRate = rate > 0.0 ? rate : 48000.0;
+            bitsPerSample = 32;
+            usesFloatingPointData = true;
+            numChannels = snapshot != nullptr ? (unsigned int) snapshot->getNumChannels() : 0u;
+            lengthInSamples = snapshot != nullptr ? snapshot->getNumFrames() : 0;
+        }
+
+        bool readFloatSamples (torq::AudioBuffer<float>& dest, int startSampleInDestBuffer,
+                               int numSamples, torq::int64 readerStartSample) override
+        {
+            if (snapshot == nullptr || numSamples <= 0)
+                return true;
+
+            const int destCh = dest.getNumChannels();
+            const int srcCh = snapshot->getNumChannels();
+            if (destCh <= 0 || srcCh <= 0)
+                return true;
+
+            dest.clear (startSampleInDestBuffer, numSamples);
+
+            if (readerStartSample >= lengthInSamples || readerStartSample + numSamples <= 0)
+                return true;
+
+            int destOff = startSampleInDestBuffer;
+            torq::int64 srcPos = readerStartSample;
+            int remaining = numSamples;
+
+            if (srcPos < 0)
+            {
+                const int skip = (int) torq::jmin<torq::int64> (remaining, -srcPos);
+                destOff += skip;
+                srcPos += skip;
+                remaining -= skip;
+            }
+
+            const int toRead = (int) torq::jmin<torq::int64> (remaining, lengthInSamples - srcPos);
+            if (toRead <= 0)
+                return true;
+
+            if (srcCh == destCh)
+            {
+                snapshot->read (dest, destOff, srcPos, toRead);
+            }
+            else
+            {
+                torq::AudioBuffer<float> tmp (srcCh, toRead);
+                snapshot->read (tmp, 0, srcPos, toRead);
+                for (int c = 0; c < destCh; ++c)
+                    dest.copyFrom (c, destOff, tmp, torq::jmin (c, srcCh - 1), 0, toRead);
+            }
+
+            return true;
+        }
+
+        bool readSamples (int* const* destChannels, int numDestChannels, int startOffsetInDestBuffer,
+                          torq::int64 startSampleInFile, int numSamples) override
+        {
+            clearSamplesBeyondAvailableLength (destChannels, numDestChannels, startOffsetInDestBuffer,
+                                               startSampleInFile, numSamples, lengthInSamples);
+            if (numSamples <= 0 || snapshot == nullptr)
+                return true;
+
+            torq::AudioBuffer<float> tmp (torq::jmax (1, numDestChannels), numSamples);
+            if (! readFloatSamples (tmp, 0, numSamples, startSampleInFile))
+                return false;
+
+            for (int c = 0; c < numDestChannels; ++c)
+                if (destChannels[c] != nullptr)
+                    std::memcpy (destChannels[c] + startOffsetInDestBuffer, tmp.getReadPointer (c),
+                                 (size_t) numSamples * sizeof (float));
+
+            return true;
+        }
+
+    private:
+        AudioDocument::Snapshot snapshot;
+    };
+}
+
 void MainComponent::showAskTorqwave (bool onSequence)
 {
     const auto settings = Ai::Settings::load (*appProperties.getUserSettings());
 
-    if (! settings.isOn() || settings.model.isEmpty())
-    {
-        showSettings ("AI");
-        return;
-    }
-
-    // A window made with the settings it was opened with: a change in Settings > AI takes effect
-    // the next time it opens.
+    // Open directly in built-in offline command mode when no LLM is configured, or connected to the
+    // configured local LLM server. Refresh settings if the window is already open.
     if (askWindow == nullptr)
+    {
         askWindow = std::make_unique<AskWindow> (std::make_unique<Ai::AskPanel> (settings, [this] { return startAiPlan(); },
                                                                                   [this] (Ai::Workspace& w, const torq::String& request) { return applyAiPlan (w, request); }),
                                                  [this]
@@ -16527,6 +16610,11 @@ void MainComponent::showAskTorqwave (bool onSequence)
                                                              safe->askWindow = nullptr;
                                                      });
                                                  });
+    }
+    else if (auto* existing = dynamic_cast<Ai::AskPanel*> (askWindow->getContentComponent()); existing != nullptr && ! existing->isWorking())
+    {
+        existing->setSettings (settings);
+    }
 
     askOnSequence = onSequence;
 
@@ -16538,6 +16626,53 @@ void MainComponent::showAskTorqwave (bool onSequence)
                 return Ai::SequencerLink::applySuggestions (*sequencer, w, which);
 
             return "The Sequencer isn't open.";
+        };
+
+        panel->onOpenSettings = [this] { showSettings ("AI"); };
+
+        panel->onAudition = [this] (Ai::Workspace& w, bool play) -> bool
+        {
+            if (! play)
+            {
+                engine.getPlayer().audition (nullptr);
+                return false;
+            }
+
+            if (! w.isSession() && ! w.isSequence() && w.audioChanged() && w.getAudio() != nullptr)
+            {
+                auto reader = std::make_unique<SnapshotAudioReader> (w.getAudio(), engine.document.getSampleRate());
+                engine.getPlayer().audition (std::move (reader));
+                return true;
+            }
+
+            if (w.isSession() && w.getSession() != nullptr)
+            {
+                const auto& sess = *w.getSession();
+                const double rate = sess.sampleRate > 0.0 ? sess.sampleRate : engine.session.getSampleRate();
+                const torq::int64 maxFrames = (torq::int64) std::llround (10.0 * rate);
+                const torq::int64 renderFrames = torq::jmin (sess.getLength(), maxFrames);
+
+                if (renderFrames <= 0)
+                    return false;
+
+                torq::AudioBuffer<float> mix (2, (int) renderFrames);
+                mix.clear();
+                SessionMixer::Buffers buffers;
+                constexpr int blockSize = 1024;
+
+                for (int done = 0; done < (int) renderFrames; done += blockSize)
+                {
+                    const int count = torq::jmin (blockSize, (int) renderFrames - done);
+                    SessionMixer::render (sess, (torq::int64) done, mix, done, count, buffers, nullptr);
+                }
+
+                auto snap = AudioEdits::fromBuffer (std::move (mix));
+                auto reader = std::make_unique<SnapshotAudioReader> (std::move (snap), rate);
+                engine.getPlayer().audition (std::move (reader));
+                return true;
+            }
+
+            return false;
         };
 
         if (onSequence)
@@ -16882,6 +17017,38 @@ torq::String MainComponent::applyAiPlan (Ai::Workspace& w, const torq::String& r
                 continue;
             }
 
+            if (load.replace)
+            {
+                // Replace only the existing instrument slot while keeping any non-instrument FX slots intact.
+                const int numSlots = engine.getTrackEffects().getNumSlots (load.trackId);
+                for (int s = 0; s < numSlots; ++s)
+                {
+                    if (auto* inst = engine.getTrackEffects().getPlugin (load.trackId, s);
+                        inst != nullptr && TrackEffects::isInstrument (*inst))
+                    {
+                        engine.removeTrackPlugin (load.trackId, s);
+                        break;
+                    }
+                }
+
+                engine.session.markEffectsChanged();
+                ++*pending;
+                engine.addTrackPlugin (load.trackId, load.plugin,
+                                       [this, trackId = load.trackId, name = load.plugin.name, state, oneDone] (const torq::String& error)
+                                       {
+                                           if (error.isEmpty() && state)
+                                               engine.setInstrumentState (trackId, *state);
+
+                                           engine.session.sendChangeMessage();
+
+                                           if (error.isNotEmpty())
+                                               showError ("Ask Torq", name + " couldn't be loaded:\n\n" + error);
+
+                                           oneDone();
+                                       });
+                continue;
+            }
+
             // As a track's effects load: the plug-in, then its saved state.
             auto effects = std::make_shared<torq::XmlElement> ("EFFECTS");
             auto* slot = effects->createNewChildElement ("SLOT");
@@ -16960,8 +17127,45 @@ torq::String MainComponent::applyAiPlan (Ai::Workspace& w, const torq::String& r
 
 void MainComponent::applyAiChain (const Ai::SessionTools::ChainChange& change, std::function<void()> done)
 {
-    Ai::applyChainChange (engine, change, [this, then = std::move (done)] (const torq::String& errors)
+    Ai::applyChainChange (engine, change,
+                          [this, trackId = change.trackId, then = std::move (done)]
+                          (const torq::String& errors, const std::map<torq::uint32, torq::uint32>& slotIdMap)
     {
+        if (! slotIdMap.empty())
+        {
+            auto remapped = *engine.session.getState();
+            bool changed = false;
+
+            for (auto& track : remapped.tracks)
+            {
+                if (track.id != trackId)
+                    continue;
+
+                for (auto& env : track.effectEnvelopes)
+                {
+                    if (const auto it = slotIdMap.find (env.slotId); it != slotIdMap.end())
+                    {
+                        env.slotId = it->second;
+                        changed = true;
+                    }
+                }
+
+                for (auto& sc : track.sidechains)
+                {
+                    if (const auto it = slotIdMap.find (sc.slotId); it != slotIdMap.end())
+                    {
+                        sc.slotId = it->second;
+                        changed = true;
+                    }
+                }
+
+                break;
+            }
+
+            if (changed)
+                engine.session.refresh (std::move (remapped));
+        }
+
         if (errors.isNotEmpty())
             showError ("Ask Torq", "Not every change to the track's effects could be made:\n\n" + errors);
 

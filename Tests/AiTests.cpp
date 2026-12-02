@@ -7,6 +7,7 @@
 #include "../Source/PluginCatalogue.h"
 #include "../Source/PluginScanner.h"
 #include "../Source/AiClient.h"
+#include "../Source/AiDirectPlanner.h"
 #include "../Source/AiWorkspace.h"
 #include "../Source/AudioEdits.h"
 #include "../Source/AudioEngine.h"
@@ -1050,9 +1051,9 @@ namespace
         for (auto& tool : *tools.getArray())
             names.add (tool["function"]["name"].toString());
 
-        check (w.isSession() && names.size() == 51 && names.contains ("open_panel") && names.contains ("search_ui") && names.contains ("decrypt_clip") && names.contains ("table_from_clip") && names.contains ("sampler_from_clip") && names.contains ("set_sampler") && names.contains ("find_sequence_presets") && names.contains ("add_sequence_preset") && names.contains ("add_kit") && names.contains ("list_drum_maps") && names.contains ("set_drum_map") && names.contains ("remap_clip_notes") && names.contains ("get_session") && names.contains ("set_clip_effects") && names.contains ("fit_tempo_to_hits") && names.contains ("store_scene") && names.contains ("recall_scene") && names.contains ("comp_takes") && names.contains ("move_section") && names.contains ("set_automation") && names.contains ("add_track_effect") && names.contains ("add_note_clip") && names.contains ("set_instrument") && names.contains ("list_instrument_presets") && names.contains ("list_plugins") && ! names.contains ("get_state")
+        check (w.isSession() && names.size() == 64 && names.contains ("open_panel") && names.contains ("search_ui") && names.contains ("decrypt_clip") && names.contains ("table_from_clip") && names.contains ("sampler_from_clip") && names.contains ("set_sampler") && names.contains ("find_sequence_presets") && names.contains ("add_sequence_preset") && names.contains ("add_kit") && names.contains ("list_drum_maps") && names.contains ("set_drum_map") && names.contains ("remap_clip_notes") && names.contains ("get_session") && names.contains ("set_clip_effects") && names.contains ("fit_tempo_to_hits") && names.contains ("store_scene") && names.contains ("recall_scene") && names.contains ("comp_takes") && names.contains ("move_section") && names.contains ("set_automation") && names.contains ("add_track_effect") && names.contains ("add_note_clip") && names.contains ("set_instrument") && names.contains ("list_instrument_presets") && names.contains ("list_plugins") && names.contains ("create_pattern") && names.contains ("set_spatial_mode") && names.contains ("set_ducking") && names.contains ("set_sidechain") && names.contains ("measure_session_range") && ! names.contains ("get_state")
                    && w.systemMessage().contains ("multitrack session") && w.systemMessage().contains ("search_ui"),
-               "Ask Torq sessions: a session's workspace offers the session tools and the plug-in/UI look tools, and says it is a session");
+               "Ask Torq sessions: a session's workspace offers all 64 session tools and the plug-in/UI look tools, and says it is a session");
 
         const auto session = call ("get_session", "{}");
         check (session["name"] == torq::var ("Song") && session["tracks"].size() == 2 && session["tracks"][0]["kind"] == torq::var ("audio")
@@ -1114,9 +1115,9 @@ namespace
         const auto unknown = call ("add_track_effect", R"({"track": "Drums", "plugin": "Nothing Like It"})");
         const auto loads = w.getChainChanges();
         check ((bool) added["ok"] && ! (bool) synth["ok"] && ! (bool) unknown["ok"] && loads.size() == 1 && loads[0].chain.size() == 1
-                   && loads[0].chain[0].plugin.name == "Reverb" && loads[0].chain[0].slotId == 0 && loads[0].trackId == state.tracks[1].id
+                   && loads[0].chain[0].plugin.name == "Reverb" && Ai::SessionTools::isProvisionalSlot (loads[0].chain[0].slotId) && loads[0].trackId == state.tracks[1].id
                    && call ("get_session", "{}")["tracks"][1]["effects"].toString() == "1. Reverb (when the plan is applied)",
-               "Ask Torq sessions: an effect planned for a bus, shown by get_session; an instrument and a plug-in that isn't there refused");
+               "Ask Torq sessions: an effect planned for a bus with a provisional slot handle, shown by get_session; an instrument and a plug-in that isn't there refused");
 
         const auto shifted = call ("set_clip_effects", "{\"clip\": " + id + ", \"pitch\": -5, \"add\": \"Reverb\"}");
         const auto tooFar = call ("set_clip_effects", "{\"clip\": " + id + ", \"pitch\": 13}");
@@ -1185,12 +1186,14 @@ namespace
         const auto shown = call ("get_session", "{}")["tracks"][2]["effects"].toString();
         const auto setNew = call ("set_track_effect", R"({"track": "Verb Bus", "effect": "Reverb", "parameters": [{"parameter": "Mix", "value": 0.5}]})");
         const auto automateNew = call ("set_automation", R"({"track": "Verb Bus", "effect": "Reverb", "parameter": "Mix", "points": [{"time": 0, "value": 0.5}]})");
+        const auto clearNewAuto = call ("set_automation", R"({"track": "Verb Bus", "effect": "Reverb", "parameter": "Mix", "points": []})");
         const auto moved = call ("move_track_effect", R"({"track": "Verb Bus", "effect": "Compressor", "to": 1})");
         const auto movedTooFar = call ("move_track_effect", R"({"track": "Verb Bus", "effect": "Compressor", "to": 3})");
         const auto order = w.getChainChanges()[0].chain;
-        check ((bool) added["ok"] && shown == "1. Reverb (when the plan is applied), 2. Compressor (off)" && ! (bool) setNew["ok"] && ! (bool) automateNew["ok"]
+        check ((bool) added["ok"] && shown == "1. Reverb (when the plan is applied), 2. Compressor (off)"
+                   && (bool) setNew["ok"] && (bool) automateNew["ok"] && (bool) clearNewAuto["ok"]
                    && (bool) moved["ok"] && ! (bool) movedTooFar["ok"] && order.size() == 2 && order[0].slotId == 7 && order[1].plugin.name == "Reverb",
-               "Ask Torq chains: an effect added at a place in the chain, listed as planned; its settings and automation wait for a later request; an effect moved, and a place past the end refused");
+               "Ask Torq chains: a newly added built-in effect can be configured and automated in the same turn, and effects can be reordered");
 
         const auto automated = call ("set_automation", R"({"track": "Verb Bus", "effect": "Compressor", "parameter": "Threshold", "points": [{"time": 1, "value": 0.2}, {"time": 3, "value": 0.8}]})");
         const auto outOfRange = call ("set_automation", R"({"track": "Verb Bus", "effect": 1, "parameter": "thr", "points": [{"time": 1, "value": 2}]})");
@@ -1199,7 +1202,8 @@ namespace
                            && envelopes[0].envelope.points.size() == 2 && call ("get_session", "{}")["tracks"][2]["automation"] == torq::var ("Compressor's \"Threshold\" (2 points)");
         const auto removed = call ("remove_track_effect", R"({"track": "Verb Bus", "effect": 1})");
         const auto after = w.getChainChanges()[0].chain;
-        check (drawn && (bool) removed["ok"] && envelopes.empty() && after.size() == 1 && after[0].slotId == 0 && after[0].plugin.name == "Reverb",
+        check (drawn && (bool) removed["ok"] && envelopes.empty() && after.size() == 1
+                   && Ai::SessionTools::isProvisionalSlot (after[0].slotId) && after[0].plugin.name == "Reverb",
                "Ask Torq chains: an effect's parameter automated from 0 to 1 and listed (a value past 1 refused); removing the effect takes its automation with it");
 
         const auto frozenFx = call ("add_track_effect", R"({"track": "Pad", "plugin": "Reverb"})");
@@ -1405,15 +1409,13 @@ namespace
         const auto loaded = call ("set_instrument", R"({"track": "Drums", "plugin": "Test Drums"})");
         const auto onAudio = call ("set_instrument", R"({"track": "Guitar", "plugin": "Test Drums"})");
         const auto effect = call ("set_instrument", R"({"track": "Drums", "plugin": "Compressor"})");
-        const auto taken = call ("set_instrument", R"({"track": "Keys", "plugin": "Test Drums"})");
         const auto session = call ("get_session", "{}");
         const auto loads = w.getInstrumentLoads();
         const auto drumsId = state.tracks.back().id;
         check ((bool) added["ok"] && (bool) loaded["ok"] && ! (bool) onAudio["ok"] && ! (bool) effect["ok"] && effect["error"].toString().contains ("effect")
-                   && ! (bool) taken["ok"] && taken["error"].toString().contains ("Test Piano")
                    && session["tracks"][1]["instrument"] == torq::var ("Test Piano") && session["tracks"][2]["instrument"].toString().startsWith ("Test Drums")
                    && loads.size() == 1 && loads[0].trackId == drumsId && loads[0].plugin.name == "Test Drums",
-               "Ask Torq sessions: an instrument chosen for a new instrument track, loaded after the plan; an audio track, an effect and a track that has one refused");
+               "Ask Torq sessions: an instrument chosen for a new instrument track, loaded after the plan; an audio track and an effect refused");
 
         const auto pattern = call ("add_note_clip", R"({"track": "Drums", "start": 0, "length": 4, "loop_length": 2, "name": "Kick",
             "notes": [ { "pitch": 36, "start": 0, "length": 0.1, "velocity": 110 }, { "pitch": 36, "start": 0.5, "length": 0.1 },
@@ -3399,6 +3401,466 @@ namespace
                "Ask Torq Decrypt: with Ask Torq off nothing is made to send; on, a clip's audio is sent only with Let the model hear clips (once, as audio), and a model that refuses audio changes nothing");
     }
 
+    //==============================================================================
+    // Ask Torq Upgrade tests (Pillars 1-5)
+
+    void testSingleTurnFxAndSlotRemapping()
+    {
+        AudioEngine engine;
+        SessionState s;
+        s.sampleRate = 48000.0;
+        s.addTrack().name = "Kick";
+        s.addTrack().name = "Vocals";
+        const auto kickId = s.tracks[0].id;
+        const auto vocalsId = s.tracks[1].id;
+        engine.session.apply (s, "init");
+
+        Ai::Workspace::Start start;
+        start.session = s;
+        start.sessionName = "SingleTurnFX";
+        start.plugins = BuiltInEffects::getDescriptions();
+        Ai::Workspace w (std::move (start));
+        const auto call = [&w] (const torq::String& tool, const torq::String& args) { return parse (w.run (tool, args)); };
+
+        const auto added = call ("add_track_effect", R"({"track": "Vocals", "plugin": "Compressor"})");
+        const auto provSlotId = (torq::uint32) (torq::int64) added["slot_id"];
+        const auto listed = call ("list_effect_parameters", R"({"track": "Vocals", "effect": "Compressor"})");
+        const auto set = call ("set_track_effect", R"({"track": "Vocals", "effect": "Compressor", "parameters": [{"parameter": "Threshold", "text": "-18 dB"}]})");
+        const auto autoRes = call ("set_automation", R"({"track": "Vocals", "effect": "Compressor", "parameter": "Threshold", "points": [{"time": 0, "value": 0.25}, {"time": 2, "value": 0.75}]})");
+        const auto scRes = call ("set_sidechain", R"({"track": "Vocals", "effect": "Compressor", "key_track": "Kick"})");
+
+        const auto& plannedState = *w.getSession();
+        const auto& vocals = plannedState.tracks[1];
+        const auto changes = w.getChainChanges();
+
+        check ((bool) added["ok"] && Ai::SessionTools::isProvisionalSlot (provSlotId) && (bool) added["parameters_known"]
+                   && listed["plugin"].toString() == "Compressor" && listed["parameters"].size() > 0
+                   && (bool) set["ok"] && (bool) autoRes["ok"] && (bool) scRes["ok"]
+                   && vocals.effectEnvelopes.size() == 1 && vocals.effectEnvelopes[0].slotId == provSlotId
+                   && vocals.sidechains.size() == 1 && vocals.sidechains[0].slotId == provSlotId && vocals.sidechains[0].keyTrackId == kickId
+                   && changes.size() == 1 && changes[0].chain.size() == 1 && changes[0].chain[0].slotId == provSlotId,
+               "Ask Torq upgrade (Pillar 1): add_track_effect assigns a provisional slot handle with built-in parameters so list/set/automate/sidechain all work in one turn");
+
+        engine.session.apply (plannedState, "Ask Torq single-turn FX");
+        bool done = false;
+        torq::String errors;
+        std::map<torq::uint32, torq::uint32> slotMap;
+
+        if (changes.size() == 1)
+        {
+            Ai::applyChainChange (engine, changes[0], [&] (const torq::String& err, const std::map<torq::uint32, torq::uint32>& map)
+            {
+                errors = err;
+                slotMap = map;
+                done = true;
+            });
+        }
+
+        TestUtils::runUntil ([&] { return done; }, 5000);
+        const auto mapIt = slotMap.find (provSlotId);
+        const auto liveSlotId = mapIt != slotMap.end() ? mapIt->second : (torq::uint32) 0;
+
+        auto remapped = *engine.session.getState();
+        for (auto& tr : remapped.tracks)
+        {
+            if (tr.id != vocalsId)
+                continue;
+            for (auto& env : tr.effectEnvelopes)
+                if (const auto it = slotMap.find (env.slotId); it != slotMap.end())
+                    env.slotId = it->second;
+            for (auto& sc : tr.sidechains)
+                if (const auto it = slotMap.find (sc.slotId); it != slotMap.end())
+                    sc.slotId = it->second;
+        }
+        engine.session.refresh (std::move (remapped));
+
+        const auto finalState = engine.session.getState();
+        const auto* liveComp = engine.getTrackEffects().getNumSlots (vocalsId) == 1 ? engine.getTrackEffects().getPlugin (vocalsId, 0) : nullptr;
+        const auto liveIdOnEngine = engine.getTrackEffects().getNumSlots (vocalsId) == 1 ? engine.getTrackEffects().getSlotId (vocalsId, 0) : (torq::uint32) 0;
+        const auto& finalVocals = finalState->tracks[1];
+
+        check (done && errors.isEmpty() && liveSlotId != 0 && ! Ai::SessionTools::isProvisionalSlot (liveSlotId)
+                   && liveComp != nullptr && liveComp->getName() == "Compressor" && liveSlotId == liveIdOnEngine
+                   && finalVocals.effectEnvelopes.size() == 1 && finalVocals.effectEnvelopes[0].slotId == liveSlotId
+                   && finalVocals.sidechains.size() == 1 && finalVocals.sidechains[0].slotId == liveSlotId,
+               "Ask Torq upgrade (Pillar 1): applyChainChange maps provisional slot IDs to live TrackEffects slots and remaps envelopes & sidechains");
+        engine.clearTrackEffects();
+    }
+
+    void testPatternTools()
+    {
+        SessionState s;
+        s.sampleRate = 48000.0;
+        s.addInstrumentTrack().name = "Kick";
+        s.addInstrumentTrack().name = "Synth";
+        s.addTrack().name = "Audio";
+        const auto kickId = s.tracks[0].id;
+        const auto synthId = s.tracks[1].id;
+
+        Ai::Workspace::Start start;
+        start.session = s;
+        start.sessionName = "Patterns";
+        start.plugins = BuiltInEffects::getDescriptions();
+        Ai::Workspace w (std::move (start));
+        const auto call = [&w] (const torq::String& tool, const torq::String& args) { return parse (w.run (tool, args)); };
+        const auto& state = *w.getSession();
+
+        const auto emptyList = call ("list_patterns", "{}");
+        const auto created = call ("create_pattern", R"({"name": "Main Groove", "bars": 2, "steps_per_bar": 16, "swing": 0.58})");
+        const auto gridSet = call ("set_pattern_grid", R"({"pattern": "Main Groove", "bars": 4, "steps_per_bar": 16, "swing": 0.62})");
+        const auto stepsSet = call ("set_pattern_steps", R"({"pattern": "Main Groove", "track": "Kick", "grid": "X...x...X...x...", "pitch": 36})");
+        const auto notesSet = call ("set_pattern_notes", R"({"pattern": "Main Groove", "track": "Synth", "notes": [{"pitch": 60, "start": 0, "length": 0.5, "velocity": 100}, {"pitch": 64, "start": 0.5, "length": 0.5, "velocity": 90}]})");
+        const auto placed = call ("place_pattern", R"({"pattern": "Main Groove", "bar": 1, "repeats": 2})");
+        const auto cloned = call ("clone_pattern", R"({"pattern": "Main Groove", "name": "Main Groove B"})");
+
+        bool kickStepsOk = false;
+        bool synthNotesOk = false;
+        if (! state.patterns.empty())
+        {
+            if (const auto* kch = state.patterns[0].findChannel (kickId))
+                kickStepsOk = kch->notes.size() == 4 && kch->notes[0].pitch == 36 && kch->notes[0].velocity > kch->notes[1].velocity;
+            if (const auto* sch = state.patterns[0].findChannel (synthId))
+                synthNotesOk = sch->notes.size() == 2 && sch->notes[0].pitch == 60 && sch->notes[1].pitch == 64;
+        }
+
+        bool placedFound = false;
+        for (const auto& t : state.tracks)
+            for (const auto& nc : t.noteClips)
+                if (nc.patternId == (state.patterns.empty() ? 0u : state.patterns[0].id))
+                    placedFound = true;
+
+        check ((bool) emptyList["ok"] && emptyList["patterns"].size() == 0
+                   && (bool) created["ok"] && (bool) gridSet["ok"] && state.patterns.size() == 2
+                   && state.patterns[0].bars == 4 && state.patterns[0].stepsPerBar == 16 && std::abs (state.patterns[0].swing - 0.62) < 0.001
+                   && (bool) stepsSet["ok"] && kickStepsOk && (bool) notesSet["ok"] && synthNotesOk
+                   && (bool) placed["ok"] && placedFound && (bool) cloned["ok"] && state.patterns[1].name == "Main Groove B",
+               "Ask Torq upgrade (Pillar 1): list/create/grid/steps(grid string)/notes/place/clone pattern tools all operate on SessionPatterns");
+
+        const auto splitRes = call ("split_pattern_by_channel", R"({"pattern": "Main Groove", "replace_placed": true})");
+        const auto listedAfter = call ("list_patterns", "{}");
+        check ((bool) splitRes["ok"] && state.patterns.size() >= 4 && (bool) listedAfter["ok"] && listedAfter["patterns"].size() == (int) state.patterns.size(),
+               "Ask Torq upgrade (Pillar 1): split_pattern_by_channel splits active instrument channels and replaces placed clips");
+    }
+
+    void testSpatialTools()
+    {
+        SessionState s;
+        s.sampleRate = 48000.0;
+        s.addTrack().name = "Lead";
+        s.addBus().name = "FX Bus";
+
+        Ai::Workspace::Start start;
+        start.session = s;
+        start.sessionName = "Spatial";
+        start.plugins = BuiltInEffects::getDescriptions();
+        Ai::Workspace w (std::move (start));
+        const auto call = [&w] (const torq::String& tool, const torq::String& args) { return parse (w.run (tool, args)); };
+        const auto& state = *w.getSession();
+
+        const auto modeRes = call ("set_spatial_mode", R"({"enabled": true, "monitor": "binaural"})");
+        const auto trackRes = call ("set_track_spatial", R"({"track": "Lead", "role": "object", "x": 0.5, "y": 0.25, "z": 0.8, "width": 0.4, "size": 0.3, "lfe_db": -6, "binaural": "near", "stereo_object": true, "cartesian": true})");
+        const auto busObjRefused = call ("set_track_spatial", R"({"track": "FX Bus", "role": "object"})");
+        const auto autoZ = call ("set_automation", R"({"track": "Lead", "parameter": "surround_z", "points": [{"time": 0, "value": 0.0}, {"time": 2, "value": 0.9}]})");
+        const auto autoSize = call ("set_automation", R"({"track": "Lead", "parameter": "surround_size", "points": [{"time": 0, "value": 0.1}, {"time": 2, "value": 0.6}]})");
+
+        const auto& lead = state.tracks[0];
+        check ((bool) modeRes["ok"] && state.spatial && state.spatialMonitor == SpatialMonitorMode::binaural
+                   && (bool) trackRes["ok"] && lead.spatialRole == SpatialRole::object
+                   && std::abs (lead.surroundPan.x - 0.5f) < 0.001f && std::abs (lead.surroundPan.y - 0.25f) < 0.001f
+                   && std::abs (lead.surroundPan.z - 0.8f) < 0.001f && std::abs (lead.surroundPan.width - 0.4f) < 0.001f
+                   && std::abs (lead.surroundPan.size - 0.3f) < 0.001f && std::abs (lead.surroundPan.lfeDb + 6.0f) < 0.01f
+                   && lead.binauralMode == BinauralMode::nearField && lead.spatialObjectStereo && lead.surroundPan.cartesian
+                   && ! (bool) busObjRefused["ok"]
+                   && (bool) autoZ["ok"] && lead.envelope (AutomationParameter::surroundZ).points.size() == 2
+                   && (bool) autoSize["ok"] && lead.envelope (AutomationParameter::surroundSize).points.size() == 2,
+               "Ask Torq upgrade (Pillar 1): 3D spatial mode, per-track role/coords/binaural, bus bed enforcement, and surround_z/surround_size automation");
+    }
+
+    void testRoutingDynamicsAndInstrumentReplace()
+    {
+        SessionState s;
+        s.sampleRate = 48000.0;
+        s.addTrack().name = "Kick";
+        s.addTrack().name = "Bass";
+        s.addBus().name = "Verb Bus";
+        s.addBus().name = "Master Bus";
+        s.addInstrumentTrack().name = "Lead";
+        const auto kickId = s.tracks[0].id;
+        const auto masterBusId = s.tracks[3].id;
+        const auto leadId = s.tracks[4].id;
+
+        torq::PluginDescription synthDesc;
+        for (const auto& d : BuiltInEffects::getDescriptions())
+            if (d.name == "Torqwave Synth")
+                synthDesc = d;
+
+        Ai::Workspace::Start start;
+        start.session = s;
+        start.sessionName = "Routing";
+        start.plugins = BuiltInEffects::getDescriptions();
+        start.instruments[leadId] = synthDesc;
+        Ai::Workspace w (std::move (start));
+        const auto call = [&w] (const torq::String& tool, const torq::String& args) { return parse (w.run (tool, args)); };
+        const auto& state = *w.getSession();
+
+        const auto duckOn = call ("set_ducking", R"({"track": "Bass", "key_track": "Kick", "amount_db": -10, "threshold_db": -30, "attack_ms": 5, "release_ms": 150})");
+        const bool duckConfigured = (bool) duckOn["ok"] && state.tracks[1].ducking.keyTrackId == kickId
+                                    && std::abs (state.tracks[1].ducking.amountDb + 10.0f) < 0.01f
+                                    && std::abs (state.tracks[1].ducking.thresholdDb + 30.0f) < 0.01f;
+        const auto duckOff = call ("set_ducking", R"({"track": "Bass", "off": true})");
+
+        const auto compAdded = call ("add_track_effect", R"({"track": "Bass", "plugin": "Compressor"})");
+        const auto provSlotId = (torq::uint32) (torq::int64) compAdded["slot_id"];
+        const auto scOn = call ("set_sidechain", R"({"track": "Bass", "effect": "Compressor", "key_track": "Kick"})");
+        const bool scConfigured = (bool) scOn["ok"] && state.tracks[1].sidechains.size() == 1
+                                  && state.tracks[1].sidechains[0].slotId == provSlotId
+                                  && state.tracks[1].sidechains[0].keyTrackId == kickId;
+        const auto scOff = call ("set_sidechain", R"({"track": "Bass", "effect": "Compressor", "off": true})");
+
+        const auto busSendOk = call ("set_send", R"({"track": "Verb Bus", "bus": "Master Bus", "level": -6})");
+        const auto busCycleRefused = call ("set_send", R"({"track": "Master Bus", "bus": "Verb Bus", "level": -6})");
+
+        const auto replaced = call ("set_instrument", R"({"track": "Lead", "plugin": "StringSwarm"})");
+        const auto loads = w.getInstrumentLoads();
+
+        check (duckConfigured && (bool) duckOff["ok"] && ! state.tracks[1].ducking.isOn()
+                   && (bool) compAdded["ok"] && scConfigured && (bool) scOff["ok"] && state.tracks[1].sidechains.empty()
+                   && (bool) busSendOk["ok"] && state.tracks[2].sends.size() == 1 && state.tracks[2].sends[0].busId == masterBusId
+                   && ! (bool) busCycleRefused["ok"]
+                   && (bool) replaced["ok"] && loads.size() == 1 && loads[0].trackId == leadId
+                   && loads[0].plugin.name == "StringSwarm" && loads[0].replace,
+               "Ask Torq upgrade (Pillar 1): set_ducking, provisional set_sidechain, acyclic bus-to-bus set_send, and set_instrument replacement");
+    }
+
+    void testMeasureSessionRange()
+    {
+        constexpr double rate = 48000.0;
+        const auto makeSine = [] (double sr, int seconds, double hz1, double hz2)
+        {
+            torq::AudioBuffer<float> b (2, (int) sr * seconds);
+            const float amp = torq::Decibels::decibelsToGain (-12.0f) * (hz2 > 0.0 ? 0.5f : 1.0f);
+            for (int i = 0; i < b.getNumSamples(); ++i)
+            {
+                const double t = (double) i / sr;
+                float v = amp * (float) std::sin (torq::MathConstants<double>::twoPi * hz1 * t);
+                if (hz2 > 0.0)
+                    v += amp * (float) std::sin (torq::MathConstants<double>::twoPi * hz2 * t);
+                b.setSample (0, i, v);
+                b.setSample (1, i, v);
+            }
+            return AudioEdits::fromBuffer (std::move (b));
+        };
+
+        SessionState s;
+        s.sampleRate = rate;
+        const auto folder = torq::File::getSpecialLocation (torq::File::tempDirectory);
+        SessionEdits::addClip (s, 0, folder.getChildFile ("subbass.wav"), makeSine (rate, 2, 100.0, 0.0), 0);
+        s.tracks[0].name = "SubBass";
+        SessionEdits::addClip (s, 1, folder.getChildFile ("midclash.wav"), makeSine (rate, 2, 120.0, 1000.0), 0);
+        s.tracks[1].name = "MidClash";
+
+        Ai::Workspace::Start start;
+        start.session = s;
+        start.sessionName = "MixMeasure";
+        Ai::Workspace w (std::move (start));
+
+        const auto r = parse (w.run ("measure_session_range", R"({"start": 0, "end": 2, "compare_tracks": ["SubBass", "MidClash"]})"));
+        const double lufs = (double) r["integrated_lufs"];
+        const double truePeak = (double) r["true_peak_dbtp"];
+        const auto masking = r["masking"];
+        const auto bands = masking["bands"];
+
+        check ((bool) r["ok"] && std::isfinite (lufs) && lufs > -30.0 && lufs < 0.0
+                   && std::isfinite (truePeak) && truePeak > -25.0 && truePeak < 3.0
+                   && r["tracks"].size() == 2
+                   && masking.isObject() && bands.size() == 5
+                   && masking["worst_band"].toString() == "low"
+                   && (double) masking["overall_overlap"] > 0.2,
+               "Ask Torq upgrade (Pillar 3): measure_session_range reports master LUFS, true peak, per-track levels, and 5-band spectral masking clash");
+    }
+
+    void testDirectPlanner()
+    {
+        // File compound command
+        {
+            Ai::Workspace::Start start;
+            start.audio = tone (48000.0, 5);
+            start.sampleRate = 48000.0;
+            start.fileName = "voice.wav";
+            Ai::Workspace w (std::move (start));
+
+            const auto res = Ai::DirectPlanner::run (w, "trim silence, normalize to -14 LUFS, and fade out 0.5 s");
+            check (res.handled && res.unmatched.isEmpty() && w.getSteps().size() == 3 && w.getPlanSteps().size() == 3 && w.audioChanged(),
+                   "Ask Torq upgrade (Pillar 2): DirectPlanner handles compound file commands offline (" + res.answer + ")");
+        }
+
+        // Session compound command
+        {
+            SessionState s;
+            s.sampleRate = 48000.0;
+            s.addTrack().name = "Drums";
+            s.addTrack().name = "Bass";
+
+            Ai::Workspace::Start start;
+            start.session = s;
+            start.sessionName = "DirectSession";
+            start.plugins = BuiltInEffects::getDescriptions();
+            Ai::Workspace w (std::move (start));
+
+            const auto res = Ai::DirectPlanner::run (w, "set tempo to 128 BPM, mute Drums, pan Bass 40% left, enable 3D spatial, and create a 2-bar pattern");
+            const auto& st = *w.getSession();
+            check (res.handled && res.unmatched.isEmpty()
+                       && std::abs (st.tempo - 128.0) < 0.01
+                       && st.tracks[0].mute
+                       && std::abs (st.tracks[1].pan + 0.4f) < 0.01f
+                       && st.spatial
+                       && st.patterns.size() == 1 && st.patterns[0].bars == 2,
+                   "Ask Torq upgrade (Pillar 2): DirectPlanner handles compound session commands offline (" + res.answer + ")");
+        }
+
+        // Open-ended creative request falls back cleanly
+        {
+            SessionState s;
+            s.sampleRate = 48000.0;
+            s.addTrack().name = "Strings";
+            Ai::Workspace::Start start;
+            start.session = s;
+            start.sessionName = "Creative";
+            Ai::Workspace w (std::move (start));
+
+            const auto res = Ai::DirectPlanner::run (w, "compose an emotional film score chord progression in D minor with evolving strings");
+            check (! res.handled && ! res.unmatched.isEmpty() && w.getSteps().isEmpty(),
+                   "Ask Torq upgrade (Pillar 2): DirectPlanner returns unhandled for open-ended creative prompts");
+        }
+    }
+
+    void testCoercionAndSelectiveReplay()
+    {
+        // Argument coercion for smaller local models
+        {
+            SessionState s;
+            s.sampleRate = 48000.0;
+            s.addTrack().name = "Drums";
+            Ai::Workspace::Start start;
+            start.session = s;
+            start.sessionName = "Coerce";
+            Ai::Workspace w (std::move (start));
+            const auto defs = w.tools();
+
+            torq::String err;
+            const auto coercedTrack = Ai::coerceToolArguments ("set_track",
+                                                               "```json\n{\"track\": \"Drums\", \"volume\": \"-6 dB\", \"mute\": \"true\"}\n```",
+                                                               defs, err);
+            const auto coercedTempo = Ai::coerceToolArguments ("set_tempo", R"({"bpm": "128 BPM"})", defs, err);
+            const auto coercedBoolFalse = Ai::coerceToolArguments ("set_spatial_mode", R"({"enabled": "false"})", defs, err);
+
+            // File tool numeric unit coercion (1.2 kHz -> 1200)
+            torq::String freqErr;
+            auto* freqProp = new torq::DynamicObject();
+            freqProp->setProperty ("type", "number");
+            auto* props = new torq::DynamicObject();
+            props->setProperty ("freq", torq::var (freqProp));
+            auto* params = new torq::DynamicObject();
+            params->setProperty ("type", "object");
+            params->setProperty ("properties", torq::var (props));
+            auto* fn = new torq::DynamicObject();
+            fn->setProperty ("name", "test_filter");
+            fn->setProperty ("parameters", torq::var (params));
+            auto* entry = new torq::DynamicObject();
+            entry->setProperty ("function", torq::var (fn));
+            torq::Array<torq::var> customDefs;
+            customDefs.add (torq::var (entry));
+            const auto coercedFreq = Ai::coerceToolArguments ("test_filter", R"({"freq": "1.2 kHz"})", torq::var (customDefs), freqErr);
+
+            check (err.isEmpty() && std::abs ((double) coercedTrack["volume"] + 6.0) < 0.001 && (bool) coercedTrack["mute"]
+                       && std::abs ((double) coercedTempo["bpm"] - 128.0) < 0.001
+                       && coercedBoolFalse["enabled"].isBool() && ! (bool) coercedBoolFalse["enabled"]
+                       && freqErr.isEmpty() && std::abs ((double) coercedFreq["freq"] - 1200.0) < 0.01,
+                   "Ask Torq upgrade (Pillar 4): coerceToolArguments strips markdown fences and coerces dB/BPM/kHz/boolean strings");
+        }
+
+        // AskPanel offline mode + per-step checkbox selective replay (uncheck step 2 of 3)
+        {
+            SessionState base;
+            base.sampleRate = 48000.0;
+            base.tempo = 100.0;
+            base.addTrack().name = "Drums";
+            base.addTrack().name = "Bass";
+
+            std::optional<SessionState> appliedSession;
+            bool auditionStarted = false;
+            bool auditionStopped = false;
+
+            Ai::Settings offlineSettings; // enabled == false, no server, no model
+            Ai::AskPanel panel (offlineSettings,
+                                [base]
+                                {
+                                    Ai::Workspace::Start s;
+                                    s.session = base;
+                                    s.sessionName = "OfflineReplay";
+                                    s.plugins = BuiltInEffects::getDescriptions();
+                                    return std::optional<Ai::Workspace::Start> (std::move (s));
+                                },
+                                [&] (Ai::Workspace& w, const torq::String&)
+                                {
+                                    if (const auto* st = w.getSession())
+                                        appliedSession = *st;
+                                    return torq::String();
+                                });
+            panel.onAudition = [&] (Ai::Workspace&, bool play)
+            {
+                if (play)
+                    auditionStarted = true;
+                else
+                    auditionStopped = true;
+                return play;
+            };
+            panel.setSize (620, 560);
+
+            panel.getRequestBox().setText ("set tempo to 128 BPM, mute Drums, and pan Bass 50% left");
+            panel.ask();
+            TestUtils::runUntil ([&] { return panel.getLog().contains ("Apply to make these changes"); }, 10000);
+
+            const int numSteps = panel.getNumPlanSteps();
+            const bool allInitiallyChecked = numSteps == 3 && panel.isPlanStepChecked (0) && panel.isPlanStepChecked (1) && panel.isPlanStepChecked (2);
+
+            // Trigger audition via the Audition button, then uncheck step 2 (mute Drums) and apply.
+            for (auto* c : panel.getChildren())
+                if (auto* b = dynamic_cast<torq::TextButton*> (c); b != nullptr && b->getButtonText() == "Audition")
+                    b->triggerClick();
+
+            panel.setPlanStepChecked (1, false);
+            const bool selectiveCheckState = panel.isPlanStepChecked (0) && ! panel.isPlanStepChecked (1) && panel.isPlanStepChecked (2);
+            panel.applyCurrentPlan();
+
+            check (allInitiallyChecked && selectiveCheckState && auditionStarted && auditionStopped
+                       && appliedSession.has_value()
+                       && std::abs (appliedSession->tempo - 128.0) < 0.01
+                       && ! appliedSession->tracks[0].mute
+                       && std::abs (appliedSession->tracks[1].pan + 0.5f) < 0.01f,
+                   "Ask Torq upgrade (Pillar 4): AskPanel runs offline DirectPlanner, toggles Audition cleanly, and replays only checked steps (1 & 3) when step 2 is unchecked");
+        }
+    }
+
+    void testDetectLocalServers()
+    {
+        MockServer server ({ { 200, "application/json", R"({"object":"list","data":[{"id":"qwen2.5:14b"},{"id":"llama3.2:3b"}]})" } });
+
+        const auto found = Ai::detectLocalServers ({}, 1500, {
+            { "Unreachable", "http://127.0.0.1:9/v1" },
+            { "Mock Ollama", server.url() }
+        });
+
+        const auto none = Ai::detectLocalServers ({}, 400, {
+            { "Unreachable", "http://127.0.0.1:9/v1" }
+        });
+
+        check (found.size() == 1 && found[0].name == "Mock Ollama" && found[0].url == server.url()
+                   && found[0].models == torq::StringArray { "llama3.2:3b", "qwen2.5:14b" }
+                   && none.empty(),
+               "Ask Torq upgrade (Pillar 5): detectLocalServers discovers a live mock /v1/models endpoint and handles unreachable ports cleanly");
+    }
+
 }
 
 void runAiTests()
@@ -3441,5 +3903,13 @@ void runAiTests()
     testDecryptTools();
     testSamplerTools();
     testDecryptAdvisor();
+    testSingleTurnFxAndSlotRemapping();
+    testPatternTools();
+    testSpatialTools();
+    testRoutingDynamicsAndInstrumentReplace();
+    testMeasureSessionRange();
+    testDirectPlanner();
+    testCoercionAndSelectiveReplay();
+    testDetectLocalServers();
     testName();
 }

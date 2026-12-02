@@ -217,6 +217,378 @@ namespace
 
     bool isNumber (const torq::var& v)   { return v.isInt() || v.isInt64() || v.isDouble(); }
 
+    torq::String stripMarkdownFence (const torq::String& raw)
+    {
+        auto t = raw.trim();
+        if (! t.startsWith ("```"))
+            return t;
+
+        t = t.substring (3);
+        const auto nl = t.indexOfChar ('\n');
+        const auto cr = t.indexOfChar ('\r');
+        const auto lineEnd = (nl >= 0 && cr >= 0) ? torq::jmin (nl, cr) : torq::jmax (nl, cr);
+
+        if (lineEnd >= 0)
+        {
+            const auto firstLine = t.substring (0, lineEnd).trim();
+            if (! firstLine.startsWithChar ('{') && ! firstLine.startsWithChar ('['))
+                t = t.substring (lineEnd + 1);
+        }
+        else
+        {
+            const auto s = t.trimStart();
+            if (s.startsWithIgnoreCase ("json"))
+            {
+                const auto after = s.substring (4);
+                if (after.isEmpty() || torq::CharacterFunctions::isWhitespace (after[0]) || after[0] == '{' || after[0] == '[')
+                    t = after;
+            }
+        }
+
+        t = t.trim();
+        if (t.endsWith ("```"))
+            t = t.dropLastCharacters (3).trim();
+
+        return t;
+    }
+
+    bool isSecondsField (const torq::String& fieldName, const torq::String& description)
+    {
+        const auto f = fieldName.toLowerCase();
+        for (auto* sec : { "seconds", "start", "end", "at", "time", "min_seconds", "fade_in", "fade_out",
+                           "loop_length", "loop_start", "loop_end", "printstart", "printend", "decay",
+                           "tracking", "window", "ending" })
+            if (f == sec)
+                return true;
+
+        if (f.endsWith ("_ms") || f == "ms" || f == "delay" || f == "attack" || f == "release" || f == "lookahead" || f == "predelay")
+            return false;
+
+        const auto d = description.toLowerCase();
+        return d.contains ("seconds") && ! d.contains ("ms");
+    }
+
+    bool isMillisecondsField (const torq::String& fieldName)
+    {
+        const auto f = fieldName.toLowerCase();
+        return f == "ms" || f.endsWith ("_ms") || f == "delay" || f == "attack" || f == "release" || f == "lookahead" || f == "predelay";
+    }
+
+    std::optional<double> parseCoercedNumber (const torq::String& raw, const torq::String& fieldName, const torq::String& description)
+    {
+        const auto t = raw.trim();
+        if (t.isEmpty())
+            return std::nullopt;
+
+        if (t.containsIgnoreCase ("inf") || t.contains (torq::CharPointer_UTF8 ("\xe2\x88\x9e")))
+            return std::nullopt;
+
+        int pos = 0;
+        if (t[pos] == '+' || t[pos] == '-')
+            ++pos;
+
+        bool hasDigit = false;
+        while (pos < t.length() && torq::CharacterFunctions::isDigit (t[pos]))
+        {
+            hasDigit = true;
+            ++pos;
+        }
+
+        if (pos < t.length() && t[pos] == '.')
+        {
+            ++pos;
+            while (pos < t.length() && torq::CharacterFunctions::isDigit (t[pos]))
+            {
+                hasDigit = true;
+                ++pos;
+            }
+        }
+
+        if (! hasDigit)
+            return std::nullopt;
+
+        if (pos < t.length() && (t[pos] == 'e' || t[pos] == 'E'))
+        {
+            int expPos = pos + 1;
+            if (expPos < t.length() && (t[expPos] == '+' || t[expPos] == '-'))
+                ++expPos;
+
+            bool expDigits = false;
+            while (expPos < t.length() && torq::CharacterFunctions::isDigit (t[expPos]))
+            {
+                expDigits = true;
+                ++expPos;
+            }
+
+            if (expDigits)
+                pos = expPos;
+        }
+
+        const double baseVal = t.substring (0, pos).getDoubleValue();
+        if (! std::isfinite (baseVal))
+            return std::nullopt;
+
+        const auto suffix = t.substring (pos).trim().toLowerCase();
+        if (suffix.isEmpty())
+            return baseVal;
+
+        if (suffix == "khz")
+            return baseVal * 1000.0;
+
+        if (suffix == "ms" || suffix == "msec" || suffix == "msecs" || suffix == "millisecond" || suffix == "milliseconds")
+            return isSecondsField (fieldName, description) ? baseVal * 0.001 : baseVal;
+
+        if (suffix == "s" || suffix == "sec" || suffix == "secs" || suffix == "second" || suffix == "seconds")
+            return isMillisecondsField (fieldName) ? baseVal * 1000.0 : baseVal;
+
+        for (auto* unit : { "db", "dbfs", "dbtp", "lufs", "lu", "bpm", "%", "percent", "hz",
+                            "st", "semitone", "semitones", "bar", "bars", "beat", "beats",
+                            "deg", "degrees", "x", ":1" })
+            if (suffix == unit)
+                return baseVal;
+
+        return std::nullopt;
+    }
+
+    torq::var coerceValueAgainstSchema (torq::var value, const torq::var& schema, const torq::String& fieldName)
+    {
+        if (! schema.isObject())
+            return value;
+
+        const auto& typeVar = schema["type"];
+        if (typeVar.isArray())
+            return value; // union type such as ["string", "number", "boolean"]: preserve original value
+
+        const auto type = typeVar.toString().trim().toLowerCase();
+        const auto desc = schema["description"].toString();
+
+        if (type == "boolean")
+        {
+            if (value.isBool())
+                return value;
+
+            if (value.isString())
+            {
+                const auto s = value.toString().trim().toLowerCase();
+                if (s == "true" || s == "yes" || s == "1" || s == "on")
+                    return torq::var (true);
+                if (s == "false" || s == "no" || s == "0" || s == "off")
+                    return torq::var (false);
+            }
+            else if (isNumber (value))
+            {
+                const auto n = (double) value;
+                if (torq::approximatelyEqual (n, 0.0))
+                    return torq::var (false);
+                if (torq::approximatelyEqual (n, 1.0))
+                    return torq::var (true);
+            }
+
+            return value;
+        }
+
+        if (type == "number" || type == "integer")
+        {
+            if (value.isString())
+            {
+                if (const auto num = parseCoercedNumber (value.toString(), fieldName, desc))
+                {
+                    if (type == "integer")
+                    {
+                        const auto rounded = (torq::int64) std::llround (*num);
+                        if (rounded >= std::numeric_limits<int>::min() && rounded <= std::numeric_limits<int>::max())
+                            return torq::var ((int) rounded);
+                        return torq::var (rounded);
+                    }
+                    return torq::var (*num);
+                }
+            }
+            else if (type == "integer" && value.isDouble())
+            {
+                const auto rounded = (torq::int64) std::llround ((double) value);
+                if (rounded >= std::numeric_limits<int>::min() && rounded <= std::numeric_limits<int>::max())
+                    return torq::var ((int) rounded);
+                return torq::var (rounded);
+            }
+
+            return value;
+        }
+
+        if (type == "array")
+        {
+            if (value.isString())
+            {
+                torq::var parsedArr;
+                if (torq::JSON::parse (stripMarkdownFence (value.toString()), parsedArr).wasOk() && parsedArr.isArray())
+                    value = parsedArr;
+            }
+
+            if (auto* arr = value.getArray())
+            {
+                const auto& itemSchema = schema["items"];
+                if (itemSchema.isObject())
+                {
+                    torq::Array<torq::var> out;
+                    out.ensureStorageAllocated (arr->size());
+                    for (const auto& elem : *arr)
+                        out.add (coerceValueAgainstSchema (elem, itemSchema, fieldName));
+                    return torq::var (out);
+                }
+            }
+
+            return value;
+        }
+
+        if (type == "object" || schema.hasProperty ("properties") || schema.hasProperty ("additionalProperties"))
+        {
+            if (value.isString())
+            {
+                torq::var parsedObj;
+                if (torq::JSON::parse (stripMarkdownFence (value.toString()), parsedObj).wasOk() && parsedObj.isObject())
+                    value = parsedObj;
+            }
+
+            if (auto* obj = value.getDynamicObject())
+            {
+                const auto& props = schema["properties"];
+                const auto& addProps = schema["additionalProperties"];
+                auto coerced = std::make_unique<torq::DynamicObject>();
+
+                for (const auto& entry : obj->getProperties())
+                {
+                    const auto key = entry.name.toString();
+                    if (props.isObject() && props.hasProperty (entry.name))
+                        coerced->setProperty (entry.name, coerceValueAgainstSchema (entry.value, props[entry.name], key));
+                    else if (addProps.isObject())
+                        coerced->setProperty (entry.name, coerceValueAgainstSchema (entry.value, addProps, key));
+                    else
+                        coerced->setProperty (entry.name, entry.value);
+                }
+
+                return torq::var (coerced.release());
+            }
+        }
+
+        return value;
+    }
+
+    struct SessionTrackDigest
+    {
+        torq::String name;
+        float gainDb = 0.0f;
+        float pan = 0.0f;
+        bool mute = false;
+        bool solo = false;
+        torq::uint32 outputBusId = 0;
+        size_t sendCount = 0;
+        SpatialRole spatialRole = SpatialRole::bed;
+        float surroundZ = 0.0f;
+        BinauralMode binauralMode = BinauralMode::mid;
+        torq::uint32 duckingKeyId = 0;
+        float duckingAmountDb = 0.0f;
+    };
+
+    struct SessionDigest
+    {
+        double tempo = 120.0;
+        int beatsPerBar = 4;
+        bool spatial = false;
+        SpatialMonitorMode spatialMonitor = SpatialMonitorMode::binaural;
+        size_t trackCount = 0;
+        size_t patternCount = 0;
+        size_t sceneCount = 0;
+        size_t markerCount = 0;
+        std::map<torq::uint32, SessionTrackDigest> tracks;
+    };
+
+    SessionDigest captureSessionDigest (const SessionState& s)
+    {
+        SessionDigest d;
+        d.tempo = s.tempo;
+        d.beatsPerBar = s.beatsPerBar;
+        d.spatial = s.spatial;
+        d.spatialMonitor = s.spatialMonitor;
+        d.trackCount = s.tracks.size();
+        d.patternCount = s.patterns.size();
+        d.sceneCount = s.scenes.size();
+        d.markerCount = s.markers.size();
+
+        for (const auto& t : s.tracks)
+        {
+            d.tracks[t.id] = { t.name, t.gainDb, t.pan, t.mute, t.solo, t.outputBusId, t.sends.size(),
+                               t.spatialRole, t.surroundPan.z, t.binauralMode,
+                               t.ducking.keyTrackId, t.ducking.amountDb };
+        }
+
+        return d;
+    }
+
+    torq::String sessionDeltaSummary (const SessionDigest& before, const SessionDigest& after)
+    {
+        torq::StringArray parts;
+
+        if (! torq::approximatelyEqual (before.tempo, after.tempo))
+            parts.add ("tempo " + torq::String (before.tempo, 1) + " -> " + torq::String (after.tempo, 1) + " BPM");
+
+        if (before.beatsPerBar != after.beatsPerBar)
+            parts.add ("meter " + torq::String (before.beatsPerBar) + "/4 -> " + torq::String (after.beatsPerBar) + "/4");
+
+        if (before.spatial != after.spatial || (after.spatial && before.spatialMonitor != after.spatialMonitor))
+            parts.add ("spatial " + torq::String (before.spatial ? spatialMonitorModeName (before.spatialMonitor) : "off")
+                       + " -> " + torq::String (after.spatial ? spatialMonitorModeName (after.spatialMonitor) : "off"));
+
+        if (before.trackCount != after.trackCount)
+            parts.add ("tracks " + torq::String ((int) before.trackCount) + " -> " + torq::String ((int) after.trackCount));
+
+        if (before.patternCount != after.patternCount)
+            parts.add ("patterns " + torq::String ((int) before.patternCount) + " -> " + torq::String ((int) after.patternCount));
+
+        if (before.sceneCount != after.sceneCount)
+            parts.add ("scenes " + torq::String ((int) before.sceneCount) + " -> " + torq::String ((int) after.sceneCount));
+
+        if (before.markerCount != after.markerCount)
+            parts.add ("markers " + torq::String ((int) before.markerCount) + " -> " + torq::String ((int) after.markerCount));
+
+        for (const auto& [id, afterT] : after.tracks)
+        {
+            const auto it = before.tracks.find (id);
+            if (it == before.tracks.end())
+                continue;
+
+            const auto& beforeT = it->second;
+            if (std::abs (beforeT.gainDb - afterT.gainDb) >= 0.05f)
+                parts.add (afterT.name + " vol " + torq::String (beforeT.gainDb, 1) + " -> " + torq::String (afterT.gainDb, 1) + " dB");
+
+            if (std::abs (beforeT.pan - afterT.pan) >= 0.005f)
+                parts.add (afterT.name + " pan " + torq::String ((int) std::round (beforeT.pan * 100.0f)) + "% -> "
+                           + torq::String ((int) std::round (afterT.pan * 100.0f)) + "%");
+
+            if (beforeT.mute != afterT.mute)
+                parts.add (afterT.name + " mute " + torq::String (beforeT.mute ? "on" : "off") + " -> " + torq::String (afterT.mute ? "on" : "off"));
+
+            if (beforeT.solo != afterT.solo)
+                parts.add (afterT.name + " solo " + torq::String (beforeT.solo ? "on" : "off") + " -> " + torq::String (afterT.solo ? "on" : "off"));
+
+            if (beforeT.spatialRole != afterT.spatialRole)
+                parts.add (afterT.name + " role " + spatialRoleName (beforeT.spatialRole) + " -> " + spatialRoleName (afterT.spatialRole));
+
+            if (std::abs (beforeT.surroundZ - afterT.surroundZ) >= 0.01f)
+                parts.add (afterT.name + " Z " + torq::String (beforeT.surroundZ, 2) + " -> " + torq::String (afterT.surroundZ, 2));
+
+            if (beforeT.binauralMode != afterT.binauralMode)
+                parts.add (afterT.name + " binaural " + binauralModeName (beforeT.binauralMode) + " -> " + binauralModeName (afterT.binauralMode));
+
+            if (beforeT.duckingKeyId != afterT.duckingKeyId || (afterT.duckingKeyId != 0 && std::abs (beforeT.duckingAmountDb - afterT.duckingAmountDb) >= 0.05f))
+                parts.add (afterT.name + " ducking " + (beforeT.duckingKeyId != 0 ? torq::String (beforeT.duckingAmountDb, 1) + " dB" : torq::String ("off"))
+                           + " -> " + (afterT.duckingKeyId != 0 ? torq::String (afterT.duckingAmountDb, 1) + " dB" : torq::String ("off")));
+
+            if (parts.size() >= 4)
+                break;
+        }
+
+        return parts.joinIntoString (", ");
+    }
+
     //==============================================================================
     // The tool definitions, as JSON. Times are seconds from the start of the file.
     torq::String effectCatalogue()
@@ -518,15 +890,132 @@ void Workspace::change (Snapshot next, const torq::String& step)
     steps.add (step);
 }
 
+torq::String Workspace::fileDeltaSummary (const AudioDocument::Snapshot& before,
+                                          const AudioDocument::Snapshot& after,
+                                          double rate)
+{
+    if (before == nullptr || after == nullptr || before == after || rate <= 0.0)
+        return {};
+
+    const auto formatDb = [] (double db)
+    {
+        return std::isfinite (db) ? torq::String (db, 1) : torq::String ("-inf");
+    };
+
+    const auto peakDbOf = [] (const AudioDocument::Snapshot& snap) -> double
+    {
+        if (snap == nullptr || snap->getNumFrames() == 0)
+            return -HUGE_VAL;
+
+        const auto levels = AudioEdits::channelLevels (*snap, 0, snap->getNumFrames());
+        double peak = 0.0;
+        for (const auto& ch : levels)
+            peak = torq::jmax (peak, (double) ch.peak);
+
+        return peak > 0.0 ? torq::Decibels::gainToDecibels (peak, -300.0) : -HUGE_VAL;
+    };
+
+    torq::StringArray parts;
+
+    if (before->getNumFrames() != after->getNumFrames())
+    {
+        parts.add ("length " + torq::String ((double) before->getNumFrames() / rate, 2)
+                   + " s -> " + torq::String ((double) after->getNumFrames() / rate, 2) + " s");
+    }
+
+    if (before->getNumChannels() != after->getNumChannels())
+        parts.add ("channels " + torq::String (before->getNumChannels()) + " -> " + torq::String (after->getNumChannels()));
+
+    const double peakBefore = peakDbOf (before);
+    const double peakAfter = peakDbOf (after);
+    const bool peakDiffers = (std::isfinite (peakBefore) != std::isfinite (peakAfter))
+                             || (std::isfinite (peakBefore) && std::abs (peakAfter - peakBefore) >= 0.05);
+
+    if (peakDiffers)
+        parts.add ("peak " + formatDb (peakBefore) + " -> " + formatDb (peakAfter) + " dBFS");
+
+    const auto maxFrames = torq::jmax (before->getNumFrames(), after->getNumFrames());
+    if (maxFrames > 0 && maxFrames <= (torq::int64) (rate * 600.0))
+    {
+        const auto loudBefore = Loudness::measure (*before, 0, before->getNumFrames(), rate);
+        const auto loudAfter = Loudness::measure (*after, 0, after->getNumFrames(), rate);
+
+        if (loudBefore.has_value() && loudAfter.has_value())
+        {
+            const double lb = loudBefore->integrated;
+            const double la = loudAfter->integrated;
+            const bool loudDiffers = (std::isfinite (lb) != std::isfinite (la))
+                                     || (std::isfinite (lb) && std::abs (la - lb) >= 0.05);
+
+            if (loudDiffers)
+                parts.add ("loudness " + formatDb (lb) + " -> " + formatDb (la) + " LUFS");
+        }
+    }
+
+    return parts.joinIntoString (", ");
+}
+
+torq::var Workspace::coerceToolArguments (const torq::String& tool,
+                                          const torq::String& argumentsJson,
+                                          const torq::var& toolDefs,
+                                          torq::String& error)
+{
+    error = {};
+    const auto cleaned = stripMarkdownFence (argumentsJson);
+
+    if (cleaned.isEmpty())
+        return torq::var (new torq::DynamicObject());
+
+    torq::var parsed;
+    if (! torq::JSON::parse (cleaned, parsed).wasOk())
+    {
+        error = "The arguments weren't valid JSON.";
+        return {};
+    }
+
+    // Handle double-encoded JSON object string, e.g. "{\"bpm\": 128}".
+    if (parsed.isString())
+    {
+        torq::var inner;
+        const auto innerText = stripMarkdownFence (parsed.toString());
+        if (innerText.startsWithChar ('{') && torq::JSON::parse (innerText, inner).wasOk() && inner.isObject())
+            parsed = inner;
+    }
+
+    if (! parsed.isObject())
+        parsed = torq::var (new torq::DynamicObject());
+
+    if (auto* defs = toolDefs.getArray())
+    {
+        for (const auto& entry : *defs)
+        {
+            const auto& fn = entry.hasProperty ("function") ? entry["function"] : entry;
+            if (fn["name"].toString() == tool)
+            {
+                const auto& paramsSchema = fn["parameters"];
+                if (paramsSchema.isObject())
+                    parsed = coerceValueAgainstSchema (parsed, paramsSchema, {});
+                break;
+            }
+        }
+    }
+
+    return parsed;
+}
+
 torq::String Workspace::run (const torq::String& tool, const torq::String& argumentsJson)
 {
-    torq::var args;
+    torq::String argError;
+    const auto args = coerceToolArguments (tool, argumentsJson, tools(), argError);
 
-    if (argumentsJson.trim().isNotEmpty() && ! torq::JSON::parse (argumentsJson, args).wasOk())
-        return torq::JSON::toString (failure ("The arguments weren't valid JSON."), true);
+    if (argError.isNotEmpty())
+        return torq::JSON::toString (failure (argError), true);
 
-    if (! args.isObject())
-        args = torq::var (new torq::DynamicObject());
+    const auto oldSteps = steps;
+    const auto audioBefore = audio;
+    const std::optional<SessionDigest> sessionBefore = sessionTools != nullptr
+        ? std::optional<SessionDigest> (captureSessionDigest (sessionTools->getState()))
+        : std::nullopt;
 
     torq::var result;
 
@@ -537,6 +1026,42 @@ torq::String Workspace::run (const torq::String& tool, const torq::String& argum
     catch (const std::exception& e)
     {
         result = failure (torq::String ("It failed: ") + e.what());
+    }
+
+    if (steps != oldSteps)
+    {
+        torq::String diffText;
+        if (sessionTools != nullptr && sessionBefore.has_value())
+            diffText = sessionDeltaSummary (*sessionBefore, captureSessionDigest (sessionTools->getState()));
+        else if (audioBefore != audio)
+            diffText = fileDeltaSummary (audioBefore, audio, sampleRate);
+
+        const auto normalizedArgsJson = torq::JSON::toString (args, true);
+
+        // Keep planSteps synchronized 1-to-1 with steps (even when a tool replaces/removes an earlier step).
+        std::vector<PlanStep> synced;
+        synced.reserve ((size_t) steps.size());
+        size_t oldIdx = 0;
+        int newIdx = 0;
+
+        while (newIdx < steps.size() && oldIdx < planSteps.size())
+        {
+            if (planSteps[oldIdx].description == steps[newIdx])
+            {
+                synced.push_back (std::move (planSteps[oldIdx]));
+                ++oldIdx;
+                ++newIdx;
+            }
+            else
+            {
+                ++oldIdx;
+            }
+        }
+
+        for (; newIdx < steps.size(); ++newIdx)
+            synced.push_back ({ steps[newIdx], diffText, tool, normalizedArgsJson, true });
+
+        planSteps = std::move (synced);
     }
 
     return torq::JSON::toString (result, true);
@@ -1953,12 +2478,25 @@ void loadVoices (AudioEngine& engine, const std::vector<SessionTools::VoiceLoad>
 
 void applyChainChange (AudioEngine& engine, const SessionTools::ChainChange& change, std::function<void (const torq::String&)> done)
 {
+    applyChainChange (engine, change, [done = std::move (done)] (const torq::String& errors, const std::map<torq::uint32, torq::uint32>&)
+    {
+        if (done != nullptr)
+            done (errors);
+    });
+}
+
+void applyChainChange (AudioEngine& engine, const SessionTools::ChainChange& change,
+                       std::function<void (const torq::String&, const std::map<torq::uint32, torq::uint32>&)> done)
+{
+    constexpr torq::uint32 provisionalSlotBit = 0x80000000u;
+    const auto isPlannedNew = [] (torq::uint32 slotId) noexcept { return slotId == 0 || slotId >= provisionalSlotBit; };
+
     const auto& chains = engine.getTrackEffects();
     const auto trackId = change.trackId;
     std::set<torq::uint32> kept, before;
 
     for (auto& slot : change.chain)
-        if (slot.slotId != 0)
+        if (! isPlannedNew (slot.slotId))
             kept.insert (slot.slotId);
 
     // The effects the plan takes off (never the instrument), from the end so places hold.
@@ -1974,7 +2512,7 @@ void applyChainChange (AudioEngine& engine, const SessionTools::ChainChange& cha
 
     for (auto& slot : change.chain)
     {
-        if (slot.slotId == 0)
+        if (isPlannedNew (slot.slotId))
         {
             auto* xml = added->createNewChildElement ("SLOT");
             xml->setAttribute ("bypassed", slot.bypassed);
@@ -1982,7 +2520,7 @@ void applyChainChange (AudioEngine& engine, const SessionTools::ChainChange& cha
         }
     }
 
-    const auto arrange = [&engine, change, before, done] (const torq::String& loadErrors)
+    const auto arrange = [&engine, change, before, done, isPlannedNew] (const torq::String& loadErrors)
     {
         const auto& fx = engine.getTrackEffects();
         const auto id = change.trackId;
@@ -1998,12 +2536,13 @@ void applyChainChange (AudioEngine& engine, const SessionTools::ChainChange& cha
             if (before.count (fx.getSlotId (id, i)) == 0)
                 fresh.push_back (fx.getSlotId (id, i));
 
+        std::map<torq::uint32, torq::uint32> slotIdMap;
         std::vector<std::pair<torq::uint32, const SessionTools::Slot*>> order;
         size_t next = 0;
 
         for (auto& slot : change.chain)
         {
-            if (slot.slotId != 0)
+            if (! isPlannedNew (slot.slotId))
             {
                 if (fx.findSlot (id, slot.slotId) != nullptr)
                     order.emplace_back (slot.slotId, &slot);
@@ -2011,7 +2550,12 @@ void applyChainChange (AudioEngine& engine, const SessionTools::ChainChange& cha
             else if (next < fresh.size())
             {
                 if (auto* p = fx.findSlot (id, fresh[next]); p != nullptr && p->getPluginDescription().isDuplicateOf (slot.plugin))
-                    order.emplace_back (fresh[next++], &slot);
+                {
+                    const auto realSlotId = fresh[next++];
+                    if (slot.slotId >= provisionalSlotBit)
+                        slotIdMap[slot.slotId] = realSlotId;
+                    order.emplace_back (realSlotId, &slot);
+                }
             }
         }
 
@@ -2054,20 +2598,39 @@ void applyChainChange (AudioEngine& engine, const SessionTools::ChainChange& cha
 
             for (auto& setting : slot->settings)
             {
-                const auto p = parameters.find (setting.parameterId);
+                torq::AudioProcessorParameter* targetParam = nullptr;
+                if (const auto p = parameters.find (setting.parameterId); p != parameters.end())
+                {
+                    targetParam = p->second;
+                }
+                else
+                {
+                    // Fallback: unique case-insensitive name match for newly added plug-ins.
+                    int nameMatches = 0;
+                    for (auto* candidate : plugin->getParameters())
+                    {
+                        if (candidate->getName (64).trim().equalsIgnoreCase (setting.parameterId.trim()))
+                        {
+                            targetParam = candidate;
+                            ++nameMatches;
+                        }
+                    }
+                    if (nameMatches != 1)
+                        targetParam = nullptr;
+                }
 
-                if (p == parameters.end())
+                if (targetParam == nullptr)
                 {
                     errors.add (plugin->getName() + " has no parameter " + setting.parameterId.quoted() + " now.");
                 }
                 else if (setting.value)
                 {
-                    p->second->setValueNotifyingHost (*setting.value);
+                    targetParam->setValueNotifyingHost (*setting.value);
                 }
                 else
                 {
                     torq::String error;
-                    Parameters::set (*p->second, setting.text, error);
+                    Parameters::set (*targetParam, setting.text, error);
 
                     if (error.isNotEmpty())
                         errors.add (plugin->getName() + ": " + error);
@@ -2077,7 +2640,8 @@ void applyChainChange (AudioEngine& engine, const SessionTools::ChainChange& cha
             engine.session.markEffectsChanged();
         }
 
-        done (errors.joinIntoString ("\n"));
+        if (done != nullptr)
+            done (errors.joinIntoString ("\n"), slotIdMap);
     };
 
     if (added->getNumChildElements() == 0)

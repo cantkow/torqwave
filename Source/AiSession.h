@@ -37,6 +37,14 @@ namespace Ai
     class SessionTools
     {
     public:
+        /** Provisional slot IDs assigned to effects newly added within a plan, so
+            list_effect_parameters, set_track_effect, set_automation, and set_sidechain
+            can target them in the same turn and applyChainChange can remap them to live
+            TrackEffects slot IDs once loaded. */
+        static constexpr torq::uint32 provisionalSlotBase = 0x80000000u;
+
+        static bool isProvisionalSlot (torq::uint32 slotId) noexcept { return slotId >= provisionalSlotBase; }
+
         /** An instrument plug-in by its id or name, or nothing with the reason in error. */
         using FindInstrument = std::function<std::optional<torq::PluginDescription> (const torq::String&, torq::String& error)>;
 
@@ -103,6 +111,7 @@ namespace Ai
             bool factory = false;       // the preset is one of the instrument's factory sounds (FactorySounds::stateOf), not one saved
             bool onlyPreset = false;
             torq::String step;          // its line in the plan, taken out again if a later call replaces it
+            bool replace = false;       // true when replacing an existing instrument on the track
         };
 
         /** The loads the plan makes, for tracks still in it (a track added and then removed in
@@ -130,8 +139,8 @@ namespace Ai
             torq::String text;
         };
 
-        /** A plug-in in a chain as the plan leaves it: one there now by its slot's id, or (slotId 0)
-            one to add. */
+        /** A plug-in in a chain as the plan leaves it: one there now by its slot's id, or
+            (slotId == 0 or >= provisionalSlotBase) one to add. */
         struct Slot
         {
             torq::uint32 slotId = 0;
@@ -234,6 +243,28 @@ namespace Ai
         torq::var samplerFromClip (const torq::var&);
         torq::var setSampler (const torq::var&);
 
+        // Multi-channel Pattern tools
+        torq::var listPatterns (const torq::var&);
+        torq::var createPattern (const torq::var&);
+        torq::var setPatternGrid (const torq::var&);
+        torq::var setPatternSteps (const torq::var&);
+        torq::var setPatternNotes (const torq::var&);
+        torq::var placePattern (const torq::var&);
+        torq::var clonePattern (const torq::var&);
+        torq::var splitPatternByChannel (const torq::var&);
+        std::optional<torq::uint32> patternOf (const torq::var& which, torq::String& error) const;
+
+        // 3D Spatial & ADM BWF tools
+        torq::var setSpatialMode (const torq::var&);
+        torq::var setTrackSpatial (const torq::var&);
+
+        // Dynamics routing tools
+        torq::var setDucking (const torq::var&);
+        torq::var setSidechain (const torq::var&);
+
+        // Offline mix measurement & spectral masking comparison
+        torq::var measureSessionRange (const torq::var&);
+
         /** The instrument track a call names, when it plays Torqwave Sampler already (not one the
             plan loads); sets error otherwise. zones gets how many zones it has (0 when unknown). */
         const SessionTrack* samplerTrackOf (const torq::var& which, torq::String& error, int& zones) const;
@@ -250,8 +281,10 @@ namespace Ai
         /** A track's chain as planned so far: the start's, or the plan's once it has changed it. */
         struct PlannedSlot : Slot
         {
-            const Effect* was = nullptr;   // the plug-in as the plan started; null for one added
-            torq::String name() const      { return plugin.name; }
+            const Effect* was = nullptr;              // the plug-in as the plan started; null for one added
+            std::optional<Effect> provisionalEffect;  // parameter metadata populated when a built-in effect is added
+            torq::String name() const                 { return plugin.name; }
+            const Effect* effectInfo() const noexcept { return was != nullptr ? was : (provisionalEffect ? &*provisionalEffect : nullptr); }
         };
 
         std::vector<PlannedSlot>& chainOf (torq::uint32 trackId);     // to change it
@@ -311,6 +344,7 @@ namespace Ai
         Chains chains;
         FindInstrument findEffect;
         std::map<torq::uint32, std::vector<PlannedSlot>> planned;   // the chains the plan changes
+        torq::uint32 nextProvisionalSlotId = provisionalSlotBase;
         std::vector<Render> renders;
         std::vector<SynthChange> synthChanges;
         bool edited = false;

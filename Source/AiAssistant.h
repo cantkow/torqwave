@@ -112,6 +112,7 @@ namespace Ai
         void count (const Reply&);          // adds an answer's tokens to the usage and reports it
         Usage usage;                        // the agent's thread only
 
+        bool useDirectOnly = false;
         Client client;
         Workspace workspace;
         torq::String request;
@@ -142,6 +143,18 @@ namespace Ai
             step; returns an error, or empty. Without it, suggestions are shown with no Apply. */
         std::function<torq::String (Workspace&, const std::vector<int>& which)> applySuggestions;
 
+        /** Optional audition callback for previewing a proposed plan before Apply.
+            Returns true while auditioning, false when stopped. */
+        std::function<bool (Workspace&, bool play)> onAudition;
+
+        /** Optional callback to open Settings > AI (shown as a button in offline command mode). */
+        std::function<void()> onOpenSettings;
+
+        /** Updates the settings (e.g. if the user configured an LLM while the window stayed open). */
+        void setSettings (Settings s);
+        const Settings& getSettings() const noexcept    { return settings; }
+        bool isWorking() const noexcept                 { return agent != nullptr && agent->isWorking(); }
+
         /** What the window asks about, and an example request ("What should change?" by default). */
         void setSubject (const torq::String& prompt, const torq::String& example);
 
@@ -164,6 +177,12 @@ namespace Ai
         torq::String getLog() const                     { return log.getText(); }
         void ask();
 
+        /** For the tests: per-step checkboxes and selective Apply on the current plan. */
+        int getNumPlanSteps() const noexcept            { return planChecks.size(); }
+        bool isPlanStepChecked (int index) const        { return index >= 0 && index < planChecks.size() && planChecks[index]->getToggleState(); }
+        void setPlanStepChecked (int index, bool checked);
+        void applyCurrentPlan();
+
         /** For the tests, as the buttons do: the suggestions shown, Apply on one, and Apply All. */
         int getNumSuggestions() const noexcept          { return suggestionButtons.size(); }
         bool isSuggestionApplied (int index) const      { return index >= 0 && index < (int) applied.size() && applied[(size_t) index]; }
@@ -174,8 +193,11 @@ namespace Ai
         void addLog (const torq::String& text, torq::Colour);
         void finish (const torq::String& answer, const torq::String& error);
         void discard();
+        void stopAudition();
+        void updateBanner();
         void updateButtons();
         void showSuggestions();             // the review's suggestions as rows, each with Apply
+        void showPlanSteps();               // per-step checkboxes and diffs for the current plan
         void applyChosen (const std::vector<int>&);
 
         Settings settings;
@@ -190,18 +212,23 @@ namespace Ai
         int recalled = -1;                  // which earlier request the box shows, or -1
         torq::String draft;                 // what was in the box before the arrows were used
         torq::TextEditor requestBox, log;
-        torq::TextButton askButton { "Ask" }, stopButton { "Stop" }, newChatButton { "New Chat" }, applyButton { "Apply" }, discardButton { "Discard" };
+        torq::TextButton askButton { "Ask" }, stopButton { "Stop" }, newChatButton { "New Chat" }, settingsButton { "AI Settings..." };
+        torq::TextButton auditionButton { "Audition" }, applyButton { "Apply" }, discardButton { "Discard" };
         torq::TextButton applyAllButton { "Apply All" };
         torq::Component suggestionRows;
         torq::OwnedArray<torq::Label> suggestionLabels;
         torq::OwnedArray<torq::TextButton> suggestionButtons;
         torq::Viewport suggestionView;      // shows suggestionRows; gone before them
+        torq::Component planRows;
+        torq::OwnedArray<torq::ToggleButton> planChecks;
+        torq::OwnedArray<torq::Label> planDiffLabels;
+        torq::Viewport planView;            // shows planRows; gone before them
         std::vector<bool> applied;
         std::unique_ptr<Agent> agent;
         torq::String lastRequest;
         std::vector<Turn> turns;
         void settle (Turn::Outcome);        // what became of the last turn's plan, if it is still pending
-        bool reasoningShown = false, planReady = false;
+        bool reasoningShown = false, planReady = false, auditioning = false;
 
         TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AskPanel)
     };
@@ -220,8 +247,10 @@ namespace Ai
         static constexpr int preferredHeight = 340;
 
     private:
+        enum class JobKind { listModels, test, detectLocal };
+
         void run() override;
-        void startJob (bool test);
+        void startJob (JobKind kind);
         void saveFromFields();
         void showEndpoint();            // the list, and the fields of the endpoint in use
         void addEndpoint();
@@ -236,12 +265,12 @@ namespace Ai
         void noteSaved (const torq::String& what);
         torq::TextEditor nameBox, urlBox, keyBox;
         torq::ComboBox endpointBox, modelBox;
-        torq::TextButton addButton { "Add" }, deleteButton { "Delete" };
+        torq::TextButton addButton { "Add" }, deleteButton { "Delete" }, detectButton { "Detect Local" };
         torq::TextButton saveKeyButton { "Save Key" }, forgetKeyButton { "Forget Key" }, refreshButton { "List Models" }, testButton { "Test" };
 
-        // The background job: listing models, or a test request.
+        // The background job: listing models, a test request, or user-initiated local server detection.
         torq::CriticalSection lock;
-        bool jobIsTest = false;
+        JobKind jobKind = JobKind::listModels;
         Settings jobSettings;
         torq::String jobKey;
         std::unique_ptr<Client> jobClient;   // guarded by lock
