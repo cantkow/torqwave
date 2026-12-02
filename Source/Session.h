@@ -279,8 +279,9 @@ struct EffectEnvelope
     Volume and pan can each follow an envelope instead of their setting, and so can its
     effects' parameters. An envelope for an effect that has left the chain is kept but unused.
 
-    A bus is a track with no clips that plays what other tracks send it, through its own effects,
-    volume and pan, into the mix or into another bus (its output). Buses have no sends. */
+    A bus is a track with no clips that plays what other tracks and buses send or route to it,
+    through its own effects, polarity, pan and volume, into the mix or into another bus (its
+    output), and may also send acyclically (pre- or post-fader) to other buses. */
 /** The device inputs a track records from: a first channel (absolute) and 1 or 2 channels, or
     the recording input chosen in the window (first < 0). */
 struct TrackInput
@@ -813,7 +814,7 @@ struct ArrangerSection
 
 /** A mixer scene (a snapshot of the mix, as Cubase's mix snapshots): every track's, bus's,
     folder's and VCA fader's volume, pan, surround pan, mute, solo and polarity, and each track's
-    sends (bus, level, before or after the fader), as they were when it was stored. Recalling it
+    and bus's sends (bus, level, before or after the fader), as they were when it was stored. Recalling it
     sets them back as one undo step: tracks added since keep their own mix, and sends to buses
     deleted since are left out. It holds no effects (their settings live outside the undo steps; a
     channel-strip preset carries them), automation, routing, groups or automation modes, and an
@@ -1006,7 +1007,7 @@ struct SessionState
     const SessionTrack* outputBusOf (const SessionTrack&) const;
 
     /** True when what a track or bus plays reaches this bus: through a send or its output,
-        then through the outputs of the buses on the way. */
+        and through the outputs and sends of any buses on the way. */
     bool feeds (const SessionTrack& from, torq::uint32 busId) const;
 
     /** True when this track listens to the other, through any number of keys (ducking or a
@@ -1609,7 +1610,9 @@ namespace SessionEdits
         width and size to [0, 1], and LFE to [-60 dB, maxLfeDb] or off (anything below -60). */
     bool setSurroundPan (SessionState&, torq::uint32 trackId, SurroundPan);
 
-    /** Sets a track's send to a bus, adding it if there is none. */
+    /** Sets a track's or bus's send to a bus, adding it if there is none. Refused for the
+        master, folders, VCAs, pattern tracks, non-bus targets, or any send that would create
+        a routing cycle through outputs or sends. */
     bool setSend (SessionState&, torq::uint32 trackId, const SessionSend&);
     bool removeSend (SessionState&, torq::uint32 trackId, torq::uint32 busId);
 

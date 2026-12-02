@@ -71,8 +71,10 @@ bool recallScene (SessionState& s, torq::uint32 id)
     if (scene == nullptr)
         return false;
 
-    auto changed = false;
+    const auto before = mixOf (s);
 
+    // First pass: apply strip levels/pan/mute/solo/polarity and clear existing sends on recalled
+    // strips so restored bus-to-bus sends never falsely conflict with pre-recall sends.
     for (auto& t : s.tracks)
     {
         const auto* strip = scene->find (t.id);
@@ -80,31 +82,29 @@ bool recallScene (SessionState& s, torq::uint32 id)
         if (strip == nullptr)
             continue;
 
-        // Sends only to buses still here; a bus or folder has none.
-        std::vector<SessionSend> sends;
-
-        if (! t.isBus && ! t.isControl())
-            for (auto& send : strip->sends)
-                if (const auto* bus = s.findTrack (send.busId); bus != nullptr && bus->isBus)
-                    sends.push_back (send);
-
-        auto recalled = *strip;
-        recalled.sends = std::move (sends);
-
-        if (MixScene::stripOf (t) == recalled)
-            continue;
-
-        t.gainDb = recalled.gainDb;
-        t.pan = recalled.pan;
-        t.surroundPan = recalled.surroundPan;
-        t.mute = recalled.mute;
-        t.solo = recalled.solo;
-        t.invertPolarity = recalled.invertPolarity;
-        t.sends = std::move (recalled.sends);
-        changed = true;
+        t.gainDb = strip->gainDb;
+        t.pan = strip->pan;
+        t.surroundPan = strip->surroundPan;
+        t.mute = strip->mute;
+        t.solo = strip->solo;
+        t.invertPolarity = strip->invertPolarity;
+        t.sends.clear();
     }
 
-    return changed;
+    // Second pass: restore sends to buses still present, enforcing acyclicity through setSend
+    // (for example, if a bus's outputBusId was rerouted since the scene was stored).
+    for (auto& t : s.tracks)
+    {
+        const auto* strip = scene->find (t.id);
+
+        if (strip == nullptr || t.isMaster || t.isControl() || t.isPattern)
+            continue;
+
+        for (auto& send : strip->sends)
+            SessionEdits::setSend (s, t.id, send);
+    }
+
+    return mixOf (s) != before;
 }
 
 bool renameScene (SessionState& s, torq::uint32 id, const torq::String& name)
