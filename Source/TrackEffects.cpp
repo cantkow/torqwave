@@ -849,15 +849,23 @@ void TrackEffects::process (const SessionTrack& track, torq::int64 frame, torq::
             }
             else
             {
-                for (auto& clip : track.noteClips)
-                    if (! clip.muted && ! clip.isPattern())
-                        clip.addMidi (at, n, midi);
+                const bool patternSolo = patternState != nullptr && patternState->anyPatternSolo();
+
+                // When a Pattern Track is soloed, silence standalone Piano Roll clips so only the
+                // soloed Pattern Track(s) drive the session's instruments.
+                if (! patternSolo)
+                    for (auto& clip : track.noteClips)
+                        if (! clip.muted && ! clip.isPattern())
+                            clip.addMidi (at, n, midi);
 
                 if (patternState != nullptr && ! patternState->patterns.empty())
                 {
                     for (auto& hostTrack : patternState->tracks)
                     {
-                        if (! hostTrack.isInstrument && patternState->isMuted (hostTrack))
+                        if (patternState->isMuted (hostTrack))
+                            continue;
+
+                        if (patternSolo && (! hostTrack.isPattern || ! patternState->isSoloed (hostTrack)))
                             continue;
 
                         for (auto& clip : hostTrack.noteClips)

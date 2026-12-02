@@ -227,7 +227,7 @@ namespace
         cmdNewFromClipboard, cmdHandTool,
         cmdSamplerFromSelection,
         cmdSpatialMaster, cmdShowSpatialMonitor, cmdReverseSpatialOrbit, cmdExportAdmBwf, cmdExportAdmBwfItu, cmdImportAdmBwf,
-        cmdShowPatternEditor, cmdShowPatternPicker, cmdTogglePatternPlayMode,
+        cmdShowPatternEditor, cmdShowPatternPicker, cmdTogglePatternPlayMode, cmdAddPatternTrack,
         cmdCount   // one past the last command: every id before it is registered
     };
 
@@ -1520,6 +1520,11 @@ MainComponent::MainComponent()
         if (const auto id = SessionEdits::placePattern (next, patternId, track, frame); id != 0)
         {
             engine.session.apply (std::move (next), "Drop Pattern");
+            if (engine.getPlayer().getSoloPattern() != 0)
+            {
+                engine.getPlayer().setSoloPattern (0);
+                commands.commandStatusChanged();
+            }
             multitrack.selectNoteClip (id, false);
         }
     };
@@ -1658,7 +1663,7 @@ MainComponent::MainComponent()
     commands.registerAllCommandsForTarget (this);
     commands.setFirstCommandTarget (this);
     transportBar = std::make_unique<TransportBar::Bar> (commands, TransportBar::Commands { cmdGoToStart, cmdPlayPause, cmdStop, cmdRecord, cmdLoopPlayback, cmdGoToEnd,
-                                                                                         cmdZoomIn, cmdZoomOut, cmdZoomSelection, cmdZoomFit });
+                                                                                         cmdZoomIn, cmdZoomOut, cmdZoomSelection, cmdZoomFit, cmdTogglePatternPlayMode });
     addAndMakeVisible (*transportBar);
 
     KeyShortcuts::restore (*commands.getKeyMappings(), *settings);
@@ -2683,6 +2688,8 @@ void MainComponent::describeCommand (torq::CommandID id, torq::ApplicationComman
                             info.addDefaultKeypress ('i', cmd); info.setActive (multitrackMode); break;
         case cmdAddInstrumentTrack: info.setInfo ("Add Instrument Track...", "Add a track with an instrument plug-in (chosen from a menu), named after it, for note clips and live MIDI to play", "Multitrack", 0);
                             info.setActive (multitrackMode && ! isRecording()); break;
+        case cmdAddPatternTrack: info.setInfo ("Add Pattern Track", "Add a dedicated Pattern arrangement lane for multi-channel pattern clips", "Multitrack", 0);
+                            info.setActive (multitrackMode && ! isRecording()); break;
         case cmdOpenTrackInstrument:
         {
             const auto trackId = multitrack.getSelectedTrackId();
@@ -3130,8 +3137,8 @@ void MainComponent::describeCommand (torq::CommandID id, torq::ApplicationComman
                             info.addDefaultKeypress (torq::KeyPress::upKey, 0); info.setActive (multitrackMode); break;
         case cmdTrackBelow: info.setInfo ("Select Track Below", "Select the track below the selected one", "Multitrack", 0);
                             info.addDefaultKeypress (torq::KeyPress::downKey, 0); info.setActive (multitrackMode); break;
-        case cmdUnsoloAll:  info.setInfo ("Unsolo All", "Clear the solo of every track, bus and folder", "Multitrack", 0);
-                            info.setActive (multitrackMode && engine.session.getState()->anySolo()); break;
+        case cmdUnsoloAll:  info.setInfo ("Unsolo All", "Clear the solo of every track, bus, folder, and pattern track", "Multitrack", 0);
+                            info.setActive (multitrackMode && (engine.session.getState()->anySolo() || engine.session.getState()->anyPatternSolo())); break;
         case cmdUnmuteAll:  info.setInfo ("Unmute All", "Clear the mute of every track, bus and folder", "Multitrack", 0);
                             info.setActive (multitrackMode && [state = engine.session.getState()]
                                             { return std::any_of (state->tracks.begin(), state->tracks.end(), [] (auto& t) { return t.mute; }); }()); break;
@@ -3683,6 +3690,14 @@ bool MainComponent::perform (const InvocationInfo& info)
             menu.showMenuAsync (torq::PopupMenu::Options().withMousePosition());
             break;
         }
+        case cmdAddPatternTrack:
+        {
+            auto next = *engine.session.getState();
+            const auto id = next.addPatternTrack().id;
+            engine.session.apply (std::move (next), "Add Pattern Track");
+            multitrack.selectTrackWithId (id);
+            break;
+        }
         case cmdOpenTrackInstrument:
             if (const auto trackId = multitrack.getSelectedTrackId(); trackId != 0)
                 multitrack.showInstrumentWindow (trackId);
@@ -4160,7 +4175,7 @@ torq::PopupMenu MainComponent::getMenuForIndex (int index, const torq::String&)
         case 4:
             // The panels and Import at the top; the rest in groups by what they do.
             add ({ cmdMixer, cmdTrackInspector, cmdClipProperties, cmdClipList, cmdMarkerList, cmdSessionNotes, 0, cmdImportToSession, cmdImportMidi, cmdImportAdmBwf, 0 });
-            group ("Tracks", { cmdAddTrack, cmdAddInstrumentTrack, cmdOpenTrackInstrument, cmdAddBus, cmdAddFolder, cmdTakeOutOfFolder, cmdAddVca, cmdAddFromTemplate, cmdSaveTrackTemplate, cmdSaveInstrumentPreset, 0, cmdDuplicateTrack, cmdDeleteTrack, cmdMoveTrackUp, cmdMoveTrackDown, cmdHideTrack,
+            group ("Tracks", { cmdAddTrack, cmdAddInstrumentTrack, cmdAddPatternTrack, cmdOpenTrackInstrument, cmdAddBus, cmdAddFolder, cmdTakeOutOfFolder, cmdAddVca, cmdAddFromTemplate, cmdSaveTrackTemplate, cmdSaveInstrumentPreset, 0, cmdDuplicateTrack, cmdDeleteTrack, cmdMoveTrackUp, cmdMoveTrackDown, cmdHideTrack,
                                0, cmdTrackAbove, cmdTrackBelow, 0, cmdUnsoloAll, cmdUnmuteAll });
             group ("Tools", { cmdTrackToolSelect, cmdTrackToolDraw, cmdTrackToolSplit, cmdTrackToolStretch, cmdTrackToolGlue, cmdTrackToolRange, cmdTrackToolMute });
             group ("Clips", { cmdSplitClip, cmdSplitAllTracks, cmdDuplicateClip, cmdRepeatClip, cmdReverseClip, cmdStretchClip, cmdShiftPitch, 0, cmdShowTakes, cmdFlattenComp, 0, cmdEditInPlace, cmdClipEffects, cmdCombineSound, cmdAddToLibrary, cmdAddToSequenceLibrary, 0, cmdLockClip, cmdMuteClip, cmdGroupClips, cmdUngroupClips, cmdClipGainLines, 0, cmdClipToFront, cmdClipToBack });
@@ -4460,13 +4475,15 @@ void MainComponent::timerCallback()
             }
         }
 
-        const auto pos = player.isPlaying() ? player.getHeardFrame() : multitrack.getCursor();
+        const bool patMode = player.getSoloPattern() != 0;
+        const auto pos = (patMode && player.isPlaying()) ? player.getPatternPlayheadFrame()
+                       : (player.isPlaying() ? player.getHeardFrame() : multitrack.getCursor());
         // Counting bars, the clock does too, as Cubase's (bar.beat.16th.tick).
         // The session's timecode, when it has one, in place of the app's time format.
         const auto state = engine.session.getState();
         const auto& timecode = state->timecode;
         const auto clock = multitrack.isShowingBars() ? Metronome::positionText (state->tempoMap(), pos) : TimeFormat::format (pos, rate, timecode);
-        transportBar->update (player.isPlaying(), isRecording(), loopPlayback, (isRecording() ? "REC " : "") + clock);
+        transportBar->update (player.isPlaying(), isRecording(), loopPlayback, (isRecording() ? "REC " : (patMode ? "PAT " : "")) + clock, patMode);
         const auto visible = multitrack.getVisibleFrames();
         selectionPanel.set (multitrack.getTimeSelection(), { (torq::int64) torq::jmax (0.0, visible.getStart()), (torq::int64) visible.getEnd() }, rate, timecode);
 
@@ -6186,7 +6203,7 @@ void MainComponent::placePatternAtCursor (torq::uint32 patternId)
     const auto selTrackId = multitrack.getSelectedTrackId();
 
     for (size_t i = 0; i < state->tracks.size(); ++i)
-        if (state->tracks[i].id == selTrackId && state->tracks[i].takesClips())
+        if (state->tracks[i].id == selTrackId && state->tracks[i].takesPatternClips())
         {
             trackIdx = (int) i;
             break;
@@ -6196,6 +6213,11 @@ void MainComponent::placePatternAtCursor (torq::uint32 patternId)
     if (const auto clipId = SessionEdits::placePattern (next, patternId, trackIdx, multitrack.getCursor()); clipId != 0)
     {
         engine.session.apply (std::move (next), "Place Pattern");
+        if (engine.getPlayer().getSoloPattern() != 0)
+        {
+            engine.getPlayer().setSoloPattern (0);
+            commands.commandStatusChanged();
+        }
         multitrack.selectNoteClip (clipId, false);
     }
 }

@@ -172,7 +172,7 @@ public:
         not yet ended, at the start of their next block, before that block's notes (unlike
         endNotes(), which starts none in it), and nothing else: releases ring on. Never waits
         for the lock. */
-    void endHeldNotes (torq::uint32 trackId);
+    void endHeldNotes (torq::uint32 trackId) override;
     int getLatencyBefore (torq::uint32 trackId, torq::uint32 slotId) override;
     void process (const SessionTrack&, torq::int64 frame, torq::AudioBuffer<float>&, int numFrames,
                   const std::vector<SessionMixer::KeyAudio>& keys) override;

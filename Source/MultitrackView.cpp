@@ -210,22 +210,26 @@ public:
         isFolder = t.isFolder;
         isVca = t.isVca;
         isInstrument = t.isInstrument;
+        isPattern = t.isPattern;
+        patternClipsCount = isPattern ? (int) t.noteClips.size() : 0;
         collapsed = t.collapsed;
         inFolder = t.folderId != 0;
         members = (int) std::count_if (view.shown().tracks.begin(), view.shown().tracks.end(), [&t] (auto& m) { return m.folderId == t.id; });
 
         // A folder has only its name, mute, solo and volume; a VCA fader those and its automation.
+        // A Pattern track has only its name, PAT badge, mute and solo (no audio/FX/instrument).
         // The master has no pan, solo or output: the whole mix goes through it to the outputs.
-        effectsButton.setVisible (! t.isControl());
-        pan.setVisible (! t.isControl() && ! t.isMaster);
+        effectsButton.setVisible (! t.isControl() && ! isPattern);
+        gain.setVisible (! isPattern);
+        pan.setVisible (! t.isControl() && ! t.isMaster && ! isPattern);
         solo.setVisible (! t.isMaster);
-        automationButton.setVisible (! isFolder);
-        sendsButton.setVisible (! t.isControl() && ! t.isMaster);
+        automationButton.setVisible (! isFolder && ! isPattern);
+        sendsButton.setVisible (! t.isControl() && ! t.isMaster && ! isPattern);
         // An instrument track plays its instrument, so it has no input to record or monitor; an
         // audio track has no instrument.
-        arm.setVisible (! isBus && ! t.isControl() && ! isInstrument);
+        arm.setVisible (! isBus && ! t.isControl() && ! isInstrument && ! isPattern);
         arm.setToggleState (view.isArmed (trackId), torq::dontSendNotification);
-        inputButton.setVisible (! isBus && ! t.isControl() && ! isInstrument);
+        inputButton.setVisible (! isBus && ! t.isControl() && ! isInstrument && ! isPattern);
         instrumentButton.setVisible (isInstrument);
         instrumentMenuButton.setVisible (isInstrument);
         inputButton.setButtonText (t.input.isDefault() ? torq::String ("In")
@@ -245,7 +249,9 @@ public:
 
         mute.setToggleState (t.mute, torq::dontSendNotification);
         solo.setToggleState (t.solo, torq::dontSendNotification);
-        solo.setTooltip (t.soloSafe ? "Solo: play only soloed tracks (this one is solo safe: it plays anyway)" : "Solo: play only soloed tracks");
+        solo.setTooltip (isPattern
+                             ? torq::String ("Solo Pattern Track: play only soloed Pattern tracks through the session's instruments")
+                             : (t.soloSafe ? "Solo: play only soloed tracks (this one is solo safe: it plays anyway)" : "Solo: play only soloed tracks"));
 
         if (std::exchange (soloSafe, t.soloSafe) != t.soloSafe)
             repaint();
@@ -412,8 +418,30 @@ public:
                 }
             }
         }
-        g.setColour (colour);
+        g.setColour (isPattern ? Theme::brandOrange() : colour);
         g.fillRect (inFolder ? folderIndent : 0, 0, isBus ? 8 : 4, getHeight());
+
+        if (isPattern)
+        {
+            const auto badge = torq::Rectangle<float> (14.0f + (float) (inFolder ? folderIndent : 0),
+                                                       (float) (getHeight() < 56 ? 7 : 9), 30.0f, 18.0f);
+            g.setColour (Theme::brandOrange());
+            g.fillRoundedRectangle (badge, 4.0f);
+            g.setColour (torq::Colours::white);
+            g.setFont (torq::FontOptions (10.5f, torq::Font::bold));
+            g.drawText ("PAT", badge.toNearestInt(), torq::Justification::centred, false);
+
+            if (getHeight() >= 54)
+            {
+                g.setFont (11.5f);
+                g.setColour (Theme::dimText);
+                const auto sub = patternClipsCount > 0
+                                   ? (torq::String (patternClipsCount) + (patternClipsCount == 1 ? " pattern clip" : " pattern clips"))
+                                   : torq::String ("Pattern Lane (drag from Pattern Picker)");
+                g.drawText (sub, getLocalBounds().withTrimmedLeft (14 + (inFolder ? folderIndent : 0)).withTrimmedRight (10).withTrimmedTop (34).withHeight (18),
+                            torq::Justification::centredLeft, true);
+            }
+        }
 
         // A member of a folder: a rule down its left, inset under the folder's triangle.
         if (inFolder)
@@ -476,6 +504,13 @@ public:
         top.removeFromRight (4);
         mute.setBounds (top.removeFromRight (26));
         top.removeFromRight (4);
+
+        if (isPattern)
+        {
+            top.removeFromLeft (34);   // room for the PAT badge pill
+            name.setBounds (top);
+            return;
+        }
 
         if (isFolder)
         {
@@ -689,13 +724,13 @@ public:
         }
 
         // Direct access to Automation envelopes/modes and 3D Spatial routing right from the track context menu.
-        if (! t->isFolder)
+        if (! t->isFolder && ! t->isPattern)
             menu.addSubMenu ("Automation", view.automationMenuFor (trackId));
 
-        if (! t->isControl())
+        if (! t->isControl() && ! t->isPattern)
             menu.addSubMenu ("3D Spatial", view.spatialMenuFor (trackId));
 
-        if (! t->isFolder)
+        if (! t->isFolder && ! t->isPattern)
             menu.addSeparator();
 
         // Folders hold tracks and buses, not other folders.
@@ -716,8 +751,8 @@ public:
                 menu.addItem ("Take Out of Folder", [this] { view.setTrackFolder (trackId, 0); });
         }
 
-        // VCA faders take tracks and buses, not folders or other VCAs.
-        if (! t->isControl())
+        // VCA faders take tracks and buses, not folders, VCAs, or pattern lanes.
+        if (! t->isControl() && ! t->isPattern)
         {
             torq::PopupMenu vcas;
             vcas.addItem ("None", true, t->vcaId == 0, [this] { view.setTrackVca (trackId, 0); });
@@ -730,21 +765,24 @@ public:
             vcas.addItem ("New VCA Fader", [this] { view.addVca (trackId); });
             menu.addSubMenu ("VCA", vcas);
         }
-        else
+        else if (t->isFolder)
         {
             menu.addItem (t->collapsed ? "Expand" : "Collapse", [this, c = t->collapsed] { view.setFolderCollapsed (trackId, ! c); });
         }
 
-        menu.addSubMenu ("Group", groups);
-        menu.addItem ("Solo Safe", true, t->soloSafe, [this, safe = t->soloSafe] { view.setTrackSoloSafe (trackId, ! safe); });
+        if (! t->isPattern)
+        {
+            menu.addSubMenu ("Group", groups);
+            menu.addItem ("Solo Safe", true, t->soloSafe, [this, safe = t->soloSafe] { view.setTrackSoloSafe (trackId, ! safe); });
 
-        if (! t->isControl())
-            menu.addItem ("Invert Polarity", true, t->invertPolarity, [this, on = t->invertPolarity] { view.setTrackPolarityInverted (trackId, ! on); });
+            if (! t->isControl())
+                menu.addItem ("Invert Polarity", true, t->invertPolarity, [this, on = t->invertPolarity] { view.setTrackPolarityInverted (trackId, ! on); });
 
-        if (view.addMidiLearnMenu != nullptr)
-            view.addMidiLearnMenu (menu, trackId);
+            if (view.addMidiLearnMenu != nullptr)
+                view.addMidiLearnMenu (menu, trackId);
+        }
 
-        if (! t->isControl() && ! t->isBus)
+        if (! t->isControl() && ! t->isBus && ! t->isPattern)
         {
             // An instrument track holds note clips alone, an audio track audio clips alone: one
             // with no clips of its own kind can become the other kind.
@@ -849,8 +887,8 @@ private:
                      arm { "R" }, mute { "M" }, solo { "S" }, sendsButton { "Sends" }, inputButton { "In" }, automationButton { "A" };
     torq::Slider gain, pan;
     torq::Colour colour;
-    bool isSelected = false, isBus = false, isFolder = false, isVca = false, isInstrument = false, collapsed = false, inFolder = false, soloSafe = false, inverted = false;
-    int members = 0;
+    bool isSelected = false, isBus = false, isFolder = false, isVca = false, isInstrument = false, isPattern = false, collapsed = false, inFolder = false, soloSafe = false, inverted = false;
+    int members = 0, patternClipsCount = 0;
     float levels[2] {}, holds[2] {};
     int holdLeft[2] {};
     bool showingInput = false, clipped = false;
@@ -2209,6 +2247,16 @@ void MultitrackView::addTrackItems (torq::PopupMenu& menu, torq::uint32 trackId)
 
     Instrument::addMenu (instruments, known, [safe] (const torq::PluginDescription& d) { if (safe != nullptr) safe->addInstrumentTrack (d); });
     menu.addSubMenu ("Add Instrument Track", instruments);
+    menu.addItem ("Add Pattern Track", [safe]
+    {
+        if (safe == nullptr)
+            return;
+
+        auto next = *safe->engine.session.getState();
+        const auto id = next.addPatternTrack().id;
+        safe->engine.session.apply (std::move (next), "Add Pattern Track");
+        safe->selectTrackWithId (id);
+    });
     menu.addItem ("Add Bus", [safe]
     {
         if (safe == nullptr)
@@ -4264,15 +4312,30 @@ void MultitrackView::paint (torq::Graphics& g)
         {
             if (const auto* pat = s.findPattern (patternDropId))
             {
+                // Resolve the exact Pattern Track where the drop will land (matching SessionEdits::placePattern).
+                int targetLane = -1;
+                if (torq::isPositiveAndBelow (patternDropTrack, (int) s.tracks.size()) && s.tracks[(size_t) patternDropTrack].takesPatternClips())
+                {
+                    targetLane = patternDropTrack;
+                }
+                else if (patternDropTrack < (int) s.tracks.size())
+                {
+                    for (size_t i = 0; i < s.tracks.size(); ++i)
+                        if (s.tracks[i].takesPatternClips())
+                        {
+                            targetLane = (int) i;
+                            break;
+                        }
+                }
+
+                const bool createsLane = ! torq::isPositiveAndBelow (targetLane, (int) s.tracks.size());
                 const auto patLen = pat->lengthFrames (s.tempoMap());
                 const auto x0 = torq::jmax ((float) listWidth, xForFrame (patternDropFrame));
                 const auto x1 = torq::jmin ((float) area.getRight(), xForFrame (patternDropFrame + patLen));
-                const int laneY = torq::isPositiveAndBelow (patternDropTrack, (int) s.tracks.size())
-                                    ? laneTop (patternDropTrack)
+                const int laneY = ! createsLane
+                                    ? laneTop (targetLane)
                                     : (s.tracks.empty() ? rulerHeight : laneTop ((int) s.tracks.size() - 1) + laneHeightOf ((int) s.tracks.size() - 1));
-                const int laneH = torq::isPositiveAndBelow (patternDropTrack, (int) s.tracks.size())
-                                    ? laneHeightOf (patternDropTrack)
-                                    : trackHeight;
+                const int laneH = ! createsLane ? laneHeightOf (targetLane) : trackHeight;
 
                 if (x1 > x0)
                 {
@@ -4286,7 +4349,7 @@ void MultitrackView::paint (torq::Graphics& g)
                     g.drawRoundedRectangle (ghost, 4.0f, 1.8f);
                     g.setColour (torq::Colours::white);
                     g.setFont (torq::FontOptions (12.0f, torq::Font::bold));
-                    g.drawText ("PAT  " + pat->name, ghost.reduced (8.0f, 4.0f).withHeight (18.0f), torq::Justification::centredLeft, true);
+                    g.drawText ((createsLane ? "+ Pattern Track  " : "PAT  ") + pat->name, ghost.reduced (8.0f, 4.0f).withHeight (18.0f), torq::Justification::centredLeft, true);
                 }
             }
         }
@@ -5786,6 +5849,24 @@ void MultitrackView::pasteClip()
 
     for (auto& [offset, clip] : copiedNoteClips)
     {
+        if (clip.isPattern())
+        {
+            const auto target = firstTrack + offset;
+            if (const auto id = SessionEdits::placePattern (next, clip.patternId, target, clip.position + shift); id != 0)
+            {
+                if (const auto w = next.findNoteClip (id))
+                {
+                    auto& pasted = next.tracks[(size_t) w->first].noteClips[(size_t) w->second];
+                    pasted.length = clip.length;
+                    pasted.offset = clip.offset;
+                    pasted.loopLength = clip.loopLength;
+                    pasted.muted = clip.muted;
+                }
+                noteIds.push_back (id);
+            }
+            continue;
+        }
+
         auto found = noteTracks.find (offset);
 
         if (found == noteTracks.end())
@@ -7734,10 +7815,14 @@ void MultitrackView::mouseDown (const torq::MouseEvent& e)
 
             if ((placedId = SessionEdits::placePattern (next, patternBrushId, trackIdx, frame)) != 0)
             {
+                const auto placedWhere = next.findNoteClip (placedId);
+                const auto resolvedTrack = placedWhere.has_value() ? placedWhere->first : trackIdx;
                 engine.session.apply (std::move (next), "Paint Pattern");
+                if (engine.getPlayer().getSoloPattern() != 0)
+                    engine.getPlayer().setSoloPattern (0);
                 selectNoteClip (placedId, false);
                 drag = Drag::brushPattern;
-                brushTrack = trackIdx;
+                brushTrack = resolvedTrack;
                 brushLastFrame = frame;
                 return;
             }

@@ -420,6 +420,18 @@ void SessionSource::getNextAudioBlock (const torq::AudioSourceChannelInfo& info)
     const auto patId = soloPatternId.load();
     buffers.soloPatternId = patId;
 
+    const auto wrapLoopTo = [&] (torq::int64 destFrame)
+    {
+        // Seamless loop wrap: end any MIDI notes still held into the loop boundary with clean
+        // note-offs instead of calling SessionMixer::prime() -> plugin->reset(), which would
+        // hard-zero active synth voices, amp filters, and reverb/delay tails in a single sample.
+        if (state != nullptr)
+            for (auto& t : state->tracks)
+                inserts.endHeldNotes (t.id);
+
+        nextFrame = destFrame;
+    };
+
     if (patId != 0 && state != nullptr)
     {
         if (const auto* pat = state->findPattern (patId))
@@ -438,7 +450,10 @@ void SessionSource::getNextAudioBlock (const torq::AudioSourceChannelInfo& info)
                 pStart += n;
 
                 if (pStart >= patLen)
+                {
                     pStart = 0;
+                    wrapLoopTo (0);
+                }
             }
 
             patternPosition = pStart;
@@ -460,12 +475,12 @@ void SessionSource::getNextAudioBlock (const torq::AudioSourceChannelInfo& info)
             start += n;
 
             if (start >= to)
+            {
                 start = from;
+                wrapLoopTo (from);
+            }
         }
 
-        // Keep nextFrame at the last frame renderRun actually played: if the loop wrapped right
-        // on the block's end, the next block's start != nextFrame still catches the jump and
-        // ends notes held into the loop boundary.
         position = start;
         return;
     }

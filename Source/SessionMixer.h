@@ -145,6 +145,10 @@ namespace SessionMixer
             with a clip's note sounding, whose off will now never come). */
         virtual void endNotes()   {}
 
+        /** Audio thread: sends clean note-offs for notes still held on this track without hard-resetting
+            active voices or effect tails (used on seamless loop wraps so synths release smoothly). */
+        virtual void endHeldNotes (torq::uint32 /*trackId*/)   {}
+
         /** Whether the track's chain starts with an instrument (a stereo source, for its pan). */
         virtual bool hasInstrument (torq::uint32 /*trackId*/)   { return false; }
 

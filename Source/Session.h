@@ -645,7 +645,7 @@ struct SessionTrack
     double midiOutOffsetMs = 0.0;
     static constexpr double maxMidiOutOffsetMs = 500.0;
 
-    bool playsMidiOut() const noexcept            { return midiOutPort.isNotEmpty() && ! isBus && ! isControl(); }
+    bool playsMidiOut() const noexcept            { return midiOutPort.isNotEmpty() && ! isBus && ! isControl() && ! isPattern; }
 
     /** An instrument track playing the MIDI another track's plug-ins put out (an arpeggiator,
         a chord or MIDI effect plug-in), as well as its own notes; or 0. */
@@ -720,22 +720,29 @@ struct SessionTrack
     /** An instrument track holds note clips (with their controller lanes), played by the
         instrument first in its chain; an audio track holds audio clips. Neither holds the
         other's: an edit that would put a clip on the wrong kind of track puts it on a new track
-        of the right kind instead, or leaves it where it is. Never a bus or a folder. */
+        of the right kind instead, or leaves it where it is. Never a bus, folder, or pattern track. */
     bool isInstrument = false;
+
+    /** A dedicated Pattern arrangement lane: holds linked multi-channel SessionPattern clips
+        with no audio, instrument plugin, or mixer channel of its own. Muting or soloing a
+        Pattern track controls only its pattern clips without muting instrument mixer channels. */
+    bool isPattern = false;
 
     /** The musical timebase: the track's clips keep their place in bars and beats when the tempo
         changes (each moved to the beat it started on; a note clip's notes, lanes, loop and
         length scaled with its bars; an audio clip's audio as long as it was, a locked one left),
-        rather than their place in time. New instrument tracks start musical, audio tracks in
+        rather than their place in time. New instrument and pattern tracks start musical, audio tracks in
         time; never a bus or a folder. */
     bool musical = false;
 
     /** False for a bus, a folder or a frozen track: clips meant for it go onto a new track instead. */
     bool takesClips() const noexcept              { return ! isBus && ! isControl() && ! isFrozen(); }
 
-    /** Which clips the track takes: audio clips on an audio track, note clips on an instrument track. */
-    bool takesAudioClips() const noexcept         { return takesClips() && ! isInstrument; }
-    bool takesNoteClips() const noexcept          { return takesClips() && isInstrument; }
+    /** Which clips the track takes: audio clips on an audio track, standalone note clips on an
+        instrument track, linked multi-channel pattern clips on a dedicated pattern track. */
+    bool takesAudioClips() const noexcept         { return takesClips() && ! isInstrument && ! isPattern; }
+    bool takesNoteClips() const noexcept          { return takesClips() && isInstrument && ! isPattern; }
+    bool takesPatternClips() const noexcept       { return takesClips() && isPattern; }
 
     /** True when the track has anything to play: audio clips or note clips. */
     bool hasClips() const noexcept                { return ! clips.empty() || ! noteClips.empty(); }
@@ -947,6 +954,7 @@ struct SessionState
         long as this state, unchanged. */
     Metronome::TempoMap tempoMap() const noexcept { return { tempo, beatsPerBar, tempoChanges, sampleRate }; }
     bool anySolo() const;
+    bool anyPatternSolo() const;
 
     /** Muted or soloed itself or through its folder. */
     bool isMuted (const SessionTrack&) const;
@@ -968,6 +976,9 @@ struct SessionState
 
     /** Adds an empty instrument track named "Track n" and returns it. */
     SessionTrack& addInstrumentTrack();
+
+    /** Adds a dedicated pattern arrangement track named "Pattern Track n" (or `name`) and returns it. */
+    SessionTrack& addPatternTrack (const torq::String& name = {});
 
     /** Adds a bus named "Bus n" and returns it. */
     SessionTrack& addBus();

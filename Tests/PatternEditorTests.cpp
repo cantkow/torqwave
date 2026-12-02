@@ -65,13 +65,13 @@ void runPatternEditorTests (AudioEngine& engine)
 {
     constexpr double rate = 48000.0;
 
-    // 1. Option B Pattern Data Model: CRUD, grid/swing, steps, placement on any track, Make Unique, Split by Channel, Unlink.
+    // 1. Option B Pattern Data Model: CRUD, grid/swing, steps, dedicated Pattern Tracks, Make Unique, Split by Channel, Unlink.
     {
         SessionState s = SessionState::newEmpty (rate);
         s.tempo = 120.0;
         const auto drumsId = [&] { auto& t = s.addInstrumentTrack(); t.name = "Drums"; t.drumGrid = true; return t.id; }();
         const auto bassId  = [&] { auto& t = s.addInstrumentTrack(); t.name = "Bass"; return t.id; }();
-        s.addTrack().name = "Pattern Lane";   // non-instrument audio/pattern lane
+        s.addPatternTrack ("Pattern Track 1");
 
         const auto pat1 = SessionEdits::addPattern (s, "Main Groove", 1, 16);
         const auto patLen = s.findPattern (pat1)->lengthFrames (s.tempoMap());
@@ -80,9 +80,10 @@ void runPatternEditorTests (AudioEngine& engine)
                          && SessionEdits::setPatternStep (s, pat1, bassId, 0, true, 48, 0.85f)
                          && SessionEdits::setPatternStep (s, pat1, bassId, 8, true, 55, 0.85f);
 
-        // Place onto the non-instrument lane AND onto Drums track
+        // Place onto the Pattern Track (track 2) AND verify passing an Instrument track (0) routes cleanly to the Pattern Track!
         const auto clipA = SessionEdits::placePattern (s, pat1, 2, 0, 2);
         const auto clipB = SessionEdits::placePattern (s, pat1, 0, patLen * 2, 1);
+        const bool routedToPatternTrack = s.tracks[0].noteClips.empty() && s.tracks[2].noteClips.size() == 2;
 
         // Resizing pattern to 2 bars updates single-pass clipB length & loopLength, and updates clipA loopLength
         const auto resized = SessionEdits::setPatternGrid (s, pat1, 2, 16, 0.58);
@@ -99,26 +100,30 @@ void runPatternEditorTests (AudioEngine& engine)
                            && s.tracks[(size_t) whereA->first].noteClips[(size_t) whereA->second].patternId == pat1
                            && s.tracks[(size_t) whereB->first].noteClips[(size_t) whereB->second].patternId == uniquePat;
 
-        // Split by Channel on pat1 with replacePlacedClips=true creates 2 single-channel patterns and places them on Drums & Bass
+        // Split by Channel on pat1 with replacePlacedClips=true creates 2 single-channel patterns on dedicated Pattern Tracks
         const auto splitIds = SessionEdits::splitPatternByChannel (s, pat1, true);
-        const bool splitOk = splitIds.size() == 2 && s.tracks[2].noteClips.empty()
-                          && ! s.tracks[0].noteClips.empty() && ! s.tracks[1].noteClips.empty();
+        const bool splitOk = splitIds.size() == 2 && s.tracks.size() >= 4
+                          && s.tracks[2].isPattern && s.tracks[3].isPattern
+                          && ! s.tracks[2].noteClips.empty() && ! s.tracks[3].noteClips.empty()
+                          && s.tracks[0].noteClips.empty() && s.tracks[1].noteClips.empty();
 
         // Unlink on clipB turns it into independent standalone NoteClips (patternId == 0) on Drums and Bass
         const bool unlinked = SessionEdits::unlinkPatternClip (s, clipB);
-        const bool noClipB = ! s.findNoteClip (clipB).has_value();
+        const bool noClipB = ! s.findNoteClip (clipB).has_value()
+                          && s.tracks[0].noteClips.size() == 1 && ! s.tracks[0].noteClips[0].isPattern()
+                          && s.tracks[1].noteClips.size() == 1 && ! s.tracks[1].noteClips[0].isPattern();
 
-        check (pat1 != 0 && stepOk && clipA != 0 && clipB != 0 && resized && syncedLengths && uniqueOk && splitOk && unlinked && noClipB,
-               "pattern editor (Option B model): add/steps/place on any lane, resize sync, Make Unique, Split by Channel, and Unlink all work");
+        check (pat1 != 0 && stepOk && clipA != 0 && clipB != 0 && routedToPatternTrack && resized && syncedLengths && uniqueOk && splitOk && unlinked && noClipB,
+               "pattern editor (Option B model): dedicated Pattern Tracks, resize sync, Make Unique, Split by Channel onto Pattern Tracks, and Unlink to Instrument tracks all work");
     }
 
-    // 2. XML .tqsession save/load round-trip preserves multi-channel patterns, track-ID links, CC lanes, and placed clip patternId.
+    // 2. XML .tqsession save/load round-trip preserves multi-channel patterns, Pattern Track flag, track-ID links, CC lanes, and placed clip patternId.
     {
         SessionState s = SessionState::newEmpty (rate);
         s.tempo = 128.0;
         const auto t1Id = [&] { auto& t = s.addInstrumentTrack(); t.name = "Kick"; t.drumGrid = true; return t.id; }();
         const auto t2Id = [&] { auto& t = s.addInstrumentTrack(); t.name = "Lead"; return t.id; }();
-        s.addTrack().name = "Arranger Lane";
+        s.addPatternTrack ("Pattern Track 1");
 
         const auto pat = SessionEdits::addPattern (s, "Hook A", 2, 16);
         SessionEdits::setPatternColour (s, pat, 3);
@@ -150,22 +155,23 @@ void runPatternEditorTests (AudioEngine& engine)
             const auto* lch2 = lp.findChannel (ls.tracks[1].id);
             rtOk = lp.name == "Hook A" && lp.bars == 2 && lp.stepsPerBar == 16 && std::abs (lp.swing - 0.62) < 1.0e-4
                 && lp.colour == 3
+                && ls.tracks[2].isPattern && ! ls.tracks[2].isInstrument
                 && lch1 != nullptr && lch1->muted && lch1->notes.size() == 1 && lch1->notes[0].pitch == 36
                 && lch2 != nullptr && ! lch2->muted && lch2->notes.size() == 1 && lch2->notes[0].pitch == 64
                 && lch2->lanes.size() == 1 && lch2->lanes[0].envelope.points.size() == 2
                 && ls.tracks[2].noteClips.size() == 1 && ls.tracks[2].noteClips[0].patternId == lp.id;
         }
 
-        check (rtOk, "pattern editor (XML round-trip): multi-channel patterns, track remapping, CC lanes, mute state, and placed patternId survive save/load");
+        check (rtOk, "pattern editor (XML round-trip): multi-channel patterns, Pattern Track flag, track remapping, CC lanes, mute state, and placed patternId survive save/load");
     }
 
-    // 3. True Option B Multi-Channel Audio Rendering: SONG mode (placed on separate lane) + PAT mode (empty timeline) + block-size determinism (512/64/37).
+    // 3. True Option B Multi-Channel Audio Rendering: SONG mode (placed on dedicated Pattern Track) + PAT mode (empty timeline) + block-size determinism (512/64/37).
     {
         SessionState s = SessionState::newEmpty (rate);
         s.tempo = 120.0;
         const auto synthTrackId = [&] { auto& t = s.addInstrumentTrack(); t.name = "Synth"; return t.id; }();
         const auto swarmTrackId = [&] { auto& t = s.addInstrumentTrack(); t.name = "StringSwarm"; return t.id; }();
-        s.addTrack().name = "Patterns";
+        s.addPatternTrack ("Pattern Track 1");
 
         TrackEffects fx;
         fx.prepare (rate);
@@ -268,6 +274,144 @@ void runPatternEditorTests (AudioEngine& engine)
                    && decodedId == pat && acceptsDrag && droppedClipLinked && mt.getPatternBrush() == pat
                    && peId == "patternEditor" && ppId == "patternPicker",
                "pattern editor UI & drag-drop: Channel Rack + inline Piano Roll, Pattern Picker drag/drop places linked clip, Pattern Brush armed, Ask Torq resolves panels");
+    }
+
+    // 5. Dedicated Pattern Track vs Standalone Piano Roll Coexistence, Mute, Solo, and moveNoteClip Separation.
+    {
+        SessionState s = SessionState::newEmpty (rate);
+        s.tempo = 120.0;
+        const auto swarmId = [&] { auto& t = s.addInstrumentTrack(); t.name = "StringSwarm"; return t.id; }();
+        const auto drumsId = [&] { auto& t = s.addInstrumentTrack(); t.name = "Basic Drums"; t.drumGrid = true; return t.id; }();
+        s.addPatternTrack ("Pattern Track 1");
+
+        // Track 0 (StringSwarm) has a standalone Piano Roll MIDI clip at 0..24000
+        NoteClip midiClip;
+        midiClip.name = "Lead Riff";
+        midiClip.position = 0;
+        midiClip.length = 24000;
+        midiClip.notes = { { 57, 0, 12000, 0.9f } };
+        const auto midiClipId = SessionEdits::addNoteClip (s, swarmId, midiClip);
+
+        // Pattern Track (track 2) hosts Pattern 1 triggering Drums (track 1) at 0..24000
+        const auto pat = SessionEdits::addPattern (s, "Kick Pattern", 1, 16);
+        SessionEdits::setPatternStep (s, pat, drumsId, 0, true, 36, 1.0f);
+        const auto patClipId = SessionEdits::placePattern (s, pat, 2, 0, 1);
+
+        // Guard: moveNoteClip keeps standalone MIDI off Pattern Tracks and keeps Pattern clips off Instrument Tracks
+        SessionEdits::moveNoteClip (s, midiClipId, 2, 0);
+        SessionEdits::moveNoteClip (s, patClipId, 0, 0);
+        const bool separationHeld = s.findNoteClip (midiClipId)->first == 0 && s.findNoteClip (patClipId)->first == 2;
+
+        TrackEffects fx;
+        fx.prepare (rate);
+        torq::String e1, e2;
+        fx.add (swarmId, engine.pluginFormatManager.createPluginInstance (builtInDesc (BuiltInEffects::swarmGuitarId), rate, 512, e1));
+        fx.add (drumsId, engine.pluginFormatManager.createPluginInstance (builtInDesc (BuiltInEffects::basicDrumsId), rate, 512, e2));
+
+        const int frames = (int) (0.35 * rate);
+
+        // Both play simultaneously in SONG mode (mute Track 1 -> StringSwarm alone; mute Track 0 -> Pattern Drums alone)
+        auto onlySwarm = s; onlySwarm.tracks[1].mute = true;
+        auto onlyDrums = s; onlyDrums.tracks[0].mute = true;
+        const float swarmPeak = renderSession (onlySwarm, fx, frames, 512, 0).getMagnitude (0, frames);
+        const float drumsPeak = renderSession (onlyDrums, fx, frames, 512, 0).getMagnitude (0, frames);
+
+        // Muting Pattern Track 1 silences Pattern Drums while StringSwarm's standalone Piano Roll clip still plays!
+        auto patMuted = s;
+        patMuted.tracks[2].mute = true;
+        auto patMutedCheckDrums = patMuted; patMutedCheckDrums.tracks[0].mute = true;
+        const float patMutedSwarmPeak = renderSession (patMuted, fx, frames, 512, 0).getMagnitude (0, frames);
+        const float patMutedDrumsPeak = renderSession (patMutedCheckDrums, fx, frames, 512, 0).getMagnitude (0, frames);
+
+        // Soloing Pattern Track 1 plays ONLY Pattern Drums through real Drums plugin and silences StringSwarm's standalone MIDI clip!
+        auto patSolo = s;
+        patSolo.tracks[2].solo = true;
+        auto patSoloCheckSwarm = patSolo; patSoloCheckSwarm.tracks[1].mute = true;
+        const float patSoloDrumsPeak = renderSession (patSolo, fx, frames, 512, 0).getMagnitude (0, frames);
+        const float patSoloSwarmPeak = renderSession (patSoloCheckSwarm, fx, frames, 512, 0).getMagnitude (0, frames);
+
+        check (separationHeld && swarmPeak > 0.05f && drumsPeak > 0.05f
+                   && patMutedSwarmPeak > 0.05f && patMutedDrumsPeak < 1.0e-5f
+                   && patSoloDrumsPeak > 0.05f && patSoloSwarmPeak < 1.0e-5f,
+               "pattern tracks vs piano roll: coexistence in SONG mode, Pattern Track mute/solo isolation, and clip-kind separation all verified");
+    }
+
+    // 6. StringSwarm Swarm-Mode Seamless Loop-Wrap Zero-Click Verification (mid-block 512 and exact boundary 256).
+    {
+        auto verifySeamlessLoop = [&] (int blockSize) -> std::pair<float, float>
+        {
+            constexpr torq::int64 loopLen = 24000;   // 0.5 s at 48 kHz
+            SessionState s = SessionState::newEmpty (rate);
+            s.tempo = 120.0;
+            const auto trackId = s.addInstrumentTrack().id;
+            NoteClip clip;
+            clip.position = 0;
+            clip.length = loopLen;
+            // Sustain a thick chord right into the loop boundary and trigger a fresh note at frame 0.
+            clip.notes = { { 57, 0, 12000, 0.9f }, { 53, 12000, 12000, 0.9f } };
+            SessionEdits::addNoteClip (s, trackId, clip);
+
+            AudioDocument doc;
+            Session sess;
+            sess.reset (s, {});
+            TrackEffects fx;
+            fx.prepare (rate);
+
+            auto swarm = std::make_unique<BuiltInEffects::SwarmGuitarProcessor>();
+            if (auto* src = swarm->sourceParameter())
+                *src = 1;   // Swarm mode
+            if (auto* amp = swarm->ampParameter())
+                *amp = 0;   // Crunch amp
+            fx.add (trackId, std::move (swarm));
+
+            DocumentPlayerProcessor player (doc, sess, fx);
+            player.setMode (DocumentPlayerProcessor::Mode::session);
+            player.prepareToPlay (rate, blockSize);
+            player.setLoop (0, loopLen);
+            player.play (0, -1);
+
+            const int totalFrames = (int) (loopLen * 2 + blockSize);
+            torq::AudioBuffer<float> rendered (2, totalFrames);
+            rendered.clear();
+            torq::AudioBuffer<float> block (2, blockSize);
+            torq::MidiBuffer midi;
+
+            for (int done = 0; done < totalFrames; done += blockSize)
+            {
+                const int n = torq::jmin (blockSize, totalFrames - done);
+                block.setSize (2, n, false, false, true);
+                block.clear();
+                player.processBlock (block, midi);
+                for (int ch = 0; ch < 2; ++ch)
+                    rendered.copyFrom (ch, done, block, ch, 0, n);
+            }
+
+            // Compare max sample-to-sample step inside steady swarm audio [16000..23990] vs right across
+            // the loop boundary [23996..24006]. A hard plugin->reset() chop drops |y| to 0 in 1 sample
+            // (jump ~0.4-0.9), whereas a seamless endHeldNotes() wrap stays within normal audio slew.
+            float steadyMaxDelta = 0.0f;
+            float boundaryMaxDelta = 0.0f;
+            float boundaryPreRms = 0.0f;
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                const float* d = rendered.getReadPointer (ch);
+                for (int i = 16000; i < (int) loopLen - 10; ++i)
+                    steadyMaxDelta = torq::jmax (steadyMaxDelta, std::abs (d[i] - d[i - 1]));
+                for (int i = (int) loopLen - 4; i <= (int) loopLen + 6; ++i)
+                    boundaryMaxDelta = torq::jmax (boundaryMaxDelta, std::abs (d[i] - d[i - 1]));
+                for (int i = (int) loopLen - 256; i < (int) loopLen; ++i)
+                    boundaryPreRms += d[i] * d[i];
+            }
+            boundaryPreRms = std::sqrt (boundaryPreRms / 512.0f);
+            return { boundaryPreRms > 0.02f ? boundaryMaxDelta : 99.0f, steadyMaxDelta };
+        };
+
+        const auto [b512, s512] = verifySeamlessLoop (512);
+        const auto [b256, s256] = verifySeamlessLoop (256);
+        check (b512 <= s512 * 1.35f + 0.02f && b256 <= s256 * 1.35f + 0.02f,
+               "stringswarm swarm-mode loop wrap: seamless endHeldNotes wrap avoids click at loop boundary (512: "
+                   + torq::String (b512, 4) + " vs steady " + torq::String (s512, 4) + "; 256: "
+                   + torq::String (b256, 4) + " vs steady " + torq::String (s256, 4) + ")");
     }
 }
 
