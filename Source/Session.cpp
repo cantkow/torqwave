@@ -429,10 +429,97 @@ bool SessionState::feeds (const SessionTrack& from, torq::uint32 busId) const
     return search (visited, stack);
 }
 
+std::vector<torq::uint32> SessionState::patternTrackChannels (const SessionTrack& patTrack) const
+{
+    std::vector<torq::uint32> ids;
+    if (! patTrack.isPattern)
+        return ids;
+
+    const bool isFirstPatTrack = [&]
+    {
+        for (const auto& tr : tracks)
+            if (tr.isPattern)
+                return tr.id == patTrack.id;
+        return false;
+    }();
+
+    std::set<torq::uint32> referenced;
+    bool hasPlacedPatterns = false;
+    for (const auto& c : patTrack.noteClips)
+    {
+        if (! c.isPattern())
+            continue;
+        hasPlacedPatterns = true;
+        if (const auto* pat = findPattern (c.patternId))
+            for (const auto& ch : pat->channels)
+                if (! ch.notes.empty() || ! ch.lanes.empty())
+                    referenced.insert (ch.trackId);
+    }
+
+    if (isFirstPatTrack && ! hasPlacedPatterns)
+    {
+        for (const auto& pat : patterns)
+            for (const auto& ch : pat.channels)
+                if (! ch.notes.empty() || ! ch.lanes.empty())
+                    referenced.insert (ch.trackId);
+    }
+
+    for (const auto& tr : tracks)
+    {
+        if (! tr.isInstrument || tr.isBus || tr.isControl() || tr.isPattern)
+            continue;
+
+        const bool rackMember = isFirstPatTrack && tr.rackOnly && tr.clips.empty() && tr.noteClips.empty();
+        if (referenced.count (tr.id) > 0 || rackMember)
+            ids.push_back (tr.id);
+    }
+
+    return ids;
+}
+
+bool SessionState::isPatternLinkedChannel (const SessionTrack& t) const
+{
+    if (! t.isInstrument || t.isBus || t.isControl() || t.isPattern || t.folderId != 0
+        || ! t.clips.empty() || ! t.noteClips.empty())
+        return false;
+
+    for (const auto& pt : tracks)
+    {
+        if (! pt.isPattern)
+            continue;
+        const auto chs = patternTrackChannels (pt);
+        if (std::find (chs.begin(), chs.end(), t.id) != chs.end())
+            return true;
+    }
+    return false;
+}
+
+bool SessionState::isPatternCollapsedChannel (const SessionTrack& t) const
+{
+    if (! t.isInstrument || t.isBus || t.isControl() || t.isPattern || t.folderId != 0
+        || ! t.clips.empty() || ! t.noteClips.empty())
+        return false;
+
+    bool ownedByAny = false;
+    for (const auto& pt : tracks)
+    {
+        if (! pt.isPattern)
+            continue;
+        const auto chs = patternTrackChannels (pt);
+        if (std::find (chs.begin(), chs.end(), t.id) != chs.end())
+        {
+            ownedByAny = true;
+            if (! pt.collapsed)
+                return false;
+        }
+    }
+    return ownedByAny;
+}
+
 bool SessionState::isShown (const SessionTrack& t) const
 {
     const auto* folder = t.folderId != 0 ? findTrack (t.folderId) : nullptr;
-    return ! t.hidden && (folder == nullptr || ! folder->collapsed);
+    return ! t.hidden && (folder == nullptr || ! folder->collapsed) && ! isPatternCollapsedChannel (t);
 }
 
 namespace
@@ -475,6 +562,7 @@ SessionTrack& SessionState::addPatternTrack (const torq::String& name)
     t.id = nextId++;
     t.isPattern = true;
     t.musical = true;
+    t.collapsed = true;
     const auto count = (int) std::count_if (tracks.begin(), tracks.end(), [] (auto& x) { return x.isPattern; });
     t.name = name.isNotEmpty() ? name : freeName (*this, "Pattern Track ", count + 1);
     t.colour = (count % (int) TrackColours::palette.size());
@@ -4105,7 +4193,7 @@ void addKeys (const SessionState& from, SessionState& alone)
         {
             const auto* key = from.findTrack (k);
 
-            if (key == nullptr || key->isBus || key->isControl() || alone.findTrack (k) != nullptr)
+            if (key == nullptr || key->isBus || key->isControl() || key->isPattern || alone.findTrack (k) != nullptr)
                 continue;
 
             auto copy = *key;
@@ -4217,6 +4305,9 @@ bool removeTrack (SessionState& s, int track)
 
         if (t.outputBusId == removed)
             t.outputBusId = 0;
+
+        if (t.patternBusId == removed)
+            t.patternBusId = 0;
 
         if (t.ducking.keyTrackId == removed)
             t.ducking.keyTrackId = 0;
@@ -4469,14 +4560,14 @@ bool setDucking (SessionState& s, torq::uint32 trackId, const Ducking& ducking)
 {
     auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
 
-    if (track == s.tracks.end() || track->isBus || track->isControl() || ! ducking.isValid())
+    if (track == s.tracks.end() || track->isBus || track->isControl() || track->isPattern || ! ducking.isValid())
         return false;
 
     if (ducking.isOn())
     {
         const auto* key = s.findTrack (ducking.keyTrackId);
 
-        if (key == nullptr || key->isBus || key->isControl() || key->id == trackId)
+        if (key == nullptr || key->isBus || key->isControl() || key->isPattern || key->id == trackId)
             return false;
 
         // No loops: the key may not listen to this track, through ducking or sidechains.
@@ -4498,14 +4589,14 @@ bool setSidechain (SessionState& s, torq::uint32 trackId, torq::uint32 slotId, t
 {
     auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
 
-    if (track == s.tracks.end() || track->isControl() || slotId == 0 || track->sidechainKey (slotId) == keyTrackId)
+    if (track == s.tracks.end() || track->isControl() || track->isPattern || slotId == 0 || track->sidechainKey (slotId) == keyTrackId)
         return false;
 
     if (keyTrackId != 0)
     {
         const auto* key = s.findTrack (keyTrackId);
 
-        if (key == nullptr || key->isBus || key->isControl() || key->id == trackId || s.listensTo (*key, trackId))
+        if (key == nullptr || key->isBus || key->isControl() || key->isPattern || key->id == trackId || s.listensTo (*key, trackId))
             return false;
     }
 
@@ -5712,6 +5803,11 @@ torq::uint32 placePattern (SessionState& s, torq::uint32 patternId, int trackInd
         {
             s.addPatternTrack();
             trackIndex = (int) s.tracks.size() - 1;
+            if (trackIndex > 0)
+            {
+                SessionEdits::moveTrack (s, trackIndex, 0);
+                trackIndex = 0;
+            }
         }
     }
 
@@ -5726,7 +5822,50 @@ torq::uint32 placePattern (SessionState& s, torq::uint32 patternId, int trackInd
     clip.loopLength = patLen;
     clip.length = patLen * (torq::int64) torq::jmax (1, repeats);
     s.tracks[(size_t) trackIndex].noteClips.push_back (std::move (clip));
-    return s.tracks[(size_t) trackIndex].noteClips.back().id;
+    const auto placedId = s.tracks[(size_t) trackIndex].noteClips.back().id;
+
+    // If this Pattern Track already has a linked Pattern FX Bus, route any unrouted channels of
+    // this pattern into that bus automatically so new patterns inherit the Pattern Track's FX.
+    if (const auto busId = s.tracks[(size_t) trackIndex].patternBusId; busId != 0)
+    {
+        if (const auto* patAfter = s.findPattern (patternId))
+            for (const auto& ch : patAfter->channels)
+                if (auto* instTrack = s.findTrack (ch.trackId); instTrack != nullptr && instTrack->outputBusId == 0)
+                    setTrackOutput (s, ch.trackId, busId);
+    }
+
+    return placedId;
+}
+
+torq::uint32 ensurePatternTrackBus (SessionState& s, torq::uint32 patternTrackId)
+{
+    const auto* patTrack = s.findTrack (patternTrackId);
+    if (patTrack == nullptr || ! patTrack->isPattern)
+        return 0;
+
+    torq::uint32 busId = patTrack->patternBusId;
+    if (busId == 0 || s.findTrack (busId) == nullptr || ! s.findTrack (busId)->takesBusInput())
+    {
+        const auto patName = patTrack->name;
+        const auto patCol = patTrack->colour;
+        auto& bus = s.addBus();
+        bus.name = patName + " FX";
+        bus.colour = patCol;
+        bus.hidden = true;   // stays clean in timeline lanes; visible in Mixer & Pattern Track FX
+        busId = bus.id;
+        for (auto& tr : s.tracks)
+            if (tr.id == patternTrackId)
+                tr.patternBusId = busId;
+    }
+
+    if (const auto* ptNow = s.findTrack (patternTrackId))
+    {
+        for (const auto chId : s.patternTrackChannels (*ptNow))
+            if (const auto* tr = s.findTrack (chId); tr != nullptr && tr->outputBusId == 0)
+                setTrackOutput (s, chId, busId);
+    }
+
+    return busId;
 }
 
 torq::uint32 makePatternClipUnique (SessionState& s, torq::uint32 clipId)
@@ -6828,6 +6967,16 @@ torq::String save (const SessionState& state, const torq::File& target,
         if (t.isFolder && t.collapsed)
             track->setAttribute ("collapsed", true);
 
+        if (t.isPattern)
+        {
+            track->setAttribute ("collapsed", t.collapsed);
+            if (t.patternBusId != 0 && indexOf.count (t.patternBusId) > 0)
+                track->setAttribute ("patternBus", indexOf[t.patternBusId]);
+        }
+
+        if (t.rackOnly)
+            track->setAttribute ("rackOnly", true);
+
         if (t.folderId != 0 && indexOf.count (t.folderId) > 0)
             track->setAttribute ("inFolder", indexOf[t.folderId]);
 
@@ -7417,7 +7566,9 @@ Loaded load (const torq::File& file, torq::AudioFormatManager& formats)
     {
         auto& track = trackXml->getBoolAttribute ("master") ? state.addMaster() : trackXml->getBoolAttribute ("bus") ? state.addBus() : trackXml->getBoolAttribute ("folder") ? state.addFolder()
                     : trackXml->getBoolAttribute ("vca") ? state.addVca() : trackXml->getBoolAttribute ("pattern") ? state.addPatternTrack() : state.addTrack();
-        track.collapsed = track.isFolder && trackXml->getBoolAttribute ("collapsed");
+        track.collapsed = track.isFolder ? trackXml->getBoolAttribute ("collapsed")
+                        : (track.isPattern ? trackXml->getBoolAttribute ("collapsed", true) : false);
+        track.patternBusId = track.isPattern ? (torq::uint32) trackXml->getIntAttribute ("patternBus", -1) : 0u;
         track.folderId = (torq::uint32) trackXml->getIntAttribute ("inFolder", -1);   // an index until every track is read
         track.vcaId = (torq::uint32) trackXml->getIntAttribute ("inVca", -1);         // likewise
 
@@ -7445,6 +7596,7 @@ Loaded load (const torq::File& file, torq::AudioFormatManager& formats)
         track.fiveOne = ! track.isBus && ! track.isControl() && ! track.isPattern && trackXml->getBoolAttribute ("fiveOne");
         track.sevenOne = ! track.isBus && ! track.isControl() && ! track.isPattern && ! track.fiveOne && trackXml->getBoolAttribute ("sevenOne");
         track.isInstrument = ! track.isBus && ! track.isControl() && ! track.isPattern && trackXml->getBoolAttribute ("instrument");
+        track.rackOnly = track.isInstrument && trackXml->getBoolAttribute ("rackOnly");
         track.musical = track.isPattern || (! track.isBus && ! track.isControl() && trackXml->getBoolAttribute ("musical"));
 
         if (! track.isBus && ! track.isControl() && ! track.isPattern && ! trackXml->hasAttribute ("instrument"))
@@ -7881,6 +8033,7 @@ Loaded load (const torq::File& file, torq::AudioFormatManager& formats)
         state.tracks[i].vcaId = 0;
         state.tracks[i].midiFromTrackId = 0;
         state.tracks[i].outputBusId = 0;
+        state.tracks[i].patternBusId = 0;
         state.tracks[i].ducking = {};
         state.tracks[i].sidechains.clear();
     }
@@ -7898,6 +8051,9 @@ Loaded load (const torq::File& file, torq::AudioFormatManager& formats)
 
         if (pending[i].outputBusId < pending.size())
             SessionEdits::setTrackOutput (state, state.tracks[i].id, pending[pending[i].outputBusId].id);
+
+        if (pending[i].isPattern && pending[i].patternBusId < pending.size() && state.tracks[pending[i].patternBusId].takesBusInput())
+            state.tracks[i].patternBusId = state.tracks[pending[i].patternBusId].id;
 
         for (auto send : pending[i].sends)
         {

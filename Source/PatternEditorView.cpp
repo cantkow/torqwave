@@ -15,7 +15,7 @@ namespace
             engine.session.apply (std::move (next), desc);
     }
 
-    constexpr int headerWidth = 304;
+    constexpr int headerWidth = 378;
     constexpr int rulerHeight = 20;
     constexpr int foldHeaderHeight = 26;
     constexpr int unusedFoldHeight = 22;
@@ -128,7 +128,7 @@ namespace
         return Theme::brandOrange();
     }
 
-    bool channelHasMelodicNotes (const PatternChannel* ch, const SessionPattern& pat, const Metronome::TempoMap& map)
+    bool channelHasMelodicNotes (const PatternChannel* ch, const SessionPattern& pat, const Metronome::TempoMap& map, bool drumGrid)
     {
         if (ch == nullptr || ch->notes.empty())
             return false;
@@ -140,7 +140,9 @@ namespace
 
         for (auto& n : ch->notes)
         {
-            if (n.pitch != firstPitch)
+            // Drum kits naturally trigger multiple drum pitches (kick/snare/hat) on step pads;
+            // keep them in Step Pads mode unless they contain off-grid timings!
+            if (! drumGrid && n.pitch != firstPitch)
                 return true;
 
             // Binary-search the monotonic step grid so long patterns (up to 256 bars) stay O(log N) per note.
@@ -268,6 +270,25 @@ public:
             if (it.kind == Item::Kind::channelRow)
                 ++n;
         return n;
+    }
+
+    enum class ChannelViewMode { autoMode, forcePads, forceMini };
+
+    void setChannelViewMode (torq::uint32 patId, torq::uint32 trackId, ChannelViewMode mode)
+    {
+        channelViewModes[{ patId, trackId }] = mode;
+        repaint();
+    }
+
+    bool shouldShowMiniRoll (torq::uint32 patId, torq::uint32 trackId, const PatternChannel* ch,
+                             const SessionPattern* pat, const Metronome::TempoMap& map, bool drumGrid) const
+    {
+        if (auto it = channelViewModes.find ({ patId, trackId }); it != channelViewModes.end())
+        {
+            if (it->second == ChannelViewMode::forcePads) return false;
+            if (it->second == ChannelViewMode::forceMini) return pat != nullptr && ch != nullptr && ! ch->notes.empty();
+        }
+        return pat != nullptr && channelHasMelodicNotes (ch, *pat, map, drumGrid);
     }
 
     void rebuildLayout()
@@ -557,17 +578,26 @@ public:
             g.setFont (torq::FontOptions (10.5f));
             g.drawText (instName, nameRect.withTrimmedTop (19), torq::Justification::centredLeft, true);
 
-            // Roll / Drums + Graph (Vel/Pitch/Pan) + Clear mini buttons
+            // FX + Pads/Mini toggle + Roll / Drums + Graph (Vel/Pitch/Pan) + Clear mini buttons
+            const auto& trackFx = owner.engine.getTrackEffects();
+            const int instOffset = trackFx.getInstrument (trackId) != nullptr ? 1 : 0;
+            const int fxCount = torq::jmax (0, trackFx.getNumSlots (trackId) - instOffset);
+            bool anyFxOn = false;
+            for (int fi = 0; fi < fxCount; ++fi)
+                anyFxOn = anyFxOn || ! trackFx.isBypassed (trackId, fi + instOffset);
+            drawMiniButton (g, fxButtonRect (y), fxCount > 0 ? ("FX " + torq::String (fxCount)) : torq::String ("FX"), anyFxOn, Theme::accent);
+
+            const auto grid = stepGridRect (y);
+            const auto showMini = shouldShowMiniRoll (item.patternId, trackId, ch, pat, map, track->drumGrid);
+            drawMiniButton (g, padsButtonRect (y), showMini ? "Pads" : "Steps", ! showMini, Theme::brandOrange());
             drawMiniButton (g, prButtonRect (y), track->drumGrid ? "Drums" : "Roll", false, Theme::accent);
             drawMiniButton (g, velButtonRect (y), "Graph", item.expanded, Theme::brandOrange());
             drawMiniButton (g, clearButtonRect (y), "x", false, Theme::dimText);
 
             // Step pads or Melodic Piano Roll preview
-            const auto grid = stepGridRect (y);
-            const auto melodic = pat != nullptr && channelHasMelodicNotes (ch, *pat, map);
             const bool showPlayhead = (item.patternId == owner.activePatternId);
 
-            if (melodic && pat != nullptr && ch != nullptr)
+            if (showMini && pat != nullptr && ch != nullptr)
             {
                 g.setColour (Theme::inset);
                 g.fillRoundedRectangle (grid.toFloat(), 4.0f);
@@ -854,6 +884,21 @@ public:
                     return;
                 }
 
+                if (fxButtonRect (y).contains (pos))
+                {
+                    if (owner.onOpenTrackEffects != nullptr)
+                        owner.onOpenTrackEffects (trackId, *this);
+                    return;
+                }
+
+                if (padsButtonRect (y).contains (pos))
+                {
+                    const auto* ch = pat != nullptr ? pat->findChannel (trackId) : nullptr;
+                    const bool currentlyMini = shouldShowMiniRoll (patId, trackId, ch, pat, state->tempoMap(), track->drumGrid);
+                    setChannelViewMode (patId, trackId, currentlyMini ? ChannelViewMode::forcePads : ChannelViewMode::forceMini);
+                    return;
+                }
+
                 if (prButtonRect (y).contains (pos))
                 {
                     owner.ensureActivePatternExists();
@@ -898,6 +943,8 @@ public:
                         torq::PopupMenu menu;
                         menu.addItem (1, "Open Piano Roll");
                         menu.addItem (2, "Open Instrument Editor");
+                        menu.addItem (16, "Channel Effects (FX)...", owner.onOpenTrackEffects != nullptr);
+                        menu.addItem (17, "Toggle Step Pads / Mini-Roll");
                         menu.addItem (10, "Solo Channel (Option+Click LED)", usePatId != 0);
                         menu.addSeparator();
                         menu.addItem (11, "Copy Channel", hasContent);
@@ -917,6 +964,16 @@ public:
                                 owner.setActivePattern (usePatId);
                             if (id == 1) { owner.ensureActivePatternExists(); owner.openPianoRoll (trackId); }
                             else if (id == 2 && owner.onOpenTrackInstrument != nullptr) owner.onOpenTrackInstrument (trackId);
+                            else if (id == 16 && owner.onOpenTrackEffects != nullptr) owner.onOpenTrackEffects (trackId, *this);
+                            else if (id == 17)
+                            {
+                                const auto sNow = owner.engine.session.getState();
+                                const auto* pNow = sNow != nullptr ? sNow->findPattern (usePatId) : nullptr;
+                                const auto* cNow = pNow != nullptr ? pNow->findChannel (trackId) : nullptr;
+                                const auto* tNow = sNow != nullptr ? sNow->findTrack (trackId) : nullptr;
+                                const bool curMini = shouldShowMiniRoll (usePatId, trackId, cNow, pNow, sNow->tempoMap(), tNow != nullptr && tNow->drumGrid);
+                                setChannelViewMode (usePatId, trackId, curMini ? ChannelViewMode::forcePads : ChannelViewMode::forceMini);
+                            }
                             else if (id == 10 && owner.activePatternId != 0)
                             {
                                 editSession (owner.engine, "Solo Pattern Channel", [this, trackId] (SessionState& s)
@@ -968,9 +1025,9 @@ public:
                 {
                     const auto* ch = pat != nullptr ? pat->findChannel (trackId) : nullptr;
                     const auto defaultPitch = owner.defaultPitchForTrack (*track);
-                    const auto melodic = pat != nullptr && channelHasMelodicNotes (ch, *pat, state->tempoMap());
+                    const auto showMini = shouldShowMiniRoll (patId, trackId, ch, pat, state->tempoMap(), track->drumGrid);
 
-                    if (melodic && ! e.mods.isPopupMenu())
+                    if (showMini && ! e.mods.isPopupMenu())
                     {
                         if (patId != 0)
                             owner.setActivePattern (patId);
@@ -1194,9 +1251,11 @@ private:
     torq::Rectangle<int> panKnobRect (int y) const       { return { 29, y + 6, 22, 22 }; }
     torq::Rectangle<int> volKnobRect (int y) const       { return { 55, y + 6, 22, 22 }; }
     torq::Rectangle<int> nameButtonRect (int y) const    { return { 82, y + 3, 114, rowHeight - 6 }; }
-    torq::Rectangle<int> prButtonRect (int y) const      { return { 198, y + 10, 40, 22 }; }
-    torq::Rectangle<int> velButtonRect (int y) const     { return { 241, y + 10, 36, 22 }; }
-    torq::Rectangle<int> clearButtonRect (int y) const   { return { 280, y + 10, 20, 22 }; }
+    torq::Rectangle<int> fxButtonRect (int y) const      { return { 198, y + 10, 38, 22 }; }
+    torq::Rectangle<int> padsButtonRect (int y) const    { return { 239, y + 10, 36, 22 }; }
+    torq::Rectangle<int> prButtonRect (int y) const      { return { 278, y + 10, 40, 22 }; }
+    torq::Rectangle<int> velButtonRect (int y) const     { return { 321, y + 10, 36, 22 }; }
+    torq::Rectangle<int> clearButtonRect (int y) const   { return { 360, y + 10, 18, 22 }; }
     torq::Rectangle<int> graphTabRect (int dy, int idx) const { return { 16 + idx * 94, dy + 16, 88, 22 }; }
     torq::Rectangle<int> stepGridRect (int y) const      { return { headerWidth + 6, y + 5, torq::jmax (100, getWidth() - headerWidth - 18), rowHeight - 10 }; }
 
@@ -1280,6 +1339,7 @@ private:
     std::set<torq::uint32> expandedUnused;
     std::set<std::pair<torq::uint32, torq::uint32>> expandedVelocity;
     std::map<std::pair<torq::uint32, torq::uint32>, GraphMode> graphModes;
+    std::map<std::pair<torq::uint32, torq::uint32>, ChannelViewMode> channelViewModes;
     int playheadStep = -1;
     DragMode dragMode = DragMode::none;
     GraphMode dragGraphMode = GraphMode::velocity;
@@ -1638,6 +1698,34 @@ void PatternEditorView::openPianoRoll (torq::uint32 trackId)
     noteEditor.refresh();
     resized();
     repaint();
+}
+
+void PatternEditorView::openPianoRollForPattern (torq::uint32 patternId, torq::uint32 trackId)
+{
+    if (patternId != 0)
+        setActivePattern (patternId);
+    if (trackId != 0)
+        openPianoRoll (trackId);
+}
+
+void PatternEditorView::setChannelForcePads (torq::uint32 patternId, torq::uint32 trackId, bool forcePads)
+{
+    if (rackContent != nullptr)
+        rackContent->setChannelViewMode (patternId, trackId, forcePads ? RackContent::ChannelViewMode::forcePads
+                                                                       : RackContent::ChannelViewMode::forceMini);
+}
+
+bool PatternEditorView::isChannelShowingPads (torq::uint32 patternId, torq::uint32 trackId) const
+{
+    if (rackContent == nullptr)
+        return true;
+    const auto s = engine.session.getState();
+    if (s == nullptr)
+        return true;
+    const auto* pat = s->findPattern (patternId);
+    const auto* ch = pat != nullptr ? pat->findChannel (trackId) : nullptr;
+    const auto* tr = s->findTrack (trackId);
+    return ! rackContent->shouldShowMiniRoll (patternId, trackId, ch, pat, s->tempoMap(), tr != nullptr && tr->drumGrid);
 }
 
 void PatternEditorView::closePianoRoll()

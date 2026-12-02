@@ -14,7 +14,7 @@ namespace
 
     torq::String kindOf (const SessionTrack& t)
     {
-        return t.isFolder ? "Folder" : t.isVca ? "VCA fader" : t.isMaster ? "Master" : t.isBus ? "Bus" : t.isInstrument ? "Instrument track" : "Audio track";
+        return t.isPattern ? "Pattern track" : t.isFolder ? "Folder" : t.isVca ? "VCA fader" : t.isMaster ? "Master" : t.isBus ? "Bus" : t.isInstrument ? "Instrument track" : "Audio track";
     }
 }
 

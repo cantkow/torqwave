@@ -3530,7 +3530,7 @@ namespace
             }
 
             const auto* keyTrack = state.findTrack (keyTrackId);
-            if (keyTrack == nullptr || keyTrack->isBus || keyTrack->isControl())
+            if (keyTrack == nullptr || keyTrack->isBus || keyTrack->isControl() || keyTrack->isPattern)
             {
                 report.warnings.add ("Sidechain route from bus Insert " + torq::String (srcInsIdx)
                                      + " to Insert " + torq::String (dstInsIdx)

@@ -905,6 +905,12 @@ namespace
         output (two channels), into gains. */
     void duckGains (const Ducking& d, double sampleRate, Buffers::Duck& state, const torq::AudioBuffer<float>& key, float* gains, int numFrames)
     {
+        if (key.getNumChannels() < 2 || key.getNumSamples() < numFrames)
+        {
+            torq::FloatVectorOperations::fill (gains, 1.0f, numFrames);
+            return;
+        }
+
         const auto hold = (float) std::exp (-1.0 / (0.02 * sampleRate));
         const auto attack = (float) (1.0 - std::exp (-1.0 / (d.attackMs * 0.001 * sampleRate)));
         const auto release = (float) (1.0 - std::exp (-1.0 / (d.releaseMs * 0.001 * sampleRate)));
@@ -1126,7 +1132,12 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
         auto volume = torq::Decibels::decibelsToGain (track.gainDb + (vca != nullptr ? vca->gainDb : 0.0f), -150.0f);
         const auto volumeAutomated = track.follows (AutomationParameter::volume) || vcaAutomated;
         const auto* key = track.ducking.isOn() ? state.findTrack (track.ducking.keyTrackId) : nullptr;
-        const auto ducked = key != nullptr && ! key->isBus && ! key->isControl();
+        const auto keyIt = (key != nullptr && ! key->isBus && ! key->isControl() && ! key->isPattern)
+                               ? buffers.keys.find (key->id)
+                               : buffers.keys.end();
+        const auto ducked = keyIt != buffers.keys.end()
+                         && keyIt->second.getNumChannels() >= 2
+                         && keyIt->second.getNumSamples() >= numFrames;
 
         // Pre-fader sends take the signal before the envelope and the ducking, which then act in place.
         if (volumeAutomated || ducked)
@@ -1155,7 +1166,7 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
         {
             // The key as it was at this track's time: held back by how much further ahead it is
             // read than this track.
-            const auto& keyOut = buffers.keys[key->id];
+            const auto& keyOut = keyIt->second;
             const auto behind = aheadOf (state, *key, inserts) - ahead;
             const torq::AudioBuffer<float>* lined = &keyOut;
             grow (buffers.duckGains, numFrames);

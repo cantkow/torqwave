@@ -32,9 +32,14 @@ public:
 
     /** Opens or closes the inline Piano Roll (NoteEditor) for one channel of the active pattern. */
     void openPianoRoll (torq::uint32 trackId);
+    void openPianoRollForPattern (torq::uint32 patternId, torq::uint32 trackId);
     void closePianoRoll();
     bool isPianoRollOpen() const noexcept            { return pianoRollTrackId != 0; }
     torq::uint32 getPianoRollTrackId() const noexcept { return pianoRollTrackId; }
+
+    /** Explicit per-channel Step Pads vs Mini-Roll display toggle. */
+    void setChannelForcePads (torq::uint32 patternId, torq::uint32 trackId, bool forcePads);
+    bool isChannelShowingPads (torq::uint32 patternId, torq::uint32 trackId) const;
 
     /** Highlighted / selected instrument channel row in the Channel Rack (or open Piano Roll). */
     void setSelectedChannel (torq::uint32 trackId, bool notify = true);
@@ -64,6 +69,7 @@ public:
     std::function<void (torq::uint32 patternId)> onActivePatternChanged;
     std::function<void (torq::uint32 trackId)> onSelectedChannelChanged;
     std::function<void (torq::uint32 trackId)> onOpenTrackInstrument;
+    std::function<void (torq::uint32 trackId, torq::Component& anchor)> onOpenTrackEffects;
     std::function<void (const torq::PluginDescription&)> onAddInstrumentTrack;
     std::function<void (torq::uint32 patternId)> onSavePatternToLibrary;
     std::function<void (torq::uint32 patternId, torq::uint32 trackId)> onSaveChannelToLibrary;

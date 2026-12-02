@@ -531,7 +531,8 @@ void runPatternEditorTests (AudioEngine& engine)
         const bool convertedOk = pat != nullptr && wherePlaced.has_value()
                               && s.tracks[(size_t) wherePlaced->first].takesPatternClips()
                               && s.tracks[(size_t) wherePlaced->first].noteClips[(size_t) wherePlaced->second].position == 24000
-                              && s.tracks[0].noteClips.empty() && s.tracks[1].noteClips.empty()
+                              && s.findTrack (drumsId) != nullptr && s.findTrack (drumsId)->noteClips.empty()
+                              && s.findTrack (bassId) != nullptr && s.findTrack (bassId)->noteClips.empty()
                               && pat->findChannel (drumsId) != nullptr && pat->findChannel (drumsId)->notes.size() == 2
                               && pat->findChannel (bassId) != nullptr && pat->findChannel (bassId)->notes.size() == 1
                               && pat->findChannel (bassId)->notes[0].start == 24000;   // shifted relative to earliest=24000!
@@ -810,6 +811,128 @@ void runPatternEditorTests (AudioEngine& engine)
                        && std::abs (sesImp.sequences[0].writtenTempo - 128.0) < 0.5,
                    "midi export: exportSession unrolls placed pattern repeats, tempo map, and markers into Type 1 .mid");
         }
+
+        // 20) Collapsible Pattern Tracks (zero blank lanes), linked Pattern FX Bus, XML round-trip,
+        //     and Drum Grid Step Pads + Pads/Mini toggle.
+        {
+            SessionState cs = SessionState::newEmpty (48000.0);
+            cs.tempo = 124.0;
+            const auto drumId = [&] { auto& t = cs.addInstrumentTrack(); t.name = "Basic Drums"; t.drumGrid = true; t.rackOnly = true; return t.id; }();
+            const auto swarmId = [&] { auto& t = cs.addInstrumentTrack(); t.name = "StringSwarm"; t.rackOnly = true; return t.id; }();
+            const auto soloTrackId = [&] { auto& t = cs.addInstrumentTrack(); t.name = "Lead Track"; return t.id; }();
+
+            // Place a standalone clip on Lead Track so it stays visible even when Pattern Track is collapsed
+            NoteClip standalone;
+            standalone.name = "Lead Hook";
+            standalone.position = 0;
+            standalone.length = 48000;
+            standalone.notes.push_back ({ 69, 0, 12000, 0.85f });
+            SessionEdits::addNoteClip (cs, soloTrackId, standalone);
+
+            const auto patId = SessionEdits::addPattern (cs, "Pattern 1", 1, 16);
+            SessionEdits::setPatternStep (cs, patId, drumId, 0, true, 36, 0.9f);
+            SessionEdits::setPatternStep (cs, patId, drumId, 4, true, 38, 0.85f);  // multi-pitch drum kit on step grid!
+            SessionEdits::setPatternStep (cs, patId, swarmId, 0, true, 48, 0.8f);
+            SessionEdits::setPatternStep (cs, patId, swarmId, 4, true, 52, 0.8f);  // melodic synth
+
+            const auto ptId = cs.addPatternTrack ("Pattern Track 1").id;
+            const int ptIdx = (int) cs.tracks.size() - 1;
+            SessionEdits::placePattern (cs, patId, ptIdx, 0, 2);
+
+            // Default collapsed: Pattern Track 1 is shown, Basic Drums & StringSwarm are collapsed out of blank lanes,
+            // Lead Track (has standalone clip) remains shown!
+            const auto* pt = cs.findTrack (ptId);
+            const auto* drumTr = cs.findTrack (drumId);
+            const auto* swarmTr = cs.findTrack (swarmId);
+            const auto* leadTr = cs.findTrack (soloTrackId);
+            check (pt != nullptr && pt->collapsed
+                       && cs.isShown (*pt)
+                       && ! cs.isShown (*drumTr) && cs.isPatternCollapsedChannel (*drumTr)
+                       && ! cs.isShown (*swarmTr) && cs.isPatternCollapsedChannel (*swarmTr)
+                       && cs.isShown (*leadTr),
+                   "pattern usability: Pattern Track collapses pattern-only instrument lanes by default while keeping standalone-clip tracks visible");
+
+            // Expanding Pattern Track makes its instruments visible in lanes (linked to pattern)
+            for (auto& tr : cs.tracks)
+                if (tr.id == ptId)
+                    tr.collapsed = false;
+            check (cs.isShown (*cs.findTrack (drumId)) && cs.isPatternLinkedChannel (*cs.findTrack (drumId))
+                       && cs.isShown (*cs.findTrack (swarmId)) && cs.isPatternLinkedChannel (*cs.findTrack (swarmId)),
+                   "pattern usability: expanding Pattern Track reveals its instrument lanes for live pattern MIDI preview");
+
+            // Pattern Track FX Bus creation & automatic routing of unrouted pattern channels
+            const auto busId = SessionEdits::ensurePatternTrackBus (cs, ptId);
+            const auto* busTr = cs.findTrack (busId);
+            check (busId != 0 && busTr != nullptr && busTr->isBus && busTr->hidden
+                       && cs.findTrack (ptId)->patternBusId == busId
+                       && cs.findTrack (drumId)->outputBusId == busId
+                       && cs.findTrack (swarmId)->outputBusId == busId
+                       && cs.findTrack (soloTrackId)->outputBusId == 0,
+                   "pattern usability: ensurePatternTrackBus creates linked hidden FX bus and routes pattern channels to it");
+
+            // XML save/load round-trip preserves collapsed=false, rackOnly, and patternBusId
+            const auto xmlFile = torq::File::createTempFile (".tqsession");
+            const auto saveErr = SessionFile::save (cs, xmlFile);
+            const auto loaded = SessionFile::load (xmlFile, engine.formatManager);
+            xmlFile.deleteFile();
+            const SessionTrack* loadedPt = nullptr;
+            const SessionTrack* loadedDrum = nullptr;
+            const SessionTrack* loadedBus = nullptr;
+            for (const auto& t : loaded.state.tracks)
+            {
+                if (t.isPattern) loadedPt = &t;
+                else if (t.name == "Basic Drums") loadedDrum = &t;
+                else if (t.isBus && ! t.isMaster) loadedBus = &t;
+            }
+            check (saveErr.isEmpty() && loaded.error.isEmpty()
+                       && loadedPt != nullptr && ! loadedPt->collapsed
+                       && loadedBus != nullptr && loadedPt->patternBusId == loadedBus->id
+                       && loadedDrum != nullptr && loadedDrum->rackOnly,
+                   "pattern usability: session XML round-trips Pattern Track collapsed state, rackOnly, and patternBusId");
+
+            // PatternEditorView: multi-pitch drum kit stays in Step Pads; melodic synth toggles cleanly via setChannelForcePads
+            engine.session.reset (cs, {});
+            PatternEditorView pe (engine);
+            pe.setBounds (0, 0, 1024, 320);
+            pe.setActivePattern (patId);
+            pe.refreshNow();
+            const bool drumsStayPads = pe.isChannelShowingPads (patId, drumId);
+            const bool synthAutoMini = ! pe.isChannelShowingPads (patId, swarmId);
+            pe.setChannelForcePads (patId, swarmId, true);
+            const bool synthForcedPads = pe.isChannelShowingPads (patId, swarmId);
+            check (drumsStayPads && synthAutoMini && synthForcedPads,
+                   "pattern usability: multi-pitch drum kits stay in Step Pads and melodic channels toggle between Mini-Roll and Step Pads");
+
+            // Duck Under & Sidechain safety: Pattern Tracks cannot be selected as duck/sidechain keys,
+            // and SessionMixer must never crash even if a malformed session points ducking at a Pattern Track.
+            {
+                SessionState ds = SessionState::newEmpty (rate);
+                const auto patTrackId = ds.addPatternTrack ("Pattern Track 1").id;
+                const auto keyInstId = [&] { auto& t = ds.addInstrumentTrack(); t.name = "Basic Drums"; return t.id; }();
+                const auto targetId  = [&] { auto& t = ds.addTrack(); t.name = "Pad"; return t.id; }();
+
+                const bool rejectsPatternKey = ! SessionEdits::setDucking (ds, targetId, { patTrackId, -12.0f, -40.0f, 10.0f, 300.0f });
+                const bool rejectsPatternTarget = ! SessionEdits::setDucking (ds, patTrackId, { keyInstId, -12.0f, -40.0f, 10.0f, 300.0f });
+                const bool rejectsPatternSidechain = ! SessionEdits::setSidechain (ds, targetId, 1u, patTrackId);
+                const bool allowsInstKey = SessionEdits::setDucking (ds, targetId, { keyInstId, -12.0f, -40.0f, 10.0f, 300.0f });
+
+                // Force a malformed Pattern Track ducking key directly to verify SessionMixer's audio-thread guard never crashes.
+                for (auto& tr : ds.tracks)
+                    if (tr.id == targetId)
+                        tr.ducking.keyTrackId = patTrackId;
+
+                SessionMixer::Buffers mb;
+                torq::AudioBuffer<float> mixOut (2, 256);
+                SessionMixer::render (ds, 0, mixOut, 0, 256, mb, nullptr, nullptr);
+
+                // Also render with a valid instrument track key.
+                SessionEdits::setDucking (ds, targetId, { keyInstId, -12.0f, -40.0f, 10.0f, 300.0f });
+                SessionMixer::render (ds, 0, mixOut, 0, 256, mb, nullptr, nullptr);
+
+                check (rejectsPatternKey && rejectsPatternTarget && rejectsPatternSidechain && allowsInstKey,
+                       "pattern usability: Duck Under & Sidechain reject Pattern Track keys and SessionMixer safely guards malformed keys");
+            }
+        }
     }
 }
 
@@ -833,10 +956,16 @@ void savePatternEditorSnapshots (AudioEngine& engine, const torq::File& folder)
     for (int step : { 0, 2, 4, 6, 8, 10, 12, 13, 14, 15 })
         SessionEdits::setPatternStep (s, p2, drumsId, step, true, 38, 0.5f + 0.05f * (float) step);
 
+    const auto ptId = s.addPatternTrack ("Pattern Track 1").id;
+    SessionEdits::moveTrack (s, (int) s.tracks.size() - 1, 0);
+    SessionEdits::placePattern (s, p1, 0, 0, 2);
+    const auto barFrames = (torq::int64) std::llround (4.0 * 60.0 / 124.0 * 48000.0);
+    SessionEdits::placePattern (s, p2, 0, barFrames * 2, 1);
+
     engine.session.reset (std::move (s), {});
 
     PatternEditorView editor (engine);
-    editor.setBounds (0, 0, 960, 300);
+    editor.setBounds (0, 0, 1040, 300);
     editor.setActivePattern (p1);
     editor.setSelectedChannel (bassId, false);
 
@@ -844,6 +973,9 @@ void savePatternEditorSnapshots (AudioEngine& engine, const torq::File& folder)
     picker.setBounds (0, 0, 240, 360);
     picker.setSelectedPattern (p1, false);
     picker.setBrushArmed (true, false);
+
+    MultitrackView mt (engine);
+    mt.setBounds (0, 0, 1100, 420);
 
     for (auto theme : { "Dark", "Light" })
     {
@@ -864,12 +996,22 @@ void savePatternEditorSnapshots (AudioEngine& engine, const torq::File& folder)
         writeSnap (editor, "pattern-editor");
         writeSnap (picker, "pattern-picker");
 
-        editor.setBounds (0, 0, 960, 380);
+        if (torq::String (theme) == "Dark")
+        {
+            mt.setPatternTrackCollapsed (ptId, true);
+            torq::MessageManager::getInstance()->runDispatchLoopUntil (30);
+            writeSnap (mt, "pattern-lanes-collapsed");
+            mt.setPatternTrackCollapsed (ptId, false);
+            torq::MessageManager::getInstance()->runDispatchLoopUntil (30);
+            writeSnap (mt, "pattern-lanes-expanded");
+        }
+
+        editor.setBounds (0, 0, 1040, 380);
         editor.setShowAllPatterns (true);
         editor.refreshNow();
         writeSnap (editor, "pattern-editor-folds");
         editor.setShowAllPatterns (false);
-        editor.setBounds (0, 0, 960, 300);
+        editor.setBounds (0, 0, 1040, 300);
 
         editor.openPianoRoll (bassId);
         editor.refreshNow();

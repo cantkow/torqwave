@@ -212,14 +212,17 @@ public:
         isInstrument = t.isInstrument;
         isPattern = t.isPattern;
         patternClipsCount = isPattern ? (int) t.noteClips.size() : 0;
+        patternChannelsCount = isPattern ? (int) view.shown().patternTrackChannels (t).size() : 0;
+        hasPatternBus = isPattern && t.patternBusId != 0 && view.shown().findTrack (t.patternBusId) != nullptr;
         collapsed = t.collapsed;
         inFolder = t.folderId != 0;
+        inPattern = ! inFolder && view.shown().isPatternLinkedChannel (t);
         members = (int) std::count_if (view.shown().tracks.begin(), view.shown().tracks.end(), [&t] (auto& m) { return m.folderId == t.id; });
 
         // A folder has only its name, mute, solo and volume; a VCA fader those and its automation.
-        // A Pattern track has only its name, PAT badge, mute and solo (no audio/FX/instrument).
+        // A Pattern track has its collapse toggle, PAT badge, name, FX (via linked Pattern Bus), mute and solo.
         // The master has no pan, solo or output: the whole mix goes through it to the outputs.
-        effectsButton.setVisible (! t.isControl() && ! isPattern);
+        effectsButton.setVisible (! t.isControl());
         gain.setVisible (! isPattern);
         pan.setVisible (! t.isControl() && ! t.isMaster && ! isPattern);
         solo.setVisible (! t.isMaster);
@@ -241,6 +244,7 @@ public:
                                       : "Send this track to buses, play it into one or out of a pair of the interface's outputs in place of the mix, "
                                         "or duck it under another track");
         effectsButton.setTooltip (t.isMaster ? "The master bus's effects: the whole mix goes through them, before the master volume"
+                                  : isPattern ? "Pattern Track FX: add shared effects on a linked Pattern Bus, or open FX for any channel in this pattern"
                                   : isBus ? "This bus's effects" : "This track's effects");
         resized();
 
@@ -264,8 +268,9 @@ public:
         }
 
         const auto& effects = view.engine.getTrackEffects();
-        const auto* instrument = effects.getInstrument (trackId);
-        const auto slots = effects.getNumSlots (trackId) - (instrument != nullptr ? 1 : 0);   // the effects, the instrument apart
+        const auto fxOwnerId = isPattern ? t.patternBusId : trackId;
+        const auto* instrument = isPattern ? nullptr : effects.getInstrument (trackId);
+        const auto slots = fxOwnerId != 0 ? (effects.getNumSlots (fxOwnerId) - (instrument != nullptr ? 1 : 0)) : 0;
         effectsButton.setButtonText (slots > 0 ? "FX " + torq::String (slots) : torq::String ("FX"));
         const auto* outTrack = view.engine.session.getState()->findTrack (trackId);
         const auto external = outTrack != nullptr && outTrack->playsMidiOut();
@@ -275,12 +280,13 @@ public:
         instrumentButton.setToggleState (instrument != nullptr || external, torq::dontSendNotification);
         instrumentMenuButton.setToggleState (instrument != nullptr || external, torq::dontSendNotification);
         instrumentButton.setTooltip (instrument != nullptr
-                                         ? "Open " + instrument->getName() + " window (Option-I) — right-click or use the arrow to swap"
+                                         ? "Open " + instrument->getName() + " window (Option-I) - right-click or use the arrow to swap"
                                          : "Choose an instrument for this track");
         auto anyOn = false;
 
-        for (int i = 0; i < slots; ++i)
-            anyOn = anyOn || ! effects.isBypassed (trackId, i);
+        if (fxOwnerId != 0)
+            for (int i = 0; i < slots; ++i)
+                anyOn = anyOn || ! effects.isBypassed (fxOwnerId, i + (instrument != nullptr ? 1 : 0));
 
         effectsButton.setToggleState (anyOn, torq::dontSendNotification);
 
@@ -419,34 +425,58 @@ public:
             }
         }
         g.setColour (isPattern ? Theme::brandOrange() : colour);
-        g.fillRect (inFolder ? folderIndent : 0, 0, isBus ? 8 : 4, getHeight());
+        g.fillRect ((inFolder || inPattern) ? folderIndent : 0, 0, isBus ? 8 : 4, getHeight());
 
         if (isPattern)
         {
-            const auto badge = torq::Rectangle<float> (14.0f + (float) (inFolder ? folderIndent : 0),
-                                                       (float) (getHeight() < 56 ? 7 : 9), 30.0f, 18.0f);
+            const auto box = triangleArea().toFloat().withSizeKeepingCentre (10.0f, 10.0f);
+            torq::Path triangle;
+            if (collapsed)
+                triangle.addTriangle (box.getTopLeft(), box.getBottomLeft(), { box.getRight(), box.getCentreY() });
+            else
+                triangle.addTriangle (box.getTopLeft(), box.getTopRight(), { box.getCentreX(), box.getBottom() });
+            g.setColour (Theme::text);
+            g.fillPath (triangle);
+
+            const auto badge = torq::Rectangle<float> (24.0f + (float) (inFolder ? folderIndent : 0),
+                                                       (float) (getHeight() < 56 ? 8 : 10), 25.0f, 16.0f);
             g.setColour (Theme::brandOrange());
-            g.fillRoundedRectangle (badge, 4.0f);
+            g.fillRoundedRectangle (badge, 3.5f);
             g.setColour (torq::Colours::white);
-            g.setFont (torq::FontOptions (10.5f, torq::Font::bold));
+            g.setFont (torq::FontOptions (9.5f, torq::Font::bold));
             g.drawText ("PAT", badge.toNearestInt(), torq::Justification::centred, false);
 
             if (getHeight() >= 54)
             {
                 g.setFont (11.5f);
                 g.setColour (Theme::dimText);
-                const auto sub = patternClipsCount > 0
-                                   ? (torq::String (patternClipsCount) + (patternClipsCount == 1 ? " pattern clip" : " pattern clips"))
-                                   : torq::String ("Pattern Lane (drag from Pattern Picker)");
-                g.drawText (sub, getLocalBounds().withTrimmedLeft (14 + (inFolder ? folderIndent : 0)).withTrimmedRight (10).withTrimmedTop (34).withHeight (18),
+                torq::String sub;
+                if (patternClipsCount > 0)
+                    sub << patternClipsCount << (patternClipsCount == 1 ? " clip" : " clips");
+                else
+                    sub << "Pattern lane";
+
+                if (patternChannelsCount > 0)
+                    sub << "  ·  " << patternChannelsCount << (patternChannelsCount == 1 ? " inst" : " insts")
+                        << (collapsed ? " (hidden)" : "");
+
+                if (hasPatternBus)
+                    sub << "  ·  FX Bus";
+
+                g.drawText (sub, getLocalBounds().withTrimmedLeft (14 + (inFolder ? folderIndent : 0)).withTrimmedRight (58).withTrimmedTop (36).withHeight (20),
                             torq::Justification::centredLeft, true);
             }
         }
 
-        // A member of a folder: a rule down its left, inset under the folder's triangle.
+        // A member of a folder or an expanded Pattern Track instrument: a rule down its left.
         if (inFolder)
         {
             g.setColour (Theme::overlay.withAlpha (0.15f));
+            g.fillRect (0, 0, 3, getHeight());
+        }
+        else if (inPattern)
+        {
+            g.setColour (Theme::brandOrange().withAlpha (0.55f));
             g.fillRect (0, 0, 3, getHeight());
         }
 
@@ -498,7 +528,7 @@ public:
     void resized() override
     {
         const auto padY = getHeight() < 56 ? 4 : 6;
-        auto r = getLocalBounds().withTrimmedLeft (10 + (inFolder ? folderIndent : 0) + (isFolder ? 18 : 0)).withTrimmedRight (isFolder ? 0 : 8).reduced (4, padY);
+        auto r = getLocalBounds().withTrimmedLeft (10 + ((inFolder || inPattern) ? folderIndent : 0) + ((isFolder || isPattern) ? 18 : 0)).withTrimmedRight (isFolder ? 0 : 8).reduced (4, padY);
         auto top = r.removeFromTop (24);
         solo.setBounds (top.removeFromRight (26));
         top.removeFromRight (4);
@@ -507,8 +537,20 @@ public:
 
         if (isPattern)
         {
-            top.removeFromLeft (34);   // room for the PAT badge pill
-            name.setBounds (top);
+            auto patR = getLocalBounds().withTrimmedLeft (8 + (inFolder ? folderIndent : 0)).withTrimmedRight (12).reduced (0, padY);
+            auto patTop = patR.removeFromTop (24);
+            solo.setBounds (patTop.removeFromRight (24));
+            patTop.removeFromRight (3);
+            mute.setBounds (patTop.removeFromRight (24));
+            patTop.removeFromRight (3);
+            patTop.removeFromLeft (44);   // room for the collapse chevron + PAT badge pill
+            name.setBorderSize (1);
+            name.setBounds (patTop);
+            patR.removeFromTop (6);
+            auto row2 = patR.removeFromTop (22);
+            effectsButton.setBounds (row2.removeFromRight (44));
+            if (effectsButton.getHeight() < 18 || effectsButton.getBottom() > getHeight() - 2)
+                effectsButton.setBounds ({});
             return;
         }
 
@@ -655,6 +697,8 @@ public:
             showGroupMenu();
         else if (isFolder && triangleArea().contains (e.getPosition()))
             view.setFolderCollapsed (trackId, ! collapsed);
+        else if (isPattern && triangleArea().contains (e.getPosition()))
+            view.setPatternTrackCollapsed (trackId, ! collapsed);
     }
 
     void mouseDoubleClick (const torq::MouseEvent& e) override
@@ -675,7 +719,7 @@ public:
     }
 
     /** Where a folder's collapse triangle is. */
-    torq::Rectangle<int> triangleArea() const    { return { 8, 6, 20, 24 }; }
+    torq::Rectangle<int> triangleArea() const    { return isPattern ? torq::Rectangle<int> (6 + (inFolder ? folderIndent : 0), 6, 16, 24) : torq::Rectangle<int> (8, 6, 20, 24); }
 
     void showGroupMenu()
     {
@@ -768,6 +812,18 @@ public:
         else if (t->isFolder)
         {
             menu.addItem (t->collapsed ? "Expand" : "Collapse", [this, c = t->collapsed] { view.setFolderCollapsed (trackId, ! c); });
+        }
+        else if (t->isPattern)
+        {
+            menu.addItem (t->collapsed ? "Expand Pattern Instruments" : "Collapse Pattern Instruments",
+                          [this, c = t->collapsed] { view.setPatternTrackCollapsed (trackId, ! c); });
+            menu.addItem ("Pattern Track FX...", [this] { view.showEffectsMenu (trackId, effectsButton); });
+            if (t->patternBusId != 0)
+            {
+                if (const auto* bus = view.engine.session.getState()->findTrack (t->patternBusId))
+                    menu.addItem (bus->hidden ? "Show Pattern FX Bus in Timeline" : "Hide Pattern FX Bus from Timeline",
+                                  [this, bid = bus->id, h = bus->hidden] { view.setTrackHidden (bid, ! h); });
+            }
         }
 
         if (! t->isPattern)
@@ -887,8 +943,8 @@ private:
                      arm { "R" }, mute { "M" }, solo { "S" }, sendsButton { "Sends" }, inputButton { "In" }, automationButton { "A" };
     torq::Slider gain, pan;
     torq::Colour colour;
-    bool isSelected = false, isBus = false, isFolder = false, isVca = false, isInstrument = false, isPattern = false, collapsed = false, inFolder = false, soloSafe = false, inverted = false;
-    int members = 0, patternClipsCount = 0;
+    bool isSelected = false, isBus = false, isFolder = false, isVca = false, isInstrument = false, isPattern = false, collapsed = false, inFolder = false, inPattern = false, hasPatternBus = false, soloSafe = false, inverted = false;
+    int members = 0, patternClipsCount = 0, patternChannelsCount = 0;
     float levels[2] {}, holds[2] {};
     int holdLeft[2] {};
     bool showingInput = false, clipped = false;
@@ -1024,7 +1080,8 @@ private:
     void applyDucking (const torq::String& description, bool merge)
     {
         const auto index = duckKey.getSelectedItemIndex();
-        const Ducking d { index <= 0 ? 0u : keyChoices[(size_t) index - 1], (float) duckAmount.getValue(), (float) duckThreshold.getValue(),
+        const auto keyId = (index > 0 && (size_t) (index - 1) < keyChoices.size()) ? keyChoices[(size_t) (index - 1)] : 0u;
+        const Ducking d { keyId, (float) duckAmount.getValue(), (float) duckThreshold.getValue(),
                           (float) duckAttack.getValue(), (float) duckRelease.getValue() };
         auto next = *engine.session.getState();
 
@@ -1117,7 +1174,7 @@ private:
 
         for (auto& t : current->tracks)
         {
-            if (! t.isBus && ! t.isControl() && t.id != trackId)
+            if (! t.isBus && ! t.isControl() && ! t.isPattern && t.id != trackId)
             {
                 keyChoices.push_back (t.id);
                 duckKey.addItem (t.name, (int) keyChoices.size() + 1);
@@ -1929,11 +1986,14 @@ void MultitrackView::showEnvelope (torq::uint32 trackId, std::optional<Automatio
 void MultitrackView::showEffectsMenu (torq::uint32 trackId, torq::Component& target)
 {
     auto& effects = engine.getTrackEffects();
-    const auto slots = effects.getNumSlots (trackId);
+    const auto* track = state->findTrack (trackId);
+    const bool isPatternTrack = track != nullptr && track->isPattern;
+    const auto fxTrackId = isPatternTrack ? track->patternBusId : trackId;
+    const auto slots = fxTrackId != 0 ? effects.getNumSlots (fxTrackId) : 0;
 
     // Effects only: the instrument has its own button and menu (showInstrumentMenu).
     torq::Array<torq::PluginDescription> types;
-    const auto* track = state->findTrack (trackId);
+    const auto* fxTrack = fxTrackId != 0 ? state->findTrack (fxTrackId) : nullptr;
 
     for (auto& type : engine.knownPlugins.getTypes())
         if (! type.isInstrument)
@@ -1943,15 +2003,22 @@ void MultitrackView::showEffectsMenu (torq::uint32 trackId, torq::Component& tar
     // Sidechain choices: sidechainBase + slot * keyChoices + 0 for none, or 1 + the key track's place.
     enum { slotBase = 1000000, editSlot = 0, bypassSlot, moveSlotUp, moveSlotDown, removeSlot, actions };
     enum { sidechainBase = 2000000, keyChoices = 10000 };
+    enum { patRouteAll = 3000001, patToggleBusVis = 3000002, patChannelBase = 3001000 };
     torq::PopupMenu menu;
-    const auto first = effects.getInstrument (trackId) != nullptr ? 1 : 0;   // the instrument's slot is not an effect
+    const auto first = (fxTrackId != 0 && effects.getInstrument (fxTrackId) != nullptr) ? 1 : 0;   // the instrument's slot is not an effect
+
+    if (isPatternTrack)
+    {
+        menu.addSectionHeader (fxTrack != nullptr ? ("Pattern Track FX Bus (" + fxTrack->name + ")")
+                                                  : torq::String ("Pattern Track FX (auto-creates linked FX Bus)"));
+    }
 
     for (int i = first; i < slots; ++i)
     {
-        const auto* plugin = effects.getPlugin (trackId, i);
-        const auto bypassed = effects.isBypassed (trackId, i);
+        const auto* plugin = effects.getPlugin (fxTrackId, i);
+        const auto bypassed = effects.isBypassed (fxTrackId, i);
         const auto id = slotBase + i * actions;
-        const auto keyId = track != nullptr ? track->sidechainKey (effects.getSlotId (trackId, i)) : 0u;
+        const auto keyId = fxTrack != nullptr ? fxTrack->sidechainKey (effects.getSlotId (fxTrackId, i)) : 0u;
         const auto* key = state->findTrack (keyId);
         torq::PopupMenu slot;
         slot.addItem (id + editSlot, "Edit...");
@@ -1961,7 +2028,7 @@ void MultitrackView::showEffectsMenu (torq::uint32 trackId, torq::Component& tar
 
         // A track whose output goes into this plug-in's sidechain input: not this one, nor one
         // that listens to it.
-        if (track != nullptr && effects.hasSidechain (trackId, i) && (int) state->tracks.size() < keyChoices)
+        if (fxTrack != nullptr && effects.hasSidechain (fxTrackId, i) && (int) state->tracks.size() < keyChoices)
         {
             torq::PopupMenu keys;
             keys.addItem (sidechainBase + i * keyChoices, "None", true, key == nullptr);
@@ -1970,8 +2037,8 @@ void MultitrackView::showEffectsMenu (torq::uint32 trackId, torq::Component& tar
             {
                 const auto& t = state->tracks[k];
 
-                if (! t.isBus && ! t.isControl() && t.id != trackId)
-                    keys.addItem (sidechainBase + i * keyChoices + (int) k + 1, t.name, ! state->listensTo (t, trackId), t.id == keyId);
+                if (! t.isBus && ! t.isControl() && ! t.isPattern && t.id != fxTrackId)
+                    keys.addItem (sidechainBase + i * keyChoices + (int) k + 1, t.name, ! state->listensTo (t, fxTrackId), t.id == keyId);
             }
 
             slot.addSubMenu ("Sidechain", keys);
@@ -1984,7 +2051,7 @@ void MultitrackView::showEffectsMenu (torq::uint32 trackId, torq::Component& tar
                          slot);
     }
 
-    if (const auto latency = effects.getChainLatency (trackId); latency > 0)
+    if (const auto latency = fxTrackId != 0 ? effects.getChainLatency (fxTrackId) : 0; latency > 0)
         menu.addItem (-1, "Latency " + torq::String (latency) + " frames, compensated", false);
 
     if (slots > first)
@@ -1998,30 +2065,89 @@ void MultitrackView::showEffectsMenu (torq::uint32 trackId, torq::Component& tar
     {
         torq::PopupMenu add;
         PluginMenu::add (add, types);
-        menu.addSubMenu ("Add Effect", add);
+        menu.addSubMenu (isPatternTrack ? "Add Effect to Pattern Track" : "Add Effect", add);
     }
 
+    std::vector<torq::uint32> patternChannelIds;
+    if (isPatternTrack && track != nullptr)
+    {
+        patternChannelIds = state->patternTrackChannels (*track);
+        if (fxTrack != nullptr)
+        {
+            menu.addSeparator();
+            menu.addItem (patRouteAll, "Route All Pattern Channels to FX Bus");
+            menu.addItem (patToggleBusVis, fxTrack->hidden ? "Show Pattern FX Bus in Timeline" : "Hide Pattern FX Bus from Timeline");
+        }
+
+        if (! patternChannelIds.empty())
+        {
+            menu.addSeparator();
+            torq::PopupMenu chMenu;
+            for (size_t ci = 0; ci < patternChannelIds.size(); ++ci)
+            {
+                if (const auto* chTr = state->findTrack (patternChannelIds[ci]))
+                {
+                    const auto chInst = effects.getInstrument (chTr->id) != nullptr ? 1 : 0;
+                    const auto chFx = torq::jmax (0, effects.getNumSlots (chTr->id) - chInst);
+                    chMenu.addItem (patChannelBase + (int) ci,
+                                    chTr->name + (chFx > 0 ? ("  (FX " + torq::String (chFx) + ")") : torq::String()));
+                }
+            }
+            menu.addSubMenu ("Channel FX", chMenu);
+        }
+    }
+
+    const torq::Component::SafePointer<torq::Component> targetSafe (&target);
     menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (target),
-        [this, trackId, types, safe = torq::Component::SafePointer<MultitrackView> (this)] (int result)
+        [this, trackId, fxTrackId, isPatternTrack, patternChannelIds, types, targetSafe, safe = torq::Component::SafePointer<MultitrackView> (this)] (int result)
         {
             if (safe == nullptr || result == 0)
                 return;
 
-            if (result >= sidechainBase)
+            if (isPatternTrack && result == patRouteAll)
+            {
+                auto next = *engine.session.getState();
+                const auto bid = SessionEdits::ensurePatternTrackBus (next, trackId);
+                if (bid != 0)
+                {
+                    if (const auto* pt = next.findTrack (trackId))
+                        for (const auto cid : next.patternTrackChannels (*pt))
+                            SessionEdits::setTrackOutput (next, cid, bid);
+                    engine.session.apply (std::move (next), "Route Pattern Channels to FX Bus");
+                }
+                return;
+            }
+
+            if (isPatternTrack && result == patToggleBusVis && fxTrackId != 0)
+            {
+                if (const auto* bus = engine.session.getState()->findTrack (fxTrackId))
+                    setTrackHidden (fxTrackId, ! bus->hidden);
+                return;
+            }
+
+            if (isPatternTrack && result >= patChannelBase)
+            {
+                const auto ci = (size_t) (result - patChannelBase);
+                if (ci < patternChannelIds.size() && targetSafe != nullptr)
+                    showEffectsMenu (patternChannelIds[ci], *targetSafe);
+                return;
+            }
+
+            if (result >= sidechainBase && fxTrackId != 0)
             {
                 const auto slot = (result - sidechainBase) / keyChoices, choice = (result - sidechainBase) % keyChoices;
-                const auto slotId = engine.getTrackEffects().getSlotId (trackId, slot);
+                const auto slotId = engine.getTrackEffects().getSlotId (fxTrackId, slot);
                 auto next = *engine.session.getState();
                 const auto keyId = torq::isPositiveAndNotGreaterThan (choice, (int) next.tracks.size()) && choice > 0
                                        ? next.tracks[(size_t) choice - 1].id : 0u;
 
-                if (SessionEdits::setSidechain (next, trackId, slotId, keyId))
+                if (SessionEdits::setSidechain (next, fxTrackId, slotId, keyId))
                     engine.session.apply (std::move (next), "Sidechain");
 
                 return;
             }
 
-            if (result >= slotBase)
+            if (result >= slotBase && fxTrackId != 0)
             {
                 const auto slot = (result - slotBase) / actions;
 
@@ -2029,13 +2155,13 @@ void MultitrackView::showEffectsMenu (torq::uint32 trackId, torq::Component& tar
                 {
                     case editSlot:
                         if (onEditPlugin != nullptr)
-                            if (auto* plugin = engine.getTrackEffects().getPlugin (trackId, slot))
+                            if (auto* plugin = engine.getTrackEffects().getPlugin (fxTrackId, slot))
                                 onEditPlugin (*plugin);
                         break;
-                    case bypassSlot:   engine.setTrackPluginBypassed (trackId, slot, ! engine.getTrackEffects().isBypassed (trackId, slot)); break;
-                    case moveSlotUp:   engine.moveTrackPlugin (trackId, slot, slot - 1); break;
-                    case moveSlotDown: engine.moveTrackPlugin (trackId, slot, slot + 1); break;
-                    case removeSlot:   engine.removeTrackPlugin (trackId, slot); break;
+                    case bypassSlot:   engine.setTrackPluginBypassed (fxTrackId, slot, ! engine.getTrackEffects().isBypassed (fxTrackId, slot)); break;
+                    case moveSlotUp:   engine.moveTrackPlugin (fxTrackId, slot, slot - 1); break;
+                    case moveSlotDown: engine.moveTrackPlugin (fxTrackId, slot, slot + 1); break;
+                    case removeSlot:   engine.removeTrackPlugin (fxTrackId, slot); break;
                     default: break;
                 }
 
@@ -2045,7 +2171,19 @@ void MultitrackView::showEffectsMenu (torq::uint32 trackId, torq::Component& tar
             const auto chosen = PluginMenu::chosen (types, result);
 
             if (torq::isPositiveAndBelow (chosen, types.size()))
-                addTrackEffect (trackId, types[chosen]);
+            {
+                auto targetId = fxTrackId;
+                if (isPatternTrack && targetId == 0)
+                {
+                    auto next = *engine.session.getState();
+                    targetId = SessionEdits::ensurePatternTrackBus (next, trackId);
+                    if (targetId != 0)
+                        engine.session.apply (std::move (next), "Create Pattern Track FX Bus");
+                }
+
+                if (targetId != 0)
+                    addTrackEffect (targetId, types[chosen]);
+            }
         });
 }
 
@@ -2347,8 +2485,12 @@ void MultitrackView::addTrackEffect (torq::uint32 trackId, const torq::PluginDes
 {
     const auto name = description.name;
     const auto instrument = description.isInstrument;
+    torq::String prevInstName;
+    if (instrument)
+        if (auto* prev = engine.getTrackEffects().getInstrument (trackId))
+            prevInstName = prev->getName();
 
-    engine.addTrackPlugin (trackId, description, [this, trackId, name, instrument, safe = torq::Component::SafePointer<MultitrackView> (this)] (const torq::String& error)
+    engine.addTrackPlugin (trackId, description, [this, trackId, name, prevInstName, instrument, safe = torq::Component::SafePointer<MultitrackView> (this)] (const torq::String& error)
     {
         if (error.isNotEmpty())
         {
@@ -2356,7 +2498,22 @@ void MultitrackView::addTrackEffect (torq::uint32 trackId, const torq::PluginDes
             return;
         }
 
-        if (safe == nullptr || onEditPlugin == nullptr)
+        if (safe == nullptr)
+            return;
+
+        if (instrument)
+        {
+            if (const auto* t = engine.session.getState()->findTrack (trackId))
+            {
+                const bool genericName = t->name.isEmpty() || t->name.startsWith ("Instrument ")
+                                      || t->name.startsWith ("Track ")
+                                      || (prevInstName.isNotEmpty() && t->name == prevInstName);
+                if (genericName && t->name != name)
+                    editTrack (trackId, "Rename Track", true, [name] (SessionTrack& tr) { tr.name = name; });
+            }
+        }
+
+        if (onEditPlugin == nullptr)
             return;
 
         const auto& effects = engine.getTrackEffects();
@@ -2378,7 +2535,8 @@ void MultitrackView::changeListenerCallback (torq::ChangeBroadcaster*)
         it = where.has_value() && state->isShown (state->tracks[(size_t) where->first]) ? std::next (it) : selectedClips.erase (it);
     }
 
-    if (const auto* t = state->findTrack (selectedTrackId); t != nullptr && ! state->isShown (*t))
+    if (const auto* t = state->findTrack (selectedTrackId);
+        t != nullptr && ! state->isShown (*t) && ! state->isPatternCollapsedChannel (*t))
         selectedTrackId = 0;
 
     if (const auto where = state->findClip (selectedClip); ! where.has_value() || ! state->isShown (state->tracks[(size_t) where->first]))
@@ -2997,7 +3155,7 @@ void MultitrackView::drawNoteClip (torq::Graphics& g, int track, const NoteClip&
 
     auto titleText = title.withTrimmedLeft (6).withTrimmedRight (6);
 
-    if (linkedPattern != nullptr && titleText.getWidth() >= 34)
+    if (linkedPattern != nullptr && titleText.getWidth() >= 76)
     {
         const auto badge = titleText.removeFromLeft (28).reduced (0, 2);
         g.setColour (Theme::brandOrange());
@@ -3030,22 +3188,16 @@ void MultitrackView::drawNoteClip (torq::Graphics& g, int track, const NoteClip&
     {
         if (body.getHeight() >= 6 && right > left)
         {
-            int low = 127, high = 0;
-            for (auto& ch : linkedPattern->channels)
-                if (! ch.muted)
-                    for (auto& n : ch.notes)
-                    {
-                        low = torq::jmin (low, n.pitch);
-                        high = torq::jmax (high, n.pitch);
-                    }
+            std::vector<const PatternChannel*> activeChs;
+            for (const auto& ch : linkedPattern->channels)
+                if (! ch.muted && ! ch.notes.empty())
+                    activeChs.push_back (&ch);
 
-            if (low <= high)
+            if (! activeChs.empty())
             {
-                const auto rows = torq::jmax (1, high - low + 1);
-                const auto rowHeight = torq::jmin (6.0f, (float) (body.getHeight() - 2) / (float) rows);
-                const auto top = (float) body.getCentreY() - rowHeight * (float) rows * 0.5f;
                 const auto period = torq::jmax ((torq::int64) 1, c.getPeriod());
                 const auto clipBounds = g.getClipBounds();
+                const float bandH = (float) body.getHeight() / (float) activeChs.size();
 
                 for (auto passStart = c.getOrigin(); passStart < c.getEnd(); passStart += period)
                 {
@@ -3059,28 +3211,46 @@ void MultitrackView::drawNoteClip (torq::Graphics& g, int track, const NoteClip&
                         }
                     }
 
-                    for (size_t ci = 0; ci < linkedPattern->channels.size(); ++ci)
+                    for (size_t ci = 0; ci < activeChs.size(); ++ci)
                     {
-                        const auto& ch = linkedPattern->channels[ci];
-                        if (ch.muted || ch.notes.empty())
-                            continue;
+                        const auto& ch = *activeChs[ci];
+                        const float bandTop = (float) body.getY() + bandH * (float) ci + 1.0f;
+                        const float bandInnerH = torq::jmax (2.0f, bandH - 2.0f);
+
+                        if (ci > 0 && bandH >= 10.0f)
+                        {
+                            g.setColour (Theme::line.withAlpha (0.35f));
+                            g.drawHorizontalLine ((int) (bandTop - 1.0f), (float) left, (float) right);
+                        }
+
+                        int low = 127, high = 0;
+                        for (const auto& n : ch.notes)
+                        {
+                            low = torq::jmin (low, n.pitch);
+                            high = torq::jmax (high, n.pitch);
+                        }
+                        const int rows = torq::jmax (1, high - low + 1);
+                        const float rowH = torq::jmin (5.0f, bandInnerH / (float) rows);
+                        const float notesTop = bandTop + (bandInnerH - rowH * (float) rows) * 0.5f;
 
                         const auto* chTrack = shown().findTrack (ch.trackId);
-                        const auto chCol = chTrack != nullptr && torq::isPositiveAndBelow (chTrack->colour, (int) TrackColours::palette.size())
-                                             ? torq::Colour (TrackColours::palette[(size_t) chTrack->colour].argb)
-                                             : colour;
+                        int chIdx = 0;
+                        if (chTrack != nullptr)
+                            for (size_t ti = 0; ti < shown().tracks.size(); ++ti)
+                                if (shown().tracks[ti].id == chTrack->id) { chIdx = (int) ti; break; }
+                        const auto chCol = chTrack != nullptr ? TrackColours::of (*chTrack, chIdx) : colour;
                         g.setColour (chCol.withAlpha (c.muted ? 0.35f : 0.92f));
 
-                        for (auto& n : ch.notes)
+                        for (const auto& n : ch.notes)
                         {
                             const auto start = passStart + n.start, end = torq::jmin (c.getEnd(), start + n.length);
                             if (n.start >= period || start < c.position || start >= c.getEnd())
                                 continue;
 
                             const auto x0 = torq::jmax ((float) left, xForFrame (start)), x1 = torq::jmin ((float) right, xForFrame (end));
-                            const auto y = top + rowHeight * (float) (high - n.pitch);
+                            const auto y = notesTop + rowH * (float) (high - n.pitch);
                             if (x1 > x0 && (int) y <= clipBounds.getBottom())
-                                g.fillRect (torq::Rectangle<float> (x0, y + 0.5f, torq::jmax (1.5f, x1 - x0), torq::jmax (1.5f, rowHeight - 1.0f)));
+                                g.fillRect (torq::Rectangle<float> (x0, y + 0.3f, torq::jmax (2.0f, x1 - x0), torq::jmax (1.8f, rowH - 0.6f)));
                         }
                     }
                 }
@@ -4235,6 +4405,25 @@ void MultitrackView::paint (torq::Graphics& g)
 
             for (auto& c : track.noteClips)
                 drawNoteClip (g, t, c);
+
+            // Live mirrored pattern MIDI preview on expanded instrument lanes: shows each
+            // instrument's real MIDI notes from placed Pattern Track clips (never a blank lane!).
+            if (track.isInstrument && ! track.isPattern)
+            {
+                for (const auto& pt : s.tracks)
+                {
+                    if (! pt.isPattern)
+                        continue;
+                    for (const auto& pc : pt.noteClips)
+                    {
+                        if (! pc.isPattern())
+                            continue;
+                        if (const auto* pat = s.findPattern (pc.patternId))
+                            if (const auto* ch = pat->findChannel (track.id); ch != nullptr && ! ch->notes.empty())
+                                drawPatternChannelPreview (g, t, track, pc, *pat, *ch);
+                    }
+                }
+            }
 
             drawTakeLanes (g, t);
 
@@ -6623,6 +6812,116 @@ void MultitrackView::setFolderCollapsed (torq::uint32 folderId, bool collapsed)
         editTrack (folderId, collapsed ? "Collapse Folder" : "Expand Folder", false, [collapsed] (SessionTrack& t) { t.collapsed = collapsed; });
 }
 
+void MultitrackView::setPatternTrackCollapsed (torq::uint32 patternTrackId, bool collapsed)
+{
+    const auto* patTrack = engine.session.getState()->findTrack (patternTrackId);
+
+    if (patTrack != nullptr && patTrack->isPattern && patTrack->collapsed != collapsed)
+        editTrack (patternTrackId, collapsed ? "Collapse Pattern Track" : "Expand Pattern Track", false, [collapsed] (SessionTrack& t) { t.collapsed = collapsed; });
+}
+
+void MultitrackView::drawPatternChannelPreview (torq::Graphics& g, int track, const SessionTrack& t,
+                                                const NoteClip& patClip, const SessionPattern& pat,
+                                                const PatternChannel& ch) const
+{
+    const auto r = noteClipBounds (track, patClip);
+    if (r.getWidth() < 2 || r.getHeight() < 8)
+        return;
+
+    const auto baseCol = TrackColours::of (t, track);
+    const bool muted = patClip.muted || ch.muted || t.mute;
+    const auto col = muted ? Theme::faintText : baseCol;
+
+    g.setColour (col.withAlpha (0.10f));
+    g.fillRoundedRectangle (r.toFloat(), 3.0f);
+
+    auto body = r.reduced (1);
+    auto title = body.removeFromTop (15);
+    g.setColour (col.withAlpha (0.28f));
+    g.fillRect (title);
+
+    g.setColour (Theme::text.withAlpha (muted ? 0.55f : 0.90f));
+    g.setFont (torq::FontOptions (11.0f));
+    g.drawText (pat.name + "  (from pattern)", title.withTrimmedLeft (5).withTrimmedRight (5), torq::Justification::centredLeft, true);
+
+    const auto left = torq::jmax (body.getX(), listWidth);
+    const auto right = torq::jmin (body.getRight(), timelineArea().getRight());
+    if (body.getHeight() >= 6 && right > left && ! ch.notes.empty())
+    {
+        int low = 127, high = 0;
+        for (const auto& n : ch.notes)
+        {
+            low = torq::jmin (low, n.pitch);
+            high = torq::jmax (high, n.pitch);
+        }
+
+        const auto rows = torq::jmax (1, high - low + 1);
+        const auto rowH = torq::jmin (6.0f, (float) (body.getHeight() - 2) / (float) rows);
+        const auto top = (float) body.getCentreY() - rowH * (float) rows * 0.5f;
+        const auto period = torq::jmax ((torq::int64) 1, patClip.getPeriod());
+        const auto clipBounds = g.getClipBounds();
+
+        for (auto passStart = patClip.getOrigin(); passStart < patClip.getEnd(); passStart += period)
+        {
+            if (passStart > patClip.position)
+            {
+                const auto x = xForFrame (passStart);
+                if (x >= (float) left && x <= (float) right)
+                {
+                    g.setColour (col.withAlpha (0.28f));
+                    g.drawVerticalLine ((int) x, (float) body.getY(), (float) body.getBottom());
+                }
+            }
+
+            g.setColour (col.withAlpha (muted ? 0.35f : 0.88f));
+            for (const auto& n : ch.notes)
+            {
+                const auto start = passStart + n.start;
+                const auto end = torq::jmin (patClip.getEnd(), start + n.length);
+                if (n.start >= period || start < patClip.position || start >= patClip.getEnd())
+                    continue;
+
+                const auto x0 = torq::jmax ((float) left, xForFrame (start));
+                const auto x1 = torq::jmin ((float) right, xForFrame (end));
+                const auto y = top + rowH * (float) (high - n.pitch);
+                if (x1 > x0 && (int) y <= clipBounds.getBottom())
+                    g.fillRect (torq::Rectangle<float> (x0, y + 0.5f, torq::jmax (2.0f, x1 - x0), torq::jmax (1.8f, rowH - 1.0f)));
+            }
+        }
+    }
+
+    g.setColour (Theme::brandOrange().withAlpha (0.45f));
+    g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 3.0f, 1.0f);
+}
+
+std::optional<std::pair<torq::uint32, torq::uint32>> MultitrackView::mirroredPatternAt (torq::Point<int> p) const
+{
+    const auto& s = shown();
+    const auto t = trackAt (p.y);
+    if (! torq::isPositiveAndBelow (t, (int) s.tracks.size()) || p.x < listWidth)
+        return std::nullopt;
+
+    const auto& track = s.tracks[(size_t) t];
+    if (! s.isShown (track) || ! track.isInstrument || track.isPattern)
+        return std::nullopt;
+
+    for (const auto& pt : s.tracks)
+    {
+        if (! pt.isPattern)
+            continue;
+        for (const auto& pc : pt.noteClips)
+        {
+            if (! pc.isPattern())
+                continue;
+            if (const auto* pat = s.findPattern (pc.patternId))
+                if (const auto* ch = pat->findChannel (track.id); ch != nullptr && ! ch->notes.empty())
+                    if (noteClipBounds (t, pc).contains (p))
+                        return std::pair<torq::uint32, torq::uint32> { pat->id, track.id };
+        }
+    }
+    return std::nullopt;
+}
+
 torq::uint32 MultitrackView::addVca (torq::uint32 joining)
 {
     auto next = *engine.session.getState();
@@ -8831,6 +9130,17 @@ void MultitrackView::mouseDoubleClick (const torq::MouseEvent& e)
             onOpenNotes (nc.id);
             return;
         }
+    }
+
+    // Double-clicking a live mirrored pattern clip on an expanded instrument lane opens that exact
+    // pattern + channel straight in the Pattern Editor's Piano Roll / Drum Grid.
+    if (const auto mir = mirroredPatternAt (p); mir.has_value())
+    {
+        if (onOpenPatternChannel != nullptr)
+            onOpenPatternChannel (mir->first, mir->second);
+        else if (onOpenPattern != nullptr)
+            onOpenPattern (mir->first);
+        return;
     }
 
     // A crossfade opens in the crossfade editor; the rest of a clip, in place in the editor.

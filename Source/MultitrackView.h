@@ -98,6 +98,7 @@ public:
 
     /** Multi-channel Pattern Editor & Picker hooks (Option B). */
     std::function<void (torq::uint32 patternId)> onOpenPattern;
+    std::function<void (torq::uint32 patternId, torq::uint32 trackId)> onOpenPatternChannel;
     std::function<void (torq::uint32 patternId, int track, torq::int64 frame)> onPatternDropped;
     std::function<void (torq::uint32 patternId)> onSavePatternToLibrary;
     std::function<void (torq::uint32 clipId)> onQuickRenderPatternClip;
@@ -174,6 +175,7 @@ public:
         undo step ("Musical Timebase", "Linear Timebase"). */
     void setTrackMusical (torq::uint32 trackId, bool musical);
     void showInstrumentWindow (torq::uint32 trackId);
+    void showEffectsMenu (torq::uint32 trackId, torq::Component& target);
 
     /** Adds a track named after the instrument, selects it and gives it the instrument. */
     void addInstrumentTrack (const torq::PluginDescription&);
@@ -538,6 +540,7 @@ public:
     /** Collapses a folder, leaving its members out of the lanes (they still play), or expands
         it, as an undo step. A click on a folder header's triangle does this. */
     void setFolderCollapsed (torq::uint32 folderId, bool collapsed);
+    void setPatternTrackCollapsed (torq::uint32 patternTrackId, bool collapsed);
 
     /** Puts a track or bus in a folder (0: out of any) as an undo step. Right-click a header. */
     void setTrackFolder (torq::uint32 trackId, torq::uint32 folderId);
@@ -922,6 +925,9 @@ private:
     torq::Rectangle<int> noteClipBounds (int track, const NoteClip&) const;
     std::optional<std::pair<int, int>> noteClipAt (torq::Point<int>) const;
     void drawNoteClip (torq::Graphics&, int track, const NoteClip&) const;
+    void drawPatternChannelPreview (torq::Graphics&, int track, const SessionTrack&, const NoteClip& patClip,
+                                    const SessionPattern&, const PatternChannel&) const;
+    std::optional<std::pair<torq::uint32, torq::uint32>> mirroredPatternAt (torq::Point<int>) const;
 
     /** The fade handle under p, on the clip it belongs to: Drag::fadeIn, Drag::fadeOut or Drag::none. */
     Drag fadeHandleAt (torq::Point<int> p, int track, const SessionClip&) const;
@@ -980,7 +986,6 @@ private:
     bool removeClipKeepingSpan (SessionState&, torq::uint32 clipId, std::vector<SessionEdits::RemovedSpan>&);
     bool removeNoteClipKeepingSpan (SessionState&, torq::uint32 clipId, std::vector<SessionEdits::RemovedSpan>&);
     void showInputMenu (torq::uint32 trackId, torq::Component& target);
-    void showEffectsMenu (torq::uint32 trackId, torq::Component& target);
     torq::PopupMenu instrumentMenuFor (torq::uint32 trackId);   // choose, swap, open or remove the track's instrument
     /** Add Track, Add Instrument Track (a submenu of instruments), Add Bus, Add Folder (with
         trackId inside, when it is a track or bus). */

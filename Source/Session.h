@@ -611,10 +611,14 @@ struct SessionTrack
 
     /** A folder gathers tracks and buses: no audio of its own, but its mute, solo and volume
         (gainDb, added to each one's own) act on them all, and collapsed it leaves them out of
-        the lanes (they still play). */
+        the lanes (they still play). On a Pattern Track, collapsed hides pattern-only instrument
+        tracks (those with no standalone timeline clips) from the timeline lanes while keeping
+        them live in playback, the Pattern Editor, and the Mixer. */
     bool isFolder = false;
-    bool collapsed = false;                // a folder's members out of the lanes
+    bool collapsed = false;                // a folder's members (or pattern track's instruments) out of the lanes
     torq::uint32 folderId = 0;             // the folder this track or bus is in, or 0
+    bool rackOnly = false;                 // instrument added from the Pattern Editor (stays collapsed under Pattern Tracks)
+    torq::uint32 patternBusId = 0;         // linked Bus track for Pattern Track FX (0 if none)
 
     /** A VCA fader: no audio, clips or effects of its own. The tracks and buses that join it
         (vcaId) have its volume, or its volume envelope, added to their own in dB as they are
@@ -971,8 +975,21 @@ struct SessionState
     /** The VCA fader a track or bus has joined, or nullptr. */
     const SessionTrack* vcaOf (const SessionTrack&) const;
 
-    /** In the lanes: not hidden, nor in a collapsed folder. */
+    /** In the lanes: not hidden, not in a collapsed folder, and not a pattern-only instrument
+        hidden under collapsed Pattern Tracks. */
     bool isShown (const SessionTrack&) const;
+
+    /** Ordered list of instrument track IDs belonging to a Pattern Track (instruments played by
+        patterns placed on it, plus rackOnly instruments on the first Pattern Track). */
+    std::vector<torq::uint32> patternTrackChannels (const SessionTrack& patTrack) const;
+
+    /** True when `t` is an instrument track with no standalone timeline clips that belongs to at
+        least one Pattern Track, and every referencing Pattern Track is currently collapsed. */
+    bool isPatternCollapsedChannel (const SessionTrack& t) const;
+
+    /** True when `t` is a pattern-driven instrument track (no standalone timeline clips) linked
+        to at least one Pattern Track (collapsed or expanded). */
+    bool isPatternLinkedChannel (const SessionTrack& t) const;
 
     /** Adds an empty track named "Track n" and returns it. */
     SessionTrack& addTrack();
@@ -1744,6 +1761,11 @@ namespace SessionEdits
         single new combined SessionPattern placed on the earliest clip's track at the earliest
         start, removing the merged source clips. Returns { patternId, placedClipId }. */
     std::pair<torq::uint32, torq::uint32> mergePatternClips (SessionState&, const std::vector<torq::uint32>& clipIds, const torq::String& name = {});
+
+    /** Ensures `patternTrackId` has a linked Pattern FX Bus (`patternBusId`) and routes any
+        unrouted (`outputBusId == 0`) instrument channels used by that Pattern Track into it.
+        Returns the bus track ID (or 0 if `patternTrackId` is not a Pattern Track). */
+    torq::uint32 ensurePatternTrackBus (SessionState&, torq::uint32 patternTrackId);
 }
 
 //==============================================================================

@@ -1521,6 +1521,12 @@ MainComponent::MainComponent()
     multitrack.onEditNotes = [this] (torq::uint32 trackId, torq::uint32 clipId) { showNoteClipDialog (trackId, clipId); };
     multitrack.onOpenSpatialMonitor = [this] { if (dock != nullptr) dock->show (Panels::spatial); };
     multitrack.onOpenPattern = [this] (torq::uint32 patternId) { openPatternInEditor (patternId); };
+    multitrack.onOpenPatternChannel = [this] (torq::uint32 patternId, torq::uint32 trackId)
+    {
+        openPatternInEditor (patternId);
+        if (auto* pe = dynamic_cast<PatternEditorView*> (getPanel (Panels::patternEditor)))
+            pe->openPianoRollForPattern (patternId, trackId);
+    };
     multitrack.onPatternDropped = [this] (torq::uint32 patternId, int track, torq::int64 frame)
     {
         if (! multitrackMode)
@@ -6744,6 +6750,7 @@ void MainComponent::addInstrumentTrackWithDescription (const torq::PluginDescrip
         auto next = *engine.session.getState();
         auto& t = next.addInstrumentTrack();
         t.name = desc.name;
+        t.rackOnly = true;
         if (desc.fileOrIdentifier == BuiltInEffects::basicDrumsId)
             t.drumGrid = true;
         trackId = t.id;
@@ -18030,6 +18037,11 @@ torq::Component* MainComponent::getPanel (const torq::String& id)
         {
             multitrack.selectTrackWithId (trackId);
             multitrack.showInstrumentWindow (trackId);
+        };
+        panel->onOpenTrackEffects = [this] (torq::uint32 trackId, torq::Component& anchor)
+        {
+            multitrack.selectTrackWithId (trackId);
+            multitrack.showEffectsMenu (trackId, anchor);
         };
         panel->onAddInstrumentTrack = [this] (const torq::PluginDescription& d)
         {
