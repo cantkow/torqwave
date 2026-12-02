@@ -126,6 +126,18 @@ public:
             rating.addItem (20 + stars, stars == 0 ? torq::String ("No Rating") : torq::String::repeatedString (torq::String::fromUTF8 ("\xe2\x98\x85"), stars),
                             true, entry.rating == stars);
 
+        if (view.onLoadIntoPatternChannel != nullptr || view.onImportAsPattern != nullptr)
+        {
+            if (view.onLoadIntoPatternChannel != nullptr && ! entry.isKit)
+            {
+                const auto target = view.getPatternTargetLabel != nullptr ? view.getPatternTargetLabel() : torq::String();
+                menu.addItem (11, target.isNotEmpty() ? ("Load into " + target) : torq::String ("Load into Active Pattern Channel"), target.isNotEmpty());
+            }
+            if (view.onImportAsPattern != nullptr)
+                menu.addItem (12, "Import as New Pattern");
+            menu.addSeparator();
+        }
+
         menu.addItem (9, "Similar");
         menu.addItem (10, "Properties...", ! entry.factory);
         menu.addSeparator();
@@ -155,7 +167,11 @@ public:
             const auto onSelection = selection.contains (file) ? selection : torq::Array<torq::File> { file };
             torq::String error;
 
-            if (result == 4 && safe->onEdit != nullptr)
+            if (result == 11 && safe->onLoadIntoPatternChannel != nullptr)
+                safe->onLoadIntoPatternChannel (file);
+            else if (result == 12 && safe->onImportAsPattern != nullptr)
+                safe->onImportAsPattern (file);
+            else if (result == 4 && safe->onEdit != nullptr)
                 safe->onEdit (file);
             else if (result == 9)
                 safe->showSimilar (file);

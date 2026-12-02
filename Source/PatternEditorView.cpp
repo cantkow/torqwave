@@ -409,12 +409,17 @@ public:
                                     : torq::Colour (TrackColours::palette[trackId % TrackColours::palette.size()].argb);
             const int y = item.y;
             const bool isDropTarget = (item.patternId == dropPatternId && trackId == dropTrackId);
+            const bool isSelected = (trackId != 0 && trackId == owner.selectedTrackId
+                                     && (item.patternId == owner.activePatternId || owner.activePatternId == 0));
 
             const auto rowRect = torq::Rectangle<int> (6, y, getWidth() - 12, rowHeight);
-            g.setColour (item.unused ? Theme::surface.withAlpha (0.62f) : Theme::surface);
+            auto rowFill = item.unused ? Theme::surface.withAlpha (0.62f) : Theme::surface;
+            if (isSelected)
+                rowFill = rowFill.interpolatedWith (Theme::accent, 0.14f);
+            g.setColour (rowFill);
             g.fillRoundedRectangle (rowRect.toFloat(), 5.0f);
-            g.setColour (isDropTarget ? Theme::brandOrange() : Theme::line);
-            g.drawRoundedRectangle (rowRect.toFloat().reduced (0.5f), 5.0f, isDropTarget ? 1.8f : 1.0f);
+            g.setColour (isDropTarget ? Theme::brandOrange() : (isSelected ? Theme::accent : Theme::line));
+            g.drawRoundedRectangle (rowRect.toFloat().reduced (0.5f), 5.0f, (isDropTarget || isSelected) ? 1.8f : 1.0f);
 
             // Track colour bar on left
             g.setColour ((chMuted || item.unused) ? trackCol.withAlpha (0.35f) : trackCol);
@@ -623,6 +628,7 @@ public:
             {
                 if (patId != 0 && patId != owner.activePatternId)
                     owner.setActivePattern (patId);
+                owner.setSelectedChannel (trackId);
 
                 if (muteLedRect (y).expanded (4).contains (pos))
                 {
@@ -703,10 +709,6 @@ public:
                                 });
                         });
                     }
-                    else if (owner.onOpenTrackInstrument != nullptr)
-                    {
-                        owner.onOpenTrackInstrument (trackId);
-                    }
                     return;
                 }
 
@@ -769,6 +771,30 @@ public:
                     applyVelocityDrag (pos, totalSteps);
                     return;
                 }
+            }
+        }
+
+        // Clicking empty rack background clears the highlighted channel.
+        owner.setSelectedChannel (0);
+    }
+
+    void mouseDoubleClick (const torq::MouseEvent& e) override
+    {
+        const auto pos = e.getPosition();
+
+        for (const auto& item : items)
+        {
+            if (item.kind != Item::Kind::channelRow)
+                continue;
+
+            if (nameButtonRect (item.y).contains (pos))
+            {
+                if (item.patternId != 0 && item.patternId != owner.activePatternId)
+                    owner.setActivePattern (item.patternId);
+                owner.setSelectedChannel (item.trackId);
+                if (owner.onOpenTrackInstrument != nullptr)
+                    owner.onOpenTrackInstrument (item.trackId);
+                return;
             }
         }
     }
@@ -1047,7 +1073,7 @@ PatternEditorView::PatternEditorView (AudioEngine& e) : engine (e)
     addInstrumentButton.onClick = [this] { showAddInstrumentMenu(); };
     addAndMakeVisible (addInstrumentButton);
 
-    hintLabel.setText ("Left-drag: paint steps   |   Right-drag: erase   |   Click Roll/Drums or melodic strip: Piano Roll", torq::dontSendNotification);
+    hintLabel.setText ("Click channel: select (double-click: instrument)   |   Left-drag: paint steps   |   Right-drag: erase", torq::dontSendNotification);
     hintLabel.setFont (torq::FontOptions (11.0f));
     hintLabel.setJustificationType (torq::Justification::centredLeft);
     addAndMakeVisible (hintLabel);
@@ -1185,10 +1211,25 @@ void PatternEditorView::setActivePattern (torq::uint32 patternId)
         onActivePatternChanged (activePatternId);
 }
 
+void PatternEditorView::setSelectedChannel (torq::uint32 trackId, bool notify)
+{
+    if (selectedTrackId == trackId)
+        return;
+
+    selectedTrackId = trackId;
+
+    if (rackContent != nullptr)
+        rackContent->repaint();
+
+    if (notify && onSelectedChannelChanged != nullptr)
+        onSelectedChannelChanged (selectedTrackId);
+}
+
 void PatternEditorView::openPianoRoll (torq::uint32 trackId)
 {
     releaseStepAudition();
     pianoRollTrackId = trackId;
+    setSelectedChannel (trackId, true);
     const auto s = engine.session.getState();
     const auto* pat = s != nullptr ? s->findPattern (activePatternId) : nullptr;
 
@@ -1549,6 +1590,9 @@ void PatternEditorView::syncFromSession()
 
         if (pianoRollTrackId != 0 && s->findTrack (pianoRollTrackId) == nullptr)
             closePianoRoll();
+
+        if (selectedTrackId != 0 && s->findTrack (selectedTrackId) == nullptr)
+            selectedTrackId = 0;
 
         patternBox.clear (torq::dontSendNotification);
 

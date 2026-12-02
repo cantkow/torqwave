@@ -480,11 +480,22 @@ void runPatternEditorTests (AudioEngine& engine)
         const bool acceptsSeq = editor.isInterestedInDragSource (seqDetails);
         editor.itemDropped (seqDetails);
 
+        // Channel selection highlight & callback sync (for Sequence Library preview and click-to-load).
+        torq::uint32 notifiedTrack = 0;
+        editor.onSelectedChannelChanged = [&] (torq::uint32 tid) { notifiedTrack = tid; };
+        editor.setSelectedChannel (t2Id);
+        const bool selSetsAndNotifies = editor.getSelectedChannelTrackId() == t2Id && notifiedTrack == t2Id;
+        editor.openPianoRoll (t1Id);
+        const bool prSyncsSelection = editor.getSelectedChannelTrackId() == t1Id && notifiedTrack == t1Id;
+        editor.closePianoRoll();
+        editor.setSelectedChannel (0);
+        const bool selClears = editor.getSelectedChannelTrackId() == 0;
+
         check (p1ActiveOnly == 1 && p1ExpandedUnused == 3 && p1Collapsed == 0 && p3EmptyShowsAll == 3
                    && allExpanded == 6 && allWithP2Collapsed == 4
                    && acceptsSeq && droppedFile == fakeSeq && droppedPat == p1 && droppedTrk == t1Id
-                   && t3Id != 0,
-               "pattern editor folds & sequence drop: unused-track folding (1->3), pattern collapse (0), empty pattern shows all (3), All-patterns folds (6->4), and .tqseq drop targets exact channel");
+                   && selSetsAndNotifies && prSyncsSelection && selClears && t3Id != 0,
+               "pattern editor folds, selection & sequence drop: unused-track folding (1->3), pattern collapse (0), empty shows all (3), All-patterns folds (6->4), channel selection sync, and .tqseq drop targets exact channel");
     }
 }
 
@@ -513,6 +524,7 @@ void savePatternEditorSnapshots (AudioEngine& engine, const torq::File& folder)
     PatternEditorView editor (engine);
     editor.setBounds (0, 0, 960, 300);
     editor.setActivePattern (p1);
+    editor.setSelectedChannel (bassId, false);
 
     PatternPickerView picker (engine);
     picker.setBounds (0, 0, 240, 360);

@@ -37,6 +37,11 @@ public:
     /** Asked by a double-click: put this sequence in the session at the cursor. */
     std::function<void (const torq::File&)> onUse;
 
+    /** Optional Pattern Editor integration on a sequence's right-click menu. */
+    std::function<void (const torq::File&)> onLoadIntoPatternChannel;
+    std::function<void (const torq::File&)> onImportAsPattern;
+    std::function<torq::String()> getPatternTargetLabel;
+
     /** Asked by Edit in Sequencer on a sequence's menu: open it in the Sequencer window. */
     std::function<void (const torq::File&)> onEdit;
 

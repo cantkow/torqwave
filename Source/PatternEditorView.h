@@ -36,6 +36,10 @@ public:
     bool isPianoRollOpen() const noexcept            { return pianoRollTrackId != 0; }
     torq::uint32 getPianoRollTrackId() const noexcept { return pianoRollTrackId; }
 
+    /** Highlighted / selected instrument channel row in the Channel Rack (or open Piano Roll). */
+    void setSelectedChannel (torq::uint32 trackId, bool notify = true);
+    torq::uint32 getSelectedChannelTrackId() const noexcept { return pianoRollTrackId != 0 ? pianoRollTrackId : selectedTrackId; }
+
     /** Collapsible pattern folds & unused-track folds in the Channel Rack composer view. */
     void setShowAllPatterns (bool showAll);
     bool isShowingAllPatterns() const noexcept       { return showAllPatterns; }
@@ -54,6 +58,7 @@ public:
 
     /** Callbacks wired by MainComponent. */
     std::function<void (torq::uint32 patternId)> onActivePatternChanged;
+    std::function<void (torq::uint32 trackId)> onSelectedChannelChanged;
     std::function<void (torq::uint32 trackId)> onOpenTrackInstrument;
     std::function<void (const torq::PluginDescription&)> onAddInstrumentTrack;
     std::function<void (torq::uint32 patternId)> onSavePatternToLibrary;
@@ -90,6 +95,7 @@ private:
 
     AudioEngine& engine;
     torq::uint32 activePatternId = 0;
+    torq::uint32 selectedTrackId = 0;
     torq::uint32 pianoRollTrackId = 0;
     torq::uint32 lastSessionVersion = 0;
     int lastStepHighlight = -1;

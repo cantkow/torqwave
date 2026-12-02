@@ -6438,7 +6438,7 @@ void MainComponent::importSequenceAsPattern (const torq::File& file, int placeOn
 
 void MainComponent::loadSequenceIntoPatternChannel (const torq::File& file, torq::uint32 patternId, torq::uint32 trackId)
 {
-    if (file.hasFileExtension (SequenceKit::extension) || trackId == 0 || patternId == 0)
+    if (file.hasFileExtension (SequenceKit::extension) || trackId == 0)
     {
         importSequenceAsPattern (file);
         return;
@@ -6453,9 +6453,15 @@ void MainComponent::loadSequenceIntoPatternChannel (const torq::File& file, torq
     }
 
     auto next = *engine.session.getState();
-    const auto* pat = next.findPattern (patternId);
     const auto* tr = next.findTrack (trackId);
-    if (pat == nullptr || tr == nullptr)
+    if (tr == nullptr)
+        return;
+
+    if (patternId == 0 || next.findPattern (patternId) == nullptr)
+        patternId = next.patterns.empty() ? SessionEdits::addPattern (next, "Pattern 1", 1, 16) : next.patterns.front().id;
+
+    const auto* pat = next.findPattern (patternId);
+    if (pat == nullptr)
         return;
 
     if (SequenceLibrary::transposesDrops() && ! tr->drumGrid)
@@ -6475,7 +6481,14 @@ void MainComponent::loadSequenceIntoPatternChannel (const torq::File& file, torq
     next.tracks.erase (next.tracks.begin() + scratchIdx);
 
     if (SessionEdits::setPatternChannelNotes (next, patternId, trackId, std::move (converted.notes), std::move (converted.lanes)))
+    {
         engine.session.apply (std::move (next), "Load Sequence into Pattern Channel");
+        if (auto* pe = dynamic_cast<PatternEditorView*> (getPanel (Panels::patternEditor)))
+        {
+            pe->setActivePattern (patternId);
+            pe->setSelectedChannel (trackId, false);
+        }
+    }
 }
 
 void MainComponent::importMidiFilesAsPattern (const torq::StringArray& files, int patternTrackIndex, torq::int64 frame)
@@ -17157,6 +17170,20 @@ torq::Component* MainComponent::getPanel (const torq::String& id)
         panel->onPlayOnChanged = [this] (const SequencePreview::PlayOn& on) { on.save (*appProperties.getUserSettings()); };
         panel->onUse = [this] (const torq::File& file)
         {
+            // When the Pattern Editor is open with a highlighted instrument channel, double-clicking
+            // a single sequence loads it directly into that pattern channel using that track's instrument.
+            if (dock != nullptr && dock->isShown (Panels::patternEditor) && ! file.hasFileExtension (SequenceKit::extension))
+            {
+                if (auto* pe = dynamic_cast<PatternEditorView*> (getPanel (Panels::patternEditor)))
+                {
+                    if (const auto targetTrackId = pe->getSelectedChannelTrackId(); targetTrackId != 0)
+                    {
+                        loadSequenceIntoPatternChannel (file, pe->getActivePatternId(), targetTrackId);
+                        return;
+                    }
+                }
+            }
+
             const auto state = engine.session.getState();
             int track = (int) state->tracks.size();
 
@@ -17165,6 +17192,40 @@ torq::Component* MainComponent::getPanel (const torq::String& id)
                     track = (int) i;
 
             addSequenceToSession (file, track, multitrack.getCursor(), true);
+        };
+        panel->getPatternTargetLabel = [this] () -> torq::String
+        {
+            auto it = madePanels.find (Panels::patternEditor);
+            if (it == madePanels.end())
+                return {};
+            auto* pe = dynamic_cast<PatternEditorView*> (it->second.get());
+            if (pe == nullptr)
+                return {};
+            const auto trackId = pe->getSelectedChannelTrackId();
+            if (trackId == 0)
+                return {};
+            const auto s = engine.session.getState();
+            if (s == nullptr)
+                return {};
+            const auto* tr = s->findTrack (trackId);
+            if (tr == nullptr)
+                return {};
+            const auto* pat = s->findPattern (pe->getActivePatternId());
+            const auto patName = pat != nullptr ? pat->name : torq::String ("Pattern 1");
+            return patName + " : " + tr->name;
+        };
+        panel->onLoadIntoPatternChannel = [this] (const torq::File& file)
+        {
+            auto* pe = dynamic_cast<PatternEditorView*> (getPanel (Panels::patternEditor));
+            if (pe == nullptr)
+                return;
+            const auto trackId = pe->getSelectedChannelTrackId();
+            if (trackId != 0)
+                loadSequenceIntoPatternChannel (file, pe->getActivePatternId(), trackId);
+        };
+        panel->onImportAsPattern = [this] (const torq::File& file)
+        {
+            importSequenceAsPattern (file);
         };
         panel->onNew = [this] (const torq::String& folder) { askForNewSequence (folder); };
         panel->onEdit = [this] (const torq::File& file) { editInSequencer (file); };
@@ -17201,6 +17262,15 @@ torq::Component* MainComponent::getPanel (const torq::String& id)
         {
             if (auto* picker = dynamic_cast<PatternPickerView*> (getPanel (Panels::patternPicker)))
                 picker->setSelectedPattern (patId, false);
+        };
+        panel->onSelectedChannelChanged = [this] (torq::uint32 trackId)
+        {
+            if (trackId != 0)
+            {
+                multitrack.selectTrackWithId (trackId);
+                if (sequencePreview != nullptr)
+                    sequencePreview->refreshTarget();
+            }
         };
         panel->onOpenTrackInstrument = [this] (torq::uint32 trackId)
         {
