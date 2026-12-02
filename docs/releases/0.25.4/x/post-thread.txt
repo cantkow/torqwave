@@ -1,0 +1,27 @@
+--- POST 1 / 5 ---
+
+Torqwave 0.25.4 is out: free, open-source audio editor + DAW (macOS, Win, Linux), zero JUCE, zero telemetry.
+
+Full 83-req clean-room ADM BWF & BS.2127-1 3D spatial compliance pass + dual export profiles.
+
+https://github.com/BobClawblaw/torqwave/releases/tag/v0.25.4
+
+--- POST 2 / 5 ---
+
+Dual clean-room ADM BWF export profiles: strict Dolby Atmos Profile v1.1 (BS.2076-0 whitelist, RoomCentric 7.1.2, AO_100b, RF64 >= 4 GiB) + open ITU-R BS.2076-3 (BS.2094-2 Common Definitions, BW64).
+
+Report: https://github.com/BobClawblaw/torqwave/blob/main/docs/verification/ADM-COMPLIANCE.md
+
+--- POST 3 / 5 ---
+
+Implemented the ITU-R BS.2127-1 Cartesian/allocentric 3D dual-balance point + extent panner, BS.2051-3 5.1.4 & +30 deg heights, full Z in [-1, 1], block-size-invariant spatial automation, 16-ch master meter/FX, and Reverse 3D Room Rotation toggle.
+
+--- POST 4 / 5 ---
+
+BS.1770-5 loudness & >= 192 kHz true-peak QC on 5.1 re-renders (-18 LKFS / -1 dBTP), WavCodec BW64 & blockAlign overflow fixes, 50 new compliance/baseline tests, and 11.47B+ ASan+UBSan fuzz runs (0 crashes).
+
+Site: https://bobclawblaw.github.io/torqwave/
+
+--- POST 5 / 5 ---
+
+Honest note: independent clean-room code (not certified by Dolby; no proprietary <dbmd> chunk; not yet hand-tested in Dolby Atmos Renderer). 0.25.x TorqCore is still early and raw. Zero telemetry, zero tracking, AGPL-3.0.

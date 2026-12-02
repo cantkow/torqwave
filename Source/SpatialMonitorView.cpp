@@ -6,8 +6,8 @@
 
 SpatialMonitorView::Projected SpatialMonitorView::project3D (float x, float y, float z, torq::Rectangle<float> box) const noexcept
 {
-    // Centre cube vertically at z = 0.5 so camera orbiting pivots cleanly around the middle of the room.
-    const float zc = torq::jlimit (-0.3f, 1.0f, z) - 0.5f;
+    // Support full ADM Z range [-1.0, 1.0] without clobbering sub-ear negative elevations (SESS-003).
+    const float zc = torq::jlimit (-1.0f, 1.0f, z) - 0.35f;
 
     const float cy = std::cos (camYaw);
     const float sy = std::sin (camYaw);
@@ -20,8 +20,8 @@ SpatialMonitorView::Projected SpatialMonitorView::project3D (float x, float y, f
 
     // Pitch downward from above (pitch = 0: eye-level front view; pitch = pi/2: pure top-down view).
     const float camRight = rx;
-    const float camUp    = ry * sp + zc * 1.15f * cp;
-    const float camDepth = ry * cp - zc * 1.15f * sp;   // larger = farther into screen
+    const float camUp    = ry * sp + zc * 0.95f * cp;
+    const float camDepth = ry * cp - zc * 0.95f * sp;   // larger = farther into screen
 
     // Subtle perspective foreshortening so front/rear depth reads naturally at any orbit angle.
     const float persp = 4.2f / torq::jmax (1.6f, 4.2f + camDepth * 0.55f);
@@ -70,20 +70,21 @@ SpatialMonitorView::SpatialMonitorView (AudioEngine& e, std::function<torq::uint
     monitorBox.addItem ("Binaural (Headphones)", 1);
     monitorBox.addItem ("Stereo Fold-Down", 2);
     monitorBox.addItem ("5.1 Surround", 3);
-    monitorBox.addItem ("7.1 Surround", 4);
-    monitorBox.addItem ("7.1.2 Bed", 5);
-    monitorBox.addItem ("7.1.4 Spatial", 6);
-    monitorBox.addItem ("9.1.6 Spatial", 7);
+    monitorBox.addItem ("5.1.4 Spatial", 4);
+    monitorBox.addItem ("7.1 Surround", 5);
+    monitorBox.addItem ("7.1.2 Bed", 6);
+    monitorBox.addItem ("7.1.4 Spatial", 7);
+    monitorBox.addItem ("9.1.6 Spatial", 8);
     monitorBox.onChange = [this]
     {
         if (syncing) return;
-        static constexpr SpatialMonitorMode modes[7] = {
+        static constexpr SpatialMonitorMode modes[8] = {
             SpatialMonitorMode::binaural, SpatialMonitorMode::stereo, SpatialMonitorMode::surround51,
-            SpatialMonitorMode::surround71, SpatialMonitorMode::spatial712, SpatialMonitorMode::spatial714,
-            SpatialMonitorMode::spatial916
+            SpatialMonitorMode::spatial514, SpatialMonitorMode::surround71, SpatialMonitorMode::spatial712,
+            SpatialMonitorMode::spatial714, SpatialMonitorMode::spatial916
         };
         const int idx = monitorBox.getSelectedId() - 1;
-        if (idx >= 0 && idx < 7)
+        if (idx >= 0 && idx < 8)
         {
             auto next = *engine.session.getState();
             if (SessionEdits::setSpatialMonitor (next, modes[idx]))
@@ -92,11 +93,11 @@ SpatialMonitorView::SpatialMonitorView (AudioEngine& e, std::function<torq::uint
     };
 
     addAndMakeVisible (exportBtn);
-    exportBtn.setTooltip ("Export a 48 kHz / 24-bit ITU-R BS.2076 ADM BWF (.wav) master for Dolby Atmos Renderer, Pro Tools, Logic Pro, Nuendo, or Apple Music");
+    exportBtn.setTooltip ("Export a 24-bit ITU-R BS.2076 / BS.2088 ADM BWF (.wav) master following the published Dolby Atmos Master ADM Profile v1.1 (independent clean-room writer; not affiliated with or certified by Dolby; no proprietary Dolby SDK or <dbmd> chunk)");
     exportBtn.onClick = [this] { if (onExportAdmBwf) onExportAdmBwf(); };
 
     addAndMakeVisible (importBtn);
-    importBtn.setTooltip ("Import a pro ADM BWF (.wav) master into a Torqwave Spatial session with bed, objects, and 3D automation envelopes");
+    importBtn.setTooltip ("Import an ITU-R BS.2076 / BS.2088 ADM BWF (.wav / .bw64) master into a Torqwave Spatial session with bed, objects, and 3D automation envelopes");
     importBtn.onClick = [this] { if (onImportAdmBwf) onImportAdmBwf(); };
 
     // Camera view presets inside 3D room corner
@@ -139,7 +140,7 @@ SpatialMonitorView::SpatialMonitorView (AudioEngine& e, std::function<torq::uint
     binauralBox.addItem ("Binaural: Near", 2);
     binauralBox.addItem ("Binaural: Mid", 3);
     binauralBox.addItem ("Binaural: Far", 4);
-    binauralBox.setTooltip ("Headphone virtualization room distance cue (stored in ADM metadata)");
+    binauralBox.setTooltip ("Session-local room distance cue for Torqwave's clean-room headphone monitor (saved in .tqsession; proprietary Dolby <dbmd> chunk is not written)");
     binauralBox.onChange = [this]
     {
         if (syncing || lastTrackId == 0) return;
@@ -178,7 +179,8 @@ SpatialMonitorView::SpatialMonitorView (AudioEngine& e, std::function<torq::uint
     addAndMakeVisible (zSlider);
     zSlider.setSliderStyle (torq::Slider::LinearHorizontal);
     zSlider.setTextBoxStyle (torq::Slider::TextBoxRight, false, 48, 20);
-    zSlider.setRange (0.0, 1.0, 0.01);
+    zSlider.setRange (-1.0, 1.0, 0.01);
+    zSlider.setDoubleClickReturnValue (true, 0.0);
     zSlider.onValueChange = [this]
     {
         if (syncing || lastTrackId == 0) return;
@@ -239,9 +241,9 @@ void SpatialMonitorView::dragRoomTo (torq::Point<float> pos, bool shiftForZ, boo
         const auto pCeil  = project3D (p.x, p.y, 1.0f, box).pt;
         const float dy = pFloor.y - pCeil.y;
         if (std::abs (dy) > 4.0f)
-            p.z = torq::jlimit (0.0f, 1.0f, (pFloor.y - pos.y) / dy);
+            p.z = torq::jlimit (-1.0f, 1.0f, (pFloor.y - pos.y) / dy);
         else
-            p.z = torq::jlimit (0.0f, 1.0f, (box.getBottom() - 28.0f - pos.y) / torq::jmax (1.0f, box.getHeight() * 0.65f));
+            p.z = torq::jlimit (-1.0f, 1.0f, (box.getCentreY() - pos.y) / torq::jmax (1.0f, box.getHeight() * 0.35f));
 
         if (! shiftForZ)
         {
@@ -343,7 +345,7 @@ void SpatialMonitorView::mouseWheelMove (const torq::MouseEvent& e, const torq::
         return;
 
     auto p = pad.getPan();
-    p.z = torq::jlimit (0.0f, 1.0f, p.z + wheel.deltaY * 0.25f);
+    p.z = torq::jlimit (-1.0f, 1.0f, p.z + wheel.deltaY * 0.25f);
     applyTrackPan (p, "Elevation Z", true);
     repaint();
 }
@@ -366,10 +368,11 @@ void SpatialMonitorView::syncFromSession()
         case SpatialMonitorMode::binaural:   monId = 1; break;
         case SpatialMonitorMode::stereo:     monId = 2; break;
         case SpatialMonitorMode::surround51: monId = 3; break;
-        case SpatialMonitorMode::surround71: monId = 4; break;
-        case SpatialMonitorMode::spatial712: monId = 5; break;
-        case SpatialMonitorMode::spatial714: monId = 6; break;
-        case SpatialMonitorMode::spatial916: monId = 7; break;
+        case SpatialMonitorMode::spatial514: monId = 4; break;
+        case SpatialMonitorMode::surround71: monId = 5; break;
+        case SpatialMonitorMode::spatial712: monId = 6; break;
+        case SpatialMonitorMode::spatial714: monId = 7; break;
+        case SpatialMonitorMode::spatial916: monId = 8; break;
     }
     monitorBox.setSelectedId (monId, torq::dontSendNotification);
 
@@ -568,6 +571,7 @@ void SpatialMonitorView::paint (torq::Graphics& g)
         std::vector<DrawNode> nodes;
         const auto state = engine.session.getState();
         int objectCount = 0;
+        int objectChannels = 0;
 
         for (const auto& tr : state->tracks)
         {
@@ -579,7 +583,10 @@ void SpatialMonitorView::paint (torq::Graphics& g)
                 continue;
 
             if (isObj)
+            {
                 ++objectCount;
+                objectChannels += tr.spatialObjectStereo ? 2 : 1;
+            }
 
             const auto [pL, pR] = SpatialRenderer::stereoObjectPositions (tr.surroundPan);
             const int sides = (isObj && tr.spatialObjectStereo) ? 2 : 1;
@@ -645,36 +652,44 @@ void SpatialMonitorView::paint (torq::Graphics& g)
         }
 
         // Top-left room header caption (leaving space for camera buttons on the right)
-        g.setColour (Theme::dimText);
+        g.setColour (objectChannels > 118 ? Theme::brandOrange() : Theme::dimText);
         g.setFont (torq::FontOptions (11.0f));
         auto capArea = roomBounds.reduced (10, 6).removeFromTop (18);
         capArea.removeFromRight (170);
         g.drawText (state->spatial
-                        ? ("3D Spatial Room  |  7.1.2 Bed + " + torq::String (objectCount) + " Object Track" + (objectCount == 1 ? "" : "s"))
+                        ? ("3D Spatial Room  |  7.1.2 Bed + " + torq::String (objectCount) + " Object" + (objectCount == 1 ? "" : "s")
+                           + " (" + torq::String (objectChannels) + "/118 ch)")
                         : "3D Spatial Room (click '3D Spatial' above to activate ADM mixing)",
                     capArea, torq::Justification::left);
 
         // Subtle interaction hint at bottom-left of room viewport
         g.setColour (Theme::dimText.withAlpha (0.7f));
         g.setFont (torq::FontOptions (9.5f));
-        g.drawText ("Drag: Move XY  |  Shift/Wheel: Height Z  |  Right/Alt-Drag: Rotate Room  |  Double-Click: Reset View",
+        g.drawText ("Drag: Move XY  |  Shift/Wheel: Height Z [-1..+1]  |  Right/Alt-Drag: Rotate Room  |  Double-Click: Reset View",
                     roomBounds.reduced (10, 5).removeFromBottom (14), torq::Justification::left);
     }
 
-    // 2. Bottom Atmos Delivery Meter Bar
+    // 2. Bottom Spatial Delivery Meter Bar (5.1 BS.1770-5 K-weighted momentary + oversampled dBTP)
     const auto mb = meterBounds.toFloat();
     g.setColour (Theme::inset);
     g.fillRoundedRectangle (mb, 5.0f);
     g.setColour (Theme::line);
     g.drawRoundedRectangle (mb, 5.0f, 1.0f);
 
-    const bool specOk = telemetry.momentaryLufs <= -18.0f && telemetry.truePeakDb <= -1.0f;
-    const torq::String lufsStr = telemetry.momentaryLufs > -69.0f ? (torq::String (telemetry.momentaryLufs, 1) + " LUFS") : "-inf LUFS";
-    const torq::String pkStr   = telemetry.truePeakDb > -99.0f ? (torq::String (telemetry.truePeakDb, 1) + " dBFS") : "-inf dBFS";
+    const auto state = engine.session.getState();
+    const int layoutCh = telemetry.activeChannels > 0 ? telemetry.activeChannels : state->masterChannels();
+    const bool foldedToStereo = layoutCh > 2 && (! engine.getSurroundOutputs() || (telemetry.hardwareChannels > 0 && telemetry.hardwareChannels <= 2));
+    const torq::String outStr = foldedToStereo
+        ? (torq::String (layoutCh) + " ch -> Folded 2 ch")
+        : (torq::String (layoutCh) + " ch");
 
-    g.setFont (torq::FontOptions (12.0f).withStyle ("Bold"));
+    const bool specOk = telemetry.momentaryLufs <= -18.0f && telemetry.truePeakDb <= -1.0f;
+    const torq::String lufsStr = telemetry.momentaryLufs > -99.0f ? (torq::String (telemetry.momentaryLufs, 1) + " LKFS") : "-inf LKFS";
+    const torq::String pkStr   = telemetry.truePeakDb > -99.0f ? (torq::String (telemetry.truePeakDb, 1) + " dBTP") : "-inf dBTP";
+
+    g.setFont (torq::FontOptions (11.5f).withStyle ("Bold"));
     g.setColour (specOk ? torq::Colour (0xff34e8a8) : Theme::brandOrange());
-    g.drawText ("Atmos Spec Target (<= -18 LUFS / <= -1 dBTP)   |   Live: " + lufsStr + "   Peak: " + pkStr
-                    + "   |   Out: " + torq::String (telemetry.activeChannels) + " ch",
+    g.drawText ("Target: <= -18.0 LKFS / <= -1.0 dBTP (5.1 BS.1770-5)   |   Live: " + lufsStr + "   Peak: " + pkStr
+                    + "   |   Out: " + outStr,
                 meterBounds.reduced (10, 0), torq::Justification::centredLeft);
 }

@@ -7,7 +7,7 @@ card_alt: "Torqwave Testing card: automated checks on Apple Silicon, Rosetta x86
 ---
 # Testing
 
-Torqwave's checks are one console program, built with the app, that runs against the real machine: its audio device, its installed plug-ins, its 3D spatial / ADM BWF engine (`SpatialAdmTests`), and the built app itself. For continuous coverage-guided ASan+UBSan fuzzing of every clean-room codec, container, font, kit, and ADM BWF parser (`Scripts/fuzz.sh`, 7 targets, `10.05B+` executions), see [Parser Fuzzing](FUZZING.md).
+Torqwave's checks are one console program, built with the app, that runs against the real machine: its audio device, its installed plug-ins, its 3D spatial / ADM BWF engine (`SpatialAdmTests`, `AdmComplianceTests`, `SpatialRenderComplianceTests`, and `SpatialBaselineTests`), and the built app itself. For continuous coverage-guided ASan+UBSan fuzzing of every clean-room codec, container, font, kit, and ADM BWF parser (`Scripts/fuzz.sh`, 7 targets, `10.05B+` executions), see [Parser Fuzzing](FUZZING.md). For the 83-requirement clean-room ADM / spatial specification traceability matrix, see [ADM Compliance Report](verification/ADM-COMPLIANCE.md).
 
 ```bash
 ./build/TorqwaveTests_artefacts/Release/TorqwaveTests

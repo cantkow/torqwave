@@ -113,18 +113,18 @@ void Levels::raiseTo (std::atomic<float>& peak, float value) noexcept
 
 void Levels::raiseMaster (int channel, float peak) noexcept
 {
-    if (torq::isPositiveAndBelow (channel, 8))
+    if (torq::isPositiveAndBelow (channel, Surround::maxPlayedChannels))
         for (int reader = 0; reader < readers; ++reader)
-            raiseTo (masterPeaks[(size_t) (8 * reader + channel)], peak);
+            raiseTo (masterPeaks[(size_t) (Surround::maxPlayedChannels * reader + channel)], peak);
 }
 
-std::array<float, 8> Levels::takeMaster (int reader) noexcept
+std::array<float, Surround::maxPlayedChannels> Levels::takeMaster (int reader) noexcept
 {
-    std::array<float, 8> out {};
+    std::array<float, Surround::maxPlayedChannels> out {};
 
     if (torq::isPositiveAndBelow (reader, readers))
-        for (int ch = 0; ch < 8; ++ch)
-            out[(size_t) ch] = masterPeaks[(size_t) (8 * reader + ch)].exchange (0.0f);
+        for (int ch = 0; ch < Surround::maxPlayedChannels; ++ch)
+            out[(size_t) ch] = masterPeaks[(size_t) (Surround::maxPlayedChannels * reader + ch)].exchange (0.0f);
 
     return out;
 }
@@ -444,6 +444,66 @@ namespace
         }
 
         buffers.panIn.clear (0, n);
+    }
+
+    /** Routes panIn into the 3D spatial renderer (as a dynamic object or 7.1.2 bed feed), stepping
+        automated pans on a fixed 32-frame session-time grid so rendered audio is bit-identical
+        across arbitrary host callback buffer sizes (REN-010 / BASE-002). */
+    void routeSpatialSource (Buffers& buffers, const SessionState& state, const SessionTrack& t, torq::int64 atFrame, int numFrames)
+    {
+        const bool isObj = (t.spatialRole == SpatialRole::object);
+
+        if (isObj && ! t.spatialObjectStereo)
+        {
+            // Sum L+R cleanly into channel 0 so mono 3D object tracks and buses never drop R
+            auto* dstMono = buffers.panIn.getWritePointer (0);
+            const auto* srcR = buffers.panIn.getReadPointer (1);
+            for (int i = 0; i < numFrames; ++i)
+                dstMono[i] = 0.5f * (dstMono[i] + srcR[i]);
+        }
+
+        const auto* inL = buffers.panIn.getReadPointer (0);
+        const auto* inR = buffers.panIn.getReadPointer (1);
+
+        if (! (t.readsAutomation() && t.hasSurroundAutomation()))
+        {
+            if (isObj)
+                buffers.spatialEngine.addObjectStepped (inL, inR, t.spatialObjectStereo,
+                                                        t.surroundPan, t.surroundPan,
+                                                        state.spatialMonitor, t.binauralMode,
+                                                        0, numFrames, 0, 1, t.id);
+            else
+                buffers.spatialEngine.addTrackToBedStepped (inL, inR, true,
+                                                            t.surroundPan, t.surroundPan,
+                                                            0, numFrames, 0, 1, t.binauralMode);
+
+            buffers.panIn.clear (0, numFrames);
+            return;
+        }
+
+        constexpr torq::int64 spatialStep = 32;
+
+        for (int i = 0; i < numFrames;)
+        {
+            const auto frame = atFrame + i;
+            const auto from = (frame >= 0 ? frame / spatialStep : (frame - spatialStep + 1) / spatialStep) * spatialStep;
+            const auto count = (int) torq::jmin ((torq::int64) (numFrames - i), from + spatialStep - frame);
+            const auto pA = t.surroundPanAt (from);
+            const auto pB = t.surroundPanAt (from + spatialStep);
+            const auto gridOffset = (int) (frame - from);
+
+            if (isObj)
+                buffers.spatialEngine.addObjectStepped (inL + i, inR + i, t.spatialObjectStereo,
+                                                        pA, pB, state.spatialMonitor, t.binauralMode,
+                                                        i, count, gridOffset, (int) spatialStep, t.id);
+            else
+                buffers.spatialEngine.addTrackToBedStepped (inL + i, inR + i, true,
+                                                            pA, pB, i, count, gridOffset, (int) spatialStep, t.binauralMode);
+
+            i += count;
+        }
+
+        buffers.panIn.clear (0, numFrames);
     }
 
     /** The keys of a track's or bus's sidechains, each held back to line up with the audio going
@@ -820,7 +880,7 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
                 buffers.spatialPreparedRate = state.sampleRate;
                 buffers.spatialPreparedBlock = torq::jmax (numFrames, buffers.spatialPreparedBlock);
             }
-            buffers.spatialEngine.beginBlock (numFrames);
+            buffers.spatialEngine.beginBlock (numFrames, buffers.spatialTelemetry != nullptr);
         }
     }
     auto* pans = buffers.automation.getWritePointer (0);
@@ -1053,48 +1113,23 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
 
             if (fiveOne)
             {
-                // Wide 5.1/7.1 tracks map directly into the 7.1.2 spatial bed
-                if (buffers.wideHeld.getNumChannels() < Surround::sevenOneTwoChannels || buffers.wideHeld.getNumSamples() < numFrames)
-                    buffers.wideHeld.setSize (Surround::sevenOneTwoChannels, numFrames, false, false, true);
-                buffers.wideHeld.clear (0, numFrames);
+                // Wide 5.1/7.1 tracks map directly into the 7.1.2 spatial bed using a dedicated
+                // non-aliasing staging buffer (spatialBedIn) so addHeld's internal buffers.wideHeld
+                // scratch never aliases dest under latency compensation (REN-011).
+                if (buffers.spatialBedIn.getNumChannels() < Surround::sevenOneTwoChannels || buffers.spatialBedIn.getNumSamples() < numFrames)
+                    buffers.spatialBedIn.setSize (Surround::sevenOneTwoChannels, numFrames, false, false, true);
+                buffers.spatialBedIn.clear (0, numFrames);
                 static constexpr int fiveInto712[]  { 0, 1, 2, 3, 4, 5 };
                 static constexpr int sevenInto712[] { 0, 1, 2, 3, 6, 7, 4, 5 };   // WAV 7.1 (Lrs,Rrs,Lss,Rss) -> 7.1.2 (Lss,Rss,Lrs,Rrs)
-                addHeld (buffers, { track.id, 0 }, held, wide, numFrames, buffers.wideHeld, 0, volume, 0, width,
+                addHeld (buffers, { track.id, 0 }, held, wide, numFrames, buffers.spatialBedIn, 0, volume, 0, width,
                          width == 8 ? sevenInto712 : fiveInto712);
-                buffers.spatialEngine.addBed712 (buffers.wideHeld.getArrayOfReadPointers(), numFrames, track.binauralMode);
+                buffers.spatialEngine.addBed712 (buffers.spatialBedIn.getArrayOfReadPointers(), numFrames, track.binauralMode);
             }
             else
             {
                 buffers.panIn.clear (0, numFrames);
                 addHeld (buffers, { track.id, 0 }, held, buffers.track, numFrames, buffers.panIn, 0, volume);
-                const auto pStart = track.surroundPanAt (atFrame);
-                const auto pEnd   = track.surroundPanAt (atFrame + numFrames);
-
-                if (track.spatialRole == SpatialRole::object)
-                {
-                    if (! track.spatialObjectStereo)
-                    {
-                        // Sum L+R cleanly into channel 0 so a mono 3D object is never silenced by legacy track.pan
-                        auto* dstMono = buffers.panIn.getWritePointer (0);
-                        const auto* srcR = buffers.panIn.getReadPointer (1);
-                        for (int i = 0; i < numFrames; ++i)
-                            dstMono[i] = 0.5f * (dstMono[i] + srcR[i]);
-                    }
-                    buffers.spatialEngine.addObject (buffers.panIn.getReadPointer (0),
-                                                     buffers.panIn.getReadPointer (1),
-                                                     track.spatialObjectStereo,
-                                                     pStart, pEnd,
-                                                     state.spatialMonitor,
-                                                     track.binauralMode,
-                                                     numFrames, track.id);
-                }
-                else
-                {
-                    buffers.spatialEngine.addTrackToBed (buffers.panIn.getReadPointer (0),
-                                                         buffers.panIn.getReadPointer (1),
-                                                         true, pStart, pEnd, numFrames, track.binauralMode);
-                }
-                buffers.panIn.clear (0, numFrames);
+                routeSpatialSource (buffers, state, track, atFrame, numFrames);
             }
         }
         else if (state.surround && track.deviceOutput < 0)
@@ -1203,22 +1238,7 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
             if (! toSpatial)
                 return;
 
-            const auto pStart = bus.surroundPanAt (outAt);
-            const auto pEnd   = bus.surroundPanAt (outAt + numFrames);
-            if (bus.spatialRole == SpatialRole::object)
-            {
-                buffers.spatialEngine.addObject (buffers.panIn.getReadPointer (0),
-                                                 buffers.panIn.getReadPointer (1),
-                                                 bus.spatialObjectStereo,
-                                                 pStart, pEnd, state.spatialMonitor, bus.binauralMode, numFrames, bus.id);
-            }
-            else
-            {
-                buffers.spatialEngine.addTrackToBed (buffers.panIn.getReadPointer (0),
-                                                     buffers.panIn.getReadPointer (1),
-                                                     true, pStart, pEnd, numFrames, bus.binauralMode);
-            }
-            buffers.panIn.clear (0, numFrames);
+            routeSpatialSource (buffers, state, bus, outAt, numFrames);
         };
 
         const auto* vca = state.vcaOf (bus);
@@ -1288,10 +1308,15 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
     }
 
     if (state.spatial)
-        buffers.spatialEngine.finishBlock (buffers.master, state.spatialMonitor, numFrames, buffers.spatialTelemetry);
+        buffers.spatialEngine.finishBlock (buffers.master, state.spatialMonitor, numFrames, nullptr);
 
     // The master: the mix (or the 5.1, 7.1, or 3D spatial master's channels) through its effects, then its volume.
     const bool usesMasterBuf = state.surround || state.spatial;
+    float masterStaticGain = 1.0f;
+    const float* masterGainCurve = nullptr;
+    bool masterMuted = false;
+    bool masterInvertPolarity = false;
+
     if (const auto* master = state.findMaster())
     {
         const auto latency = mixLatency (state, inserts);
@@ -1302,11 +1327,15 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
             inserts->process (*master, start + latency, mix, numFrames, sidechainKeys (state, *master, latency, numFrames, buffers, inserts));
 
         if (master->invertPolarity)
+        {
+            masterInvertPolarity = true;
             for (int ch = 0; ch < mix.getNumChannels(); ++ch)
                 torq::FloatVectorOperations::negate (mix.getWritePointer (ch), mix.getReadPointer (ch), numFrames);
+        }
 
         if (master->mute)
         {
+            masterMuted = true;
             mix.clear();
         }
         else if (master->follows (AutomationParameter::volume))
@@ -1318,10 +1347,13 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
 
             for (int ch = 0; ch < mix.getNumChannels(); ++ch)
                 torq::FloatVectorOperations::multiply (mix.getWritePointer (ch), volumes, numFrames);
+
+            masterGainCurve = volumes;
         }
         else if (! torq::exactlyEqual (master->gainDb, 0.0f))
         {
-            mix.applyGain (torq::Decibels::decibelsToGain (master->gainDb, -150.0f));
+            masterStaticGain = torq::Decibels::decibelsToGain (master->gainDb, -150.0f);
+            mix.applyGain (masterStaticGain);
         }
 
         if (buffers.levels != nullptr)
@@ -1333,9 +1365,18 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
     {
         const auto first = buffers.surroundChannel;
         const auto channels = state.masterChannels();
+        const int hardwareCh = channels <= 2
+            ? torq::jmin (channels, dest.getNumChannels())
+            : (first >= 0 && first + channels - 2 <= dest.getNumChannels() ? channels : 2);
+
+        if (state.spatial && buffers.spatialTelemetry != nullptr)
+            buffers.spatialEngine.publishTelemetry (buffers.master, state.spatialMonitor, numFrames,
+                                                    buffers.spatialTelemetry, hardwareCh,
+                                                    masterStaticGain, masterGainCurve,
+                                                    masterMuted, masterInvertPolarity);
 
         if (buffers.levels != nullptr)
-            for (int ch = 0; ch < torq::jmin (8, channels); ++ch)
+            for (int ch = 0; ch < torq::jmin (Surround::maxPlayedChannels, channels); ++ch)
                 buffers.levels->raiseMaster (ch, peakOf (buffers.master, ch, numFrames));
 
         if (channels <= 2)
@@ -1350,7 +1391,7 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
         }
         else
         {
-            Surround::foldDown (buffers.master.getArrayOfReadPointers(), channels, dest.getWritePointer (0, destStart),
+            Surround::foldDown (buffers.master.getArrayOfReadPointers(), state.masterLayout(), dest.getWritePointer (0, destStart),
                                 dest.getWritePointer (1, destStart), numFrames);
         }
     }

@@ -86,17 +86,17 @@ torq::Array<int> bitDepthsFor (const torq::File& file, torq::AudioFormatManager&
 
 bool canStoreInfo (const torq::File& file)
 {
-    return file.hasFileExtension ("wav;wave;bwf;aif;aiff;aifc;flac");
+    return file.hasFileExtension ("wav;wave;bwf;bw64;aif;aiff;aifc;flac");
 }
 
 bool canStoreBroadcast (const torq::File& file)
 {
-    return file.hasFileExtension ("wav;wave;bwf");
+    return file.hasFileExtension ("wav;wave;bwf;bw64");
 }
 
 bool canStoreMarkers (const torq::File& file)
 {
-    return file.hasFileExtension ("wav;wave;bwf;aif;aiff;aifc");
+    return file.hasFileExtension ("wav;wave;bwf;bw64;aif;aiff;aifc");
 }
 
 torq::String save (const AudioSnapshot& snapshot, double sampleRate, const torq::File& target, int bitDepth,

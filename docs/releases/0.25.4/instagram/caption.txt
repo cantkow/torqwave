@@ -1,0 +1,12 @@
+Torqwave 0.25.4 is out: a free, open-source audio editor and DAW in one app on our zero-JUCE TorqCore C++20 engine for macOS, Windows, and Linux.
+
+New in 0.25.4:
+• 83-requirement clean-room ADM BWF & 3D spatial standards compliance pass (ITU-R BS.2076/2088/2094/2051/2127/1770, EBU Tech 3285/3306, Dolby Atmos Profile v1.1)
+• Dual ADM export profiles: strict Dolby Atmos Profile v1.1 (RF64 >= 4 GiB) + open ITU-R BS.2076-3 (BW64 >= 4 GiB)
+• ITU-R BS.2127-1 Cartesian/allocentric 3D point-source & extent panner, 5.1.4 layout, +30 deg heights, full Z in [-1, 1], and block-size-invariant spatial automation
+• BS.1770-5 5.1 Atmos QC (-18.0 LKFS / -1.0 dBTP), 9.1.6 Lw/Rw 1.41 weighting, >= 192 kHz true peak, and 16-ch master metering & effects
+• Reverse Left/Right 3D Room Rotation toggle + 11.47B+ ASan+UBSan parser fuzz runs (0 open crashes)
+
+Honest note: independent clean-room writer (not certified by Dolby, no proprietary <dbmd> chunk, not yet hand-tested in Dolby Atmos Renderer). Early 0.25.x TorqCore is still raw. Zero telemetry. Zero tracking. No account. No subscription. AGPL-3.0. Link in bio.
+
+#torqwave #daw #audioeditor #spatialaudio #admbwf #immersiveaudio #musicproduction #sounddesign #opensource #zerotelemetry #privacy #fuzzing #audioengineering

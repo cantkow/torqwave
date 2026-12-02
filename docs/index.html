@@ -12,7 +12,7 @@ wide: true
   <p class="tag">An audio editor and a multitrack DAW in one free, offline native app.</p>
   <p class="sub">Waveform and spectral repair, mastering, multitrack sessions, four built-in instruments, a UCS Sound Library, and video tools for macOS, Windows, and Linux. No account, no subscription, and zero background network calls.</p>
   <div class="raw-notice">
-    <strong>Heads up: 0.25.3 is still early and VERY, VERY RAW.</strong> We removed JUCE completely and moved the entire app onto our new clean-room <strong>TorqCore</strong> C++20 engine. <strong>0.25.3</strong> adds a <strong>rotatable 3D Spatial Room camera</strong>, <strong>track right-click Automation &amp; 3D Spatial menus</strong>, and a <strong>full live menu &amp; settings lookup pass for Ask Torq</strong> on top of clean-room 3D spatial mixing (7.1.2 + 118 objects), pro ADM BWF I/O, and 10.56B+ ASan+UBSan parser fuzz runs. Please <a href="https://github.com/BobClawblaw/torqwave/issues">report bugs on GitHub</a> (<code>v0.24.3</code> remains on <a href="https://github.com/BobClawblaw/torqwave/releases">Releases</a> if you want the last JUCE build).
+    <strong>Heads up: 0.25.4 is still early and VERY, VERY RAW.</strong> We removed JUCE completely and moved the entire app onto our new clean-room <strong>TorqCore</strong> C++20 engine. <strong>0.25.4</strong> ships an <strong>83-requirement clean-room ADM BWF &amp; 3D spatial standards compliance pass</strong> (dual Dolby Atmos Profile v1.1 + ITU-R BS.2076-3/BW64 export, BS.2127-1 Cartesian/allocentric 3D panner, BS.1770-5 loudness &amp; true-peak QC, 16-ch metering/effects, and Reverse 3D Room Rotation toggle) alongside 11.47B+ ASan+UBSan parser fuzz runs and zero telemetry. Please <a href="https://github.com/BobClawblaw/torqwave/issues">report bugs on GitHub</a> (<code>v0.24.3</code> remains on <a href="https://github.com/BobClawblaw/torqwave/releases">Releases</a> if you want the last JUCE build).
   </div>
   <div class="actions">
     <a class="button primary" href="https://github.com/BobClawblaw/torqwave/releases/latest">Download Torqwave {{ site.version }}</a>
@@ -24,7 +24,7 @@ wide: true
 </div>
 
 <figure>
-  <img src="screenshots/editor.png" alt="Torqwave 0.25.3 Editor: stereo waveform over spectrogram, loaded Effects Rack, transport, and stereo level meters" width="1600" height="990">
+  <img src="screenshots/editor.png" alt="Torqwave 0.25.4 Editor: stereo waveform over spectrogram, loaded Effects Rack, transport, and stereo level meters" width="1600" height="990">
   <figcaption>The Editing workspace on TorqCore (zero JUCE): waveform over spectrogram, live Effects Rack, and level meters.</figcaption>
 </figure>
 
@@ -60,23 +60,23 @@ wide: true
 </section>
 
 <section id="new">
-  <h2>What is new in 0.25.3</h2>
-  <p class="lede"><strong>Rotatable 3D Spatial Room</strong> (free 360-degree orbit + Top/Front/Side presets), <strong>track right-click Automation &amp; 3D Spatial menus</strong>, and a <strong>full live menu &amp; settings lookup pass for Ask Torq</strong> on top of clean-room 3D spatial mixing, pro ADM BWF I/O, <strong>10.56B+</strong> fuzz runs, zero JUCE, and zero telemetry.</p>
+  <h2>What is new in 0.25.4</h2>
+  <p class="lede"><strong>Clean-room ADM BWF &amp; 3D spatial standards compliance pass</strong> (83 normative ITU-R / EBU / Dolby Profile v1.1 requirements audited): <strong>dual ADM export profiles</strong>, <strong>BS.2127-1 Cartesian/allocentric 3D panner</strong>, <strong>BS.1770-5 5.1 Atmos QC</strong>, <strong>Reverse 3D Room Rotation toggle</strong>, <strong>11.47B+</strong> fuzz runs, zero JUCE, and zero telemetry.</p>
   <div class="numbers">
-    <div><b>128 ch</b><span>7.1.2 bed + up to 118 dynamic 3D ADM objects</span></div>
-    <div><b>360°</b><span>Orbitable 3D room camera + Top/Front/Side presets</span></div>
-    <div><b>10.56B+</b><span>ASan+UBSan parser fuzz runs (0 open crashes, 7 targets)</span></div>
+    <div><b>83 Reqs</b><span>ITU-R / EBU / Dolby v1.1 clean-room audit</span></div>
+    <div><b>2 Profiles</b><span>Dolby Atmos v1.1 (RF64) + ITU BS.2076-3 (BW64)</span></div>
+    <div><b>11.47B+</b><span>ASan+UBSan parser fuzz runs (0 open crashes)</span></div>
     <div><b>0</b><span>JUCE modules, Dolby SDKs, or telemetry calls</span></div>
   </div>
   <figure>
-    <img loading="lazy" src="compare/graphics/0-release-hero.png" alt="Torqwave 0.25.3 release overview: rotatable 3D Spatial Room camera, track right-click Automation and 3D Spatial menus, full Ask Torq live menu and settings lookup, pro ADM BWF I/O, 10.56B+ ASan+UBSan parser fuzzing, zero JUCE, and zero telemetry" width="1600" height="900">
-    <figcaption>0.25.3 at a glance. Full details live in the <a href="guide/09-video-and-surround.html">3D Spatial &amp; ADM Guide</a>, <a href="AI.html">Ask Torq Guide</a>, and <a href="FUZZING.html">Live Fuzzing Log</a>.</figcaption>
+    <img loading="lazy" src="compare/graphics/0-release-hero.png" alt="Torqwave 0.25.4 release overview: clean-room ADM BWF and 3D spatial standards compliance across 83 ITU-R, EBU, and Dolby Profile v1.1 requirements, dual export profiles, BS.2127-1 Cartesian panner, BS.1770-5 loudness QC, 11.47B+ ASan+UBSan parser fuzzing, zero JUCE, and zero telemetry" width="1600" height="900">
+    <figcaption>0.25.4 at a glance. Full details live in the <a href="verification/ADM-COMPLIANCE.html">ADM Compliance Report</a>, <a href="guide/09-video-and-surround.html">3D Spatial &amp; ADM Guide</a>, and <a href="FUZZING.html">Live Fuzzing Log</a>.</figcaption>
   </figure>
   <div class="grid">
-    <div class="card"><h3>Rotatable 3D Spatial Room</h3><p>Right-drag, Option/Alt-drag, or Middle-drag to orbit the 3D room 360 degrees in yaw &amp; pitch, jump to 3D/Top/Front/Side camera presets, double-click to reset, and drag objects cleanly from any angle.</p><p class="more"><a href="guide/09-video-and-surround.html">3D Spatial guide</a></p></div>
-    <div class="card"><h3>Track Right-Click Context Menus</h3><p>Right-click any track header or lane for instant Automation (Mode, Volume/Pan/3D Surround/FX envelopes, Hide/Clear) and 3D Spatial routing (one-click 3D Object, 7.1.2 Bed, Binaural Room, Spatial Monitor).</p><p class="more"><a href="guide/06-multitrack-sessions.html">Multitrack guide</a></p></div>
-    <div class="card"><h3>Ask Torq Full Menu &amp; Options Pass</h3><p>New <code>search_ui</code> tool walks all 9 live menus, keyboard shortcuts, every <code>File &gt; Settings...</code> option, and context menus, plus expanded <code>open_panel</code> support for Spatial Renderer, Control Surface, and Settings.</p><p class="more"><a href="AI.html">Ask Torq guide</a></p></div>
-    <div class="card"><h3>Pro ADM BWF, 10.56B+ Fuzz &amp; Zero Telemetry</h3><p>Streaming 24-bit RIFF/RF64/BW64 ADM BWF I/O (zero Dolby SDK; third-party DAW import not yet hand-tested), 10.56B+ fuzz runs with 0 open crashes, 100% offline-first AGPL-3.0, zero tracking.</p><p class="more"><a href="FUZZING.html">Live fuzzing report</a></p></div>
+    <div class="card"><h3>Dual ADM BWF Export Profiles</h3><p>Strict Dolby Atmos Master ADM Profile v1.1 (BS.2076-0 whitelist, custom RoomCentric 7.1.2 bed, AO_100b reservation, RF64 &gt;= 4 GiB) plus open ITU-R BS.2076-3 / BS.2094-2 / BW64 mode. Not certified by Dolby; no proprietary &lt;dbmd&gt; chunk.</p><p class="more"><a href="verification/ADM-COMPLIANCE.html">ADM compliance report</a></p></div>
+    <div class="card"><h3>BS.2127-1 Cartesian 3D Panner</h3><p>Separable 3D dual-balance point-source and extent panning with exact speaker isolation, full Z in [-1, 1], BS.2051-3 5.1.4 and +30 deg heights, block-size-invariant spatial automation, and Reverse 3D Room Rotation toggle.</p><p class="more"><a href="guide/09-video-and-surround.html">3D Spatial guide</a></p></div>
+    <div class="card"><h3>BS.1770-5 Loudness &amp; 16-Ch Engine</h3><p>Live and export 5.1 BS.1770-5 Atmos QC (-18.0 LKFS / -1.0 dBTP), 9.1.6 Lw/Rw 1.41 weighting, &gt;= 192 kHz oversampled true peak, 16-ch master metering &amp; effects, and WavCodec BW64 / overflow hardening.</p><p class="more"><a href="TESTING.html">Testing &amp; compliance suites</a></p></div>
+    <div class="card"><h3>11.47B+ Fuzz Runs &amp; Zero Telemetry</h3><p>7 coverage-guided ASan+UBSan fuzzers past 11.47B+ executions with 0 open crashes, 100% WaveSynth bit-identity, 100% offline-first AGPL-3.0, zero tracking, and zero phone-home.</p><p class="more"><a href="FUZZING.html">Live fuzzing report</a></p></div>
   </div>
 </section>
 

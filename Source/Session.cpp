@@ -235,6 +235,7 @@ torq::String spatialMonitorModeName (SpatialMonitorMode m)
         case SpatialMonitorMode::stereo:     return "Stereo";
         case SpatialMonitorMode::binaural:   return "Binaural";
         case SpatialMonitorMode::surround51: return "5.1";
+        case SpatialMonitorMode::spatial514: return "5.1.4";
         case SpatialMonitorMode::surround71: return "7.1";
         case SpatialMonitorMode::spatial712: return "7.1.2";
         case SpatialMonitorMode::spatial714: return "7.1.4";
@@ -246,8 +247,8 @@ torq::String spatialMonitorModeName (SpatialMonitorMode m)
 std::optional<SpatialMonitorMode> spatialMonitorModeNamed (const torq::String& name)
 {
     for (auto m : { SpatialMonitorMode::stereo, SpatialMonitorMode::binaural, SpatialMonitorMode::surround51,
-                    SpatialMonitorMode::surround71, SpatialMonitorMode::spatial712, SpatialMonitorMode::spatial714,
-                    SpatialMonitorMode::spatial916 })
+                    SpatialMonitorMode::spatial514, SpatialMonitorMode::surround71, SpatialMonitorMode::spatial712,
+                    SpatialMonitorMode::spatial714, SpatialMonitorMode::spatial916 })
         if (spatialMonitorModeName (m).equalsIgnoreCase (name.trim()))
             return m;
     return std::nullopt;
@@ -260,12 +261,29 @@ int spatialMonitorChannels (SpatialMonitorMode m) noexcept
         case SpatialMonitorMode::stereo:
         case SpatialMonitorMode::binaural:   return 2;
         case SpatialMonitorMode::surround51: return Surround::fiveOneChannels;
+        case SpatialMonitorMode::spatial514: return Surround::fiveOneFourChannels;
         case SpatialMonitorMode::surround71: return Surround::sevenOneChannels;
         case SpatialMonitorMode::spatial712: return Surround::sevenOneTwoChannels;
         case SpatialMonitorMode::spatial714: return Surround::sevenOneFourChannels;
         case SpatialMonitorMode::spatial916: return Surround::nineOneSixChannels;
     }
     return 2;
+}
+
+Surround::Layout spatialMonitorLayout (SpatialMonitorMode m) noexcept
+{
+    switch (m)
+    {
+        case SpatialMonitorMode::stereo:     return Surround::Layout::stereo;
+        case SpatialMonitorMode::binaural:   return Surround::Layout::headphones;
+        case SpatialMonitorMode::surround51: return Surround::Layout::fiveOne;
+        case SpatialMonitorMode::spatial514: return Surround::Layout::fiveOneFour;
+        case SpatialMonitorMode::surround71: return Surround::Layout::sevenOne;
+        case SpatialMonitorMode::spatial712: return Surround::Layout::sevenOneTwo;
+        case SpatialMonitorMode::spatial714: return Surround::Layout::sevenOneFour;
+        case SpatialMonitorMode::spatial916: return Surround::Layout::nineOneSix;
+    }
+    return Surround::Layout::headphones;
 }
 
 bool SessionState::isSoloSafe (const SessionTrack& t) const
@@ -4186,7 +4204,8 @@ bool setTrackSpatialRole (SessionState& s, torq::uint32 trackId, SpatialRole rol
 {
     auto track = std::find_if (s.tracks.begin(), s.tracks.end(), [trackId] (auto& t) { return t.id == trackId; });
 
-    if (track == s.tracks.end() || track->isMaster || track->isControl() || track->spatialRole == role)
+    if (track == s.tracks.end() || track->isMaster || track->isControl()
+        || (track->isBus && role == SpatialRole::object) || track->spatialRole == role)
         return false;
 
     track->spatialRole = role;
@@ -5978,6 +5997,12 @@ torq::String save (const SessionState& state, const torq::File& target,
                 stripXml->setAttribute ("surroundY", strip.surroundPan.y);
                 stripXml->setAttribute ("surroundWidth", strip.surroundPan.width);
                 stripXml->setAttribute ("lfeDb", strip.surroundPan.lfeDb);
+
+                if (! torq::exactlyEqual (strip.surroundPan.z, 0.0f))
+                    stripXml->setAttribute ("surroundZ", strip.surroundPan.z);
+
+                if (! torq::exactlyEqual (strip.surroundPan.size, 0.0f))
+                    stripXml->setAttribute ("surroundSize", strip.surroundPan.size);
             }
 
             for (auto& send : strip.sends)
@@ -6464,7 +6489,9 @@ Loaded load (const torq::File& file, torq::AudioFormatManager& formats)
             strip.solo = stripXml->getBoolAttribute ("solo");
             strip.invertPolarity = stripXml->getBoolAttribute ("invert");
             strip.surroundPan = { (float) stripXml->getDoubleAttribute ("surroundX", 0.0), (float) stripXml->getDoubleAttribute ("surroundY", 1.0),
-                                  (float) stripXml->getDoubleAttribute ("surroundWidth", 1.0), (float) stripXml->getDoubleAttribute ("lfeDb", SurroundPan::lfeOff) };
+                                  (float) stripXml->getDoubleAttribute ("surroundWidth", 1.0), (float) stripXml->getDoubleAttribute ("lfeDb", SurroundPan::lfeOff),
+                                  torq::jlimit (-1.0f, 1.0f, (float) stripXml->getDoubleAttribute ("surroundZ", 0.0)),
+                                  torq::jlimit (0.0f, 1.0f, (float) stripXml->getDoubleAttribute ("surroundSize", 0.0)) };
 
             for (auto* sendXml : stripXml->getChildWithTagNameIterator ("SEND"))
                 if (const auto* bus = trackAt (sendXml->getIntAttribute ("bus", -1)); bus != nullptr && bus->takesBusInput())

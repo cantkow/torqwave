@@ -1,0 +1,26 @@
+Torqwave 0.25.4 is out.
+
+Torqwave is a free, open-source audio editor and DAW in one app for macOS, Windows, and Linux on our zero-JUCE clean-room TorqCore C++20 engine. Zero telemetry, zero tracking, no account, no subscription, 100% offline-first (AGPL-3.0).
+
+0.25.4 ships a full clean-room ADM BWF and 3D spatial standards compliance pass audited directly against 83 normative requirements across ITU-R BS.2076-0/3, BS.2088-2, BS.2094-2, BS.2051-3, BS.2127-1, BS.1770-5, EBU Tech 3285/3306, and Dolby Atmos Master ADM Profile v1.1 (PR #100):
+
+DUAL ADM BWF EXPORT PROFILES
+• Export ADM BWF (Dolby Atmos Profile v1.1): strict BS.2076-0 XML whitelist with zero forbidden elements, custom RoomCentric 7.1.2 bed (RC_* labels and RoomCentricLeft/RightTopSurround), AO_1001 reserving AO_1002..AO_100a with dynamic objects starting at AO_100b, stereo object pairs split into two single-channel audioObjects, mandatory jumpPosition, EBU Tech 3285 v2 bext, exact 40-byte chna, RIFF below 4 GiB and RF64 at/above 4 GiB, and stateful 44.1-to-48 kHz resampling.
+• Export ADM BWF (ITU-R BS.2076-3 / BW64): open-standard BS.2076-3 XML referencing embedded BS.2094-2 Common Definitions (AP_00010816), PCM track shortcuts (AC_..._00), loudnessMetadata with renderer info, and BW64 promotion at/above 4 GiB.
+
+BS.2127-1 CARTESIAN 3D PANNER & LIVE AUDIO FIXES
+• Implemented ITU-R BS.2127-1 section 7.3.10 Cartesian/allocentric 3D dual-balance point-source panning and section 7.3.11 extent panning (exact speaker isolation, zero ear-level height leakage, full Z in [-1, 1]) alongside Polar VBAP for imported polar ADM objects.
+• Added BS.2051-3 5.1.4 (4+5+0) and +30 deg nominal upper elevations, fixed block-size-dependent spatial automation (now bit-identical across block sizes 97 and 512), fixed BinauralMode::off object overwrite and wide-track delay buffer aliasing bugs, expanded master metering and effects to 16 channels, and hardened WavCodec for BW64 streaming and 16-bit blockAlign overflow protection.
+
+BS.1770-5 LOUDNESS, 3D ROOM ORBIT TOGGLE & 11.47B+ FUZZ RUNS
+• Fixed 9.1.6 Lw/Rw 1.41 weighting, Eq. 7 -70.0 LKFS relative-gate floor, >= 192 kHz oversampled true peak (dBTP), and live + export 5.1 BS.1770-5 Atmos QC (-18.0 LKFS / -1.0 dBTP).
+• Flipped default 3D room horizontal rotation and added Reverse Left/Right 3D Room Rotation under Multitrack > Surround and File > Settings > Multitrack.
+• Added 50 new compliance and baseline regression tests (locking stereo, 5.1, 7.1, and 7.1 WAV outputs bit-identical), pushed 7 ASan+UBSan fuzzers past 11.47B+ executions (0 open crashes), and preserved 100% WaveSynth bit-identity across 3,627 fixture patches.
+
+HONEST CAVEATS
+• Independent clean-room writer and analytical headphone monitor: not certified by or affiliated with Dolby, no proprietary <dbmd> chunk (Binaural Distance is session-local), no AC-4/E-AC-3 JOC encoding, and exported ADM files have not yet been hand-tested in Dolby Atmos Renderer.
+• 0.25.x TorqCore is still early and raw; report any rough edges on GitHub Issues.
+
+GET TORQWAVE 0.25.4 (FREE, AGPL-3.0, ZERO TELEMETRY)
+Compliance Report: https://github.com/BobClawblaw/torqwave/blob/main/docs/verification/ADM-COMPLIANCE.md
+Download: https://github.com/BobClawblaw/torqwave/releases/tag/v0.25.4

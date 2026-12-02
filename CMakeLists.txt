@@ -6,7 +6,7 @@ if(APPLE AND NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "13.0" CACHE STRING "Minimum macOS version")
 endif()
 
-project(Torqwave VERSION 0.25.3 LANGUAGES C CXX)
+project(Torqwave VERSION 0.25.4 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -569,6 +569,9 @@ target_sources(TorqwaveTests PRIVATE
     Tests/SurroundSessionTests.cpp
     Tests/SurroundEffectsTests.cpp
     Tests/SpatialAdmTests.cpp
+    Tests/AdmComplianceTests.cpp
+    Tests/SpatialBaselineTests.cpp
+    Tests/SpatialRenderComplianceTests.cpp
     Tests/SessionScrubTests.cpp
     Tests/VideoTests.cpp
     Tests/ProjectTests.cpp
