@@ -127,4 +127,18 @@ namespace Ai
         tq::HttpStream* current = nullptr;   // guarded by lock
         std::atomic<bool> cancelled { false };
     };
+
+    struct LocalServerCandidate
+    {
+        torq::String name;
+        torq::String url;
+        torq::StringArray models;
+    };
+
+    /** Probes local OpenAI-compatible server endpoints (/v1/models) ONLY when explicitly requested
+        by the user (never called automatically). Returns responding servers in candidate order. */
+    std::vector<LocalServerCandidate> detectLocalServers (
+        const std::function<bool()>& cancelled = {},
+        int connectTimeoutMs = 1500,
+        const std::vector<std::pair<torq::String, torq::String>>& candidates = {});
 }

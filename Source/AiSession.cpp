@@ -1,8 +1,14 @@
 #include "SamplerTrack.h"
 #include "AiSession.h"
+#include "Analysis.h"
+#include "BuiltInEffects.h"
 #include "ClipEffects.h"
+#include "Loudness.h"
 #include "Picture.h"
 #include "Decrypt.h"
+#include "SessionMixer.h"
+#include "TrackEffects.h"
+#include <tq/Fft.h>
 
 namespace
 {
@@ -19,7 +25,71 @@ namespace
     torq::var refused (const torq::String& error)    { return object ({ { "ok", false }, { "error", error } }); }
 
     double round3 (double v)                          { return std::round (v * 1000.0) / 1000.0; }
+    double round2 (double v)                          { return std::round (v * 100.0) / 100.0; }
     double round1 (double v)                          { return std::round (v * 10.0) / 10.0; }
+    torq::var decibelsVar (double v)                  { return std::isfinite (v) ? torq::var (round2 (v)) : torq::var ("-inf"); }
+
+    /** Briefly instantiates a Torqwave built-in effect to read its full parameter metadata for
+        single-turn add + configure + automate planning. Returns nullopt for external plug-ins. */
+    std::optional<Ai::SessionTools::Effect> inspectBuiltInEffect (const torq::PluginDescription& plugin,
+                                                                  torq::uint32 slotId, double sampleRate)
+    {
+        if (plugin.pluginFormatName != BuiltInEffects::formatName)
+            return std::nullopt;
+
+        auto format = BuiltInEffects::createFormat();
+
+        if (format == nullptr)
+            return std::nullopt;
+
+        torq::String createError;
+        auto instance = format->createInstanceFromDescription (plugin, sampleRate > 0.0 ? sampleRate : 48000.0, 512, createError);
+
+        if (instance == nullptr)
+            return std::nullopt;
+
+        Ai::SessionTools::Effect effect;
+        effect.slotId = slotId;
+        effect.plugin = plugin;
+        effect.instrument = plugin.isInstrument;
+        effect.bypassed = false;
+
+        std::map<const torq::AudioProcessorParameter*, torq::String> ids;
+
+        for (auto& [id, parameter] : TrackEffects::parametersById (*instance))
+            ids[parameter] = id;
+
+        for (auto* parameter : instance->getParameters())
+        {
+            const auto id = ids.find (parameter);
+
+            if (id == ids.end())
+                continue;
+
+            Ai::SessionTools::Parameter about;
+            about.id = id->second;
+            about.name = parameter->getName (64);
+            about.value = parameter->getValue();
+            const auto label = parameter->getLabel().trim();
+            const auto reads = [&] (float v)
+            {
+                const auto text = parameter->getText (v, 64).trim();
+                return label.isEmpty() || text.endsWith (label) ? text : text + " " + label;
+            };
+
+            about.text = reads (about.value);
+            about.lowest = reads (0.0f);
+            about.highest = reads (1.0f);
+
+            if (const auto numSteps = parameter->getNumSteps(); parameter->isDiscrete() && numSteps > 1 && numSteps <= 32)
+                for (int step = 0; step < numSteps; ++step)
+                    about.choices.add (reads ((float) step / (float) (numSteps - 1)));
+
+            effect.parameters.push_back (std::move (about));
+        }
+
+        return effect;
+    }
 
     /** A factory sequence's or kit's path as the tools name it: its folders and file from the presets' folder, "Drums/Kick/Thump.tqseq". */
     torq::String pathOf (const SequenceLibrary::Entry& e)
@@ -50,16 +120,17 @@ namespace
     const char* trackParam = R"("track": { "description": "The track, bus or folder: its number from get_session, or its name." })";
     const char* clipParam = R"("clip": { "type": "integer", "description": "The clip's id from list_clips." })";
     const char* sectionParam = R"("section": { "description": "The section's name from get_session." })";
-    const char* effectParam = R"("effect": { "description": "The plug-in in the track's chain: its number among the effects from get_session (from 1), its name, or \"instrument\" for an instrument track's instrument." })";
+    const char* effectParam = R"("effect": { "description": "The plug-in in the track's chain: its number among the effects from get_session (from 1), its slot_id, its name, or \"instrument\" for an instrument track's instrument." })";
+    const char* patternParam = R"("pattern": { "description": "The pattern's id, number (from 1) or name from list_patterns or get_session." })";
 
-    // Split into two literals to stay well below MSVC's 16,380-byte string literal limit (C2026).
+    // Split into three literals to stay well below MSVC's 16,380-byte string literal limit (C2026).
     const char* toolsJsonPart1 = R"JSON([
-  { "name": "get_session", "description": "The session: its length, tempo, markers and regions, and every track, bus and folder in order with its number, kind, folder, volume, pan, mute, solo, output, sends and how many clips it holds and over what time. Call this first.",
+  { "name": "get_session", "description": "The session: its length, tempo, markers and regions, patterns, 3D spatial state (when enabled), and every track, bus, folder and pattern track in order with its number, kind, folder, volume, pan, mute, solo, output, sends, ducking, sidechains, effects and how many clips it holds and over what time. Call this first.",
     "parameters": { "type": "object", "properties": {} } },
   { "name": "list_clips", "description": "A track's clips: each one's id, name, start and end in seconds, gain, fades and whether it is muted.",
     "parameters": { "type": "object", "properties": { TRACK }, "required": ["track"] } },
-  { "name": "add_track", "description": "Add an audio track, an instrument track, a bus or a folder at the end of the list (or after a track). An instrument track starts with no instrument.",
-    "parameters": { "type": "object", "properties": { "kind": { "type": "string", "enum": ["audio", "instrument", "bus", "folder"] }, "name": { "type": "string" },
+  { "name": "add_track", "description": "Add an audio track, an instrument track, a bus, a folder or a pattern track at the end of the list (or after a track). An instrument track starts with no instrument.",
+    "parameters": { "type": "object", "properties": { "kind": { "type": "string", "enum": ["audio", "instrument", "bus", "folder", "pattern"] }, "name": { "type": "string" },
                     "after": { "description": "Put it after this track: its number or name. Leave out for the end." } }, "required": ["kind"] } },
   { "name": "set_track", "description": "Change a track's, bus's or folder's name, volume (dB, -60 to +12), pan (-1 left to +1 right), mute or solo. Give only what changes.",
     "parameters": { "type": "object", "properties": { TRACK, "name": { "type": "string" }, "volume": { "type": "number" }, "pan": { "type": "number" },
@@ -101,7 +172,7 @@ namespace
                                "start": { "type": "number" }, "length": { "type": "number" }, "velocity": { "type": "integer", "description": "1 to 127; 100 when left out" } },
                                "required": ["pitch", "start", "length"] } } },
                     "required": ["track", "start", "length", "notes"] } },
-  { "name": "set_instrument", "description": "Choose an instrument track's instrument: an instrument plug-in by its id or name from list_plugins with instruments: true, and one of its sounds from list_instrument_presets: a preset the user saved (a drum sampler's kit, say), or a factory sound of one of Torqwave's own instruments (a Torqwave Synth patch, a Basic Drums kit, a StringSwarm preset), by its name as listed. It is loaded when the plan is applied. On a track that already plays that instrument, give the preset alone to change to it.",
+  { "name": "set_instrument", "description": "Choose or replace an instrument track's instrument: an instrument plug-in by its id or name from list_plugins with instruments: true, and optionally one of its sounds from list_instrument_presets: a preset the user saved or a factory sound of one of Torqwave's own instruments (Torqwave Synth, Basic Drums, StringSwarm). It is loaded when the plan is applied. On a track that already plays that same instrument, give the preset alone to change to it; give a different plugin to replace the instrument.",
     "parameters": { "type": "object", "properties": { TRACK, "plugin": { "type": "string" }, "preset": { "type": "string", "description": "A saved preset's or a factory sound's name; leave out for the instrument's own start" } }, "required": ["track"] } },
   { "name": "list_instrument_presets", "description": "The sounds an instrument can be given (the plug-in by id or name, or the instrument a track plays): the presets the user has saved for it, and for Torqwave's own instruments their factory sounds (Torqwave Synth's patches, Basic Drums' kits, StringSwarm's presets). Torqwave Synth has over a thousand patches: narrow them with category (the result names the categories) and search (words in the name); at most 60 come back, with how many more there are. Other instruments, drum samplers above all, keep their kits and sounds in their own browsers: those can be chosen here only once the user has saved them with Save Instrument Preset.",
     "parameters": { "type": "object", "properties": { "plugin": { "type": "string" }, TRACK,
@@ -155,19 +226,19 @@ namespace
     "parameters": { "type": "object", "properties": { TRACK, "map": { "type": "string" } }, "required": ["track", "map"] } },
   { "name": "remap_clip_notes", "description": "Move a note clip's notes between General MIDI's keys and the keys of its track's drum map: to \"map\" puts a General MIDI pattern on the kit's keys, to \"general_midi\" brings it back. Each note moves once, from where it was.",
     "parameters": { "type": "object", "properties": { CLIP, "to": { "type": "string", "enum": ["map", "general_midi"] } }, "required": ["clip", "to"] } },
-  { "name": "set_automation", "description": "Draw automation of a track's or bus's volume or pan, or of a parameter of one of its effects or its instrument (give effect, and the parameter's name or id from list_effect_parameters): points joined by straight lines, held before the first and after the last. Volume points are dB (-60 to +12), pan points -1 (left) to +1 (right), an effect's parameter 0 to 1 (its whole range; list_effect_parameters says how the ends read). The points replace the parameter's automation; no points remove it, giving the parameter back to its setting. An effect added in this plan can be automated once the plan is applied.",
-    "parameters": { "type": "object", "properties": { TRACK, "parameter": { "type": "string", "description": "volume, pan, or with effect the effect's parameter" }, FXREF,
+  { "name": "set_automation", "description": "Draw automation of a track's or bus's volume, pan, 3D/surround pan (surround_x, surround_y, surround_z, surround_width, surround_size, lfe), or a parameter of one of its effects or its instrument (give effect, and the parameter's name or id from list_effect_parameters): points joined by straight lines, held before the first and after the last. Volume points are dB (-60 to +12), pan/surround_x/surround_y/surround_z are -1 to +1, surround_width/surround_size are 0 to 1, lfe is -60 to +10 dB, and an effect's parameter is 0 to 1. The points replace the parameter's automation; no points remove it. Works on both existing effects and effects newly added in this plan.",
+    "parameters": { "type": "object", "properties": { TRACK, "parameter": { "type": "string", "description": "volume, pan, surround_x, surround_y, surround_z, surround_width, surround_size, lfe, or with effect the effect's parameter" }, FXREF,
       "points": { "type": "array", "items": { "type": "object", "properties": { "time": { "type": "number", "description": "seconds" }, "value": { "type": "number" } }, "required": ["time", "value"] } } },
       "required": ["track", "parameter", "points"] } },
-  { "name": "add_track_effect", "description": "Add an effect plug-in, by its id or name from list_plugins, to a track's or bus's effects: at the end, or at a place among them (from 1). It is added when the plan is applied, with the plug-in's default settings: its settings and automation can be changed once it is there, in a later request.",
+  { "name": "add_track_effect", "description": "Add an effect plug-in, by its id or name from list_plugins, to a track's or bus's effects: at the end, or at a place among them (from 1). Returns a provisional slot_id so list_effect_parameters (for built-in effects), set_track_effect, set_automation, and set_sidechain can configure it immediately in the same plan.",
     "parameters": { "type": "object", "properties": { "plugin": { "type": "string" }, TRACK, "position": { "type": "integer", "description": "Its place among the effects, from 1; leave out for the end." } }, "required": ["plugin", "track"] } },
-  { "name": "remove_track_effect", "description": "Take an effect off a track's or bus's chain, with any automation of its parameters. An instrument track's instrument stays.",
+  { "name": "remove_track_effect", "description": "Take an effect off a track's or bus's chain, with any automation and sidechain of its parameters. An instrument track's instrument stays.",
     "parameters": { "type": "object", "properties": { TRACK, FXREF }, "required": ["track", "effect"] } },
   { "name": "move_track_effect", "description": "Move an effect to another place in a track's or bus's chain (from 1, among the effects; the instrument stays first). The sound goes through the effects in order.",
     "parameters": { "type": "object", "properties": { TRACK, FXREF, "to": { "type": "integer" } }, "required": ["track", "effect", "to"] } },
-  { "name": "list_effect_parameters", "description": "The parameters of an effect on a track, or of its instrument: each one's id, name, value (0 to 1) and how it reads, how its lowest and highest values read, and for a parameter of a few steps what each reads. find narrows the list to names containing it.",
+  { "name": "list_effect_parameters", "description": "The parameters of an effect on a track (existing or newly added Torqwave built-in effect), or of its instrument: each one's id, name, value (0 to 1) and how it reads, how its lowest and highest values read, and for a parameter of a few steps what each reads. find narrows the list to names containing it.",
     "parameters": { "type": "object", "properties": { TRACK, FXREF, "find": { "type": "string" } }, "required": ["track", "effect"] } },
-  { "name": "set_track_effect", "description": "Change an effect's or an instrument's settings: switch an effect off (bypass true) or on, and set parameters, each by its name or id from list_effect_parameters, to a value from 0 to 1 or to text as the plug-in reads it (\"-6 dB\", \"Hall\", one of a stepped parameter's choices). Made when the plan is applied, not part of its undo step. A parameter with automation follows its automation instead.",
+  { "name": "set_track_effect", "description": "Change an effect's or an instrument's settings (works on both existing effects and effects newly added in this plan): switch an effect off (bypass true) or on, and set parameters, each by its name or id from list_effect_parameters, to a value from 0 to 1 or to text as the plug-in reads it (\"-6 dB\", \"Hall\", one of a stepped parameter's choices). Made when the plan is applied, not part of its undo step. A parameter with automation follows its automation instead.",
     "parameters": { "type": "object", "properties": { TRACK, FXREF, "bypass": { "type": "boolean" },
       "parameters": { "type": "array", "items": { "type": "object", "properties": { "parameter": { "type": "string" }, "value": { "type": "number" }, "text": { "type": "string" } }, "required": ["parameter"] } } },
       "required": ["track", "effect"] } },
@@ -195,7 +266,76 @@ namespace
   { "name": "store_scene", "description": "Keep the mix as it is now (every track's and bus's volume, pan, mute, solo, polarity and sends) as a mixer scene, by a name. A scene of that name is replaced by the mix now. get_session lists the scenes.",
     "parameters": { "type": "object", "properties": { "name": { "type": "string" } }, "required": ["name"] } },
   { "name": "recall_scene", "description": "Set the mix back to a mixer scene's (by its name from get_session): the volume, pan, mute, solo, polarity and sends of every track it holds. Tracks added since keep theirs.",
-    "parameters": { "type": "object", "properties": { "name": { "type": "string" } }, "required": ["name"] } }
+    "parameters": { "type": "object", "properties": { "name": { "type": "string" } }, "required": ["name"] } },
+)JSON";
+    const char* toolsJsonPart3 = R"JSON(
+  { "name": "list_patterns", "description": "List all multi-channel SessionPatterns: each pattern's id, number, name, bars, steps_per_bar, swing, active channels, and placed clip count.",
+    "parameters": { "type": "object", "properties": {} } },
+  { "name": "create_pattern", "description": "Create a new multi-channel SessionPattern (1 to 256 bars, 8/12/16/24/32 steps per bar, swing 0.5 to 0.75).",
+    "parameters": { "type": "object", "properties": { "name": { "type": "string" }, "bars": { "type": "integer", "description": "1 to 256; default 1." },
+                    "steps_per_bar": { "type": "integer", "enum": [8, 12, 16, 24, 32], "description": "Default 16." },
+                    "swing": { "type": "number", "description": "0.5 (straight) to 0.75; default 0.5." } } } },
+  { "name": "set_pattern_grid", "description": "Update bars (1 to 256), steps_per_bar (8/12/16/24/32), and/or swing (0.5 to 0.75) on an existing pattern.",
+    "parameters": { "type": "object", "properties": { PATTERN, "bars": { "type": "integer" }, "steps_per_bar": { "type": "integer", "enum": [8, 12, 16, 24, 32] },
+                    "swing": { "type": "number" } }, "required": ["pattern"] } },
+  { "name": "set_pattern_steps", "description": "Program Channel Rack steps for an instrument track inside a pattern using either a 0-based steps list (e.g. [0, 4, 8, 12]) or a grid string (e.g. \"x...x...x...x...\" where X is accented 0.95, x is 0.80, and . / - / _ / space is off).",
+    "parameters": { "type": "object", "properties": { PATTERN, TRACK,
+                    "steps": { "type": "array", "items": { "type": "integer" }, "description": "0-based step indices to activate." },
+                    "grid": { "type": "string", "description": "Step pattern string: X accented, x normal, ./-/_/space off (| ignored as bar divider)." },
+                    "pitch": { "description": "MIDI pitch 0-127 or note name (C4, C2); defaults to 36 for drum tracks, 60 otherwise." },
+                    "velocity": { "type": "number", "description": "Velocity (0.05 to 1.0 or 1 to 127); default 0.80." },
+                    "clear": { "type": "boolean", "description": "Clear unlisted steps in the channel (default true for steps array)." } },
+                    "required": ["pattern", "track"] } },
+  { "name": "set_pattern_notes", "description": "Write Piano Roll notes into an instrument track's channel inside a pattern. Note times are seconds from the pattern's start.",
+    "parameters": { "type": "object", "properties": { PATTERN, TRACK,
+                    "notes": { "type": "array", "items": { "type": "object", "properties": {
+                      "pitch": { "description": "MIDI note 0 to 127 or note name (C4)." },
+                      "start": { "type": "number", "description": "Seconds from pattern start." },
+                      "length": { "type": "number", "description": "Seconds." },
+                      "velocity": { "type": "number", "description": "1 to 127 (or 0.05 to 1.0); default 100." } },
+                      "required": ["pitch", "start", "length"] } },
+                    "clear": { "type": "boolean", "description": "true (default) replaces channel notes; false merges with existing notes." } },
+                    "required": ["pattern", "track", "notes"] } },
+  { "name": "place_pattern", "description": "Place a linked multi-channel pattern clip onto a Pattern Track (auto-selecting or creating one when track is omitted) at a bar (from 1) or position (seconds), with optional repeats.",
+    "parameters": { "type": "object", "properties": { PATTERN, TRACK,
+                    "bar": { "type": "integer", "description": "Bar to place at, from 1 (default 1)." },
+                    "position": { "type": "number", "description": "Position in seconds (overrides bar if given)." },
+                    "repeats": { "type": "integer", "description": "How many pattern lengths to span, 1 to 256 (default 1)." } },
+                    "required": ["pattern"] } },
+  { "name": "clone_pattern", "description": "Clone an existing multi-channel pattern into a new independent pattern.",
+    "parameters": { "type": "object", "properties": { PATTERN, "name": { "type": "string" } }, "required": ["pattern"] } },
+  { "name": "split_pattern_by_channel", "description": "Split a multi-channel pattern into one single-channel pattern per active instrument channel. With replace_placed: true, replaces placed instances on the timeline with stacked single-channel clips.",
+    "parameters": { "type": "object", "properties": { PATTERN, "replace_placed": { "type": "boolean" } }, "required": ["pattern"] } },
+  { "name": "set_spatial_mode", "description": "Enable or disable 3D Spatial / ADM BWF mixing mode (7.1.2 bed + objects) and optionally choose the real-time monitoring format.",
+    "parameters": { "type": "object", "properties": { "enabled": { "type": "boolean" },
+                    "monitor": { "type": "string", "enum": ["stereo", "binaural", "5.1", "5.1.4", "7.1", "7.1.2", "7.1.4", "9.1.6"] } },
+                    "required": ["enabled"] } },
+  { "name": "set_track_spatial", "description": "Configure a track's or bus's 3D Spatial / surround properties: role (bed or object; buses stay bed), coordinates x/y/z (-1 to +1), width and size (0 to 1), lfe_db (-60 to +10, or \"off\"), binaural distance (off, near, mid, far), stereo_object, and cartesian mode. Give only what changes.",
+    "parameters": { "type": "object", "properties": { TRACK,
+                    "role": { "type": "string", "enum": ["bed", "object"] },
+                    "x": { "type": "number" }, "y": { "type": "number" }, "z": { "type": "number" },
+                    "width": { "type": "number" }, "size": { "type": "number" },
+                    "lfe_db": { "description": "LFE send in dB (-60 to +10), or \"off\"." },
+                    "binaural": { "type": "string", "enum": ["off", "near", "mid", "far"] },
+                    "stereo_object": { "type": "boolean" }, "cartesian": { "type": "boolean" } },
+                    "required": ["track"] } },
+  { "name": "set_ducking", "description": "Configure or disable automatic track ducking under a key track (e.g. duck Bass under Kick or Music under Voice). Pass off: true to disable ducking.",
+    "parameters": { "type": "object", "properties": { TRACK, "off": { "type": "boolean" },
+                    "key_track": { "description": "Key track number or name that triggers ducking." },
+                    "amount_db": { "type": "number", "description": "Ducking depth in dB (-60 to -1, default -12)." },
+                    "threshold_db": { "type": "number", "description": "Key threshold in dBFS (-80 to 0, default -40)." },
+                    "attack_ms": { "type": "number", "description": "Attack time in ms (1 to 500, default 10)." },
+                    "release_ms": { "type": "number", "description": "Release time in ms (10 to 5000, default 300)." } },
+                    "required": ["track"] } },
+  { "name": "set_sidechain", "description": "Connect or disconnect a key track into the sidechain input of an effect on a track or bus (works on both existing effects and newly added effects in this plan). Pass off: true to disconnect.",
+    "parameters": { "type": "object", "properties": { TRACK, FXREF, "off": { "type": "boolean" },
+                    "key_track": { "description": "Key track number or name feeding the effect's sidechain input." } },
+                    "required": ["track", "effect"] } },
+  { "name": "measure_session_range", "description": "Render a bounded range of the working-copy session offline (up to 30 seconds) and measure master integrated LUFS, true peak (dBTP), sample peak (dBFS), RMS (dBFS), crest factor (dB), stereo correlation, per-track peak/RMS levels, and optional 5-band spectral masking overlap between two tracks (compare_tracks).",
+    "parameters": { "type": "object", "properties": {
+                    "start": { "type": "number", "description": "Start time in seconds (default 0)." },
+                    "end": { "type": "number", "description": "End time in seconds (default min(session length, start + 15), capped at 30 s span)." },
+                    "compare_tracks": { "type": "array", "items": {}, "description": "Optional pair of 2 track numbers or names [trackA, trackB] for 5-band spectral masking comparison." } } } }
 ])JSON";
 }
 
@@ -343,10 +483,15 @@ namespace Ai
 
         if (which.isInt() || which.isInt64() || which.isDouble() || text.containsOnly ("0123456789"))
         {
-            const auto n = text.getIntValue();
+            const auto raw = text.getLargeIntValue();
 
-            if (text.isNotEmpty() && torq::isPositiveAndNotGreaterThan (n, (int) effects.size()))
-                return effects[(size_t) n - 1];
+            if (text.isNotEmpty() && raw >= 1 && raw <= (torq::int64) effects.size())
+                return effects[(size_t) raw - 1];
+
+            if (raw > 0)
+                for (size_t i = 0; i < chain.size(); ++i)
+                    if ((torq::int64) chain[i].slotId == raw)
+                        return i;
 
             error = t.name.quoted() + " has " + (effects.empty() ? torq::String ("no effects") : torq::String ((int) effects.size()) + " effect" + (effects.size() == 1 ? "" : "s"))
                     + ": there is no effect " + text;
@@ -395,6 +540,9 @@ namespace Ai
         if (t.isControl())
             return torq::String (t.isFolder ? "a folder" : "a VCA fader") + " has no effects: they go on its tracks or a bus";
 
+        if (t.isPattern)
+            return t.name.quoted() + " is a pattern track and has no effects: effects go on the instrument tracks its patterns play";
+
         if (t.isFrozen())
             return t.name.quoted() + " is frozen: its effects can't change until it is unfrozen (freeze_track with freeze false)";
 
@@ -406,7 +554,12 @@ namespace Ai
 
     torq::Array<torq::var> SessionTools::toolDefinitions()
     {
-        const auto text = (torq::String (toolsJsonPart1) + toolsJsonPart2).replace ("TRACK", trackParam).replace ("CLIP", clipParam).replace ("SECTION", sectionParam).replace ("FXREF", effectParam);
+        const auto text = (torq::String (toolsJsonPart1) + toolsJsonPart2 + toolsJsonPart3)
+                              .replace ("TRACK", trackParam)
+                              .replace ("CLIP", clipParam)
+                              .replace ("SECTION", sectionParam)
+                              .replace ("FXREF", effectParam)
+                              .replace ("PATTERN", patternParam);
         torq::Array<torq::var> tools;
 
         const auto parsed = torq::JSON::parse (text);
@@ -415,43 +568,51 @@ namespace Ai
             for (auto& t : *list)
                 tools.add (object ({ { "type", "function" }, { "function", t } }));
 
-        jassert (tools.size() == 43);
+        jassert (tools.size() == 60);
         return tools;
     }
 
     torq::String SessionTools::instructions()
     {
         return "You are working on a multitrack session: tracks of audio clips, instrument tracks of note clips, buses that tracks send to "
-               "or play into, and folders that gather tracks. Times are seconds from the session's start. Tracks are named by their "
-               "number in get_session's list or by their name; numbers change when tracks are added, moved or removed, so call "
-               "get_session again after that. Clips are named by their id from list_clips. Each change adds a step to the plan; "
-               "nothing reaches the session until the user applies it. Notes go in note clips on instrument tracks; a beat lasts "
-               "60 / tempo seconds. Drum instruments mostly follow General MIDI: kick 36, snare 38, clap 39, closed hi-hat 42, "
-               "open hi-hat 46, crash 49, ride 51. An instrument's sounds are the presets the user saved for it and, for "
-               "Torqwave's own instruments (Torqwave Synth, Basic Drums, StringSwarm), their factory sounds: look them up with "
-               "list_instrument_presets (with category and search for Torqwave Synth's many patches) and give set_instrument a "
-               "name from the list. When a request names a sound that isn't there, choose among the nearest names or say which "
-               "there are rather than guessing. Factory sequences and kits: find_sequence_presets finds them by role, style, "
-               "energy and character; add_sequence_preset and add_kit put one at a bar, on the session's beats at its tempo "
-               "(set_tempo first when the request names a tempo). The instruments they bring are loaded once the plan is "
-               "applied, aren't undone with it, and can be changed only in a later request. Drum maps (a kit whose drums are "
-               "not on General MIDI's keys): list_drum_maps, set_drum_map, and remap_clip_notes to move a clip's notes to the "
-               "map's keys or back. A track's effects: get_session lists them in order; add_track_effect, remove_track_effect and "
-               "move_track_effect change the chain; list_effect_parameters reads an effect's or instrument's parameters and "
-               "set_track_effect sets them or switches an effect off. Chain changes and settings are made once the plan is "
-               "applied and aren't undone with it, and an effect added in the plan can be set only in a later request. Automation "
-               "(set_automation) of volume, pan or an effect's parameter takes over from the setting while it has points. "
-               "freeze_track and bounce_track render once the plan is applied, after everything else in it. What these tools "
-               "Torqwave Synth can also be made to sound like a recording: decrypt_clip finds a patch for one note in an audio "
-               "clip and says how close it came as a lock figure; it matches one dry note or one held chord (effects off, no riffs), and a lock on "
-               "a recording of something that is not a synth is loose, so say so rather than promising a copy. table_from_clip "
-               "makes an oscillator's wavetable from a clip. Both change the synth once the plan is applied, outside its undo "
-               "step, and need the track to play Torqwave Synth already. Torqwave Sampler plays recordings: sampler_from_clip "
-               "makes a clip a sampler on a new track, across the keys or cut into slices with the notes that play them; "
-               "set_sampler changes a zone or how a sampler is sliced; get_session says what each sampler holds. What these tools "
-               "can't do: recording, replacing an instrument, and changing the audio inside a clip (set_clip_effects puts a pitch "
-               "shift and effects on a clip without changing its audio). Say so when a request needs them, rather than doing "
-               "something else.";
+               "or play into (including acyclic bus-to-bus sends), folders that gather tracks, and pattern tracks that hold linked multi-channel patterns. "
+               "Times are seconds from the session's start. Tracks are named by their number in get_session's list or by their name; numbers change when "
+               "tracks are added, moved or removed, so call get_session again after that. Clips are named by their id from list_clips. Each change adds a "
+               "step to the plan; nothing reaches the session until the user applies it. "
+               "Notes go in note clips on instrument tracks (add_note_clip) or in multi-channel SessionPatterns (create_pattern, set_pattern_grid, "
+               "set_pattern_steps, set_pattern_notes, place_pattern, clone_pattern, split_pattern_by_channel, list_patterns); a beat lasts 60 / tempo seconds. "
+               "Drum instruments mostly follow General MIDI: kick 36, snare 38, clap 39, closed hi-hat 42, open hi-hat 46, crash 49, ride 51. "
+               "An instrument's sounds are the presets the user saved for it and, for Torqwave's own instruments (Torqwave Synth, Basic Drums, StringSwarm), "
+               "their factory sounds: look them up with list_instrument_presets (with category and search for Torqwave Synth's many patches) and give "
+               "set_instrument a name from the list. set_instrument can load an instrument onto an empty track, switch presets on the current instrument, "
+               "or replace an existing instrument with a different plug-in. When a request names a sound that isn't there, choose among the nearest names "
+               "or say which there are rather than guessing. "
+               "Factory sequences and kits: find_sequence_presets finds them by role, style, energy and character; add_sequence_preset and add_kit put one "
+               "at a bar, on the session's beats at its tempo (set_tempo first when the request names a tempo). The instruments they bring are loaded once "
+               "the plan is applied, aren't undone with it, and can be changed only in a later request. Drum maps (a kit whose drums are not on General "
+               "MIDI's keys): list_drum_maps, set_drum_map, and remap_clip_notes to move a clip's notes to the map's keys or back. "
+               "A track's effects: get_session lists them in order; add_track_effect, remove_track_effect and move_track_effect change the chain; "
+               "list_effect_parameters reads an effect's or instrument's parameters and set_track_effect sets them or switches an effect off. "
+               "add_track_effect assigns a provisional slot_id so you can add, inspect (for Torqwave built-in effects), configure, automate (set_automation), "
+               "and sidechain (set_sidechain) a new effect in the same turn. Chain changes and settings are made once the plan is applied and aren't undone "
+               "with it. Automation (set_automation) of volume, pan, 3D/surround pan (surround_x, surround_y, surround_z, surround_width, surround_size, lfe), "
+               "or an effect's parameter takes over from the setting while it has points. "
+               "Routing & dynamics: set_output routes into a bus, set_send creates track-to-bus or acyclic bus-to-bus sends, set_ducking ducks a track under "
+               "a key track, and set_sidechain feeds a key track into an effect's sidechain input. "
+               "3D Spatial / ADM BWF mixing: set_spatial_mode toggles 3D Spatial mode and sets the monitoring format (stereo, binaural, 5.1, 5.1.4, 7.1, "
+               "7.1.2, 7.1.4, 9.1.6); set_track_spatial sets a track's role (bed/object), coordinates (x, y, z), width, size, lfe_db, binaural distance "
+               "(off/near/mid/far), stereo_object, and cartesian mode. "
+               "Mix inspection: measure_session_range renders up to 30 s offline to report master integrated LUFS, true peak (dBTP), sample peak, RMS, "
+               "crest factor, stereo correlation, per-track peak/RMS levels, and optional 5-band spectral masking overlap between two tracks (compare_tracks). "
+               "freeze_track and bounce_track render once the plan is applied, after everything else in it. "
+               "Torqwave Synth can also be made to sound like a recording: decrypt_clip finds a patch for one note in an audio clip and says how close it "
+               "came as a lock figure; it matches one dry note or one held chord (effects off, no riffs), and a lock on a recording of something that is "
+               "not a synth is loose, so say so rather than promising a copy. table_from_clip makes an oscillator's wavetable from a clip. Both change the "
+               "synth once the plan is applied, outside its undo step, and need the track to play Torqwave Synth already. Torqwave Sampler plays recordings: "
+               "sampler_from_clip makes a clip a sampler on a new track, across the keys or cut into slices with the notes that play them; set_sampler "
+               "changes a zone or how a sampler is sliced; get_session says what each sampler holds. What these tools can't do: recording, and changing the "
+               "audio inside a clip directly (set_clip_effects puts a pitch shift and effects on a clip without changing its audio). Say so when a request "
+               "needs them, rather than doing something else.";
     }
 
     std::optional<torq::var> SessionTools::run (const torq::String& tool, const torq::var& args)
@@ -505,6 +666,19 @@ namespace Ai
         else if (tool == "remap_clip_notes") result = remapClipNotes (args);
         else if (tool == "store_scene")    result = storeScene (args);
         else if (tool == "recall_scene")   result = recallScene (args);
+        else if (tool == "list_patterns")  result = listPatterns (args);
+        else if (tool == "create_pattern") result = createPattern (args);
+        else if (tool == "set_pattern_grid") result = setPatternGrid (args);
+        else if (tool == "set_pattern_steps") result = setPatternSteps (args);
+        else if (tool == "set_pattern_notes") result = setPatternNotes (args);
+        else if (tool == "place_pattern")  result = placePattern (args);
+        else if (tool == "clone_pattern")  result = clonePattern (args);
+        else if (tool == "split_pattern_by_channel") result = splitPatternByChannel (args);
+        else if (tool == "set_spatial_mode") result = setSpatialMode (args);
+        else if (tool == "set_track_spatial") result = setTrackSpatial (args);
+        else if (tool == "set_ducking")    result = setDucking (args);
+        else if (tool == "set_sidechain")  result = setSidechain (args);
+        else if (tool == "measure_session_range") result = measureSessionRange (args);
         else return std::nullopt;
 
         return result;
@@ -531,7 +705,7 @@ namespace Ai
 
     torq::String SessionTools::kindOf (const SessionTrack& t) const
     {
-        return t.isFolder ? "folder" : t.isVca ? "vca" : t.isMaster ? "master" : t.isBus ? "bus" : t.isInstrument ? "instrument" : "audio";
+        return t.isFolder ? "folder" : t.isVca ? "vca" : t.isMaster ? "master" : t.isBus ? "bus" : t.isPattern ? "pattern" : t.isInstrument ? "instrument" : "audio";
     }
 
     torq::String SessionTools::nameOf (torq::uint32 trackId) const
@@ -594,13 +768,13 @@ namespace Ai
 
             o->setProperty ("volume", round1 (t.gainDb));
 
-            if (! t.isControl())
+            if (! t.isControl() && ! t.isPattern)
                 o->setProperty ("pan", round3 (t.pan));
 
             o->setProperty ("mute", t.mute);
             o->setProperty ("solo", t.solo);
 
-            if (! t.isControl())
+            if (! t.isControl() && ! t.isPattern)
                 o->setProperty ("output", t.outputBusId != 0 ? nameOf (t.outputBusId) : torq::String ("mix"));
 
             if (t.automationMode != AutomationMode::read)
@@ -655,14 +829,84 @@ namespace Ai
             if (t.isFrozen())
                 o->setProperty ("frozen", true);
 
+            if (t.ducking.isOn())
+                o->setProperty ("ducking", object ({ { "key", nameOf (t.ducking.keyTrackId) },
+                                                     { "amount_db", round1 (t.ducking.amountDb) },
+                                                     { "threshold_db", round1 (t.ducking.thresholdDb) },
+                                                     { "attack_ms", round1 (t.ducking.attackMs) },
+                                                     { "release_ms", round1 (t.ducking.releaseMs) } }));
+
+            const auto slotView = viewOf (t.id);
+
+            if (! t.sidechains.empty())
+            {
+                torq::Array<torq::var> sidechains;
+
+                for (auto& sc : t.sidechains)
+                {
+                    torq::String fxName = "slot " + torq::String (sc.slotId);
+
+                    for (auto& slot : slotView)
+                        if (slot.slotId == sc.slotId)
+                            fxName = slot.plugin.name;
+
+                    sidechains.add (object ({ { "effect", fxName }, { "slot_id", (torq::int64) sc.slotId }, { "key", nameOf (sc.keyTrackId) } }));
+                }
+
+                o->setProperty ("sidechains", sidechains);
+            }
+
+            if (state.spatial && ! t.isControl() && ! t.isMaster && ! t.isPattern)
+            {
+                const auto& sp = t.surroundPan;
+                o->setProperty ("spatial", object ({ { "role", spatialRoleName (t.spatialRole).toLowerCase() },
+                                                     { "x", round3 (sp.x) }, { "y", round3 (sp.y) }, { "z", round3 (sp.z) },
+                                                     { "width", round3 (sp.width) }, { "size", round3 (sp.size) },
+                                                     { "lfe_db", sp.lfeDb <= -60.0f ? torq::var ("off") : torq::var (round1 (sp.lfeDb)) },
+                                                     { "binaural", binauralModeName (t.binauralMode).toLowerCase() },
+                                                     { "stereo_object", t.spatialObjectStereo },
+                                                     { "cartesian", sp.cartesian } }));
+            }
+
             {
                 // As the plan leaves it: numbered from 1, as the effect tools name them.
                 torq::StringArray chain;
 
-                for (auto& slot : viewOf (t.id))
+                for (auto& slot : slotView)
                     if (! slot.instrument)
-                        chain.add (torq::String (chain.size() + 1) + ". " + slot.plugin.name + (slot.bypassed ? " (off)" : "")
-                                   + (slot.slotId == 0 ? " (when the plan is applied)" : ""));
+                    {
+                        const auto isPlannedNew = slot.slotId == 0 || isProvisionalSlot (slot.slotId);
+                        torq::String desc = torq::String (chain.size() + 1) + ". " + slot.plugin.name + (slot.bypassed ? " (off)" : "");
+
+                        if (isPlannedNew)
+                        {
+                            torq::StringArray plannedBits;
+
+                            if (! slot.settings.empty())
+                            {
+                                const auto* info = slot.effectInfo();
+
+                                for (auto& setting : slot.settings)
+                                {
+                                    torq::String pName = setting.parameterId;
+
+                                    if (info != nullptr)
+                                        for (auto& p : info->parameters)
+                                            if (p.id == setting.parameterId)
+                                                pName = p.name;
+
+                                    plannedBits.add (pName + "=" + (setting.value ? torq::String (round3 (*setting.value)) : setting.text.quoted()));
+                                }
+                            }
+
+                            if (! plannedBits.isEmpty())
+                                desc << " [" << plannedBits.joinIntoString (", ") << "]";
+
+                            desc << " (when the plan is applied)";
+                        }
+
+                        chain.add (desc);
+                    }
 
                 if (! chain.isEmpty())
                     o->setProperty ("effects", chain.joinIntoString (", "));
@@ -679,22 +923,28 @@ namespace Ai
             {
                 torq::String what = "a parameter of a plug-in no longer on the track";
 
-                if (const auto c = chains.find (t.id); c != chains.end())
-                    for (auto& slot : c->second)
-                        if (slot.slotId == e.slotId)
-                        {
-                            what = slot.plugin.name + "'s " + e.parameterId.quoted();
+                for (auto& slot : slotView)
+                    if (slot.slotId == e.slotId)
+                    {
+                        what = slot.plugin.name + "'s " + e.parameterId.quoted();
 
-                            for (auto& p : slot.parameters)
+                        if (const auto* info = slot.effectInfo())
+                            for (auto& p : info->parameters)
                                 if (p.id == e.parameterId)
                                     what = slot.plugin.name + "'s " + p.name.quoted();
-                        }
+                    }
 
                 automated.add (what + " (" + torq::String ((int) e.envelope.points.size()) + " points)");
             }
 
             if (t.hasSurroundAutomation())
-                automated.add ("surround pan");
+            {
+                static constexpr std::array<const char*, 6> surroundNames { "surround_x", "surround_y", "surround_width", "lfe", "surround_z", "surround_size" };
+
+                for (size_t si = 0; si < surroundNames.size(); ++si)
+                    if (! t.surroundEnvelopes[si].isEmpty())
+                        automated.add (torq::String (surroundNames[si]) + " (" + torq::String ((int) t.surroundEnvelopes[si].points.size()) + " points)");
+            }
 
             if (! automated.isEmpty())
                 o->setProperty ("automation", automated.joinIntoString ("; "));
@@ -755,6 +1005,34 @@ namespace Ai
         if (! scenes.isEmpty())
             result.getDynamicObject()->setProperty ("mixer_scenes", scenes.joinIntoString (", "));
 
+        if (state.spatial)
+        {
+            result.getDynamicObject()->setProperty ("spatial", true);
+            result.getDynamicObject()->setProperty ("spatial_monitor", spatialMonitorModeName (state.spatialMonitor));
+        }
+
+        if (! state.patterns.empty())
+        {
+            torq::Array<torq::var> patterns;
+
+            for (size_t pi = 0; pi < state.patterns.size(); ++pi)
+            {
+                const auto& p = state.patterns[pi];
+                int placedClips = 0;
+
+                for (auto& track : state.tracks)
+                    for (auto& c : track.noteClips)
+                        if (c.patternId == p.id)
+                            ++placedClips;
+
+                patterns.add (object ({ { "id", (int) p.id }, { "number", (int) pi + 1 }, { "name", p.name },
+                                        { "bars", p.bars }, { "steps_per_bar", p.stepsPerBar }, { "swing", round3 (p.swing) },
+                                        { "active_channels", p.activeChannelCount() }, { "placed_clips", placedClips } }));
+            }
+
+            result.getDynamicObject()->setProperty ("patterns", patterns);
+        }
+
         return result;
     }
 
@@ -809,7 +1087,8 @@ namespace Ai
         else if (kind == "instrument")  added = &state.addInstrumentTrack();
         else if (kind == "bus")         added = &state.addBus();
         else if (kind == "folder")      added = &state.addFolder();
-        else return refused ("kind must be audio, instrument, bus or folder");
+        else if (kind == "pattern")     added = &state.addPatternTrack();
+        else return refused ("kind must be audio, instrument, bus, folder or pattern");
 
         if (const auto name = a["name"].toString().trim(); name.isNotEmpty())
             added->name = name;
@@ -820,7 +1099,8 @@ namespace Ai
         if (at < (int) state.tracks.size() - 1)
             SessionEdits::moveTrack (state, (int) state.tracks.size() - 1, at);
 
-        auto result = done ("Add " + (kind == "audio" ? torq::String ("track") : kind == "instrument" ? torq::String ("instrument track") : kind) + " " + name.quoted()
+        auto result = done ("Add " + (kind == "audio" ? torq::String ("track") : kind == "instrument" ? torq::String ("instrument track")
+                                      : kind == "pattern" ? torq::String ("pattern track") : kind) + " " + name.quoted()
                             + (at < (int) state.tracks.size() - 1 ? " after " + state.tracks[(size_t) after].name.quoted() : torq::String()));
         result.getDynamicObject()->setProperty ("number", at + 1);
         return result;
@@ -859,8 +1139,8 @@ namespace Ai
         {
             const auto p = (double) a["pan"];
 
-            if (t.isControl())
-                return refused (t.isFolder ? "a folder has no pan" : "a VCA fader has no pan");
+            if (t.isControl() || t.isPattern)
+                return refused (t.isFolder ? "a folder has no pan" : t.isPattern ? "a pattern track has no pan" : "a VCA fader has no pan");
 
             if (! std::isfinite (p) || p < -1.0 || p > 1.0)
                 return refused ("pan must be -1 (left) to +1 (right)");
@@ -1656,27 +1936,64 @@ namespace Ai
 
             const auto s = viewOf (t.id)[*slot];
 
-            if (s.was == nullptr)
-                return refused (s.plugin.name + " is added in this plan, so its parameters can be automated only once it is there, in a later request");
+            if (const auto* info = s.effectInfo())
+            {
+                const auto* parameter = parameterOf (*info, which, error);
 
-            const auto* parameter = parameterOf (*s.was, which, error);
+                if (parameter == nullptr)
+                    return refused (error);
 
-            if (parameter == nullptr)
-                return refused (error);
+                target = AutomationTarget::effect (s.slotId, parameter->id);
+                what = s.plugin.name + "'s " + parameter->name.quoted();
+            }
+            else
+            {
+                if (which.isEmpty())
+                    return refused ("give the effect parameter's name or id");
 
-            target = AutomationTarget::effect (s.slotId, parameter->id);
-            what = s.plugin.name + "'s " + parameter->name.quoted();
+                target = AutomationTarget::effect (s.slotId, which);
+                what = s.plugin.name + "'s " + which.quoted();
+            }
         }
         else
         {
-            if (which != "volume" && which != "pan")
-                return refused ("parameter must be volume or pan, or give effect with one of its parameters");
+            const auto key = which.toLowerCase();
 
-            if (t.isFolder || (t.isVca && which == "pan"))
-                return refused (torq::String (t.isFolder ? "a folder" : "a VCA fader") + " has no " + which + " to automate");
+            if (key == "volume")
+            {
+                if (t.isFolder || t.isPattern)
+                    return refused (t.isFolder ? "a folder has no volume envelope to automate" : "a pattern track has no volume to automate");
 
-            target = which == "volume" ? AutomationParameter::volume : AutomationParameter::pan;
-            what = which;
+                target = AutomationParameter::volume;
+                what = "volume";
+            }
+            else if (key == "pan")
+            {
+                if (t.isControl() || t.isPattern)
+                    return refused (t.isFolder ? "a folder has no pan to automate" : t.isPattern ? "a pattern track has no pan to automate" : "a VCA fader has no pan to automate");
+
+                target = AutomationParameter::pan;
+                what = "pan";
+            }
+            else if (key == "surround_x" || key == "surround_y" || key == "surround_z"
+                     || key == "surround_width" || key == "surround_size" || key == "lfe")
+            {
+                if (t.isControl() || t.isPattern)
+                    return refused ("a folder, VCA fader or pattern track has no " + key + " to automate");
+
+                if      (key == "surround_x")     target = AutomationParameter::surroundX;
+                else if (key == "surround_y")     target = AutomationParameter::surroundY;
+                else if (key == "surround_z")     target = AutomationParameter::surroundZ;
+                else if (key == "surround_width") target = AutomationParameter::surroundWidth;
+                else if (key == "surround_size")  target = AutomationParameter::surroundSize;
+                else                              target = AutomationParameter::lfe;
+
+                what = key;
+            }
+            else
+            {
+                return refused ("parameter must be volume, pan, surround_x, surround_y, surround_z, surround_width, surround_size, lfe, or give effect with one of its parameters");
+            }
         }
 
         const auto range = automationRange (target.parameter);
@@ -1698,8 +2015,8 @@ namespace Ai
             const auto v = (double) value;
 
             if (! std::isfinite (v) || v < range.getStart() || v > range.getEnd())
-                return refused (onEffect ? "an effect's parameter points must be 0 to 1"
-                                         : which == "volume" ? "volume points must be -60 to +12 dB" : "pan points must be -1 to +1");
+                return refused (what + " points must be from " + torq::String (range.getStart(), 2).trimCharactersAtEnd ("0").trimCharactersAtEnd (".")
+                                + " to " + torq::String (range.getEnd(), 2).trimCharactersAtEnd ("0").trimCharactersAtEnd ("."));
 
             e.points.push_back ({ *frame, (float) v });
         }
@@ -1757,10 +2074,18 @@ namespace Ai
         }
 
         PlannedSlot slot;
+        slot.slotId = nextProvisionalSlotId++;
         slot.plugin = *plugin;
-        chain.insert (chain.begin() + at, slot);
-        return done ("Add " + plugin->name + " to the effects on " + t.name.quoted()
-                     + (at == (int) chain.size() - 1 ? torq::String() : ", as effect " + torq::String (at - first + 1)) + " (when the plan is applied)");
+        slot.provisionalEffect = inspectBuiltInEffect (*plugin, slot.slotId, state.sampleRate);
+        const auto slotId = slot.slotId;
+        const auto hasParams = slot.provisionalEffect.has_value();
+        chain.insert (chain.begin() + at, std::move (slot));
+        auto result = done ("Add " + plugin->name + " to the effects on " + t.name.quoted()
+                            + (at == (int) chain.size() - 1 ? torq::String() : ", as effect " + torq::String (at - first + 1)) + " (when the plan is applied)");
+        result.getDynamicObject()->setProperty ("slot_id", (torq::int64) slotId);
+        result.getDynamicObject()->setProperty ("effect", at - first + 1);
+        result.getDynamicObject()->setProperty ("parameters_known", hasParams);
+        return result;
     }
 
     torq::var SessionTools::removeTrackEffect (const torq::var& a)
@@ -1789,7 +2114,7 @@ namespace Ai
         const auto removed = chain[*slot];
         chain.erase (chain.begin() + (std::ptrdiff_t) *slot);
 
-        // Its automation goes with it, rather than staying behind unused.
+        // Its automation and sidechain go with it, rather than staying behind unused.
         if (removed.slotId != 0)
         {
             std::vector<torq::String> automated;
@@ -1800,9 +2125,12 @@ namespace Ai
 
             for (auto& id : automated)
                 SessionEdits::setEnvelope (state, t.id, AutomationTarget::effect (removed.slotId, id), {});
+
+            SessionEdits::setSidechain (state, t.id, removed.slotId, 0);
         }
 
-        return done ("Take " + removed.plugin.name + " off " + t.name.quoted() + (removed.slotId == 0 ? torq::String() : " (when the plan is applied)"));
+        const auto wasAddedInPlan = removed.slotId == 0 || isProvisionalSlot (removed.slotId);
+        return done ("Take " + removed.plugin.name + " off " + t.name.quoted() + (wasAddedInPlan ? torq::String() : " (when the plan is applied)"));
     }
 
     torq::var SessionTools::moveTrackEffect (const torq::var& a)
@@ -1865,16 +2193,17 @@ namespace Ai
             return refused (error);
 
         const auto s = viewOf (t.id)[*slot];
+        const auto* info = s.effectInfo();
 
-        if (s.was == nullptr)
-            return refused (s.plugin.name + " is added in this plan: its parameters can be read once it is there, in a later request");
+        if (info == nullptr)
+            return refused (s.plugin.name + " is an external plug-in added in this plan: its parameters can be listed once it is loaded, or set directly by parameter id/name with set_track_effect");
 
         const auto find = a["find"].toString().trim();
         constexpr int most = 150;
         torq::Array<torq::var> list;
         int matching = 0;
 
-        for (auto& p : s.was->parameters)
+        for (auto& p : info->parameters)
         {
             if (find.isNotEmpty() && ! p.name.containsIgnoreCase (find) && ! p.id.containsIgnoreCase (find))
                 continue;
@@ -1900,7 +2229,7 @@ namespace Ai
             list.add (torq::var (o));
         }
 
-        auto result = object ({ { "plugin", s.plugin.name }, { "bypassed", s.bypassed }, { "parameters", list } });
+        auto result = object ({ { "plugin", s.plugin.name }, { "slot_id", (torq::int64) s.slotId }, { "bypassed", s.bypassed }, { "parameters", list } });
 
         if (matching > most)
             result.getDynamicObject()->setProperty ("note", "the first " + torq::String (most) + " of " + torq::String (matching) + "; narrow with find");
@@ -1945,18 +2274,34 @@ namespace Ai
 
         if (const auto* list = a["parameters"].getArray(); list != nullptr && ! list->isEmpty())
         {
-            if (changed.was == nullptr)
-                return refused (changed.plugin.name + " is added in this plan, so its settings can be changed only once it is there, in a later request");
+            const auto* info = changed.effectInfo();
 
             for (auto& item : *list)
             {
-                const auto* p = parameterOf (*changed.was, item["parameter"].toString(), error);
-
-                if (p == nullptr)
-                    return refused (error);
-
+                const auto paramQuery = item["parameter"].toString().trim();
+                const Parameter* p = nullptr;
                 Setting setting;
-                setting.parameterId = p->id;
+                torq::String displayName;
+
+                if (info != nullptr)
+                {
+                    p = parameterOf (*info, paramQuery, error);
+
+                    if (p == nullptr)
+                        return refused (error);
+
+                    setting.parameterId = p->id;
+                    displayName = p->name;
+                }
+                else
+                {
+                    if (paramQuery.isEmpty())
+                        return refused ("give each parameter's id or name");
+
+                    setting.parameterId = paramQuery;
+                    displayName = paramQuery;
+                }
+
                 const auto& value = item["value"];
                 const auto text = item["text"].toString().trim();
 
@@ -1965,15 +2310,15 @@ namespace Ai
                     const auto v = (double) value;
 
                     if (! std::isfinite (v) || v < 0.0 || v > 1.0)
-                        return refused (p->name.quoted() + ": a value is 0 to 1 (or give text, as it reads)");
+                        return refused (displayName.quoted() + ": a value is 0 to 1 (or give text, as it reads)");
 
                     setting.value = (float) v;
-                    what.add (p->name.quoted() + " to " + torq::String (round3 (v)));
+                    what.add (displayName.quoted() + " to " + torq::String (round3 (v)));
                 }
                 else if (text.isNotEmpty())
                 {
                     // A stepped parameter's choice is its value; other text the plug-in reads when it is set.
-                    if (! p->choices.isEmpty())
+                    if (p != nullptr && ! p->choices.isEmpty())
                     {
                         const auto choice = p->choices.indexOf (text, true);
 
@@ -1987,11 +2332,11 @@ namespace Ai
                         setting.text = text;
                     }
 
-                    what.add (p->name.quoted() + " to " + text.quoted());
+                    what.add (displayName.quoted() + " to " + text.quoted());
                 }
                 else
                 {
-                    return refused (p->name.quoted() + " needs a value (0 to 1) or text");
+                    return refused (displayName.quoted() + " needs a value (0 to 1) or text");
                 }
 
                 auto& settings = changed.settings;
@@ -2226,11 +2571,11 @@ namespace Ai
                 return refused (plugin->name + " is an effect, not an instrument; list_plugins with instruments: true lists those");
         }
 
-        if (alreadyLoaded && current->second.createIdentifierString() != plugin->createIdentifierString())
-            return refused (t.name.quoted() + " already plays " + current->second.name + "; replacing an instrument isn't in these tools yet");
+        const auto sameInstrument = alreadyLoaded && current->second.createIdentifierString() == plugin->createIdentifierString();
+        const auto replacing = alreadyLoaded && ! sameInstrument;
 
-        if (alreadyLoaded && preset.isEmpty())
-            return refused (t.name.quoted() + " already plays " + plugin->name + "; give a preset to change its sound");
+        if (sameInstrument && preset.isEmpty())
+            return refused (t.name.quoted() + " already plays " + plugin->name + "; give a preset to change its sound, or name a different instrument to replace it");
 
         torq::String presetName;
         auto factory = false;
@@ -2278,12 +2623,14 @@ namespace Ai
         loads.erase (std::remove_if (loads.begin(), loads.end(), [&t] (const InstrumentLoad& l) { return l.trackId == t.id; }), loads.end());
 
         const auto kind = factory ? torq::String ("factory sound ") : torq::String ("preset ");
-        const auto step = alreadyLoaded ? "Load the " + kind + presetName.quoted() + " in " + plugin->name + " on " + t.name.quoted()
-                                        : "Load " + plugin->name + (presetName.isNotEmpty() ? " with the " + kind + presetName.quoted() : torq::String())
-                                              + " on " + t.name.quoted();
-        loads.push_back ({ t.id, *plugin, presetName, factory, alreadyLoaded, step });
+        const auto step = sameInstrument ? "Load the " + kind + presetName.quoted() + " in " + plugin->name + " on " + t.name.quoted()
+                        : replacing ? "Replace " + current->second.name + " with " + plugin->name
+                                          + (presetName.isNotEmpty() ? " (" + kind + presetName.quoted() + ")" : torq::String()) + " on " + t.name.quoted()
+                                    : "Load " + plugin->name + (presetName.isNotEmpty() ? " with the " + kind + presetName.quoted() : torq::String())
+                                          + " on " + t.name.quoted();
+        loads.push_back ({ t.id, *plugin, presetName, factory, sameInstrument, step, replacing });
         steps.add (step);
-        return object ({ { "ok", true }, { "step", step } });
+        return object ({ { "ok", true }, { "step", step }, { "replaced", replacing } });
     }
 
     //==============================================================================
@@ -3374,6 +3721,1368 @@ namespace Ai
         if (merged > 0)
             o->setProperty ("merged", merged);
 
+        return result;
+    }
+
+    //==============================================================================
+    // Multi-channel Pattern tools
+    std::optional<torq::uint32> SessionTools::patternOf (const torq::var& which, torq::String& error) const
+    {
+        if (state.patterns.empty())
+        {
+            error = "the session has no patterns yet (create_pattern makes one)";
+            return std::nullopt;
+        }
+
+        const auto text = which.toString().trim();
+
+        if (which.isInt() || which.isInt64() || which.isDouble() || (text.isNotEmpty() && text.containsOnly ("0123456789")))
+        {
+            const auto n = text.getLargeIntValue();
+
+            for (auto& p : state.patterns)
+                if ((torq::int64) p.id == n)
+                    return p.id;
+
+            if (n >= 1 && n <= (torq::int64) state.patterns.size())
+                return state.patterns[(size_t) (n - 1)].id;
+
+            error = "no pattern with id or number " + text + " (list_patterns lists them)";
+            return std::nullopt;
+        }
+
+        if (text.isEmpty())
+        {
+            error = "give the pattern's id, number or name from list_patterns";
+            return std::nullopt;
+        }
+
+        for (auto& p : state.patterns)
+            if (p.name.trim().equalsIgnoreCase (text))
+                return p.id;
+
+        torq::StringArray names;
+
+        for (auto& p : state.patterns)
+            names.add (p.name);
+
+        error = "no pattern named " + text.quoted() + " (patterns: " + names.joinIntoString (", ") + ")";
+        return std::nullopt;
+    }
+
+    torq::var SessionTools::listPatterns (const torq::var&)
+    {
+        torq::Array<torq::var> list;
+
+        for (size_t i = 0; i < state.patterns.size(); ++i)
+        {
+            const auto& p = state.patterns[i];
+            int placedClips = 0;
+
+            for (auto& t : state.tracks)
+                for (auto& c : t.noteClips)
+                    if (c.patternId == p.id)
+                        ++placedClips;
+
+            torq::Array<torq::var> channels;
+
+            for (auto& ch : p.channels)
+            {
+                if (state.findTrack (ch.trackId) == nullptr)
+                    continue;
+
+                if (ch.notes.empty() && ch.lanes.empty())
+                    continue;
+
+                channels.add (object ({ { "track", nameOf (ch.trackId) }, { "notes", (int) ch.notes.size() }, { "muted", ch.muted } }));
+            }
+
+            list.add (object ({ { "id", (int) p.id }, { "number", (int) i + 1 }, { "name", p.name },
+                                { "bars", p.bars }, { "steps_per_bar", p.stepsPerBar }, { "total_steps", p.totalSteps() },
+                                { "swing", round3 (p.swing) }, { "active_channels", p.activeChannelCount() },
+                                { "channels", channels }, { "placed_clips", placedClips } }));
+        }
+
+        return object ({ { "ok", true }, { "patterns", list }, { "count", list.size() } });
+    }
+
+    torq::var SessionTools::createPattern (const torq::var& a)
+    {
+        const auto name = a["name"].toString().trim();
+        int bars = 1;
+        int stepsPerBar = 16;
+        double swing = 0.5;
+
+        if (! a["bars"].isVoid())
+        {
+            const auto& v = a["bars"];
+
+            if (! (v.isInt() || v.isInt64() || v.isDouble()) || ! torq::exactlyEqual ((double) (int) v, (double) v)
+                || (int) v < 1 || (int) v > SessionPattern::maxBars)
+                return refused ("bars must be a whole number from 1 to " + torq::String (SessionPattern::maxBars));
+
+            bars = (int) v;
+        }
+
+        if (! a["steps_per_bar"].isVoid())
+        {
+            const auto spb = (int) a["steps_per_bar"];
+
+            if (spb != 8 && spb != 12 && spb != 16 && spb != 24 && spb != 32)
+                return refused ("steps_per_bar must be 8, 12, 16, 24, or 32");
+
+            stepsPerBar = spb;
+        }
+
+        if (! a["swing"].isVoid())
+        {
+            const auto s = (double) a["swing"];
+
+            if (! std::isfinite (s) || s < 0.5 || s > NoteQuantize::maxSwing)
+                return refused ("swing must be from 0.5 (straight) to 0.75");
+
+            swing = s;
+        }
+
+        const auto id = SessionEdits::addPattern (state, name, bars, stepsPerBar);
+
+        if (id == 0)
+            return refused ("pattern could not be created");
+
+        if (! torq::exactlyEqual (swing, 0.5))
+            SessionEdits::setPatternGrid (state, id, bars, stepsPerBar, swing);
+
+        const auto* pat = state.findPattern (id);
+        auto result = done ("Create pattern " + pat->name.quoted() + " (" + barsText (pat->bars) + ", " + torq::String (pat->stepsPerBar)
+                            + " steps/bar" + (pat->swing > 0.5 ? ", swing " + torq::String (round3 (pat->swing)) : torq::String()) + ")");
+        auto* o = result.getDynamicObject();
+        o->setProperty ("id", (int) pat->id);
+        o->setProperty ("name", pat->name);
+        o->setProperty ("bars", pat->bars);
+        o->setProperty ("steps_per_bar", pat->stepsPerBar);
+        o->setProperty ("swing", round3 (pat->swing));
+        o->setProperty ("total_steps", pat->totalSteps());
+        return result;
+    }
+
+    torq::var SessionTools::setPatternGrid (const torq::var& a)
+    {
+        torq::String error;
+        const auto patId = patternOf (a["pattern"], error);
+
+        if (! patId)
+            return refused (error);
+
+        const auto* pat = state.findPattern (*patId);
+        int bars = pat->bars;
+        int stepsPerBar = pat->stepsPerBar;
+        double swing = pat->swing;
+        bool anyGiven = false;
+
+        if (! a["bars"].isVoid())
+        {
+            const auto& v = a["bars"];
+
+            if (! (v.isInt() || v.isInt64() || v.isDouble()) || ! torq::exactlyEqual ((double) (int) v, (double) v)
+                || (int) v < 1 || (int) v > SessionPattern::maxBars)
+                return refused ("bars must be a whole number from 1 to " + torq::String (SessionPattern::maxBars));
+
+            bars = (int) v;
+            anyGiven = true;
+        }
+
+        if (! a["steps_per_bar"].isVoid())
+        {
+            const auto spb = (int) a["steps_per_bar"];
+
+            if (spb != 8 && spb != 12 && spb != 16 && spb != 24 && spb != 32)
+                return refused ("steps_per_bar must be 8, 12, 16, 24, or 32");
+
+            stepsPerBar = spb;
+            anyGiven = true;
+        }
+
+        if (! a["swing"].isVoid())
+        {
+            const auto s = (double) a["swing"];
+
+            if (! std::isfinite (s) || s < 0.5 || s > NoteQuantize::maxSwing)
+                return refused ("swing must be from 0.5 (straight) to 0.75");
+
+            swing = s;
+            anyGiven = true;
+        }
+
+        if (! anyGiven)
+            return refused ("give bars, steps_per_bar, or swing to change");
+
+        const auto patName = pat->name;
+
+        if (! SessionEdits::setPatternGrid (state, *patId, bars, stepsPerBar, swing))
+            return refused ("pattern " + patName.quoted() + " already has that grid");
+
+        const auto* updated = state.findPattern (*patId);
+        auto result = done ("Set pattern " + patName.quoted() + " grid to " + barsText (updated->bars) + ", "
+                            + torq::String (updated->stepsPerBar) + " steps/bar, swing " + torq::String (round3 (updated->swing)));
+        auto* o = result.getDynamicObject();
+        o->setProperty ("id", (int) updated->id);
+        o->setProperty ("bars", updated->bars);
+        o->setProperty ("steps_per_bar", updated->stepsPerBar);
+        o->setProperty ("swing", round3 (updated->swing));
+        o->setProperty ("total_steps", updated->totalSteps());
+        return result;
+    }
+
+    torq::var SessionTools::setPatternSteps (const torq::var& a)
+    {
+        torq::String error;
+        const auto patId = patternOf (a["pattern"], error);
+
+        if (! patId)
+            return refused (error);
+
+        const auto trackIndex = trackOf (a["track"], error);
+
+        if (! trackIndex)
+            return refused (error);
+
+        const auto& t = state.tracks[(size_t) *trackIndex];
+
+        if (! t.isInstrument || t.isControl() || t.isPattern)
+            return refused (t.name.quoted() + " is not an instrument track: pattern steps target instrument tracks");
+
+        const auto* pat = state.findPattern (*patId);
+        const auto totalSteps = pat->totalSteps();
+        const auto patName = pat->name;
+        const auto trackId = t.id;
+        const auto trackName = t.name;
+
+        // Default pitch: 36 (kick / C2) for drum tracks, 60 (middle C / C4) otherwise.
+        const auto isDrumTrack = [&] ()
+        {
+            if (t.drumGrid || ! t.drumMap.empty())
+                return true;
+
+            if (const auto inst = instrumentOf (t.id); inst && inst->fileOrIdentifier == BuiltInEffects::basicDrumsId)
+                return true;
+
+            return t.name.containsIgnoreCase ("drum") || t.name.containsIgnoreCase ("kick") || t.name.containsIgnoreCase ("snare")
+                || t.name.containsIgnoreCase ("hat") || t.name.containsIgnoreCase ("perc") || t.name.containsIgnoreCase ("clap");
+        }();
+
+        int pitch = isDrumTrack ? 36 : 60;
+
+        if (! a["pitch"].isVoid())
+        {
+            const auto& pv = a["pitch"];
+
+            if (pv.isInt() || pv.isInt64() || pv.isDouble())
+            {
+                const auto p = (int) pv;
+
+                if (! torq::exactlyEqual ((double) p, (double) pv) || p < 0 || p > 127)
+                    return refused ("pitch must be a whole number from 0 to 127 (or a note name like C4)");
+
+                pitch = p;
+            }
+            else if (const auto parsed = Instrument::parsePitch (pv.toString()))
+            {
+                pitch = *parsed;
+            }
+            else
+            {
+                return refused ("pitch must be 0 to 127 or a note name like C4");
+            }
+        }
+
+        float baseVelocity = 0.80f;
+
+        if (! a["velocity"].isVoid())
+        {
+            const auto& vv = a["velocity"];
+
+            if (! (vv.isDouble() || vv.isInt() || vv.isInt64()))
+                return refused ("velocity must be a number (0.05 to 1.0 or 1 to 127)");
+
+            const auto v = (double) vv;
+
+            if (! std::isfinite (v) || v <= 0.0 || v > 127.0)
+                return refused ("velocity must be 0.05 to 1.0 (normalized) or 1 to 127 (MIDI)");
+
+            baseVelocity = (float) torq::jlimit (0.05, 1.0, v > 1.0 ? v / 127.0 : v);
+        }
+
+        const auto hasGrid = ! a["grid"].isVoid() && a["grid"].isString();
+        const auto* stepsArr = a["steps"].getArray();
+
+        if (! hasGrid && stepsArr == nullptr)
+            return refused ("give either grid (e.g. \"x...x...x...x...\") or steps (0-based step indices)");
+
+        int activeCount = 0;
+        bool anyChanged = false;
+
+        if (hasGrid)
+        {
+            const auto gridText = a["grid"].toString();
+            struct Cell { bool active = false; float velocity = 0.80f; };
+            std::vector<Cell> cells;
+
+            for (int i = 0; i < gridText.length(); ++i)
+            {
+                const auto ch = gridText[i];
+
+                if (ch == '|')
+                    continue;
+
+                if (ch == 'X')
+                    cells.push_back ({ true, torq::jlimit (0.05f, 1.0f, torq::jmax (baseVelocity, 0.95f)) });
+                else if (ch == 'x' || ch == 'o' || ch == 'O' || ch == '1')
+                    cells.push_back ({ true, baseVelocity });
+                else if (ch == '.' || ch == '-' || ch == '_' || ch == ' ' || ch == '0')
+                    cells.push_back ({ false, baseVelocity });
+                else
+                    return refused ("invalid grid character " + torq::String::charToString (ch).quoted() + ": use X (accent), x (hit), or . - _ space (off)");
+            }
+
+            if (cells.empty())
+                return refused ("grid must contain at least one step");
+
+            if ((int) cells.size() > totalSteps)
+                return refused ("grid has " + torq::String ((int) cells.size()) + " steps, but pattern " + patName.quoted()
+                                + " has " + torq::String (totalSteps) + " steps");
+
+            for (int s = 0; s < (int) cells.size(); ++s)
+            {
+                if (cells[(size_t) s].active)
+                    ++activeCount;
+
+                if (SessionEdits::setPatternStep (state, *patId, trackId, s, cells[(size_t) s].active, pitch, cells[(size_t) s].velocity))
+                    anyChanged = true;
+            }
+
+            if (! a["clear"].isVoid() && (bool) a["clear"])
+                for (int s = (int) cells.size(); s < totalSteps; ++s)
+                    if (SessionEdits::setPatternStep (state, *patId, trackId, s, false, pitch, baseVelocity))
+                        anyChanged = true;
+        }
+        else
+        {
+            std::set<int> wanted;
+
+            for (auto& item : *stepsArr)
+            {
+                if (! (item.isInt() || item.isInt64() || item.isDouble()) || ! torq::exactlyEqual ((double) (int) item, (double) item))
+                    return refused ("each step must be a whole number from 0 to " + torq::String (totalSteps - 1));
+
+                const auto s = (int) item;
+
+                if (s < 0 || s >= totalSteps)
+                    return refused ("step " + torq::String (s) + " is out of range (0 to " + torq::String (totalSteps - 1) + ")");
+
+                wanted.insert (s);
+            }
+
+            const auto clearOthers = a["clear"].isVoid() ? true : (bool) a["clear"];
+
+            if (clearOthers)
+            {
+                for (int s = 0; s < totalSteps; ++s)
+                    if (wanted.count (s) == 0)
+                        if (SessionEdits::setPatternStep (state, *patId, trackId, s, false, pitch, baseVelocity))
+                            anyChanged = true;
+            }
+
+            for (int s : wanted)
+            {
+                ++activeCount;
+
+                if (SessionEdits::setPatternStep (state, *patId, trackId, s, true, pitch, baseVelocity))
+                    anyChanged = true;
+            }
+        }
+
+        if (! anyChanged)
+            return refused ("those steps on " + trackName.quoted() + " in pattern " + patName.quoted() + " are already set that way");
+
+        auto result = done ("Set " + torq::String (activeCount) + (activeCount == 1 ? " step" : " steps") + " for " + trackName.quoted()
+                            + " in pattern " + patName.quoted() + " (pitch " + torq::String (pitch) + ")");
+        auto* o = result.getDynamicObject();
+        o->setProperty ("pattern", patName);
+        o->setProperty ("track", trackName);
+        o->setProperty ("active_steps", activeCount);
+        o->setProperty ("pitch", pitch);
+        return result;
+    }
+
+    torq::var SessionTools::setPatternNotes (const torq::var& a)
+    {
+        torq::String error;
+        const auto patId = patternOf (a["pattern"], error);
+
+        if (! patId)
+            return refused (error);
+
+        const auto trackIndex = trackOf (a["track"], error);
+
+        if (! trackIndex)
+            return refused (error);
+
+        const auto& t = state.tracks[(size_t) *trackIndex];
+
+        if (! t.isInstrument || t.isControl() || t.isPattern)
+            return refused (t.name.quoted() + " is not an instrument track: pattern notes target instrument tracks");
+
+        const auto* notesArr = a["notes"].getArray();
+
+        if (notesArr == nullptr || notesArr->size() > 4096)
+            return refused ("notes must be an array of up to 4096 note objects ({pitch, start, length, velocity})");
+
+        const auto* pat = state.findPattern (*patId);
+        const auto patName = pat->name;
+        const auto patLen = pat->lengthFrames (state.tempoMap());
+        const auto trackId = t.id;
+        const auto trackName = t.name;
+        const auto clear = a["clear"].isVoid() ? true : (bool) a["clear"];
+
+        std::vector<ClipNote> built;
+        built.reserve ((size_t) notesArr->size());
+
+        for (int i = 0; i < notesArr->size(); ++i)
+        {
+            const auto& n = (*notesArr)[i];
+            const auto which = "note " + torq::String (i + 1) + ": ";
+            int pitch = -1;
+
+            if (n["pitch"].isInt() || n["pitch"].isInt64() || n["pitch"].isDouble())
+            {
+                const auto p = (int) n["pitch"];
+
+                if (torq::exactlyEqual ((double) p, (double) n["pitch"]) && p >= 0 && p <= 127)
+                    pitch = p;
+            }
+            else if (const auto parsed = Instrument::parsePitch (n["pitch"].toString()))
+            {
+                pitch = *parsed;
+            }
+
+            if (pitch < 0)
+                return refused (which + "pitch must be 0 to 127 or a note name like C4");
+
+            const auto noteStart = frameOf (n["start"]);
+            const auto noteLength = frameOf (n["length"]);
+
+            if (! noteStart || ! noteLength || *noteLength <= 0)
+                return refused (which + "start and length must be seconds, length > 0");
+
+            if (*noteStart >= patLen)
+                return refused (which + "starts at " + seconds (*noteStart) + " s, past pattern length " + seconds (patLen) + " s");
+
+            float vel = 100.0f / 127.0f;
+
+            if (! n["velocity"].isVoid())
+            {
+                const auto v = (double) n["velocity"];
+
+                if (! std::isfinite (v) || v <= 0.0 || v > 127.0)
+                    return refused (which + "velocity must be 1 to 127 (or 0.05 to 1.0)");
+
+                vel = (float) torq::jlimit (0.05, 1.0, v > 1.0 ? v / 127.0 : v);
+            }
+
+            ClipNote cn;
+            cn.pitch = pitch;
+            cn.start = *noteStart;
+            cn.length = *noteLength;
+            cn.velocity = vel;
+            built.push_back (cn);
+        }
+
+        bool ok = false;
+
+        if (clear)
+        {
+            std::vector<ControllerLane> lanes;
+
+            if (const auto* existing = pat->findChannel (trackId))
+                lanes = existing->lanes;
+
+            ok = SessionEdits::setPatternChannelNotes (state, *patId, trackId, std::move (built), std::move (lanes));
+        }
+        else
+        {
+            ok = SessionEdits::mergePatternChannelNotes (state, *patId, trackId, built, {});
+        }
+
+        if (! ok)
+            return refused ("pattern " + patName.quoted() + " channel " + trackName.quoted() + " already has those notes");
+
+        const auto count = notesArr->size();
+        auto result = done ((clear ? torq::String ("Set ") : torq::String ("Add ")) + torq::String (count)
+                            + (count == 1 ? " note" : " notes") + " for " + trackName.quoted() + " in pattern " + patName.quoted());
+        auto* o = result.getDynamicObject();
+        o->setProperty ("pattern", patName);
+        o->setProperty ("track", trackName);
+        o->setProperty ("notes", count);
+        return result;
+    }
+
+    torq::var SessionTools::placePattern (const torq::var& a)
+    {
+        torq::String error;
+        const auto patId = patternOf (a["pattern"], error);
+
+        if (! patId)
+            return refused (error);
+
+        int trackIndex = -1;
+
+        if (! a["track"].isVoid() && a["track"].toString().trim().isNotEmpty())
+        {
+            const auto idx = trackOf (a["track"], error);
+
+            if (! idx)
+                return refused (error);
+
+            if (! state.tracks[(size_t) *idx].takesPatternClips())
+                return refused (state.tracks[(size_t) *idx].name.quoted() + " is not a pattern track: leave track out to use or create a pattern track automatically");
+
+            trackIndex = *idx;
+        }
+
+        std::optional<torq::int64> position;
+
+        if (! a["position"].isVoid())
+        {
+            position = frameOf (a["position"]);
+
+            if (! position)
+                return refused ("position must be a time in seconds, 0 or later");
+        }
+        else
+        {
+            position = barFrameOf (a["bar"], error);
+
+            if (! position)
+                return refused (error);
+        }
+
+        int repeats = 1;
+
+        if (! a["repeats"].isVoid())
+        {
+            const auto& rv = a["repeats"];
+
+            if (! (rv.isInt() || rv.isInt64() || rv.isDouble()) || ! torq::exactlyEqual ((double) (int) rv, (double) rv)
+                || (int) rv < 1 || (int) rv > 256)
+                return refused ("repeats must be a whole number from 1 to 256");
+
+            repeats = (int) rv;
+        }
+
+        const auto patName = state.findPattern (*patId)->name;
+        const auto clipId = SessionEdits::placePattern (state, *patId, trackIndex, *position, repeats);
+
+        if (clipId == 0)
+            return refused ("pattern " + patName.quoted() + " could not be placed");
+
+        const auto where = state.findNoteClip (clipId);
+        const auto placedTrackIdx = where ? where->first : -1;
+        const auto placedTrackName = placedTrackIdx >= 0 ? state.tracks[(size_t) placedTrackIdx].name : torq::String ("Pattern Track");
+
+        auto result = done ("Place pattern " + patName.quoted() + " on " + placedTrackName.quoted() + " at " + seconds (*position) + " s"
+                            + (repeats > 1 ? " (" + torq::String (repeats) + " repeats)" : torq::String()));
+        auto* o = result.getDynamicObject();
+        o->setProperty ("clip", (int) clipId);
+        o->setProperty ("pattern", patName);
+        o->setProperty ("track", placedTrackIdx + 1);
+        o->setProperty ("track_name", placedTrackName);
+        o->setProperty ("repeats", repeats);
+        return result;
+    }
+
+    torq::var SessionTools::clonePattern (const torq::var& a)
+    {
+        torq::String error;
+        const auto patId = patternOf (a["pattern"], error);
+
+        if (! patId)
+            return refused (error);
+
+        const auto srcName = state.findPattern (*patId)->name;
+        const auto newName = a["name"].toString().trim();
+        const auto newId = SessionEdits::clonePattern (state, *patId, newName);
+
+        if (newId == 0)
+            return refused ("pattern " + srcName.quoted() + " could not be cloned");
+
+        const auto* cloned = state.findPattern (newId);
+        auto result = done ("Clone pattern " + srcName.quoted() + " as " + cloned->name.quoted());
+        auto* o = result.getDynamicObject();
+        o->setProperty ("id", (int) cloned->id);
+        o->setProperty ("name", cloned->name);
+        return result;
+    }
+
+    torq::var SessionTools::splitPatternByChannel (const torq::var& a)
+    {
+        torq::String error;
+        const auto patId = patternOf (a["pattern"], error);
+
+        if (! patId)
+            return refused (error);
+
+        const auto srcName = state.findPattern (*patId)->name;
+        const auto replacePlaced = (bool) a["replace_placed"];
+        const auto ids = SessionEdits::splitPatternByChannel (state, *patId, replacePlaced);
+
+        if (ids.empty())
+            return refused ("pattern " + srcName.quoted() + " has no active channels to split");
+
+        torq::Array<torq::var> created;
+
+        for (auto id : ids)
+            if (const auto* p = state.findPattern (id))
+                created.add (object ({ { "id", (int) p->id }, { "name", p->name } }));
+
+        auto result = done ("Split pattern " + srcName.quoted() + " into " + torq::String ((int) ids.size())
+                            + (ids.size() == 1 ? " single-channel pattern" : " single-channel patterns")
+                            + (replacePlaced ? " (replacing placed clips)" : ""));
+        result.getDynamicObject()->setProperty ("patterns", created);
+        return result;
+    }
+
+    //==============================================================================
+    // 3D Spatial & ADM BWF tools
+    torq::var SessionTools::setSpatialMode (const torq::var& a)
+    {
+        if (a["enabled"].isVoid())
+            return refused ("give enabled (true or false)");
+
+        const auto enabled = (bool) a["enabled"];
+        std::optional<SpatialMonitorMode> monitor;
+
+        if (! a["monitor"].isVoid() && a["monitor"].toString().trim().isNotEmpty())
+        {
+            monitor = spatialMonitorModeNamed (a["monitor"].toString());
+
+            if (! monitor)
+                return refused ("monitor must be stereo, binaural, 5.1, 5.1.4, 7.1, 7.1.2, 7.1.4, or 9.1.6");
+        }
+
+        bool changedAny = false;
+
+        if (SessionEdits::setSpatial (state, enabled))
+            changedAny = true;
+
+        if (monitor && SessionEdits::setSpatialMonitor (state, *monitor))
+            changedAny = true;
+
+        if (! changedAny)
+            return refused ("3D spatial mode is already set that way");
+
+        const auto monName = spatialMonitorModeName (state.spatialMonitor);
+        auto result = done (torq::String (enabled ? "Enable" : "Disable") + " 3D Spatial mode"
+                            + (monitor || enabled ? " (monitor: " + monName + ")" : torq::String()));
+        auto* o = result.getDynamicObject();
+        o->setProperty ("spatial", state.spatial);
+        o->setProperty ("monitor", monName);
+        return result;
+    }
+
+    torq::var SessionTools::setTrackSpatial (const torq::var& a)
+    {
+        torq::String error;
+        const auto index = trackOf (a["track"], error);
+
+        if (! index)
+            return refused (error);
+
+        const auto& t = state.tracks[(size_t) *index];
+
+        if (t.isMaster || t.isControl() || t.isPattern)
+            return refused (t.name.quoted() + " has no 3D spatial position (master, folder, VCA and pattern tracks do not pan in 3D)");
+
+        const auto trackId = t.id;
+        const auto trackName = t.name;
+
+        std::optional<SpatialRole> role;
+        std::optional<BinauralMode> binaural;
+        std::optional<bool> stereoObject;
+        auto pan = t.surroundPan;
+        bool panTouched = false;
+        torq::StringArray what;
+
+        if (! a["role"].isVoid() && a["role"].toString().trim().isNotEmpty())
+        {
+            role = spatialRoleNamed (a["role"].toString());
+
+            if (! role)
+                return refused ("role must be \"bed\" or \"object\"");
+
+            if (t.isBus && *role == SpatialRole::object)
+                return refused ("a bus routes into the 7.1.2 spatial bed and cannot be an object");
+
+            what.add ("role " + spatialRoleName (*role).toLowerCase());
+        }
+
+        if (! a["binaural"].isVoid() && a["binaural"].toString().trim().isNotEmpty())
+        {
+            binaural = binauralModeNamed (a["binaural"].toString());
+
+            if (! binaural)
+                return refused ("binaural must be off, near, mid, or far");
+
+            what.add ("binaural " + binauralModeName (*binaural).toLowerCase());
+        }
+
+        if (! a["stereo_object"].isVoid())
+        {
+            stereoObject = (bool) a["stereo_object"];
+            what.add (*stereoObject ? "stereo object" : "mono object");
+        }
+
+        const auto readFinite = [&] (const char* key, double lo, double hi, float& dest, const char* label) -> torq::String
+        {
+            if (a[key].isVoid())
+                return {};
+
+            const auto& v = a[key];
+
+            if (! (v.isDouble() || v.isInt() || v.isInt64()))
+                return torq::String (key) + " must be a number from " + torq::String (lo, 1) + " to " + torq::String (hi, 1);
+
+            const auto num = (double) v;
+
+            if (! std::isfinite (num) || num < lo || num > hi)
+                return torq::String (key) + " must be from " + torq::String (lo, 1) + " to " + torq::String (hi, 1);
+
+            dest = (float) num;
+            panTouched = true;
+            what.add (torq::String (label) + " " + torq::String (round2 (num)));
+            return {};
+        };
+
+        if (const auto err = readFinite ("x", -1.0, 1.0, pan.x, "x"); err.isNotEmpty()) return refused (err);
+        if (const auto err = readFinite ("y", -1.0, 1.0, pan.y, "y"); err.isNotEmpty()) return refused (err);
+        if (const auto err = readFinite ("z", -1.0, 1.0, pan.z, "z"); err.isNotEmpty()) return refused (err);
+        if (const auto err = readFinite ("width", 0.0, 1.0, pan.width, "width"); err.isNotEmpty()) return refused (err);
+        if (const auto err = readFinite ("size", 0.0, 1.0, pan.size, "size"); err.isNotEmpty()) return refused (err);
+
+        if (! a["lfe_db"].isVoid())
+        {
+            const auto& lv = a["lfe_db"];
+
+            if (lv.isString() && lv.toString().trim().equalsIgnoreCase ("off"))
+            {
+                pan.lfeDb = SurroundPan::lfeOff;
+                panTouched = true;
+                what.add ("LFE off");
+            }
+            else if (lv.isDouble() || lv.isInt() || lv.isInt64())
+            {
+                const auto num = (double) lv;
+
+                if (! std::isfinite (num) || num > SurroundPan::maxLfeDb)
+                    return refused ("lfe_db must be -60 to +10 dB (or \"off\")");
+
+                pan.lfeDb = num < -60.0 ? SurroundPan::lfeOff : (float) num;
+                panTouched = true;
+                what.add (pan.lfeDb <= -60.0f ? torq::String ("LFE off") : "LFE " + torq::String (round1 (num)) + " dB");
+            }
+            else
+            {
+                return refused ("lfe_db must be a number (-60 to +10) or \"off\"");
+            }
+        }
+
+        if (! a["cartesian"].isVoid())
+        {
+            pan.cartesian = (bool) a["cartesian"];
+            panTouched = true;
+            what.add (pan.cartesian ? "cartesian" : "polar");
+        }
+
+        if (what.isEmpty())
+            return refused ("give at least one spatial setting (role, x, y, z, width, size, lfe_db, binaural, stereo_object, or cartesian)");
+
+        bool changedAny = false;
+
+        if (role && SessionEdits::setTrackSpatialRole (state, trackId, *role))
+            changedAny = true;
+
+        if (binaural && SessionEdits::setTrackBinauralMode (state, trackId, *binaural))
+            changedAny = true;
+
+        if (stereoObject && SessionEdits::setTrackSpatialObjectStereo (state, trackId, *stereoObject))
+            changedAny = true;
+
+        if (panTouched && SessionEdits::setSurroundPan (state, trackId, pan))
+            changedAny = true;
+
+        if (! changedAny)
+            return refused (trackName.quoted() + " already has those spatial settings");
+
+        return done ("Set 3D spatial on " + trackName.quoted() + ": " + what.joinIntoString (", "));
+    }
+
+    //==============================================================================
+    // Ducking & Sidechain routing tools
+    torq::var SessionTools::setDucking (const torq::var& a)
+    {
+        torq::String error;
+        const auto index = trackOf (a["track"], error);
+
+        if (! index)
+            return refused (error);
+
+        const auto& t = state.tracks[(size_t) *index];
+
+        if (t.isBus || t.isControl() || t.isPattern)
+            return refused ("ducking applies to audio or instrument tracks (not buses, folders, VCAs or pattern tracks)");
+
+        const auto trackId = t.id;
+        const auto trackName = t.name;
+        const auto keyText = a["key_track"].toString().trim();
+        const auto turnOff = (bool) a["off"] || keyText.equalsIgnoreCase ("none") || keyText.equalsIgnoreCase ("off");
+
+        if (turnOff)
+        {
+            auto d = t.ducking;
+            d.keyTrackId = 0;
+
+            if (! SessionEdits::setDucking (state, trackId, d))
+                return refused (trackName.quoted() + " has no ducking enabled");
+
+            return done ("Turn off ducking on " + trackName.quoted());
+        }
+
+        auto d = t.ducking;
+
+        if (! a["key_track"].isVoid() && keyText.isNotEmpty())
+        {
+            const auto keyIdx = trackOf (a["key_track"], error);
+
+            if (! keyIdx)
+                return refused (error);
+
+            const auto& kt = state.tracks[(size_t) *keyIdx];
+
+            if (kt.isBus || kt.isControl() || kt.isPattern)
+                return refused ("ducking key_track must be an audio or instrument track, not " + kt.name.quoted());
+
+            if (kt.id == trackId)
+                return refused (trackName.quoted() + " cannot duck under itself");
+
+            d.keyTrackId = kt.id;
+        }
+        else if (! d.isOn())
+        {
+            return refused ("give key_track (the track that triggers ducking), or off: true to disable ducking");
+        }
+
+        const auto setParam = [&] (const char* name, float lo, float hi, float& target) -> torq::String
+        {
+            if (a[name].isVoid())
+                return {};
+
+            const auto& v = a[name];
+
+            if (! (v.isDouble() || v.isInt() || v.isInt64()))
+                return torq::String (name) + " must be a number";
+
+            const auto num = (double) v;
+
+            if (! std::isfinite (num) || num < lo || num > hi)
+                return torq::String (name) + " must be from " + torq::String (lo, 1) + " to " + torq::String (hi, 1);
+
+            target = (float) num;
+            return {};
+        };
+
+        if (const auto err = setParam ("amount_db", -60.0f, -1.0f, d.amountDb); err.isNotEmpty()) return refused (err);
+        if (const auto err = setParam ("threshold_db", -80.0f, 0.0f, d.thresholdDb); err.isNotEmpty()) return refused (err);
+        if (const auto err = setParam ("attack_ms", 1.0f, 500.0f, d.attackMs); err.isNotEmpty()) return refused (err);
+        if (const auto err = setParam ("release_ms", 10.0f, 5000.0f, d.releaseMs); err.isNotEmpty()) return refused (err);
+
+        if (! SessionEdits::setDucking (state, trackId, d))
+            return refused ("ducking could not be set (it may create a feedback loop between keys, or is already set that way)");
+
+        return done ("Duck " + trackName.quoted() + " under " + nameOf (d.keyTrackId).quoted() + " by " + torq::String (d.amountDb, 1)
+                     + " dB (threshold " + torq::String (d.thresholdDb, 1) + " dB, attack " + torq::String (d.attackMs, 0)
+                     + " ms, release " + torq::String (d.releaseMs, 0) + " ms)");
+    }
+
+    torq::var SessionTools::setSidechain (const torq::var& a)
+    {
+        torq::String error;
+        const auto index = trackOf (a["track"], error);
+
+        if (! index)
+            return refused (error);
+
+        const auto& t = state.tracks[(size_t) *index];
+
+        if (const auto refusal = chainRefusal (t); refusal.isNotEmpty())
+            return refused (refusal);
+
+        const auto slot = effectOf (t.id, a["effect"], error);
+
+        if (! slot)
+            return refused (error);
+
+        const auto s = viewOf (t.id)[*slot];
+
+        if (s.instrument)
+            return refused ("an instrument slot does not take an effect sidechain");
+
+        const auto trackId = t.id;
+        const auto trackName = t.name;
+        const auto keyText = a["key_track"].toString().trim();
+        const auto turnOff = (bool) a["off"] || keyText.equalsIgnoreCase ("none") || keyText.equalsIgnoreCase ("off");
+
+        if (turnOff)
+        {
+            if (! SessionEdits::setSidechain (state, trackId, s.slotId, 0))
+                return refused (s.plugin.name + " on " + trackName.quoted() + " has no sidechain connected");
+
+            auto result = done ("Disconnect sidechain from " + s.plugin.name + " on " + trackName.quoted());
+            result.getDynamicObject()->setProperty ("slot_id", (torq::int64) s.slotId);
+            return result;
+        }
+
+        if (a["key_track"].isVoid() || keyText.isEmpty())
+            return refused ("give key_track (the track feeding the sidechain), or off: true to disconnect");
+
+        const auto keyIdx = trackOf (a["key_track"], error);
+
+        if (! keyIdx)
+            return refused (error);
+
+        const auto& kt = state.tracks[(size_t) *keyIdx];
+
+        if (kt.isBus || kt.isControl() || kt.isPattern)
+            return refused ("sidechain key_track must be an audio or instrument track, not " + kt.name.quoted());
+
+        if (kt.id == trackId)
+            return refused (trackName.quoted() + " cannot sidechain from itself");
+
+        const auto keyName = kt.name;
+
+        if (! SessionEdits::setSidechain (state, trackId, s.slotId, kt.id))
+            return refused ("sidechain could not be set (it may create a feedback loop between keys, or is already connected to " + keyName.quoted() + ")");
+
+        auto result = done ("Feed " + keyName.quoted() + " into sidechain of " + s.plugin.name + " on " + trackName.quoted());
+        result.getDynamicObject()->setProperty ("slot_id", (torq::int64) s.slotId);
+        return result;
+    }
+
+    //==============================================================================
+    // Offline session mix measurement & two-track spectral masking clash report
+    torq::var SessionTools::measureSessionRange (const torq::var& a)
+    {
+        const auto sessionLen = state.getLength();
+
+        if (sessionLen <= 0)
+            return refused ("the session has no clips to measure");
+
+        const auto sr = state.sampleRate > 0.0 ? state.sampleRate : 48000.0;
+        const auto maxSpanFrames = (torq::int64) std::llround (30.0 * sr);
+        const auto defaultSpanFrames = (torq::int64) std::llround (15.0 * sr);
+
+        torq::int64 startFrame = 0;
+
+        if (! a["start"].isVoid())
+        {
+            const auto f = frameOf (a["start"]);
+
+            if (! f)
+                return refused ("start must be a time in seconds, 0 or later");
+
+            startFrame = *f;
+        }
+
+        if (startFrame >= sessionLen)
+            return refused ("start (" + seconds (startFrame) + " s) is at or past the end of the session (" + seconds (sessionLen) + " s)");
+
+        torq::int64 endFrame = torq::jmin (sessionLen, startFrame + defaultSpanFrames);
+        bool capped = false;
+
+        if (! a["end"].isVoid())
+        {
+            const auto f = frameOf (a["end"]);
+
+            if (! f)
+                return refused ("end must be a time in seconds");
+
+            endFrame = *f;
+
+            if (endFrame <= startFrame)
+                return refused ("end must be after start");
+
+            if (endFrame - startFrame > maxSpanFrames)
+            {
+                endFrame = startFrame + maxSpanFrames;
+                capped = true;
+            }
+        }
+        else if (endFrame - startFrame > maxSpanFrames)
+        {
+            endFrame = startFrame + maxSpanFrames;
+            capped = true;
+        }
+
+        // Validate optional compare_tracks before rendering.
+        std::optional<std::pair<int, int>> comparePair;
+
+        if (! a["compare_tracks"].isVoid())
+        {
+            const auto* pairArr = a["compare_tracks"].getArray();
+
+            if (pairArr == nullptr || pairArr->size() != 2)
+                return refused ("compare_tracks must be a 2-element array of track numbers or names");
+
+            torq::String error;
+            const auto idxA = trackOf ((*pairArr)[0], error);
+
+            if (! idxA)
+                return refused (error);
+
+            const auto idxB = trackOf ((*pairArr)[1], error);
+
+            if (! idxB)
+                return refused (error);
+
+            for (int ti : { *idxA, *idxB })
+            {
+                const auto& tr = state.tracks[(size_t) ti];
+
+                if (tr.isControl() || tr.isMaster || tr.isPattern)
+                    return refused (tr.name.quoted() + " cannot be compared spectrally (choose audio tracks, instrument tracks or buses)");
+            }
+
+            comparePair = { *idxA, *idxB };
+        }
+
+        const auto totalFrames = (int) (endFrame - startFrame);
+        constexpr int blockSize = 1024;
+
+        // 1. Render master mix offline.
+        const auto masterCh = torq::jmax (2, state.masterChannels());
+        torq::AudioBuffer<float> masterBuf (masterCh, totalFrames);
+        masterBuf.clear();
+
+        {
+            SessionMixer::Buffers buffers;
+            buffers.reserve (blockSize);
+            buffers.surroundChannel = 2;
+            buffers.interfaceChannel = -1;
+
+            for (int doneFrames = 0; doneFrames < totalFrames; doneFrames += blockSize)
+            {
+                const auto count = torq::jmin (blockSize, totalFrames - doneFrames);
+                SessionMixer::render (state, startFrame + doneFrames, masterBuf, doneFrames, count, buffers, nullptr);
+            }
+        }
+
+        const auto loud = Loudness::measure (masterBuf, sr, state.masterLayout());
+
+        auto computePeakAndRms = [] (const torq::AudioBuffer<float>& buf) -> std::pair<double, double>
+        {
+            double peak = 0.0;
+            double sumSq = 0.0;
+            const int chs = buf.getNumChannels();
+            const int n = buf.getNumSamples();
+
+            for (int c = 0; c < chs; ++c)
+            {
+                const auto* p = buf.getReadPointer (c);
+
+                for (int i = 0; i < n; ++i)
+                {
+                    const auto v = (double) p[i];
+                    peak = torq::jmax (peak, std::abs (v));
+                    sumSq += v * v;
+                }
+            }
+
+            const auto rms = (chs > 0 && n > 0) ? std::sqrt (sumSq / (double) (chs * n)) : 0.0;
+            const auto peakDb = peak > 1.0e-15 ? 20.0 * std::log10 (peak) : -HUGE_VAL;
+            const auto rmsDb = rms > 1.0e-15 ? 20.0 * std::log10 (rms) : -HUGE_VAL;
+            return { peakDb, rmsDb };
+        };
+
+        const auto [masterPeakDb, masterRmsDb] = computePeakAndRms (masterBuf);
+        const auto crestDb = (std::isfinite (masterPeakDb) && std::isfinite (masterRmsDb)) ? (masterPeakDb - masterRmsDb) : 0.0;
+        const auto correlation = masterBuf.getNumChannels() >= 2
+                                     ? (double) Analysis::correlation (masterBuf.getReadPointer (0), masterBuf.getReadPointer (1), totalFrames)
+                                     : 1.0;
+
+        // Helper: render one track or bus isolated to stereo over [startFrame, endFrame).
+        auto renderTrackStereo = [&] (int trackIndex, torq::AudioBuffer<float>& outBuf)
+        {
+            outBuf.setSize (2, totalFrames, false, false, true);
+            outBuf.clear();
+            const auto& src = state.tracks[(size_t) trackIndex];
+
+            SessionState soloState;
+            soloState.sampleRate = sr;
+            soloState.tempo = state.tempo;
+            soloState.beatsPerBar = state.beatsPerBar;
+            soloState.tempoChanges = state.tempoChanges;
+            soloState.layerClips = state.layerClips;
+            soloState.spatial = false;
+            soloState.surround = false;
+            soloState.sevenOne = false;
+
+            if (src.isBus)
+            {
+                soloState = state;
+                soloState.spatial = false;
+                soloState.surround = false;
+                soloState.sevenOne = false;
+
+                for (auto& tr : soloState.tracks)
+                {
+                    tr.solo = (tr.id == src.id);
+                    if (tr.id == src.id)
+                        tr.mute = false;
+                }
+            }
+            else
+            {
+                auto copy = src;
+                const auto fGain = state.folderGain (src);
+                const auto* vca = state.vcaOf (src);
+                const auto extraDb = (fGain > 1.0e-6f ? torq::Decibels::gainToDecibels (fGain) : -60.0f)
+                                     + (vca != nullptr ? vca->gainDb : 0.0f);
+                copy.gainDb = torq::jlimit (-60.0f, 24.0f, copy.gainDb + extraDb);
+                copy.folderId = 0;
+                copy.vcaId = 0;
+                copy.outputBusId = 0;
+                copy.deviceOutput = -1;
+                copy.sends.clear();
+                copy.ducking.keyTrackId = 0;
+                copy.mute = false;
+                copy.solo = false;
+                copy.fiveOne = false;
+                copy.sevenOne = false;
+                soloState.tracks.push_back (std::move (copy));
+            }
+
+            SessionMixer::Buffers tBufs;
+            tBufs.reserve (blockSize);
+            tBufs.surroundChannel = -1;
+            tBufs.interfaceChannel = -1;
+
+            for (int doneFrames = 0; doneFrames < totalFrames; doneFrames += blockSize)
+            {
+                const auto count = torq::jmin (blockSize, totalFrames - doneFrames);
+                SessionMixer::render (soloState, startFrame + doneFrames, outBuf, doneFrames, count, tBufs, nullptr);
+            }
+        };
+
+        // 2. Per-track peak & RMS (bounded to first 32 active non-muted audio/frozen tracks).
+        const auto anySoloActive = state.anySolo();
+        torq::Array<torq::var> trackLevels;
+        torq::AudioBuffer<float> trackBuf;
+        int measuredTracks = 0;
+        constexpr int maxMeasuredTracks = 32;
+
+        for (size_t i = 0; i < state.tracks.size() && measuredTracks < maxMeasuredTracks; ++i)
+        {
+            const auto& t = state.tracks[i];
+
+            if (t.isControl() || t.isMaster || t.isPattern || t.isBus)
+                continue;
+
+            if (state.isMuted (t) || (anySoloActive && ! state.isSoloed (t) && ! state.isSoloSafe (t)))
+                continue;
+
+            const auto hasAudioOverlap = t.isFrozen() || std::any_of (t.clips.begin(), t.clips.end(), [&] (const SessionClip& c)
+            {
+                return ! c.muted && c.position < endFrame && c.getEnd() > startFrame;
+            });
+
+            if (! hasAudioOverlap)
+                continue;
+
+            renderTrackStereo ((int) i, trackBuf);
+            const auto [tPeakDb, tRmsDb] = computePeakAndRms (trackBuf);
+            trackLevels.add (object ({ { "number", (int) i + 1 }, { "name", t.name },
+                                       { "peak_dbfs", decibelsVar (tPeakDb) },
+                                       { "rms_dbfs", decibelsVar (tRmsDb) } }));
+            ++measuredTracks;
+        }
+
+        auto result = object ({
+            { "ok", true },
+            { "start", round3 ((double) startFrame / sr) },
+            { "end", round3 ((double) endFrame / sr) },
+            { "duration_s", round3 ((double) totalFrames / sr) },
+            { "channels", masterCh },
+            { "integrated_lufs", decibelsVar (loud.integrated) },
+            { "loudness_range_lu", round2 (loud.range) },
+            { "true_peak_dbtp", decibelsVar (loud.truePeak) },
+            { "sample_peak_dbfs", decibelsVar (std::isfinite (loud.samplePeak) ? loud.samplePeak : masterPeakDb) },
+            { "rms_dbfs", decibelsVar (masterRmsDb) },
+            { "crest_factor_db", round2 (crestDb) },
+            { "stereo_correlation", round3 (correlation) },
+            { "tracks", trackLevels }
+        });
+
+        auto* outObj = result.getDynamicObject();
+
+        if (capped)
+            outObj->setProperty ("capped", true);
+
+        // 3. Optional two-track 5-band spectral masking comparison using tq::Fft.
+        if (comparePair)
+        {
+            torq::AudioBuffer<float> bufA, bufB;
+            renderTrackStereo (comparePair->first, bufA);
+            renderTrackStereo (comparePair->second, bufB);
+
+            constexpr int fftOrder = 12;
+            constexpr int fftSize = 1 << fftOrder;   // 4096
+            constexpr int hopSize = fftSize / 2;     // 2048
+            constexpr int numBins = fftSize / 2 + 1;
+            constexpr int numBands = 5;
+
+            struct BandDef { const char* name; const char* range; double loHz; double hiHz; };
+            static constexpr std::array<BandDef, numBands> bandDefs {{
+                { "sub",     "20-80",      20.0,    80.0 },
+                { "low",     "80-250",     80.0,   250.0 },
+                { "low_mid", "250-800",   250.0,   800.0 },
+                { "mid",     "800-3000",  800.0,  3000.0 },
+                { "high",    "3000-16000", 3000.0, 16000.0 }
+            }};
+
+            tq::Fft fft (fftOrder);
+            tq::Window window ((size_t) fftSize, tq::WindowMethod::hann, false);
+
+            // Compute window sum-of-squares for Parseval-consistent RMS band power.
+            std::vector<float> winProbe ((size_t) fftSize, 1.0f);
+            window.multiplyWithWindowingTable (winProbe.data(), (size_t) fftSize);
+            double winSumSq = 0.0;
+
+            for (float w : winProbe)
+                winSumSq += (double) w * (double) w;
+
+            const double binPowerScale = 2.0 / torq::jmax (1.0, (double) fftSize * winSumSq);
+
+            std::array<double, numBands> totalPowA {}, totalPowB {}, sumMinPow {};
+            std::vector<float> workA ((size_t) fftSize * 2, 0.0f);
+            std::vector<float> workB ((size_t) fftSize * 2, 0.0f);
+
+            const auto* aL = bufA.getReadPointer (0);
+            const auto* aR = bufA.getNumChannels() > 1 ? bufA.getReadPointer (1) : aL;
+            const auto* bL = bufB.getReadPointer (0);
+            const auto* bR = bufB.getNumChannels() > 1 ? bufB.getReadPointer (1) : bL;
+
+            const int numFramesFft = torq::jmax (1, (totalFrames - fftSize) / hopSize + 1);
+
+            for (int f = 0; f < numFramesFft; ++f)
+            {
+                const int offset = f * hopSize;
+                std::fill (workA.begin(), workA.end(), 0.0f);
+                std::fill (workB.begin(), workB.end(), 0.0f);
+
+                const int copyN = torq::jmin (fftSize, totalFrames - offset);
+
+                for (int i = 0; i < copyN; ++i)
+                {
+                    workA[(size_t) i] = 0.5f * (aL[offset + i] + aR[offset + i]);
+                    workB[(size_t) i] = 0.5f * (bL[offset + i] + bR[offset + i]);
+                }
+
+                window.multiplyWithWindowingTable (workA.data(), (size_t) fftSize);
+                window.multiplyWithWindowingTable (workB.data(), (size_t) fftSize);
+                fft.performFrequencyOnlyForwardTransform (workA.data(), true);
+                fft.performFrequencyOnlyForwardTransform (workB.data(), true);
+
+                std::array<double, numBands> framePowA {}, framePowB {};
+
+                for (int bin = 1; bin < numBins; ++bin)
+                {
+                    const double hz = (double) bin * sr / (double) fftSize;
+
+                    for (int b = 0; b < numBands; ++b)
+                    {
+                        if (hz >= bandDefs[(size_t) b].loHz && hz < bandDefs[(size_t) b].hiHz)
+                        {
+                            const double mA = (double) workA[(size_t) bin];
+                            const double mB = (double) workB[(size_t) bin];
+                            framePowA[(size_t) b] += mA * mA * binPowerScale;
+                            framePowB[(size_t) b] += mB * mB * binPowerScale;
+                            break;
+                        }
+                    }
+                }
+
+                for (int b = 0; b < numBands; ++b)
+                {
+                    totalPowA[(size_t) b] += framePowA[(size_t) b];
+                    totalPowB[(size_t) b] += framePowB[(size_t) b];
+                    sumMinPow[(size_t) b] += torq::jmin (framePowA[(size_t) b], framePowB[(size_t) b]);
+                }
+            }
+
+            torq::Array<torq::var> bandsOut;
+            double weightedOverlapSum = 0.0;
+            double weightSum = 0.0;
+            double worstScore = -1.0;
+            torq::String worstBand;
+
+            for (int b = 0; b < numBands; ++b)
+            {
+                const double meanA = totalPowA[(size_t) b] / (double) numFramesFft;
+                const double meanB = totalPowB[(size_t) b] / (double) numFramesFft;
+                const double dbA = meanA > 1.0e-15 ? 10.0 * std::log10 (meanA) : -HUGE_VAL;
+                const double dbB = meanB > 1.0e-15 ? 10.0 * std::log10 (meanB) : -HUGE_VAL;
+
+                double overlap = 0.0;
+
+                if (meanA > 1.0e-15 && meanB > 1.0e-15)
+                {
+                    const double balance = 2.0 * std::sqrt (meanA * meanB) / (meanA + meanB);
+                    const double minDb = torq::jmin (dbA, dbB);
+                    const double audibility = torq::jlimit (0.0, 1.0, (minDb - (-60.0)) / 30.0);
+                    const double minTotal = torq::jmin (totalPowA[(size_t) b], totalPowB[(size_t) b]);
+                    const double coincidence = minTotal > 1.0e-15 ? torq::jlimit (0.0, 1.0, sumMinPow[(size_t) b] / minTotal) : 0.0;
+                    overlap = torq::jlimit (0.0, 1.0, balance * audibility * coincidence);
+                }
+
+                const double bandEnergy = meanA + meanB;
+                weightedOverlapSum += overlap * bandEnergy;
+                weightSum += bandEnergy;
+
+                if (overlap > worstScore)
+                {
+                    worstScore = overlap;
+                    worstBand = bandDefs[(size_t) b].name;
+                }
+
+                bandsOut.add (object ({ { "band", bandDefs[(size_t) b].name },
+                                        { "range_hz", bandDefs[(size_t) b].range },
+                                        { "track_a_dbfs", decibelsVar (dbA) },
+                                        { "track_b_dbfs", decibelsVar (dbB) },
+                                        { "overlap", round3 (overlap) } }));
+            }
+
+            const double overallOverlap = weightSum > 1.0e-15 ? (weightedOverlapSum / weightSum) : 0.0;
+            torq::Array<torq::var> pairNames;
+            pairNames.add (state.tracks[(size_t) comparePair->first].name);
+            pairNames.add (state.tracks[(size_t) comparePair->second].name);
+
+            outObj->setProperty ("masking", object ({
+                { "tracks", pairNames },
+                { "overall_overlap", round3 (overallOverlap) },
+                { "worst_band", worstScore > 0.0 ? torq::var (worstBand) : torq::var ("none") },
+                { "bands", bandsOut }
+            }));
+        }
+
+        outObj->setProperty ("note", "Offline render reflects clips, gains, fades, pans, envelopes, buses, and ducking; live track plug-in chains are not instantiated during measurement.");
         return result;
     }
 }

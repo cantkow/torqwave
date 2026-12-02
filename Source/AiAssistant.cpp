@@ -1,4 +1,5 @@
 #include "AiAssistant.h"
+#include "AiDirectPlanner.h"
 #include "AiKeychain.h"
 #include "Theme.h"
 
@@ -197,7 +198,11 @@ torq::String aboutThisRelease (bool withNotes)
 }
 
 Agent::Agent (Settings s, torq::String key, Workspace::Start start, torq::String r, std::vector<Turn> before)
-    : torq::Thread ("Ask Torq"), client (std::move (s), std::move (key)), workspace (std::move (start)), request (std::move (r)),
+    : torq::Thread ("Ask Torq"),
+      useDirectOnly (! (s.isOn() && s.model.isNotEmpty())),
+      client (std::move (s), std::move (key)),
+      workspace (std::move (start)),
+      request (std::move (r)),
       earlier (std::move (before))
 {
     workspace.shouldStop = [this] { return threadShouldExit(); };
@@ -252,6 +257,50 @@ void Agent::count (const Reply& reply)
 
 void Agent::run()
 {
+    if (useDirectOnly)
+    {
+        const auto res = Ai::DirectPlanner::run (workspace, request);
+
+        if (threadShouldExit())
+        {
+            post ({ Event::Kind::done, {}, "Cancelled.", {} });
+            return;
+        }
+
+        for (const auto& step : workspace.getPlanSteps())
+        {
+            auto* obj = new torq::DynamicObject();
+            obj->setProperty ("ok", true);
+            obj->setProperty ("step", step.description);
+            if (step.diff.isNotEmpty())
+                obj->setProperty ("diff", step.diff);
+            post ({ Event::Kind::tool, step.tool, step.argsJson, torq::JSON::toString (torq::var (obj), true) });
+        }
+
+        torq::String answer = res.answer;
+
+        if (! res.unmatched.isEmpty() && workspace.getPlanSteps().empty())
+        {
+            torq::String hint ("Built-in offline command mode could not match: " + res.unmatched.joinIntoString ("; ").quoted() + ".\n"
+                               "Direct offline commands handle edits like normalize, gain, fade, trim silence, hum/noise/clip repair, tempo, track mute/solo/gain/pan/routing/ducking, adding FX, creating patterns, 3D spatial, mixer scenes, and opening panels.\n"
+                               "For open-ended or creative requests, configure a local LLM in Settings > AI.");
+            answer = answer.isNotEmpty() ? (answer + "\n\n" + hint) : hint;
+        }
+        else if (res.partial && ! res.unmatched.isEmpty())
+        {
+            if (answer.isNotEmpty())
+                answer << "\n";
+            answer << "Unmatched in offline mode: " << res.unmatched.joinIntoString ("; ")
+                   << ". Configure a local LLM in Settings > AI for open-ended requests.";
+        }
+
+        if (answer.isNotEmpty())
+            post ({ Event::Kind::text, answer, {}, {} });
+
+        post ({ Event::Kind::done, answer, {}, {} });
+        return;
+    }
+
     usage.window = askServerForWindow ? client.contextWindow() : 0;
 
     if (threadShouldExit())
@@ -414,11 +463,7 @@ AskPanel::AskPanel (Settings s, std::function<std::optional<Workspace::Start>()>
                     std::function<torq::String (Workspace&, const torq::String&)> apply)
     : settings (std::move (s)), makeStart (std::move (start)), applyPlan (std::move (apply))
 {
-    banner.setText ("Experimental. Describe an edit to the open file, to the session in the multitrack view, or (from the Sequencer's Ask Torq button) to "
-                    "the sequence in the Sequencer. The model on your server (" + settings.model + ") "
-                    "works on a copy: nothing changes until you read its plan and press Apply, and Apply is one undo step.",
-                    torq::dontSendNotification);
-    banner.setColour (torq::Label::textColourId, Theme::warn);
+    updateBanner();
     banner.setJustificationType (torq::Justification::topLeft);
     addAndMakeVisible (banner);
 
@@ -447,41 +492,39 @@ AskPanel::AskPanel (Settings s, std::function<std::optional<Workspace::Start>()>
 
     askButton.onClick = [this] { ask(); };
     stopButton.onClick = [this] { if (agent != nullptr) agent->cancel(); };
-    applyButton.onClick = [this]
+    applyButton.onClick = [this] { applyCurrentPlan(); };
+    auditionButton.onClick = [this]
     {
-        if (agent == nullptr || ! planReady)
+        if (agent == nullptr || ! planReady || onAudition == nullptr)
             return;
 
-        const auto oneStep = allInOneStep (agent->getWorkspace());
-
-        if (const auto error = applyPlan (agent->getWorkspace(), lastRequest); error.isNotEmpty())
-        {
-            addLog ("\n" + error + "\n", Theme::danger);
-            return;
-        }
-
-        addLog (oneStep ? "\nApplied, as one undo step.\n" : "\nApplied; the notes above say what isn't in its undo step.\n", Theme::good);
-        planReady = false;
-        settle (Turn::Outcome::applied);
-
-        if (suggestionButtons.isEmpty())   // suggestions stay to apply
-            agent.reset();
-
+        auditioning = onAudition (agent->getWorkspace(), ! auditioning);
         updateButtons();
     };
+    auditionButton.setTooltip ("Audition the proposed plan before clicking Apply");
+    settingsButton.onClick = [this]
+    {
+        if (onOpenSettings != nullptr)
+            onOpenSettings();
+    };
+    settingsButton.setTooltip ("Configure a local OpenAI-compatible LLM server in Settings > AI");
     discardButton.onClick = [this] { discard(); };
     newChatButton.onClick = [this] { newChat(); };
     newChatButton.setTooltip ("Forgets this conversation and starts another. Until then, each request is sent with the ones before it");
     applyAllButton.onClick = [this] { applyAllSuggestions(); };
     applyAllButton.setTooltip ("Applies every suggestion not yet applied, together as one undo step");
 
-    for (auto* b : { &askButton, &stopButton, &newChatButton, &applyButton, &discardButton })
+    for (auto* b : { &askButton, &stopButton, &newChatButton, &auditionButton, &applyButton, &discardButton })
         addAndMakeVisible (b);
 
+    addChildComponent (settingsButton);
     addChildComponent (applyAllButton);
     suggestionView.setViewedComponent (&suggestionRows, false);
     suggestionView.setScrollBarsShown (true, false);
     addChildComponent (suggestionView);
+    planView.setViewedComponent (&planRows, false);
+    planView.setScrollBarsShown (true, false);
+    addChildComponent (planView);
 
     updateButtons();
     setSize (620, 560);
@@ -489,7 +532,52 @@ AskPanel::AskPanel (Settings s, std::function<std::optional<Workspace::Start>()>
 
 AskPanel::~AskPanel()
 {
+    stopAudition();
     agent.reset();
+}
+
+void AskPanel::updateBanner()
+{
+    const bool llmReady = settings.isOn() && settings.model.isNotEmpty();
+
+    if (llmReady)
+    {
+        banner.setText ("Experimental. Describe an edit to the open file, to the session in the multitrack view, or (from the Sequencer's Ask Torq button) to "
+                        "the sequence in the Sequencer. The model on your server (" + settings.model + ") "
+                        "works on a copy: nothing changes until you read its plan and press Apply, and Apply is one undo step.",
+                        torq::dontSendNotification);
+        banner.setColour (torq::Label::textColourId, Theme::warn);
+    }
+    else
+    {
+        banner.setText ("Built-in offline command mode (zero network calls). Type direct edits for the open file or session (normalize, gain, fade, trim silence, "
+                        "repair hum/noise/clips, tempo, track mix/routing/ducking, FX, patterns, 3D spatial, panels). Nothing changes until you press Apply. "
+                        "Configure a local LLM in AI Settings for open-ended requests.",
+                        torq::dontSendNotification);
+        banner.setColour (torq::Label::textColourId, Theme::accentLight);
+    }
+}
+
+void AskPanel::setSettings (Settings s)
+{
+    settings = std::move (s);
+    updateBanner();
+    showStats (lastUsage.rounds > 0 ? &lastUsage : nullptr);
+    updateButtons();
+    resized();
+}
+
+void AskPanel::stopAudition()
+{
+    if (! auditioning)
+        return;
+
+    auditioning = false;
+
+    if (onAudition != nullptr && agent != nullptr)
+        onAudition (agent->getWorkspace(), false);
+
+    auditionButton.setButtonText ("Audition");
 }
 
 void AskPanel::paint (torq::Graphics& g)
@@ -511,10 +599,18 @@ void AskPanel::resized()
     stopButton.setBounds (top.removeFromLeft (90));
     newChatButton.setBounds (top.removeFromRight (100));
 
+    if (settingsButton.isVisible())
+    {
+        top.removeFromRight (8);
+        settingsButton.setBounds (top.removeFromRight (110));
+    }
+
     auto bottom = r.removeFromBottom (28);
     discardButton.setBounds (bottom.removeFromRight (100));
     bottom.removeFromRight (8);
     applyButton.setBounds (bottom.removeFromRight (100));
+    bottom.removeFromRight (8);
+    auditionButton.setBounds (bottom.removeFromRight (110));
     applyAllButton.setBounds (bottom.removeFromLeft (100));
     r.removeFromBottom (6);
     stats.setBounds (r.removeFromBottom (32));
@@ -538,6 +634,32 @@ void AskPanel::resized()
             suggestionLabels[i]->setBounds (row.withTrimmedRight (8));
         }
     }
+    else if (! planChecks.isEmpty())
+    {
+        int totalHeight = 0;
+
+        for (int i = 0; i < planChecks.size(); ++i)
+            totalHeight += planDiffLabels[i]->getText().isNotEmpty() ? 40 : 24;
+
+        const auto viewH = torq::jmin (totalHeight + 4, torq::jmax (64, r.getHeight() / 2));
+        planView.setBounds (r.removeFromBottom (viewH));
+        r.removeFromBottom (8);
+        const auto width = torq::jmax (100, planView.getMaximumVisibleWidth());
+        int y = 0;
+
+        for (int i = 0; i < planChecks.size(); ++i)
+        {
+            const bool hasDiff = planDiffLabels[i]->getText().isNotEmpty();
+            planChecks[i]->setBounds (0, y, width, 22);
+
+            if (hasDiff)
+                planDiffLabels[i]->setBounds (24, y + 21, torq::jmax (40, width - 24), 17);
+
+            y += hasDiff ? 40 : 24;
+        }
+
+        planRows.setSize (width, y);
+    }
 
     log.setBounds (r);
 }
@@ -546,6 +668,138 @@ void AskPanel::setSubject (const torq::String& text, const torq::String& example
 {
     prompt.setText (text, torq::dontSendNotification);
     requestBox.setTextToShowWhenEmpty (example, Theme::faintText);
+    updateButtons();
+    resized();
+}
+
+void AskPanel::setPlanStepChecked (int index, bool checked)
+{
+    if (index >= 0 && index < planChecks.size())
+    {
+        planChecks[index]->setToggleState (checked, torq::dontSendNotification);
+        updateButtons();
+    }
+}
+
+void AskPanel::showPlanSteps()
+{
+    planChecks.clear();
+    planDiffLabels.clear();
+
+    if (agent != nullptr && planReady && suggestionButtons.isEmpty())
+    {
+        const auto& steps = agent->getWorkspace().getPlanSteps();
+
+        for (size_t i = 0; i < steps.size(); ++i)
+        {
+            const auto& step = steps[i];
+            auto* check = planChecks.add (new torq::ToggleButton (torq::String ((int) i + 1) + ". " + step.description));
+            check->setToggleState (true, torq::dontSendNotification);
+            check->setTooltip (step.diff.isNotEmpty() ? step.description + " (" + step.diff + ")" : step.description);
+            check->onClick = [this] { updateButtons(); };
+            planRows.addAndMakeVisible (check);
+
+            auto* diffLabel = planDiffLabels.add (new torq::Label ({}, step.diff));
+            diffLabel->setColour (torq::Label::textColourId, Theme::dimText);
+            diffLabel->setFont (torq::FontOptions (11.5f));
+            diffLabel->setJustificationType (torq::Justification::centredLeft);
+            diffLabel->setMinimumHorizontalScale (1.0f);
+
+            if (step.diff.isNotEmpty())
+                planRows.addAndMakeVisible (diffLabel);
+        }
+    }
+
+    planView.setVisible (! planChecks.isEmpty());
+    resized();
+}
+
+void AskPanel::applyCurrentPlan()
+{
+    if (agent == nullptr || ! planReady)
+        return;
+
+    stopAudition();
+
+    const auto& steps = agent->getWorkspace().getPlanSteps();
+    int checkedCount = 0;
+
+    for (int i = 0; i < planChecks.size(); ++i)
+        if (planChecks[i]->getToggleState())
+            ++checkedCount;
+
+    if (! planChecks.isEmpty() && checkedCount == 0)
+        return;
+
+    const bool allChecked = planChecks.isEmpty() || checkedCount == planChecks.size() || (int) steps.size() != planChecks.size();
+
+    if (allChecked)
+    {
+        const auto oneStep = allInOneStep (agent->getWorkspace());
+
+        if (const auto error = applyPlan (agent->getWorkspace(), lastRequest); error.isNotEmpty())
+        {
+            addLog ("\n" + error + "\n", Theme::danger);
+            return;
+        }
+
+        addLog (oneStep ? "\nApplied, as one undo step.\n" : "\nApplied; the notes above say what isn't in its undo step.\n", Theme::good);
+    }
+    else
+    {
+        auto freshStart = makeStart();
+
+        if (! freshStart)
+        {
+            addLog ("\nCouldn't rebuild the plan for the selected steps.\n", Theme::danger);
+            return;
+        }
+
+        Workspace replayed (std::move (*freshStart));
+        torq::StringArray failedSteps;
+
+        for (int i = 0; i < planChecks.size() && i < (int) steps.size(); ++i)
+        {
+            if (! planChecks[i]->getToggleState())
+                continue;
+
+            const auto& step = steps[(size_t) i];
+
+            if (step.tool.isEmpty())
+                continue;
+
+            const auto resJson = replayed.run (step.tool, step.argsJson);
+            torq::var res;
+            torq::JSON::parse (resJson, res);
+
+            if (! (bool) res["ok"])
+                failedSteps.add (torq::String (i + 1) + ". " + step.description + " (" + res["error"].toString() + ")");
+        }
+
+        if (! failedSteps.isEmpty())
+            addLog ("\nSome checked steps could not be replayed: " + failedSteps.joinIntoString ("; ") + "\n", Theme::warn);
+
+        const auto oneStep = allInOneStep (replayed);
+
+        if (const auto error = applyPlan (replayed, lastRequest); error.isNotEmpty())
+        {
+            addLog ("\n" + error + "\n", Theme::danger);
+            return;
+        }
+
+        addLog ("\nApplied " + torq::String (checkedCount) + " of " + torq::String (planChecks.size()) + " selected steps"
+                    + (oneStep ? ", as one undo step.\n" : "; the notes above say what isn't in its undo step.\n"),
+                Theme::good);
+    }
+
+    planReady = false;
+    settle (Turn::Outcome::applied);
+
+    if (suggestionButtons.isEmpty())   // suggestions stay to apply
+        agent.reset();
+
+    showPlanSteps();
+    updateButtons();
 }
 
 void AskPanel::showSuggestions()
@@ -639,10 +893,22 @@ void AskPanel::applyChosen (const std::vector<int>& which)
 void AskPanel::updateButtons()
 {
     const auto working = agent != nullptr && agent->isWorking();
+    const bool llmReady = settings.isOn() && settings.model.isNotEmpty();
+
+    bool anyPlanChecked = planChecks.isEmpty();
+
+    for (int i = 0; i < planChecks.size(); ++i)
+        if (planChecks[i]->getToggleState())
+            anyPlanChecked = true;
+
     askButton.setEnabled (! working);
     stopButton.setEnabled (working);
     newChatButton.setEnabled (! working && (! turns.empty() || ! log.isEmpty()));
-    applyButton.setEnabled (! working && planReady);
+    settingsButton.setVisible (! llmReady && onOpenSettings != nullptr);
+    settingsButton.setEnabled (! working);
+    auditionButton.setEnabled (! working && planReady && onAudition != nullptr);
+    auditionButton.setButtonText (auditioning ? "Stop Audition" : "Audition");
+    applyButton.setEnabled (! working && planReady && anyPlanChecked);
     discardButton.setEnabled (! working && (planReady || ! suggestionButtons.isEmpty()));
     requestBox.setReadOnly (working);
 
@@ -672,6 +938,8 @@ void AskPanel::addLog (const torq::String& text, torq::Colour colour)
 
 void AskPanel::discard()
 {
+    stopAudition();
+
     if (agent != nullptr && planReady)
     {
         addLog ("\nDiscarded. Nothing was changed.\n", Theme::dimText);
@@ -681,6 +949,7 @@ void AskPanel::discard()
     agent.reset();
     planReady = false;
     showSuggestions();
+    showPlanSteps();
     updateButtons();
 }
 
@@ -702,9 +971,11 @@ void AskPanel::ask()
         return;
     }
 
+    stopAudition();
     agent.reset();
     planReady = false;
     showSuggestions();
+    showPlanSteps();
     reasoningShown = false;
     lastRequest = text;
 
@@ -777,10 +1048,18 @@ void AskPanel::ask()
 void AskPanel::showStats (const Usage* u)
 {
     lastUsage = u != nullptr ? *u : Usage();
-    stats.setText (u != nullptr ? u->text()
-                                : "Context: nothing sent yet. Sent with a request: the last " + torq::String (maxTurnsSent) + " before it, "
-                                      + torq::String (maxAnswerSent) + " characters of each answer.",
-                   torq::dontSendNotification);
+    const bool llmReady = settings.isOn() && settings.model.isNotEmpty();
+
+    if (u != nullptr)
+        stats.setText (u->text(), torq::dontSendNotification);
+    else if (! llmReady)
+        stats.setText ("Offline direct command mode: 100% local, zero network calls. Configure a local LLM in Settings > AI for open-ended requests.",
+                       torq::dontSendNotification);
+    else
+        stats.setText ("Context: nothing sent yet. Sent with a request: the last " + torq::String (maxTurnsSent) + " before it, "
+                           + torq::String (maxAnswerSent) + " characters of each answer.",
+                       torq::dontSendNotification);
+
     stats.setColour (torq::Label::textColourId, lastUsage.share() > fullEnoughToForget ? Theme::warn : Theme::dimText);
 }
 
@@ -848,12 +1127,14 @@ void AskPanel::newChat()
     if (agent != nullptr && agent->isWorking())
         return;
 
+    stopAudition();
     agent.reset();
     planReady = false;
     turns.clear();
     log.clear();
     showStats (nullptr);
     showSuggestions();
+    showPlanSteps();
     updateButtons();
 }
 
@@ -864,12 +1145,14 @@ void AskPanel::finish (const torq::String& answer, const torq::String& error)
         // The agent is kept until the next request: this runs inside its own callback.
         addLog ("\n\n" + error + " Nothing was changed.\n", Theme::danger);
         planReady = false;
+        showPlanSteps();
         updateButtons();
         return;
     }
 
     auto& w = agent->getWorkspace();
     const auto& steps = w.getSteps();
+    const auto& planSteps = w.getPlanSteps();
     planReady = ! steps.isEmpty();
     turns.push_back ({ lastRequest, answer, steps, planReady ? Turn::Outcome::pending : Turn::Outcome::none });
 
@@ -891,6 +1174,7 @@ void AskPanel::finish (const torq::String& answer, const torq::String& error)
     }
 
     showSuggestions();
+    showPlanSteps();
 
     if (! planReady)
     {
@@ -902,7 +1186,12 @@ void AskPanel::finish (const torq::String& answer, const torq::String& error)
         addLog (allInOneStep (w) ? "\n\nThe plan, applied as one undo step:\n" : "\n\nThe plan:\n", Theme::textStrong);
 
         for (int i = 0; i < steps.size(); ++i)
+        {
             addLog (torq::String (i + 1) + ". " + steps[i] + "\n", Theme::text);
+
+            if ((size_t) i < planSteps.size() && planSteps[(size_t) i].diff.isNotEmpty())
+                addLog ("   " + planSteps[(size_t) i].diff + "\n", Theme::dimText);
+        }
 
         if (w.rackChanged())
             addLog ("The effects rack is changed too; that isn't part of the undo step.\n", Theme::warn);
@@ -1015,10 +1304,12 @@ SettingsView::SettingsView (std::function<Settings()> get, std::function<void (c
         noteSaved ("the model " + model);
     };
 
-    refreshButton.onClick = [this] { startJob (false); };
-    testButton.onClick = [this] { startJob (true); };
+    refreshButton.onClick = [this] { startJob (JobKind::listModels); };
+    testButton.onClick = [this] { startJob (JobKind::test); };
+    detectButton.onClick = [this] { startJob (JobKind::detectLocal); };
+    detectButton.setTooltip ("Check localhost for a running Ollama, LM Studio, or llama.cpp server (only runs when clicked)");
 
-    for (auto* c : std::initializer_list<torq::Component*> { &modelBox, &saveKeyButton, &forgetKeyButton, &refreshButton, &testButton })
+    for (auto* c : std::initializer_list<torq::Component*> { &modelBox, &saveKeyButton, &forgetKeyButton, &refreshButton, &testButton, &detectButton })
         addAndMakeVisible (c);
 
     keyNote.setText (AiKeychain::canStore() ? "Kept in " + torq::String (AiKeychain::whereKept()) + ", never in Torqwave's settings."
@@ -1136,6 +1427,8 @@ void SettingsView::resized()
 
     auto url = row();
     urlLabel.setBounds (url.removeFromLeft (70));
+    detectButton.setBounds (url.removeFromRight (100));
+    url.removeFromRight (6);
     urlBox.setBounds (url);
 
     auto key = row();
@@ -1215,10 +1508,18 @@ torq::String SettingsView::keyFor (const Settings& s) const
     return savedKey (s);
 }
 
-void SettingsView::startJob (bool test)
+void SettingsView::startJob (JobKind kind)
 {
     if (isThreadRunning())
         return;
+
+    if (kind == JobKind::detectLocal)
+    {
+        jobKind = kind;
+        status.setText ("Checking localhost for Ollama (:11434), LM Studio (:1234), and llama.cpp (:8080)...", torq::dontSendNotification);
+        startThread();
+        return;
+    }
 
     saveFromFields();
     jobSettings = getSettings();
@@ -1229,20 +1530,82 @@ void SettingsView::startJob (bool test)
         return;
     }
 
-    if (test && jobSettings.model.isEmpty())
+    if (kind == JobKind::test && jobSettings.model.isEmpty())
     {
         status.setText ("Choose a model first: List Models asks the server for them.", torq::dontSendNotification);
         return;
     }
 
-    jobIsTest = test;
+    jobKind = kind;
     jobKey = keyFor (jobSettings);
-    status.setText (test ? "Asking " + jobSettings.model + "..." : "Asking " + jobSettings.baseUrl() + " for its models...", torq::dontSendNotification);
+    status.setText (kind == JobKind::test ? "Asking " + jobSettings.model + "..." : "Asking " + jobSettings.baseUrl() + " for its models...",
+                    torq::dontSendNotification);
     startThread();
 }
 
 void SettingsView::run()
 {
+    if (jobKind == JobKind::detectLocal)
+    {
+        const auto found = Ai::detectLocalServers ([this] { return threadShouldExit(); }, 1500);
+
+        torq::MessageManager::callAsync ([safe = self, found]
+        {
+            if (safe == nullptr)
+                return;
+
+            if (found.empty())
+            {
+                safe->status.setText ("No local server found on localhost (checked Ollama :11434, LM Studio :1234, llama.cpp :8080).",
+                                      torq::dontSendNotification);
+                return;
+            }
+
+            const auto& best = found[0];
+            auto s = safe->getSettings();
+            const auto list = s.listed();
+            int existing = -1;
+
+            for (size_t i = 0; i < list.size(); ++i)
+            {
+                Settings tmp;
+                tmp.serverUrl = list[i].serverUrl;
+                if (tmp.baseUrl() == best.url || list[i].serverUrl == best.url)
+                {
+                    existing = (int) i;
+                    break;
+                }
+            }
+
+            if (existing >= 0)
+                s.choose (existing);
+            else
+                s.addEndpoint (best.name, best.url);
+
+            s.enabled = true;
+
+            if (! best.models.isEmpty() && (s.model.isEmpty() || ! best.models.contains (s.model)))
+                s.model = best.models[0];
+
+            s.endpoints = s.listed();
+            safe->setSettings (s);
+            safe->showEndpoint();
+
+            if (! best.models.isEmpty())
+            {
+                safe->modelBox.clear (torq::dontSendNotification);
+                safe->modelBox.addItemList (best.models, 1);
+                const auto index = best.models.indexOf (s.model);
+                safe->modelBox.setSelectedItemIndex (index >= 0 ? index : 0, torq::dontSendNotification);
+            }
+
+            safe->noteSaved (best.name + " at " + best.url);
+            safe->status.setText ("Found " + best.name + " at " + best.url + " (" + torq::String (best.models.size()) + " models).",
+                                  torq::dontSendNotification);
+        });
+        return;
+    }
+
     {
         const torq::ScopedLock sl (lock);
         jobClient = std::make_unique<Client> (jobSettings, jobKey);
@@ -1252,7 +1615,7 @@ void SettingsView::run()
     torq::StringArray models;
     const auto started = torq::Time::getMillisecondCounterHiRes();
 
-    if (jobIsTest)
+    if (jobKind == JobKind::test)
     {
         const auto r = jobClient->chat (torq::Array<torq::var> { message ("user", "Reply with exactly these words: Torqwave is connected.") }, {});
         const auto seconds = (torq::Time::getMillisecondCounterHiRes() - started) / 1000.0;

@@ -532,4 +532,94 @@ Reply Client::chat (const torq::var& messages, const torq::var& tools,
 
     return r;
 }
+
+//==============================================================================
+std::vector<LocalServerCandidate> detectLocalServers (
+    const std::function<bool()>& cancelled,
+    int connectTimeoutMs,
+    const std::vector<std::pair<torq::String, torq::String>>& candidates)
+{
+    static const std::vector<std::pair<torq::String, torq::String>> defaultCandidates {
+        { "Ollama",    "http://localhost:11434/v1" },
+        { "LM Studio", "http://localhost:1234/v1" },
+        { "llama.cpp", "http://localhost:8080/v1" }
+    };
+
+    const auto& targets = candidates.empty() ? defaultCandidates : candidates;
+    const int timeout = torq::jlimit (100, 30000, connectTimeoutMs);
+    std::vector<LocalServerCandidate> found;
+
+    for (const auto& [name, rawUrl] : targets)
+    {
+        if (cancelled != nullptr && cancelled())
+            break;
+
+        auto baseUrl = rawUrl.trim();
+        while (baseUrl.endsWithChar ('/'))
+            baseUrl = baseUrl.dropLastCharacters (1);
+
+        if (baseUrl.isEmpty())
+            continue;
+
+        if (! baseUrl.containsIgnoreCase ("://"))
+            baseUrl = "http://" + baseUrl;
+
+        tq::HttpStream::Request req;
+        req.url = (baseUrl + "/models").toStdString();
+        req.method = "GET";
+        req.timeoutMs = timeout;
+        req.headers.emplace_back ("Accept", "application/json");
+
+        tq::HttpStream stream (std::move (req));
+        const bool connected = stream.connect();
+
+        if (cancelled != nullptr && cancelled())
+            break;
+
+        const int status = stream.getStatusCode();
+        if (! connected || status < 200 || status >= 300)
+            continue;
+
+        const auto body = torq::String::fromUTF8 (stream.readEntireStreamAsString().c_str());
+        if (cancelled != nullptr && cancelled())
+            break;
+
+        const auto answer = parse (body);
+        if (! answer.isObject())
+            continue;
+
+        const auto* dataList = answer["data"].getArray();
+        const auto* modelsList = dataList == nullptr ? answer["models"].getArray() : nullptr;
+
+        if (dataList == nullptr && modelsList == nullptr)
+            continue;
+
+        LocalServerCandidate candidate;
+        candidate.name = name;
+        candidate.url = baseUrl;
+
+        if (dataList != nullptr)
+        {
+            for (const auto& m : *dataList)
+                if (const auto id = m["id"].toString().trim(); id.isNotEmpty())
+                    candidate.models.addIfNotAlreadyThere (id);
+        }
+        else if (modelsList != nullptr)
+        {
+            for (const auto& m : *modelsList)
+            {
+                auto id = m["id"].toString().trim();
+                if (id.isEmpty())
+                    id = m["name"].toString().trim();
+                if (id.isNotEmpty())
+                    candidate.models.addIfNotAlreadyThere (id);
+            }
+        }
+
+        candidate.models.sortNatural();
+        found.push_back (std::move (candidate));
+    }
+
+    return found;
+}
 }

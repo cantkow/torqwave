@@ -148,6 +148,31 @@ namespace Ai
         /** The plan so far: one line for each change, in order. */
         const torq::StringArray& getSteps() const noexcept          { return steps; }
 
+        /** Structured plan step with optional before -> after diff and replay metadata. */
+        struct PlanStep
+        {
+            torq::String description;   // human step text (matches steps[i])
+            torq::String diff;          // concise before -> after delta when available
+            torq::String tool;          // tool name executed
+            torq::String argsJson;      // normalized JSON arguments for selective replay
+            bool replayable = true;
+        };
+
+        const std::vector<PlanStep>& getPlanSteps() const noexcept  { return planSteps; }
+
+        /** Concise before -> after summary of file audio metrics (peak, loudness, length, channels). */
+        static torq::String fileDeltaSummary (const AudioDocument::Snapshot& before,
+                                              const AudioDocument::Snapshot& after,
+                                              double sampleRate);
+
+        /** Parses and coerces JSON tool arguments against a tool's JSON schema (strips accidental
+            markdown code fences, coerces boolean strings, extracts numbers from unit-suffixed
+            strings, and parses JSON-encoded array strings). Sets error on invalid JSON. */
+        static torq::var coerceToolArguments (const torq::String& tool,
+                                              const torq::String& argumentsJson,
+                                              const torq::var& toolDefs,
+                                              torq::String& error);
+
         AudioDocument::Snapshot getAudio() const                    { return audio; }
         const Markers& getMarkers() const noexcept                  { return markers; }
         torq::Range<torq::int64> getSelection() const noexcept      { return selection; }
@@ -229,6 +254,7 @@ namespace Ai
         bool chainLoaded = false, chainEdited = false, markersEdited = false;
         std::shared_ptr<const torq::XmlElement> rendered;
         torq::StringArray steps;
+        std::vector<PlanStep> planSteps;
         std::vector<PanelAction> panelActions;
         std::vector<UiEntry> uiCatalog;
         std::unique_ptr<SessionTools> sessionTools;
@@ -252,11 +278,25 @@ namespace Ai
         parameters read (on the message thread, as plug-ins expect). */
     std::vector<SessionTools::Effect> readChain (const TrackEffects&, torq::uint32 trackId);
 
+    /** Convenience wrapper forwarding to Workspace::coerceToolArguments. */
+    inline torq::var coerceToolArguments (const torq::String& tool,
+                                          const torq::String& argumentsJson,
+                                          const torq::var& toolDefs,
+                                          torq::String& error)
+    {
+        return Workspace::coerceToolArguments (tool, argumentsJson, toolDefs, error);
+    }
+
     /** Makes a plan's chain change on the engine's live chain (message thread): the effects it
         leaves out are taken off, the new ones loaded, then all are put in its order (an
         instrument stays first), switched on or off and set. done gets the loads' errors once
         it is all made, perhaps before this returns. */
     void applyChainChange (AudioEngine&, const SessionTools::ChainChange&, std::function<void (const torq::String& errors)> done);
+
+    /** Same as above, also returning a map from provisional planned slot IDs (>= 0x80000000) to
+        the live TrackEffects slot IDs assigned when newly added plug-ins load. */
+    void applyChainChange (AudioEngine&, const SessionTools::ChainChange&,
+                           std::function<void (const torq::String& errors, const std::map<torq::uint32, torq::uint32>& slotIdMap)> done);
 
     /** The state a planned instrument load sets: its saved preset's (from the user's instrument
         presets), or its factory sound's; nothing with no preset. error says when one was named

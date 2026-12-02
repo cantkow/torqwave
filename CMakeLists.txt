@@ -391,6 +391,7 @@ add_library(TorqwaveLib OBJECT
     Source/AiSequence.cpp
     Source/InstrumentPresets.cpp
     Source/AiCatalogue.cpp
+    Source/AiDirectPlanner.cpp
     Source/AiAssistant.cpp
     Source/GuideView.cpp
     Source/Home.cpp)
