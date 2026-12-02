@@ -16,7 +16,8 @@ Rules and release standards that every agent and contributor must follow in this
 ## 3. Documentation, Comparison Matrix & Release Marketing Pipeline
 Every release must ship complete, accurate documentation and a marketing kit tracked under **`docs/releases/<version>/`**:
 
-1. **Docs & Site:** Update `CMakeLists.txt`, `Source/AiAssistant.cpp` (`releaseNotesFor`/`aboutThisRelease`), `CHANGELOG.md`, `README.md`, `ROADMAP.md`, `docs/_config.yml`, `docs/index.html`, `docs/quality/index.html`, `docs/TESTING.md`, `docs/AI.md`, and relevant `docs/guide/*.md` chapters.
+1. **Docs & Site:** Update `CMakeLists.txt`, `Source/AiAssistant.cpp` (`releaseNotesFor`/`aboutThisRelease`), `CHANGELOG.md`, `docs/DOGFOODING.md`, `README.md`, `ROADMAP.md`, `docs/_config.yml`, `docs/index.html`, `docs/quality/index.html`, `docs/TESTING.md`, `docs/AI.md`, and relevant `docs/guide/*.md` chapters.
+   - **Mandatory Dogfooding Log (`docs/DOGFOODING.md`):** Whenever the user raises a bug, UX roughness, or issue during dogfooding that needs to be fixed, always log it in `docs/DOGFOODING.md` (with what was wrong, the root cause, and the fix, marked `on main` until shipped, and stamped with `<version>` when cutting a release, updating the front-matter count/description too).
 2. **Comparison Snapshot:** Create `docs/compare/data/snapshots/<version>.json` (including `release_numbers`, `release_firsts`, `hero_tagline`, and `hero_cards`) and update `docs/compare/README.md`.
 3. **Marketing Kit Pipeline:** Run `python3 Scripts/release_kit.py --version <version>` (or `Scripts/package.sh --release-kit`) to generate and verify:
    - Updated `docs/compare/MATRIX.md` and all 7 1600×900 SVGs + PNGs (`0-release-hero` through `6-the-whole-matrix`).
