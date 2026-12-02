@@ -45,13 +45,49 @@ TrackInspector::TrackInspector (AudioEngine& e, std::function<torq::uint32()> to
     volume.setSkewFactorFromMidPoint (-12.0);
     volume.setDoubleClickReturnValue (true, 0.0);
     volume.setTextValueSuffix (" dB");
-    volume.onValueChange = [this] { edit ("Track Volume", true, [db = (float) volume.getValue()] (SessionTrack& t) { t.gainDb = db; }); };
+    volume.onValueChange = [this]
+    {
+        auto next = *engine.session.getState();
+        torq::uint32 targetId = shownTrack;
+        if (const auto* t = findTrack (next, shownTrack); t != nullptr && t->isPattern)
+            targetId = SessionEdits::ensurePatternTrackBus (next, shownTrack);
+        const auto db = (float) volume.getValue();
+        for (auto& t : next.tracks)
+            if (t.id == targetId)
+            {
+                if (torq::exactlyEqual (t.gainDb, db))
+                    return;
+                const auto before = t;
+                t.gainDb = db;
+                SessionEdits::followGroup (next, before);
+                engine.session.apply (std::move (next), "Track Volume", true);
+                return;
+            }
+    };
 
     pan.setSliderStyle (torq::Slider::LinearBar);
     pan.setScrollWheelEnabled (false);
     pan.setRange (-100.0, 100.0, 1.0);
     pan.setDoubleClickReturnValue (true, 0.0);
-    pan.onValueChange = [this] { edit ("Track Pan", true, [p = (float) pan.getValue() / 100.0f] (SessionTrack& t) { t.pan = p; }); };
+    pan.onValueChange = [this]
+    {
+        auto next = *engine.session.getState();
+        torq::uint32 targetId = shownTrack;
+        if (const auto* t = findTrack (next, shownTrack); t != nullptr && t->isPattern)
+            targetId = SessionEdits::ensurePatternTrackBus (next, shownTrack);
+        const auto p = (float) pan.getValue() / 100.0f;
+        for (auto& t : next.tracks)
+            if (t.id == targetId)
+            {
+                if (torq::exactlyEqual (t.pan, p))
+                    return;
+                const auto before = t;
+                t.pan = p;
+                SessionEdits::followGroup (next, before);
+                engine.session.apply (std::move (next), "Track Pan", true);
+                return;
+            }
+    };
 
     for (auto* s : { &volume, &pan })
         Theme::follow (*s, torq::Slider::trackColourId, Theme::lineStrong);
@@ -68,8 +104,11 @@ TrackInspector::TrackInspector (AudioEngine& e, std::function<torq::uint32()> to
             return;
 
         auto next = *engine.session.getState();
+        torq::uint32 targetId = shownTrack;
+        if (const auto* t = findTrack (next, shownTrack); t != nullptr && t->isPattern)
+            targetId = SessionEdits::ensurePatternTrackBus (next, shownTrack);
 
-        if (SessionEdits::setTrackOutput (next, shownTrack, outputIds[(size_t) index]))
+        if (SessionEdits::setTrackOutput (next, targetId, outputIds[(size_t) index]))
             engine.session.apply (std::move (next), "Track Output");
 
         refresh();
@@ -194,27 +233,27 @@ void TrackInspector::refresh()
     if (! name.hasKeyboardFocus (true) && name.getText() != track->name)
         name.setText (track->name, false);
 
+    const auto* patBus = (track->isPattern && track->patternBusId != 0) ? findTrack (*state, track->patternBusId) : nullptr;
+    const auto& mixTrack = patBus != nullptr ? *patBus : *track;
+
     if (! volume.isMouseButtonDown())
-        volume.setValue (track->gainDb, torq::dontSendNotification);
+        volume.setValue (mixTrack.gainDb, torq::dontSendNotification);
 
     if (! pan.isMouseButtonDown())
-        pan.setValue (std::round (track->pan * 100.0f), torq::dontSendNotification);
+        pan.setValue (std::round (mixTrack.pan * 100.0f), torq::dontSendNotification);
 
     mute.setToggleState (track->mute, torq::dontSendNotification);
     solo.setToggleState (track->solo, torq::dontSendNotification);
 
-    // A folder or Pattern Track has no audio volume/pan/output/sends of its own; a VCA fader only its volume.
+    // A folder has no mix of its own to show; a VCA fader only its volume.
+    // A Pattern Track mirrors its linked Pattern Bus so Volume, Pan, Output, Inserts, and Sends match every other track.
     for (auto* c : std::initializer_list<torq::Component*> { &volumeLabel, &volume })
-        c->setVisible (! track->isFolder && ! track->isPattern);
+        c->setVisible (! track->isFolder);
 
-    for (auto* c : std::initializer_list<torq::Component*> { &panLabel, &pan, &outputLabel, &output, &sendsLabel })
-        c->setVisible (! track->isControl() && ! track->isPattern);
+    for (auto* c : std::initializer_list<torq::Component*> { &panLabel, &pan, &outputLabel, &output, &insertsLabel, &sendsLabel })
+        c->setVisible (! track->isControl());
 
-    insertsLabel.setVisible (! track->isControl());
-
-    const auto fxTrackId = (track->isPattern && track->patternBusId != 0 && state->findTrack (track->patternBusId) != nullptr)
-                               ? track->patternBusId
-                               : track->id;
+    const auto fxTrackId = patBus != nullptr ? patBus->id : track->id;
 
     auto& effects = engine.getTrackEffects();
     auto* plays = effects.getInstrument (track->id);
@@ -269,7 +308,7 @@ void TrackInspector::refresh()
         // The sends: the bus, its level and whether it is taken before the volume.
         sends.clear();
 
-        for (auto& send : track->sends)
+        for (auto& send : mixTrack.sends)
         {
             auto row = std::make_unique<Send>();
             row->busId = send.busId;
@@ -284,10 +323,11 @@ void TrackInspector::refresh()
             Theme::follow (row->level, torq::Slider::trackColourId, Theme::lineStrong);
             row->pre.setTooltip ("Take the send before the track's volume (pre-fader)");
             auto* r = row.get();
-            const auto change = [this, r] (bool merge)
+            const auto sendOwnerId = fxTrackId;
+            const auto change = [this, r, sendOwnerId] (bool merge)
             {
                 auto next = *engine.session.getState();
-                const auto* from = findTrack (next, shownTrack);
+                const auto* from = findTrack (next, sendOwnerId);
                 const auto level = (float) r->level.getValue();
                 const auto pre = r->pre.getToggleState();
 
@@ -296,7 +336,7 @@ void TrackInspector::refresh()
                                                      { return s.busId == r->busId && (! torq::exactlyEqual (s.gainDb, level) || s.preFader != pre); }))
                     return;
 
-                if (SessionEdits::setSend (next, shownTrack, { r->busId, level, pre }))
+                if (SessionEdits::setSend (next, sendOwnerId, { r->busId, level, pre }))
                     engine.session.apply (std::move (next), "Send Level", merge);
             };
             row->level.onValueChange = [change] { change (true); };
@@ -310,12 +350,12 @@ void TrackInspector::refresh()
     }
 
     for (size_t i = 0; i < outputIds.size(); ++i)
-        if (outputIds[i] == track->outputBusId)
+        if (outputIds[i] == mixTrack.outputBusId)
             output.setSelectedItemIndex ((int) i, torq::dontSendNotification);
 
     for (auto& row : sends)
     {
-        for (auto& send : track->sends)
+        for (auto& send : mixTrack.sends)
         {
             if (send.busId == row->busId)
             {
@@ -328,7 +368,7 @@ void TrackInspector::refresh()
     }
 
     noInserts.setVisible (! track->isControl() && inserts.isEmpty());
-    noSends.setVisible (! track->isControl() && ! track->isPattern && sends.empty());
+    noSends.setVisible (! track->isControl() && sends.empty());
     resized();
 }
 

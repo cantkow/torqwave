@@ -2525,7 +2525,7 @@ namespace
             engine.session.reset (s, {});
 
             MultitrackView mt (engine);
-            mt.setBounds (0, 0, 720, 360);
+            mt.setBounds (0, 0, 720, 420);
             mt.setVisible (true);
             mt.resized();
             mt.selectTrackWithId (t0Id);

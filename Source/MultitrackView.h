@@ -177,6 +177,8 @@ public:
     void showInstrumentWindow (torq::uint32 trackId);
     void showEffectsMenu (torq::uint32 trackId, torq::Component& target);
     std::unique_ptr<torq::Component> createSendsPanel (torq::uint32 trackId);
+    std::unique_ptr<torq::Component> createEffectsPanel (torq::uint32 trackId);
+    torq::uint32 ensurePatternBusId (torq::uint32 patternTrackId);
 
     /** Adds a track named after the instrument, selects it and gives it the instrument. */
     void addInstrumentTrack (const torq::PluginDescription&);
@@ -827,6 +829,7 @@ public:
 private:
     class TrackHeader;
     class SendsPanel;
+    class TrackFxPanel;
 
     enum class Drag { none, range, move, trimStart, trimEnd, fadeIn, fadeOut, envelopePoint, marker, clipGain, clipGainPoint, scrub,
                       stretchStart, stretchEnd, moveNotes, trimNotesStart, trimNotesEnd, stretchNotesStart, stretchNotesEnd, drawNotes, rubberBand, listWidth,
@@ -996,6 +999,7 @@ private:
     void addTrackItems (torq::PopupMenu&, torq::uint32 trackId = 0);
     void showSends (torq::uint32 trackId, torq::Component& target);
     torq::Component::SafePointer<torq::CallOutBox> activeSendsBox;
+    torq::Component::SafePointer<torq::CallOutBox> activeEffectsBox;
     void showAutomationMenu (torq::uint32 trackId, torq::Component& target);
     void showClipMenu (torq::uint32 clipId, torq::PopupMenu first = {});   // first: items put at its top
     void editTrack (torq::uint32 trackId, const torq::String& description, bool merge,

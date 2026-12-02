@@ -2973,8 +2973,9 @@ void runMultitrackViewTests (AudioEngine& engine)
                                                 / (view.getVisibleFrames().getLength() / timelineWidth));
         auto marked = false;
 
+        const auto markY = MultitrackView::loopStripHeight + 2;
         for (auto px = changeX - 1; px <= changeX + 1; ++px)
-            marked = marked || (ruler.getPixelAt (px, 2).getRed() > 200 && ruler.getPixelAt (px, 2).getBlue() < 140);
+            marked = marked || (ruler.getPixelAt (px, markY).getRed() > 200 && ruler.getPixelAt (px, markY).getBlue() < 140);
 
         // Time with Bars: the time labels join the bar numbers in the ruler, so the ruler holds more
         // ink (pixels nearer the text colour than the surface; antialiasing leaves few exact ones).

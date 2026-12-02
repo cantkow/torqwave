@@ -1412,6 +1412,31 @@ void runPatternEditorTests (AudioEngine& engine)
                     check (MultitrackView::loopStripHeight >= 18 && setAndEnabled && cleared,
                            "visual loop strip: dedicated 18px Loop Strip auto-enables Loop Playback on range set and clears cleanly");
                 }
+
+                // TrackFxPanel UI check: opens full visual FX Rack for Pattern Track (with bus FX + Pattern Channels drill-in)
+                {
+                    SessionState fxs = SessionState::newEmpty (rate);
+                    const auto dId = [&] { auto& t = fxs.addInstrumentTrack(); t.name = "Basic Drums"; t.rackOnly = true; return t.id; }();
+                    const auto sId = [&] { auto& t = fxs.addInstrumentTrack(); t.name = "StringSwarm"; t.rackOnly = true; return t.id; }();
+                    const auto pId = SessionEdits::addPattern (fxs, "Groove", 1, 16);
+                    SessionEdits::setPatternStep (fxs, pId, dId, 0, true, 36, 0.9f);
+                    SessionEdits::setPatternStep (fxs, pId, sId, 0, true, 60, 0.8f);
+                    SessionEdits::placePattern (fxs, pId, -1, 0, 1);
+                    const auto ptId = fxs.tracks[0].id;
+                    const auto busId = SessionEdits::ensurePatternTrackBus (fxs, ptId);
+                    engine.session.reset (fxs, {});
+                    torq::String e1, e2;
+                    engine.getTrackEffects().add (busId, engine.pluginFormatManager.createPluginInstance (builtInDesc (BuiltInEffects::compressorId), rate, 512, e1));
+                    engine.getTrackEffects().add (dId, engine.pluginFormatManager.createPluginInstance (builtInDesc (BuiltInEffects::parametricEqId), rate, 512, e2));
+
+                    MultitrackView fxmt (engine);
+                    auto panel = fxmt.createEffectsPanel (ptId);
+                    const bool sized = panel != nullptr && panel->getWidth() >= 440 && panel->getHeight() >= 180;
+                    engine.getTrackEffects().clear();
+
+                    check (sized,
+                           "track FX rack popover: renders full visual FX Rack for Pattern Track with bus FX slots and Pattern Channels");
+                }
             }
         }
     }
@@ -1487,6 +1512,19 @@ void savePatternEditorSnapshots (AudioEngine& engine, const torq::File& folder)
             mt.setPatternTrackCollapsed (ptId, false);
             torq::MessageManager::getInstance()->runDispatchLoopUntil (30);
             writeSnap (mt, "pattern-lanes-expanded");
+
+            // Also snapshot visual Track FX Rack popover for Pattern Track (with bus FX + Pattern Channels)
+            auto withPatFx = *engine.session.getState();
+            const auto patBusId = SessionEdits::ensurePatternTrackBus (withPatFx, ptId);
+            engine.session.reset (withPatFx, {});
+            torq::String fe1, fe2, fe3;
+            engine.getTrackEffects().add (patBusId, engine.pluginFormatManager.createPluginInstance (builtInDesc (BuiltInEffects::compressorId), 48000.0, 512, fe1));
+            engine.getTrackEffects().add (patBusId, engine.pluginFormatManager.createPluginInstance (builtInDesc (BuiltInEffects::parametricEqId), 48000.0, 512, fe2));
+            engine.getTrackEffects().add (drumsId, engine.pluginFormatManager.createPluginInstance (builtInDesc (BuiltInEffects::compressorId), 48000.0, 512, fe3));
+            torq::MessageManager::getInstance()->runDispatchLoopUntil (20);
+            if (auto fxPop = mt.createEffectsPanel (ptId))
+                writeSnap (*fxPop, "track-fx-pattern");
+            engine.getTrackEffects().clear();
 
             // Also snapshot SendsPanel with 0 buses (default) and with active bus sends + ducking
             if (auto spEmpty = mt.createSendsPanel (swarmId))

@@ -382,7 +382,7 @@ void runSpatialAdmTests (AudioEngine& engine)
 
         const auto autoMenu = mv.automationMenuFor (trId);
         const auto spatMenu = mv.spatialMenuFor (trId);
-        const auto laneMenu = mv.laneMenuAt ({ 300, 70 });
+        const auto laneMenu = mv.laneMenuAt ({ 300, MultitrackView::rulerHeight + 20 });
 
         auto hasText = [] (const torq::PopupMenu& m, const torq::String& needle)
         {
