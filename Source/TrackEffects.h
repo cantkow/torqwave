@@ -160,6 +160,7 @@ public:
     void setClipNotes (bool play) override   { clipNotes = play; }
     void setPatternSource (const SessionState* s, torq::uint32 patId) override { patternState = s; soloPatternId = patId; }
     void setTiming (const Metronome::TempoMap& map, bool playing) override;
+    void setLoopInfo (torq::int64 from, torq::int64 to) override { loopStartFrame = from; loopEndFrame = to; }
     void endNotes() override                 { ++notesEnded; }
     /** Audio thread: never waits for the lock. While the chains are being changed or read, true
         (the track is silent for that block then, so its pan law doesn't matter). */
@@ -256,17 +257,19 @@ private:
     struct SessionHead final : public torq::AudioPlayHead
     {
         torq::Optional<torq::AudioPlayHead::PositionInfo> getPosition() const override;
-        void set (const Metronome::TempoMap&, torq::int64 frame, bool playing) noexcept;
+        void set (const Metronome::TempoMap&, torq::int64 frame, bool playing, torq::int64 loopFrom, torq::int64 loopTo) noexcept;
 
         std::atomic<torq::int64> frame { 0 };
         std::atomic<double> bpm { 120.0 }, beats { 0.0 }, barStart { 0.0 };
+        std::atomic<double> loopStartBeats { 0.0 }, loopEndBeats { 0.0 };
         std::atomic<int> beatsPerBar { 4 };
-        std::atomic<bool> playing { false };
+        std::atomic<bool> playing { false }, looping { false };
     };
 
     mutable SessionHead head;
     std::optional<Metronome::TempoMap> timing;     // the block's, while it is mixed (audio thread)
     bool timingPlays = false;
+    torq::int64 loopStartFrame = 0, loopEndFrame = 0;
     Copies copiesOf (Slot&, int count) const;
     int copiesFor (torq::uint32 trackId) const;   // under the lock
     void install (torq::uint32 trackId, Slot*, Copies);

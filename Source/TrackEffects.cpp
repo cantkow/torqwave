@@ -154,7 +154,7 @@ void TrackEffects::setTiming (const Metronome::TempoMap& map, bool playing)
     timingPlays = playing;
 }
 
-void TrackEffects::SessionHead::set (const Metronome::TempoMap& map, torq::int64 at, bool plays) noexcept
+void TrackEffects::SessionHead::set (const Metronome::TempoMap& map, torq::int64 at, bool plays, torq::int64 loopFrom, torq::int64 loopTo) noexcept
 {
     frame.store (at, std::memory_order_relaxed);
     bpm.store (map.tempoAt (at), std::memory_order_relaxed);
@@ -162,6 +162,13 @@ void TrackEffects::SessionHead::set (const Metronome::TempoMap& map, torq::int64
     beats.store (map.beatPosition (at), std::memory_order_relaxed);
     barStart.store ((double) map.barStartBeat (map.barAt (at)), std::memory_order_relaxed);
     playing.store (plays, std::memory_order_relaxed);
+    const bool isLoop = plays && loopTo > loopFrom;
+    looping.store (isLoop, std::memory_order_relaxed);
+    if (isLoop)
+    {
+        loopStartBeats.store (map.beatPosition (loopFrom), std::memory_order_relaxed);
+        loopEndBeats.store (map.beatPosition (loopTo), std::memory_order_relaxed);
+    }
 }
 
 torq::Optional<torq::AudioPlayHead::PositionInfo> TrackEffects::SessionHead::getPosition() const
@@ -173,6 +180,11 @@ torq::Optional<torq::AudioPlayHead::PositionInfo> TrackEffects::SessionHead::get
     info.setTimeSignature (TimeSignature { beatsPerBar.load (std::memory_order_relaxed), 4 });
     info.setPpqPosition (beats.load (std::memory_order_relaxed));
     info.setPpqPositionOfLastBarStart (barStart.load (std::memory_order_relaxed));
+    if (looping.load (std::memory_order_relaxed))
+    {
+        info.setIsLooping (true);
+        info.setLoopPoints ({ loopStartBeats.load (std::memory_order_relaxed), loopEndBeats.load (std::memory_order_relaxed) });
+    }
     return info;
 }
 
@@ -975,7 +987,7 @@ void TrackEffects::process (const SessionTrack& track, torq::int64 frame, torq::
     const auto run = [&] (torq::AudioPluginInstance& p, Slot& s, int first, int done, int n, torq::int64 at, bool midiPrepared)
     {
         if (timing.has_value())
-            head.set (*timing, at, timingPlays);
+            head.set (*timing, at, timingPlays, loopStartFrame, loopEndFrame);
 
         torq::AudioBuffer<float> work (s.work.getArrayOfWritePointers(), s.work.getNumChannels(), n);
         work.clear();

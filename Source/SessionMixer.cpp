@@ -953,8 +953,18 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
     {
         inserts->setClipNotes (live == nullptr || live->clips);
         inserts->setTiming (state.tempoMap(), live == nullptr || live->clips);
+        inserts->setLoopInfo (buffers.loopFrom, buffers.loopTo);
         inserts->setPatternSource (&state, buffers.soloPatternId);
     }
+
+    const bool loopActive = buffers.loopTo > buffers.loopFrom && start >= buffers.loopFrom && start < buffers.loopTo;
+    const auto loopLen = loopActive ? (buffers.loopTo - buffers.loopFrom) : (torq::int64) 0;
+    const auto foldLoop = [loopActive, loopLen, loopFrom = buffers.loopFrom] (torq::int64 f) noexcept -> torq::int64
+    {
+        if (! loopActive || f < loopFrom)
+            return f;
+        return loopFrom + ((f - loopFrom) % loopLen);
+    };
 
     grow (buffers.track, numFrames);
     grow (buffers.automation, numFrames);
@@ -1036,32 +1046,50 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
         torq::AudioBuffer<float> wide (wideFrom.getArrayOfWritePointers(), fiveOne ? width : 2, wideFrom.getNumSamples());
 
         const auto playAudioClips = (live == nullptr || live->clips) && buffers.soloPatternId == 0 && ! (patternSolo && ! state.anySolo());
+        const auto readOffset = track.isFrozen() ? ahead : (own + ahead);
 
-        if (track.isFrozen() && fiveOne)
+        const auto renderClipSlice = [&] (torq::int64 pos, torq::AudioBuffer<float>& dst, int n)
         {
-            if (playAudioClips)
-                readFrozenWide (track, start + ahead, wide, numFrames, buffers.wideClip);
+            if (! playAudioClips)
+            {
+                dst.clear (0, n);
+                return;
+            }
+            if (track.isFrozen() && fiveOne)
+                readFrozenWide (track, pos, dst, n, buffers.wideClip);
+            else if (track.isFrozen())
+                readFrozen (track, pos, dst, n);
+            else if (fiveOne)
+                renderWide (track, pos, dst, n, buffers.wideClip, buffers.clipGains, buffers.comp, state.layerClips);
             else
-                wide.clear (0, numFrames);
-        }
-        else if (track.isFrozen())
+                renderTrack (track, pos, dst, n, buffers.clip, buffers.clipGains, buffers.comp, monoPlace, state.layerClips);
+        };
+
+        auto& targetBuf = fiveOne ? wide : buffers.track;
+        const int targetCh = fiveOne ? width : 2;
+
+        if (! loopActive)
         {
-            if (playAudioClips)
-                readFrozen (track, start + ahead, buffers.track, numFrames);
-            else
-                buffers.track.clear (0, numFrames);
+            renderClipSlice (start + readOffset, targetBuf, numFrames);
         }
-        else if (fiveOne)
-        {
-            if (playAudioClips)
-                renderWide (track, start + own + ahead, wide, numFrames, buffers.wideClip, buffers.clipGains, buffers.comp, state.layerClips);
-            else
-                wide.clear (0, numFrames);
-        }
-        else if (playAudioClips)
-            renderTrack (track, start + own + ahead, buffers.track, numFrames, buffers.clip, buffers.clipGains, buffers.comp, monoPlace, state.layerClips);
         else
-            buffers.track.clear (0, numFrames);
+        {
+            for (int done = 0; done < numFrames;)
+            {
+                const auto pos = foldLoop (start + readOffset + done);
+                const auto n = (int) torq::jmin ((torq::int64) (numFrames - done), buffers.loopTo - pos);
+                if (done == 0 && n == numFrames)
+                {
+                    renderClipSlice (pos, targetBuf, n);
+                }
+                else
+                {
+                    torq::AudioBuffer<float> sub (targetBuf.getArrayOfWritePointers(), targetCh, done, n);
+                    renderClipSlice (pos, sub, n);
+                }
+                done += n;
+            }
+        }
 
         if (live != nullptr && live->audio != nullptr && ! track.isFrozen())
             for (int i = 0; i < live->count; ++i)
@@ -1076,8 +1104,58 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
                 }
 
         if (inserts != nullptr && runsEffects (track) && inserts->isActive (track.id))
-            inserts->process (track, start + own + ahead, fiveOne ? wide : buffers.track, numFrames,
-                              sidechainKeys (state, track, own + ahead, numFrames, buffers, inserts));
+        {
+            const auto& allKeys = sidechainKeys (state, track, own + ahead, numFrames, buffers, inserts);
+
+            if (! loopActive)
+            {
+                inserts->process (track, start + own + ahead, targetBuf, numFrames, allKeys);
+            }
+            else
+            {
+                for (int done = 0; done < numFrames;)
+                {
+                    const auto pos = foldLoop (start + own + ahead + done);
+                    const auto n = (int) torq::jmin ((torq::int64) (numFrames - done), buffers.loopTo - pos);
+
+                    if (done == 0 && n == numFrames)
+                    {
+                        inserts->process (track, pos, targetBuf, n, allKeys);
+                    }
+                    else
+                    {
+                        torq::AudioBuffer<float> sub (targetBuf.getArrayOfWritePointers(), targetCh, done, n);
+                        if (allKeys.empty())
+                        {
+                            inserts->process (track, pos, sub, n, allKeys);
+                        }
+                        else
+                        {
+                            std::vector<torq::AudioBuffer<float>> keyViews;
+                            std::vector<KeyAudio> subKeys;
+                            keyViews.reserve (allKeys.size());
+                            subKeys.reserve (allKeys.size());
+                            for (const auto& k : allKeys)
+                            {
+                                if (k.audio != nullptr && k.audio->getNumChannels() >= 2 && done + n <= k.audio->getNumSamples())
+                                {
+                                    keyViews.emplace_back (const_cast<float**> (k.audio->getArrayOfReadPointers()), 2, done, n);
+                                    subKeys.push_back ({ k.slotId, &keyViews.back() });
+                                }
+                            }
+                            inserts->process (track, pos, sub, n, subKeys);
+                        }
+                    }
+
+                    // Fire clean note-offs at this track's exact PDC-compensated loop boundary
+                    // (never late into pass 2, and never resetting downstream bus effect tails).
+                    if (pos + n >= buffers.loopTo)
+                        inserts->endHeldNotes (track.id);
+
+                    done += n;
+                }
+            }
+        }
 
         if (track.invertPolarity)
             for (int ch = 0; ch < (fiveOne ? width : 2); ++ch)
@@ -1311,10 +1389,10 @@ void render (const SessionState& state, torq::int64 start, torq::AudioBuffer<flo
         // are read: its input's read-ahead less its own insert latency.
         const auto inAhead = pathLatency (state, bus, inserts);
         const auto outAhead = inAhead - latencyOf (inserts, bus.id);
-        const auto outAt = start + outAhead;
+        const auto outAt = foldLoop (start + outAhead);
 
         if (inserts != nullptr && inserts->isActive (bus.id))
-            inserts->process (bus, start + inAhead, input, numFrames,
+            inserts->process (bus, foldLoop (start + inAhead), input, numFrames,
                               sidechainKeys (state, bus, inAhead, numFrames, buffers, inserts));
 
         if (bus.invertPolarity)
@@ -1593,6 +1671,9 @@ std::map<torq::uint32, int> wideChannels (const SessionState& state)
 
 void prime (const SessionState& state, torq::int64 start, Buffers& buffers, Inserts& inserts)
 {
+    const auto savedLoopFrom = std::exchange (buffers.loopFrom, (torq::int64) 0);
+    const auto savedLoopTo   = std::exchange (buffers.loopTo,   (torq::int64) 0);
+
     for (auto& track : state.tracks)
         inserts.reset (track.id);
 
@@ -1628,5 +1709,8 @@ void prime (const SessionState& state, torq::int64 start, Buffers& buffers, Inse
         render (state, start - longest + done, buffers.discard, 0, n, buffers, &inserts);
         done += n;
     }
+
+    buffers.loopFrom = savedLoopFrom;
+    buffers.loopTo   = savedLoopTo;
 }
 }

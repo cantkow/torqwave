@@ -387,6 +387,7 @@ void SessionSource::renderLive (const torq::AudioSourceChannelInfo& info)
 
     preparePreviewMidi (info.numSamples);
     buffers.soloPatternId = 0;
+    buffers.loopFrom = buffers.loopTo = 0;
     SessionMixer::render (*state, position.load(), *info.buffer, info.startSample, info.numSamples, buffers, &inserts, in);
     inserts.setPreviewMidi (0, nullptr);
     nextFrame = -1;     // playing from here starts in time, after a jump
@@ -406,6 +407,7 @@ void SessionSource::renderIdle (const torq::AudioSourceChannelInfo& info)
     static const SessionMixer::Live silent { {}, 0, nullptr, false };
     preparePreviewMidi (info.numSamples);
     buffers.soloPatternId = 0;
+    buffers.loopFrom = buffers.loopTo = 0;
     SessionMixer::render (*state, position.load(), *info.buffer, info.startSample, info.numSamples, buffers, &inserts, &silent);
     inserts.setPreviewMidi (0, nullptr);
     nextFrame = -1;
@@ -422,10 +424,10 @@ void SessionSource::getNextAudioBlock (const torq::AudioSourceChannelInfo& info)
 
     const auto wrapLoopTo = [&] (torq::int64 destFrame)
     {
-        // Seamless loop wrap: end any MIDI notes still held into the loop boundary with clean
-        // note-offs instead of calling SessionMixer::prime() -> plugin->reset(), which would
-        // hard-zero active synth voices, amp filters, and reverb/delay tails in a single sample.
-        if (state != nullptr)
+        // Seamless loop wrap: when SessionMixer loop folding is active (loopTo > loopFrom),
+        // each track already sends clean note-offs at its own exact PDC-compensated loop boundary
+        // without resetting active voices or downstream bus effect tails (Dirt, reverb, delay).
+        if (buffers.loopTo <= buffers.loopFrom && state != nullptr)
             for (auto& t : state->tracks)
                 inserts.endHeldNotes (t.id);
 
@@ -437,6 +439,8 @@ void SessionSource::getNextAudioBlock (const torq::AudioSourceChannelInfo& info)
         if (const auto* pat = state->findPattern (patId))
         {
             const auto patLen = torq::jmax ((torq::int64) 1, pat->lengthFrames (state->tempoMap()));
+            buffers.loopFrom = 0;
+            buffers.loopTo = patLen;
             auto pStart = patternPosition.load();
 
             if (pStart < 0 || pStart >= patLen)
@@ -467,6 +471,9 @@ void SessionSource::getNextAudioBlock (const torq::AudioSourceChannelInfo& info)
     // A loop: up to its end, then back to its start, as often as the block needs.
     if (to > from && start < to)
     {
+        buffers.loopFrom = from;
+        buffers.loopTo = to;
+
         for (int done = 0; done < info.numSamples;)
         {
             const auto n = (int) torq::jmin ((torq::int64) (info.numSamples - done), to - start);
@@ -484,6 +491,8 @@ void SessionSource::getNextAudioBlock (const torq::AudioSourceChannelInfo& info)
         position = start;
         return;
     }
+
+    buffers.loopFrom = buffers.loopTo = 0;
 
     if (playChain (info))
         return;

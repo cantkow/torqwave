@@ -142,6 +142,10 @@ namespace SessionMixer
             whether it is playing, for the plug-ins' play head (tempo-synced delays, LFOs, steps). */
         virtual void setTiming (const Metronome::TempoMap& /*map*/, bool /*playing*/)   {}
 
+        /** Audio thread, before a block is mixed: active loop bounds in session frames (to <= from: none),
+            reported via AudioPlayHead so VST3/AU/CLAP/VST2 effects stay synced across loop wraps. */
+        virtual void setLoopInfo (torq::int64 /*from*/, torq::int64 /*to*/)   {}
+
         /** Audio thread: every instrument ends its notes before its next block (playback stopped
             with a clip's note sounding, whose off will now never come). */
         virtual void endNotes()   {}
@@ -247,6 +251,7 @@ namespace SessionMixer
         double spatialPreparedRate = 0.0;
         int spatialPreparedBlock = 0;
         torq::uint32 soloPatternId = 0;   // 0 = SONG mode; non-zero = PAT mode looping that SessionPattern
+        torq::int64 loopFrom = 0, loopTo = 0;   // active playback loop in session frames (loopTo <= loopFrom: off)
 
         void reserve (int frames)
         {

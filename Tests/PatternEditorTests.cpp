@@ -1224,6 +1224,137 @@ void runPatternEditorTests (AudioEngine& engine)
                     check (zeroBusSized && grewWithBuses,
                            "sends panel UI: sizes cleanly to full width/height with 0 buses and expands smoothly as buses are added");
                 }
+
+                // Latent Pattern FX Bus loop-wrap & tail-carryover test (reproduces NI Dirt / oversampled FX on Pattern Track FX):
+                // Verifies (1) Beat 1 at frame 0 is NEVER skipped on loop passes 2 & 3 when the bus plugin has non-zero PDC latency,
+                // (2) plugin->reset() is NEVER called across loop wraps, and (3) effect tails carry over cleanly across loopTo -> loopFrom.
+                {
+                    struct LatentTailFx final : public torq::AudioPluginInstance
+                    {
+                        int latency = 192;
+                        std::atomic<int> resets { 0 };
+                        std::vector<float> delayL, delayR;
+                        int writeIdx = 0;
+                        float tailL = 0.0f, tailR = 0.0f;
+
+                        LatentTailFx()
+                            : AudioPluginInstance (BusesProperties().withInput ("Input", torq::AudioChannelSet::stereo(), true)
+                                                                    .withOutput ("Output", torq::AudioChannelSet::stereo(), true))
+                        {
+                            setLatencySamples (latency);
+                            delayL.assign ((size_t) latency, 0.0f);
+                            delayR.assign ((size_t) latency, 0.0f);
+                        }
+
+                        const torq::String getName() const override { return "LatentTailFx"; }
+                        void fillInPluginDescription (torq::PluginDescription& d) const override { d.name = "LatentTailFx"; d.pluginFormatName = "BuiltIn"; }
+                        void prepareToPlay (double, int) override { setLatencySamples (latency); }
+                        void releaseResources() override {}
+                        double getTailLengthSeconds() const override { return 0.5; }
+                        bool acceptsMidi() const override { return false; }
+                        bool producesMidi() const override { return false; }
+                        torq::AudioProcessorEditor* createEditor() override { return nullptr; }
+                        bool hasEditor() const override { return false; }
+                        int getNumPrograms() override { return 1; }
+                        int getCurrentProgram() override { return 0; }
+                        void setCurrentProgram (int) override {}
+                        const torq::String getProgramName (int) override { return {}; }
+                        void changeProgramName (int, const torq::String&) override {}
+                        void getStateInformation (torq::MemoryBlock&) override {}
+                        void setStateInformation (const void*, int) override {}
+
+                        void reset() override
+                        {
+                            ++resets;
+                            std::fill (delayL.begin(), delayL.end(), 0.0f);
+                            std::fill (delayR.begin(), delayR.end(), 0.0f);
+                            writeIdx = 0;
+                            tailL = tailR = 0.0f;
+                        }
+
+                        void processBlock (torq::AudioBuffer<float>& buf, torq::MidiBuffer&) override
+                        {
+                            const int n = buf.getNumSamples();
+                            auto* l = buf.getWritePointer (0);
+                            auto* r = buf.getNumChannels() > 1 ? buf.getWritePointer (1) : l;
+                            for (int i = 0; i < n; ++i)
+                            {
+                                const float inL = l[i], inR = r[i];
+                                const float dL = delayL[(size_t) writeIdx];
+                                const float dR = delayR[(size_t) writeIdx];
+                                delayL[(size_t) writeIdx] = inL;
+                                delayR[(size_t) writeIdx] = inR;
+                                writeIdx = (writeIdx + 1) % latency;
+                                tailL = tailL * 0.996f + dL * 0.25f;
+                                tailR = tailR * 0.996f + dR * 0.25f;
+                                l[i] = dL + tailL;
+                                if (r != l) r[i] = dR + tailR;
+                            }
+                        }
+                    };
+
+                    SessionState ls = SessionState::newEmpty (rate);
+                    ls.tempo = 120.0; // 1 bar = 96000 frames
+                    const auto drumId = [&] { auto& t = ls.addInstrumentTrack(); t.name = "Basic Drums"; t.drumGrid = true; t.rackOnly = true; return t.id; }();
+                    const auto patId = SessionEdits::addPattern (ls, "Loop Beat", 1, 16);
+                    // Kick on beat 1 (step 0 = frame 0!) AND hit on last 16th (step 15) so tail carries over loop boundary
+                    SessionEdits::setPatternStep (ls, patId, drumId, 0, true, 36, 1.0f);
+                    SessionEdits::setPatternStep (ls, patId, drumId, 15, true, 38, 0.9f);
+                    SessionEdits::placePattern (ls, patId, -1, 0, 1); // auto-creates Pattern Track 1 at index 0
+                    const auto ptId = ls.tracks[0].id;
+                    const auto busId = SessionEdits::ensurePatternTrackBus (ls, ptId);
+                    const auto barFrames = (int) ls.findPattern (patId)->lengthFrames (ls.tempoMap());
+
+                    Session sess;
+                    sess.reset (ls, {});
+                    TrackEffects fx;
+                    fx.prepare (rate);
+                    torq::String dErr;
+                    fx.add (drumId, engine.pluginFormatManager.createPluginInstance (builtInDesc (BuiltInEffects::basicDrumsId), rate, 512, dErr));
+                    auto fxInst = std::make_unique<LatentTailFx>();
+                    auto* fxRaw = fxInst.get();
+                    fx.add (busId, std::move (fxInst));
+
+                    SessionSource src (sess, fx, nullptr);
+                    src.prepareToPlay (512, rate);
+                    src.setLoop (0, barFrames);
+                    src.setNextReadPosition (0);
+
+                    const int total = barFrames * 3;
+                    torq::AudioBuffer<float> out (2, total);
+                    out.clear();
+                    // Use odd block size 37 so loop wraps straddle blocks unpredictably
+                    for (int done = 0; done < total;)
+                    {
+                        const int n = torq::jmin (37, total - done);
+                        torq::AudioSourceChannelInfo info (&out, done, n);
+                        src.getNextAudioBlock (info);
+                        done += n;
+                    }
+
+                    auto peakIn = [&out] (int from, int len)
+                    {
+                        float p = 0.0f;
+                        for (int ch = 0; ch < 2; ++ch)
+                            for (int i = from; i < from + len; ++i)
+                                p = torq::jmax (p, std::abs (out.getSample (ch, i)));
+                        return p;
+                    };
+
+                    const float pass1Beat1 = peakIn (0, 256);
+                    const float pass2Beat1 = peakIn (barFrames, 256);
+                    const float pass3Beat1 = peakIn (barFrames * 2, 256);
+                    const float preWrapEnd = peakIn (barFrames - 192, 192);
+                    // Only 1 reset (initial prime at start of Pass 1), ZERO resets at Pass 1->2 or Pass 2->3 wraps!
+                    const int resetCount = fxRaw->resets.load();
+
+                    check (pass1Beat1 > 0.10f && pass2Beat1 > 0.10f && pass3Beat1 > 0.10f
+                               && preWrapEnd > 0.01f && resetCount <= 1,
+                           "pattern FX bus loop wrap: latent bus FX (192-sample PDC) preserves Beat 1 on Pass 2/3 ("
+                               + torq::String (pass2Beat1, 3) + "/" + torq::String (pass3Beat1, 3)
+                               + "), holds tail across loop end (" + torq::String (preWrapEnd, 3)
+                               + "), and never resets on wrap (resets=" + torq::String (resetCount) + ")");
+                }
             }
         }
     }
