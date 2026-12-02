@@ -174,6 +174,9 @@ namespace BuiltInEffects
         void processBlock (torq::AudioBuffer<float>&, torq::MidiBuffer&) override;
         torq::AudioProcessorEditor* createEditor() override;
 
+        /** Copies the most recent post-EQ output frames for the live spectrum display; returns the sample rate. */
+        double copyRecentOutput (torq::AudioBuffer<float>& dest) const;
+
     private:
         struct BandParameters
         {
@@ -202,6 +205,7 @@ namespace BuiltInEffects
         // audio through), so it is reset only when a band comes back.
         std::array<Equalizer::Stage, numBands> stages;
         std::array<std::optional<Equalizer::Band>, numBands> stagesSetFor;
+        Analysis::OutputTap outputTap;
 
         TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ParametricEqProcessor)
     };

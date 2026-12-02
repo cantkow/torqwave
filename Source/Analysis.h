@@ -69,6 +69,11 @@ namespace Analysis
         void paint (torq::Graphics&) override;
         void mouseMove (const torq::MouseEvent& e) override   { hover = e.position; repaint(); }
         void mouseExit (const torq::MouseEvent&) override     { hover.reset(); repaint(); }
+        void mouseDown (const torq::MouseEvent&) override;
+
+        /** Display style: 0 = Heatmap + Curve (default), 1 = Heatmap, 2 = Curve. */
+        void setDisplayMode (int mode) noexcept               { displayMode = torq::jlimit (0, 2, mode); repaint(); }
+        int getDisplayMode() const noexcept                   { return displayMode; }
 
         static constexpr float floorDb = -90.0f;
 
@@ -80,6 +85,7 @@ namespace Analysis
         std::vector<float> shown;
         double rate = 0.0;
         std::optional<torq::Point<float>> hover;
+        int displayMode = 0;
 
         TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SpectrumPanel)
     };

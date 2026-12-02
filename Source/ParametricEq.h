@@ -70,6 +70,10 @@ public:
     void takeSpectrum (const std::vector<float>& spectrumDb, double spectrumRate);
     const std::vector<float>& getSpectrum() const noexcept   { return spectrum.levels; }
 
+    /** Visualizer overlay mode: Heatmap + Curve (default), Heatmap, Curve, or Off. */
+    void setSpectrumStyle (EqDrawing::SpectrumStyle style);
+    EqDrawing::SpectrumStyle getSpectrumStyle() const noexcept { return spectrumStyle; }
+
     /** Each band's colour, the same in every theme. */
     static torq::Colour bandColour (int index);
 
@@ -123,7 +127,11 @@ private:
     double sampleRate;
     std::array<std::unique_ptr<Row>, numBands> rows;
     torq::ToggleButton linearPhase { "Linear phase" };
+    torq::Label spectrumLabel { {}, "Spectrum:" };
+    torq::ComboBox spectrumStyleBox;
+    EqDrawing::SpectrumStyle spectrumStyle = EqDrawing::SpectrumStyle::heatHistogram;
     int dragging = -1, hovered = -1, selected = -1;
+    std::optional<torq::Point<float>> hoverPos;
     EqDrawing::HeldSpectrum spectrum;
     torq::AudioBuffer<float> recent;
 

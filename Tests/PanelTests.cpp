@@ -5,6 +5,10 @@
 #include "../Source/UndoHistory.h"
 #include "../Source/LevelsPanel.h"
 #include "../Source/Analysis.h"
+#include "../Source/BuiltInEffects.h"
+#include "../Source/EqDrawing.h"
+#include "../Source/ParametricEq.h"
+#include <cstdlib>
 #include "TestUtils.h"
 #include "PanelTests.h"
 
@@ -153,6 +157,57 @@ namespace
         check (falling && std::abs (panel.getShown()[128]) < 0.01f,
                "spectrum: the panel shows a rise at once and lets a fall back 0.6 dB a tick");
         panel.createComponentSnapshot (panel.getLocalBounds());   // paints
+
+        // Thermal heatmap + frosted histogram + octave/mix-band header + live ParametricEqProcessor tap
+        const bool noteOk = EqDrawing::noteNameForFrequency (440.0) == "A4"
+                         && EqDrawing::noteNameForFrequency (65.406) == "C2"
+                         && EqDrawing::heatColour (0.0f).getAlpha() == 0
+                         && EqDrawing::heatColour (0.95f).getRed() > 200;
+
+        BuiltInEffects::ParametricEqProcessor eqProc;
+        eqProc.prepareToPlay (rate, 512);
+        torq::AudioBuffer<float> dnb (2, Analysis::fftSize);
+        for (int i = 0; i < Analysis::fftSize; ++i)
+        {
+            const double t = (double) i / rate;
+            float s = 0.42f * (float) std::sin (2.0 * torq::MathConstants<double>::pi * 55.0 * t)
+                    + 0.24f * (float) std::sin (2.0 * torq::MathConstants<double>::pi * 110.0 * t)
+                    + 0.16f * (float) std::sin (2.0 * torq::MathConstants<double>::pi * 220.0 * t)
+                    + 0.11f * (float) std::sin (2.0 * torq::MathConstants<double>::pi * 440.0 * t)
+                    + 0.09f * (float) std::sin (2.0 * torq::MathConstants<double>::pi * 920.0 * t)
+                    + 0.07f * (float) std::sin (2.0 * torq::MathConstants<double>::pi * 2400.0 * t)
+                    + 0.05f * (float) std::sin (2.0 * torq::MathConstants<double>::pi * 6200.0 * t)
+                    + 0.03f * (float) std::sin (2.0 * torq::MathConstants<double>::pi * 10800.0 * t);
+            dnb.setSample (0, i, s);
+            dnb.setSample (1, i, s);
+        }
+        torq::MidiBuffer emptyMidi;
+        eqProc.processBlock (dnb, emptyMidi);
+        torq::AudioBuffer<float> tapped (2, Analysis::fftSize);
+        const double tappedRate = eqProc.copyRecentOutput (tapped);
+        const auto dnbSpec = Analysis::spectrumDb (tapped.getReadPointer (0), Analysis::fftSize);
+
+        ParametricEq eqUi (ParametricEq::defaultSettings(), rate);
+        eqUi.setSize (720, 436);
+        eqUi.takeSpectrum (dnbSpec, rate);
+        const auto eqImg = eqUi.createComponentSnapshot (eqUi.getLocalBounds());
+
+        panel.setDisplayMode (0);
+        panel.take (dnbSpec, rate);
+        const auto specImg = panel.createComponentSnapshot (panel.getLocalBounds());
+
+        if (const char* dumpDir = std::getenv ("TORQ_DUMP_VIZ_DIR"); dumpDir != nullptr && *dumpDir != '\0')
+        {
+            torq::PNGImageFormat png;
+            if (auto s1 = torq::File (torq::String (dumpDir) + "/parametric_eq_preview.png").createOutputStream())
+                png.writeImageToStream (eqImg, *s1);
+            if (auto s2 = torq::File (torq::String (dumpDir) + "/spectrum_panel_preview.png").createOutputStream())
+                png.writeImageToStream (specImg, *s2);
+        }
+
+        check (noteOk && std::abs (tappedRate - rate) < 1.0 && tapped.getMagnitude (0, Analysis::fftSize) > 0.3f
+                   && eqUi.getSpectrumStyle() == EqDrawing::SpectrumStyle::heatHistogram && panel.getDisplayMode() == 0,
+               "spectrum heatmap: note mapping, thermal palette, live ParametricEqProcessor audio tap, and heatmap+curve render cleanly");
     }
 
     void testPhase()
