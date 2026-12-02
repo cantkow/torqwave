@@ -46,6 +46,7 @@ namespace
             return false;
 
         int firstPitch = ch->notes.front().pitch;
+        const int totalSteps = pat.totalSteps();
         const auto stepDur = pat.stepDuration (map);
         const auto tol = torq::jmax ((torq::int64) 1, stepDur / 3);
 
@@ -54,16 +55,21 @@ namespace
             if (n.pitch != firstPitch)
                 return true;
 
-            // Check if note lands off the step grid.
-            bool onGrid = false;
-            for (int s = 0; s < pat.totalSteps(); ++s)
+            // Binary-search the monotonic step grid so long patterns (up to 256 bars) stay O(log N) per note.
+            int lo = 0;
+            int hi = totalSteps - 1;
+            while (lo < hi)
             {
-                if (std::abs (n.start - pat.stepFrame (s, map)) <= tol)
-                {
-                    onGrid = true;
-                    break;
-                }
+                const int mid = lo + (hi - lo) / 2;
+                if (pat.stepFrame (mid, map) < n.start)
+                    lo = mid + 1;
+                else
+                    hi = mid;
             }
+
+            bool onGrid = std::abs (n.start - pat.stepFrame (lo, map)) <= tol;
+            if (! onGrid && lo > 0)
+                onGrid = std::abs (n.start - pat.stepFrame (lo - 1, map)) <= tol;
 
             if (! onGrid)
                 return true;
@@ -74,15 +80,19 @@ namespace
 
     std::optional<float> stepVelocityAt (const PatternChannel* ch, const SessionPattern& pat, const Metronome::TempoMap& map, int step)
     {
-        if (ch == nullptr)
+        if (ch == nullptr || ch->notes.empty())
             return std::nullopt;
 
         const auto frame = pat.stepFrame (step, map);
         const auto tol = torq::jmax ((torq::int64) 1, pat.stepDuration (map) / 3);
+        const auto lowBound = frame - tol;
 
-        for (auto& n : ch->notes)
-            if (std::abs (n.start - frame) <= tol)
-                return n.velocity;
+        auto it = std::lower_bound (ch->notes.begin(), ch->notes.end(), lowBound,
+                                    [] (const ClipNote& n, torq::int64 target) { return n.start < target; });
+
+        for (; it != ch->notes.end() && it->start <= frame + tol; ++it)
+            if (std::abs (it->start - frame) <= tol)
+                return it->velocity;
 
         return std::nullopt;
     }
@@ -279,6 +289,9 @@ public:
         const auto* activePat = state->findPattern (owner.activePatternId);
         const auto map = state->tempoMap();
         const int rulerSteps = activePat != nullptr ? activePat->totalSteps() : 16;
+        const auto clip = g.getClipBounds();
+        const int visLeft = clip.getX() - 40;
+        const int visRight = clip.getRight() + 40;
 
         if (allInstrumentTracks.empty())
         {
@@ -306,6 +319,10 @@ public:
             for (int s = 0; s < rulerSteps; ++s)
             {
                 const auto pad = stepPadRect (0, s, rulerSteps);
+                if (pad.getRight() < visLeft)
+                    continue;
+                if (pad.getX() > visRight)
+                    break;
                 const bool isBeat = (s % stepsPerBeat) == 0;
                 const bool isBar = (s % spb) == 0;
                 const bool isNow = s == playheadStep;
@@ -475,6 +492,10 @@ public:
                 for (int s = 4; s < totalSteps; s += 4)
                 {
                     const float gx = grid.getX() + (float) grid.getWidth() * ((float) s / (float) totalSteps);
+                    if (gx < (float) visLeft)
+                        continue;
+                    if (gx > (float) visRight)
+                        break;
                     g.setColour (Theme::line.withAlpha (0.55f));
                     g.drawVerticalLine ((int) gx, (float) grid.getY() + 2.0f, (float) grid.getBottom() - 2.0f);
                 }
@@ -491,6 +512,8 @@ public:
                 {
                     const float nx = grid.getX() + (float) grid.getWidth() * (float) ((double) n.start / (double) patLen);
                     const float nw = torq::jmax (4.0f, (float) grid.getWidth() * (float) ((double) n.length / (double) patLen));
+                    if (nx + nw < (float) visLeft || nx > (float) visRight)
+                        continue;
                     const float normY = 1.0f - (float) (n.pitch - minP) / (float) span;
                     const float ny = grid.getY() + 4.0f + normY * ((float) grid.getHeight() - 10.0f);
                     g.fillRoundedRectangle (nx, ny, nw, 4.0f, 1.5f);
@@ -501,6 +524,10 @@ public:
                 for (int s = 0; s < totalSteps; ++s)
                 {
                     const auto pad = stepPadRect (y, s, totalSteps);
+                    if (pad.getRight() < visLeft)
+                        continue;
+                    if (pad.getX() > visRight)
+                        break;
                     const auto vel = pat != nullptr ? stepVelocityAt (ch, *pat, map, s) : std::nullopt;
                     const bool active = vel.has_value();
                     const bool altGroup = ((s / 4) & 1) == 1;
@@ -560,6 +587,10 @@ public:
                 for (int s = 0; s < totalSteps; ++s)
                 {
                     const auto barCol = stepPadRect (dy, s, totalSteps).withY (drawer.getY() + 4).withHeight (drawer.getHeight() - 8);
+                    if (barCol.getRight() < visLeft)
+                        continue;
+                    if (barCol.getX() > visRight)
+                        break;
                     const auto vel = pat != nullptr ? stepVelocityAt (ch, *pat, map, s) : std::nullopt;
 
                     if (vel.has_value())
@@ -1060,16 +1091,18 @@ PatternEditorView::PatternEditorView (AudioEngine& e) : engine (e)
     moreButton.setTooltip ("Clone, Split by Channel, Save to Sequence Library, or Delete pattern");
     moreButton.onClick = [this] { showMoreMenu(); };
 
-    for (int b : { 1, 2, 4, 8 })
-        barsBox.addItem (torq::String (b) + (b == 1 ? " bar" : " bars"), b);
-    barsBox.setSelectedId (1, torq::dontSendNotification);
+    rebuildBarsBox (1);
     barsBox.setTooltip ("Pattern length in bars");
     barsBox.onChange = [this]
     {
         if (updatingControls || activePatternId == 0)
             return;
 
-        const int bars = torq::jlimit (1, 16, barsBox.getSelectedId());
+        const int selected = barsBox.getSelectedId();
+        if (selected <= 0)
+            return;
+
+        const int bars = torq::jlimit (1, SessionPattern::maxBars, selected);
         const auto sNow = engine.session.getState();
         const auto* pat = sNow != nullptr ? sNow->findPattern (activePatternId) : nullptr;
         const int spb = pat != nullptr ? pat->stepsPerBar : 16;
@@ -1665,6 +1698,28 @@ void PatternEditorView::showAddInstrumentMenu()
     });
 }
 
+void PatternEditorView::rebuildBarsBox (int currentBars)
+{
+    std::vector<int> choices = { 1, 2, 4, 8, 16, 24, 32, 48, 64, 128, SessionPattern::maxBars };
+    const int clamped = torq::jlimit (1, SessionPattern::maxBars, currentBars);
+
+    if (std::find (choices.begin(), choices.end(), clamped) == choices.end())
+    {
+        choices.push_back (clamped);
+        std::sort (choices.begin(), choices.end());
+    }
+
+    const bool prevUpdating = updatingControls;
+    updatingControls = true;
+    barsBox.clear (torq::dontSendNotification);
+
+    for (int b : choices)
+        barsBox.addItem (torq::String (b) + (b == 1 ? " bar" : " bars"), b);
+
+    barsBox.setSelectedId (clamped, torq::dontSendNotification);
+    updatingControls = prevUpdating;
+}
+
 void PatternEditorView::refreshNow()
 {
     syncFromSession();
@@ -1706,7 +1761,7 @@ void PatternEditorView::syncFromSession()
 
         if (const auto* pat = s->findPattern (activePatternId))
         {
-            barsBox.setSelectedId (pat->bars, torq::dontSendNotification);
+            rebuildBarsBox (pat->bars);
             stepsBox.setSelectedId (pat->stepsPerBar, torq::dontSendNotification);
             const double pct = std::round ((pat->swing - 0.5) / (NoteQuantize::maxSwing - 0.5) * 100.0);
             swingSlider.setValue (torq::jlimit (0.0, 100.0, pct), torq::dontSendNotification);
@@ -1849,7 +1904,7 @@ void PatternEditorView::resized()
         top.removeFromLeft (6);
     }
 
-    barsBox.setBounds (top.removeFromLeft (70));
+    barsBox.setBounds (top.removeFromLeft (80));
 
     if (! inRoll)
     {

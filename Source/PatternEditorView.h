@@ -12,7 +12,7 @@ class AudioEngine;
 
     Includes:
     - Pattern selector, + New, Clone, Split by Channel, Save to Sequence Library
-    - Bars (1..8), Steps/Bar (8, 12, 16, 32), and Swing controls
+    - Bars (1..256), Steps/Bar (8, 12, 16, 32), and Swing controls
     - PAT / SONG mode toggle and Play/Stop auditioning through the session's real instruments
     - Stacked channel rows for every instrument track with mute LED, instrument click-to-open,
       beat-grouped step pads (left-drag paint, right-drag erase, right-click fill-2/4/8),
@@ -56,6 +56,10 @@ public:
     /** Forces an immediate UI sync from the current session state. */
     void refreshNow();
 
+    /** Currently selected/displayed bar count in the Bars toolbar combo box. */
+    int getDisplayedBars() const noexcept            { return barsBox.getSelectedId(); }
+    torq::String getDisplayedBarsText() const        { return barsBox.getText(); }
+
     /** Callbacks wired by MainComponent. */
     std::function<void (torq::uint32 patternId)> onActivePatternChanged;
     std::function<void (torq::uint32 trackId)> onSelectedChannelChanged;
@@ -84,6 +88,7 @@ private:
 
     void timerCallback() override;
     void syncFromSession();
+    void rebuildBarsBox (int currentBars);
     void ensureActivePatternExists();
     void configureNoteEditor();
     void showAddInstrumentMenu();
