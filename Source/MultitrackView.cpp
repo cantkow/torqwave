@@ -1800,6 +1800,13 @@ void MultitrackView::showClipMenu (torq::uint32 clipId, torq::PopupMenu first)
         menu.addSubMenu (fadeOut ? "Fade Out Shape" : "Fade In Shape", shapes);
     }
 
+    menu.addItem ("Loop This Clip", true, false, [safe, pos = clip.position, end = clip.getEnd()]
+    {
+        if (safe != nullptr)
+            safe->setLoopRange ({ pos, end }, true);
+    });
+    menu.addSeparator();
+
     menu.addItem ("Lock", true, areSelectedClipsLocked(), [safe] { if (safe != nullptr) safe->setSelectedClipsLocked (! safe->areSelectedClipsLocked()); });
     menu.addItem ("Mute", true, areSelectedClipsMuted(), [safe] { if (safe != nullptr) safe->setSelectedClipsMuted (! safe->areSelectedClipsMuted()); });
     menu.addSeparator();
@@ -4147,41 +4154,128 @@ void MultitrackView::drawBarsRuler (torq::Graphics& g, torq::Rectangle<int> area
 
 void MultitrackView::drawRuler (torq::Graphics& g, torq::Rectangle<int> area) const
 {
-    g.setColour (Theme::surface);
-    g.fillRect (area);
+    auto loopBand = area.removeFromTop (loopStripHeight);
+    const auto rulerBand = area;
 
-    // The loop: a band along the top, under the marks and numbers, brighter while Loop Playback is on.
+    // 1. Dedicated Loop Strip along the very top of the timeline (y = 0..loopStripHeight).
+    g.setColour (Theme::base.interpolatedWith (Theme::surface, 0.42f));
+    g.fillRect (loopBand);
+
+    // Light bar ticks across the Loop Strip so bar boundaries are visible before you drag.
+    {
+        const auto map = shown().tempoMap();
+        const auto first = torq::jmax ((torq::int64) 0, (torq::int64) std::floor (viewStart));
+        const auto last = (torq::int64) std::ceil (viewStart + (double) loopBand.getWidth() * framesPerPixel);
+        const auto startBar = torq::jmax ((torq::int64) 0, map.barAt (first));
+        const auto endBar = map.barAt (last) + 1;
+        g.setColour (Theme::line.withAlpha (0.5f));
+        for (torq::int64 b = startBar; b <= endBar; ++b)
+        {
+            const auto x = xForFrame (map.barFrame (b));
+            if (x >= (float) loopBand.getX() && x <= (float) loopBand.getRight())
+                g.drawVerticalLine ((int) x, (float) loopBand.getY() + 3.0f, (float) loopBand.getBottom() - 2.0f);
+        }
+    }
+
+    // Soft hover affordance over an empty bar in the Loop Strip.
+    if (loopHoverRange.has_value() && ! loopHoverRange->isEmpty() && drag == Drag::none)
+    {
+        const auto hx0 = torq::jmax ((float) loopBand.getX(), xForFrame (loopHoverRange->getStart()));
+        const auto hx1 = torq::jmin ((float) loopBand.getRight(), xForFrame (loopHoverRange->getEnd()));
+        if (hx1 > hx0 + 2.0f)
+        {
+            const auto hr = torq::Rectangle<float> (hx0, (float) loopBand.getY() + 2.0f, hx1 - hx0, (float) loopBand.getHeight() - 4.0f);
+            g.setColour (Theme::brandOrange().withAlpha (0.18f));
+            g.fillRoundedRectangle (hr, 3.0f);
+            g.setColour (Theme::brandOrange().withAlpha (0.48f));
+            g.drawRoundedRectangle (hr.reduced (0.5f), 3.0f, 1.0f);
+        }
+    }
+
+    // Active loop bar with clear left/right bracket caps and length readout.
     if (const auto loop = getLoop(); ! loop.isEmpty())
     {
         const auto on = isLoopPlaybackOn != nullptr && isLoopPlaybackOn();
-        const auto x0 = torq::jmax ((float) area.getX(), xForFrame (loop.getStart()));
-        const auto x1 = torq::jmin ((float) area.getRight(), xForFrame (loop.getEnd()));
+        const auto x0 = torq::jmax ((float) loopBand.getX(), xForFrame (loop.getStart()));
+        const auto x1 = torq::jmin ((float) loopBand.getRight(), xForFrame (loop.getEnd()));
 
         if (x1 > x0)
         {
-            const auto band = torq::Rectangle<float> (x0, (float) area.getY(), x1 - x0, (float) loopStripHeight);
-            g.setColour (Theme::accent.withAlpha (on ? 0.6f : 0.3f));
-            g.fillRect (band);
-            g.setColour (Theme::accent.withAlpha (on ? 0.18f : 0.08f));
-            g.fillRect (band.withTop (band.getBottom()).withBottom ((float) area.getBottom()));
+            const auto bar = torq::Rectangle<float> (x0, (float) loopBand.getY() + 2.0f, torq::jmax (4.0f, x1 - x0), (float) loopBand.getHeight() - 4.0f);
+            g.setColour (Theme::brandOrange().withAlpha (on ? 0.88f : 0.24f));
+            g.fillRoundedRectangle (bar, 3.5f);
+            g.setColour (Theme::brandOrange().withAlpha (on ? 1.0f : 0.72f));
+            g.drawRoundedRectangle (bar.reduced (0.5f), 3.5f, 1.1f);
+
+            // Crisp left/right bracket handles so resizing edges is obvious.
+            if (bar.getWidth() >= 14.0f)
+            {
+                g.setColour (on ? torq::Colours::white.withAlpha (0.90f) : Theme::brandOrange().withAlpha (0.95f));
+                g.fillRoundedRectangle (bar.getX() + 1.5f, bar.getY() + 2.0f, 3.0f, bar.getHeight() - 4.0f, 1.2f);
+                g.fillRoundedRectangle (bar.getRight() - 4.5f, bar.getY() + 2.0f, 3.0f, bar.getHeight() - 4.0f, 1.2f);
+            }
+
+            // Concise bar/time label inside the loop bar when there is room.
+            if (bar.getWidth() >= 48.0f)
+            {
+                const auto map = shown().tempoMap();
+                const auto beats = map.beatPosition (loop.getEnd()) - map.beatPosition (loop.getStart());
+                const auto bars = beats / (double) torq::jmax (1, shown().beatsPerBar);
+                const auto roundedBars = std::round (bars * 4.0) / 4.0;
+                torq::String label;
+                if (bar.getWidth() >= 108.0f)
+                    label << (on ? "LOOP  ·  " : "LOOP (OFF)  ·  ");
+                if (std::abs (roundedBars - std::round (roundedBars)) < 0.01)
+                {
+                    const int nb = torq::jmax (1, (int) std::round (roundedBars));
+                    label << nb << (nb == 1 ? " bar" : " bars");
+                }
+                else
+                {
+                    label << torq::String (roundedBars, 2) << " bars";
+                }
+                g.setColour (on ? torq::Colours::white : Theme::text.withAlpha (0.9f));
+                g.setFont (torq::FontOptions (10.5f, torq::Font::bold));
+                g.drawText (label, bar.reduced (8.0f, 0.0f).toNearestInt(), torq::Justification::centred, true);
+            }
+        }
+    }
+
+    g.setColour (Theme::line);
+    g.drawHorizontalLine (loopBand.getBottom() - 1, (float) loopBand.getX(), (float) loopBand.getRight());
+
+    // 2. Bar / Time Ruler directly underneath the Loop Strip (y = loopStripHeight..timeRulerHeight).
+    g.setColour (Theme::surface);
+    g.fillRect (rulerBand);
+
+    if (const auto loop = getLoop(); ! loop.isEmpty())
+    {
+        const auto on = isLoopPlaybackOn != nullptr && isLoopPlaybackOn();
+        const auto x0 = torq::jmax ((float) rulerBand.getX(), xForFrame (loop.getStart()));
+        const auto x1 = torq::jmin ((float) rulerBand.getRight(), xForFrame (loop.getEnd()));
+        if (x1 > x0)
+        {
+            g.setColour (Theme::brandOrange().withAlpha (on ? 0.14f : 0.06f));
+            g.fillRect (torq::Rectangle<float> (x0, (float) rulerBand.getY(), x1 - x0, (float) rulerBand.getHeight()));
         }
     }
 
     // Bars and beats; with the time too, in a second, smaller row under them.
+    auto r = rulerBand;
     if (isShowingBars() && timeWithBars)
     {
-        drawBarsRuler (g, area.removeFromTop (area.getHeight() * 7 / 12));
-        drawTimeRuler (g, area);
+        drawBarsRuler (g, r.removeFromTop (r.getHeight() * 7 / 12));
+        drawTimeRuler (g, r);
         return;
     }
 
     if (isShowingBars())
     {
-        drawBarsRuler (g, area);
+        drawBarsRuler (g, r);
         return;
     }
 
-    drawTimeRuler (g, area);
+    drawTimeRuler (g, r);
 }
 
 void MultitrackView::drawTimeRuler (torq::Graphics& g, torq::Rectangle<int> area) const
@@ -4715,9 +4809,9 @@ void MultitrackView::paint (torq::Graphics& g)
 
             if (x1 > x0)
             {
-                g.setColour (Theme::accent.withAlpha (on ? 0.10f : 0.05f));
+                g.setColour (Theme::brandOrange().withAlpha (on ? 0.09f : 0.03f));
                 g.fillRect (torq::Rectangle<float> (x0, (float) area.getY(), x1 - x0, (float) area.getHeight()));
-                g.setColour (Theme::accent.withAlpha (on ? 0.5f : 0.25f));
+                g.setColour (Theme::brandOrange().withAlpha (on ? 0.55f : 0.25f));
                 g.drawVerticalLine ((int) x0, (float) area.getY(), (float) area.getBottom());
                 g.drawVerticalLine ((int) x1, (float) area.getY(), (float) area.getBottom());
             }
@@ -4849,9 +4943,27 @@ void MultitrackView::paint (torq::Graphics& g)
 
     g.setColour (Theme::surface);
     g.fillRect (0, 0, listWidth, rulerHeight);
+
+    // Loop strip header label (y = 0..loopStripHeight): click to toggle Loop Playback.
+    {
+        const auto loop = getLoop();
+        const auto on = isLoopPlaybackOn != nullptr && isLoopPlaybackOn();
+        g.setColour (Theme::base.interpolatedWith (Theme::surface, 0.42f));
+        g.fillRect (0, 0, listWidth, loopStripHeight);
+        g.setColour (on ? Theme::brandOrange() : Theme::dimText.withAlpha (0.55f));
+        g.fillEllipse (9.0f, (float) loopStripHeight * 0.5f - 3.5f, 7.0f, 7.0f);
+        g.setColour (on ? Theme::text : Theme::dimText);
+        g.setFont (torq::FontOptions (11.0f, on ? torq::Font::bold : torq::Font::plain));
+        const torq::String loopHdr = loop.isEmpty() ? "Loop  (drag timeline)" : (on ? "Loop  (ON)" : "Loop  (OFF)");
+        g.drawText (loopHdr, torq::Rectangle<int> (21, 0, listWidth - 25, loopStripHeight), torq::Justification::centredLeft, true);
+        g.setColour (Theme::line);
+        g.drawHorizontalLine (loopStripHeight - 1, 0.0f, (float) listWidth);
+    }
+
     g.setColour (Theme::text);
-    g.setFont (12.0f);
-    g.drawText (torq::String (s.sampleRate / 1000.0, 1) + " kHz session", torq::Rectangle<int> (8, 0, listWidth - 8, timeRulerHeight),
+    g.setFont (11.5f);
+    g.drawText (torq::String (s.sampleRate / 1000.0, 1) + " kHz session",
+                torq::Rectangle<int> (8, loopStripHeight, listWidth - 8, timeRulerHeight - loopStripHeight),
                 torq::Justification::centredLeft);
 
     // The Arranger strip's label: its chain, when there is one.
@@ -5682,6 +5794,11 @@ void MultitrackView::showNoteClipMenu (torq::uint32 clipId)
         const auto patId = clip.patternId;
         menu.addItem ("Open in Pattern Editor", onOpenPattern != nullptr, false,
                       [safe, patId] { if (safe != nullptr && safe->onOpenPattern != nullptr) safe->onOpenPattern (patId); });
+        menu.addItem ("Loop This Pattern", true, false, [safe, pos = clip.position, end = clip.getEnd()]
+        {
+            if (safe != nullptr)
+                safe->setLoopRange ({ pos, end }, true);
+        });
         menu.addItem ("Make Unique", true, false, [safe, clipId]
         {
             if (safe == nullptr)
@@ -7792,6 +7909,18 @@ bool MultitrackView::setLoopFromSelection()
     return true;
 }
 
+void MultitrackView::setLoopRange (torq::Range<torq::int64> range, bool enablePlayback)
+{
+    if (range.isEmpty())
+        return;
+
+    engine.session.setLoop (range);
+    changeListenerCallback (&engine.session);
+    if (enablePlayback && onSetLoopPlayback != nullptr)
+        onSetLoopPlayback (true);
+    repaint();
+}
+
 void MultitrackView::clearLoop()
 {
     engine.session.setLoop ({});
@@ -7807,7 +7936,7 @@ MultitrackView::Drag MultitrackView::loopDragAt (torq::Point<int> p) const
         return Drag::loopNew;
 
     const auto x0 = xForFrame (loop.getStart()), x1 = xForFrame (loop.getEnd());
-    const auto reach = torq::jmin (5.0f, (x1 - x0) / 3.0f);   // a short loop keeps a middle to grab
+    const auto reach = torq::jmin (10.0f, (x1 - x0) / 3.0f);   // generous 10px handles while keeping a middle to grab
 
     if (std::abs ((float) p.x - x0) <= reach)   return Drag::loopStart;
     if (std::abs ((float) p.x - x1) <= reach)   return Drag::loopEnd;
@@ -7904,12 +8033,28 @@ void MultitrackView::mouseDown (const torq::MouseEvent& e)
         }
     }
 
-    // The loop strip, along the top of the time ruler: draw, move or size the loop.
-    if (p.y < loopStripHeight)
+    // Clicking the "Loop" label in the left header gutter toggles Loop Playback on/off.
+    if (p.x < listWidth && p.y < loopStripHeight && ! e.mods.isPopupMenu())
+    {
+        if (onSetLoopPlayback != nullptr)
+        {
+            const bool on = isLoopPlaybackOn != nullptr && isLoopPlaybackOn();
+            onSetLoopPlayback (! on);
+            repaint();
+        }
+        return;
+    }
+
+    // The dedicated Loop Strip along the very top of the timeline: draw, move, resize, or toggle the loop.
+    if (p.x >= listWidth && p.y < loopStripHeight)
     {
         if (e.mods.isPopupMenu())
         {
+            const bool on = isLoopPlaybackOn != nullptr && isLoopPlaybackOn();
             torq::PopupMenu menu;
+            menu.addItem ("Loop Playback", true, on,
+                          [safe = torq::Component::SafePointer<MultitrackView> (this), on] { if (safe != nullptr && safe->onSetLoopPlayback != nullptr) safe->onSetLoopPlayback (! on); });
+            menu.addSeparator();
             menu.addItem ("Loop to Selection", ! timeSelection.isEmpty() || ! getSelectedClips().empty() || ! getSelectedNoteClips().empty(),
                           false, [safe = torq::Component::SafePointer<MultitrackView> (this)] { if (safe != nullptr) safe->setLoopFromSelection(); });
             menu.addItem ("Clear Loop", ! getLoop().isEmpty(), false,
@@ -7922,19 +8067,34 @@ void MultitrackView::mouseDown (const torq::MouseEvent& e)
         drag = loopDragAt (p);
         dragFrame = frame;
         loopGrab = frameForX ((float) p.x) - getLoop().getStart();
+        loopDragMoved = false;
+        loopDragFromBarRuler = false;
         loopPreview = drag == Drag::loopNew ? std::optional<torq::Range<torq::int64>> {} : std::optional<torq::Range<torq::int64>> (getLoop());
         return;
     }
 
-    // Dragging along the time ruler while stopped scrubs: the mix under the mouse is heard as it moves.
-    if (p.y < timeRulerHeight && ! e.mods.isPopupMenu() && ! engine.getPlayer().isPlaying()
-        && engine.getPlayer().getMode() == DocumentPlayerProcessor::Mode::session)
+    // Option+Drag along the bar numbers while stopped scrubs audio; plain click jumps playhead,
+    // and plain drag across bar numbers draws a loop region directly.
+    if (p.x >= listWidth && p.y < timeRulerHeight && ! e.mods.isPopupMenu())
     {
-        const auto frame = torq::jlimit ((torq::int64) 0, shown().getLength(), frameForX ((float) p.x));
-        drag = Drag::scrub;
-        engine.getPlayer().getScrubber().start (frame);
+        if (e.mods.isAltDown() && ! engine.getPlayer().isPlaying()
+            && engine.getPlayer().getMode() == DocumentPlayerProcessor::Mode::session)
+        {
+            const auto frame = torq::jlimit ((torq::int64) 0, shown().getLength(), frameForX ((float) p.x));
+            drag = Drag::scrub;
+            engine.getPlayer().getScrubber().start (frame);
+            setCursor (frame);
+            setTimeSelection ({});
+            return;
+        }
+
+        const auto frame = torq::jmax ((torq::int64) 0, snappedToGrid (frameForX ((float) p.x)));
         setCursor (frame);
-        setTimeSelection ({});
+        drag = Drag::loopNew;
+        dragFrame = frame;
+        loopDragMoved = false;
+        loopDragFromBarRuler = true;
+        loopPreview.reset();
         return;
     }
 
@@ -8477,6 +8637,12 @@ void MultitrackView::mouseDrag (const torq::MouseEvent& e)
 
     if (drag == Drag::loopNew || drag == Drag::loopMove || drag == Drag::loopStart || drag == Drag::loopEnd)
     {
+        if (e.getDistanceFromDragStart() >= 3)
+            loopDragMoved = true;
+
+        if (! loopDragMoved && loopDragFromBarRuler)
+            return;
+
         const auto frame = torq::jmax ((torq::int64) 0, snappedToGrid (frameForX ((float) torq::jmax (listWidth, p.x))));
         const auto loop = shown().loop;
 
@@ -8931,13 +9097,32 @@ void MultitrackView::mouseUp (const torq::MouseEvent&)
 
     if (drag == Drag::loopNew || drag == Drag::loopMove || drag == Drag::loopStart || drag == Drag::loopEnd)
     {
-        // A click without a drag leaves the loop as it was; an end dragged onto the other clears it.
+        // A plain click on the body of an existing loop bar toggles Loop Playback on/off.
+        if (drag == Drag::loopMove && ! loopDragMoved && ! loopDragFromBarRuler)
+        {
+            loopPreview.reset();
+            drag = Drag::none;
+            if (onSetLoopPlayback != nullptr)
+            {
+                const bool on = isLoopPlaybackOn != nullptr && isLoopPlaybackOn();
+                onSetLoopPlayback (! on);
+            }
+            repaint();
+            return;
+        }
+
+        // A click without a drag leaves the loop as it was; an end dragged onto the other clears it;
+        // drawing a fresh loop automatically turns Loop Playback on.
         if (const auto to = std::exchange (loopPreview, std::nullopt); to.has_value() && (drag != Drag::loopNew || ! to->isEmpty()))
         {
             engine.session.setLoop (*to);
             changeListenerCallback (&engine.session);
+            if (! to->isEmpty() && drag == Drag::loopNew && onSetLoopPlayback != nullptr)
+                onSetLoopPlayback (true);
         }
 
+        loopDragMoved = false;
+        loopDragFromBarRuler = false;
         drag = Drag::none;
         repaint();
         return;
@@ -9093,9 +9278,30 @@ void MultitrackView::mouseMove (const torq::MouseEvent& e)
     if (p.x >= listWidth && p.y < loopStripHeight)
     {
         const auto at = loopDragAt (p);
+        if (at == Drag::loopNew)
+        {
+            const auto map = shown().tempoMap();
+            const auto bar = torq::jmax ((torq::int64) 0, map.barAt (torq::jmax ((torq::int64) 0, frameForX ((float) p.x))));
+            const torq::Range<torq::int64> nextHover (map.barFrame (bar), map.barFrame (bar + 1));
+            if (! loopHoverRange.has_value() || *loopHoverRange != nextHover)
+            {
+                loopHoverRange = nextHover;
+                repaint (listWidth, 0, getWidth() - listWidth, loopStripHeight);
+            }
+        }
+        else if (loopHoverRange.has_value())
+        {
+            loopHoverRange.reset();
+            repaint (listWidth, 0, getWidth() - listWidth, loopStripHeight);
+        }
         setMouseCursor (at == Drag::loopStart || at == Drag::loopEnd ? torq::MouseCursor::LeftRightResizeCursor
-                        : at == Drag::loopMove ? torq::MouseCursor::DraggingHandCursor : torq::MouseCursor::NormalCursor);
+                        : at == Drag::loopMove ? torq::MouseCursor::DraggingHandCursor : torq::MouseCursor::CrosshairCursor);
         return;
+    }
+    if (loopHoverRange.has_value())
+    {
+        loopHoverRange.reset();
+        repaint (listWidth, 0, getWidth() - listWidth, loopStripHeight);
     }
 
     const auto overNotes = noteClipAt (p).has_value() && ! clipAt (p).has_value();
@@ -9255,6 +9461,23 @@ void MultitrackView::mergeWithNext (torq::uint32 clipId)
 void MultitrackView::mouseDoubleClick (const torq::MouseEvent& e)
 {
     const auto p = e.getPosition();
+
+    // Double-click in the Loop Strip: clears an existing loop, or drops a 1-bar loop on an empty bar.
+    if (p.x >= listWidth && p.y < loopStripHeight)
+    {
+        const auto at = loopDragAt (p);
+        if (at != Drag::loopNew)
+        {
+            clearLoop();
+        }
+        else
+        {
+            const auto map = shown().tempoMap();
+            const auto bar = torq::jmax ((torq::int64) 0, map.barAt (torq::jmax ((torq::int64) 0, frameForX ((float) p.x))));
+            setLoopRange ({ map.barFrame (bar), map.barFrame (bar + 1) }, true);
+        }
+        return;
+    }
 
     if (const auto index = markerAt (p); index >= 0)
     {

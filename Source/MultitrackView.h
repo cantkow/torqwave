@@ -665,11 +665,14 @@ public:
     /** Makes the loop the time range, or the selected clips' span when there is none; false,
         changing nothing, with neither. */
     bool setLoopFromSelection();
+    void setLoopRange (torq::Range<torq::int64> range, bool enablePlayback = true);
     void clearLoop();
 
     /** Whether Loop Playback is on, so the band shows it (brighter when it is). */
     std::function<bool()> isLoopPlaybackOn;
-    static constexpr int loopStripHeight = 12;    // the loop's half of the time ruler, its top
+    /** Called when the user draws or toggles a loop in the Loop strip so Loop Playback follows. */
+    std::function<void (bool)> onSetLoopPlayback;
+    static constexpr int loopStripHeight = 18;    // dedicated visible Loop strip along the top of the timeline
 
     /** With bars shown, the time as well, in a second row under the bar numbers. */
     void setShowTimeWithBars (bool show)          { timeWithBars = show; repaint(); }
@@ -818,7 +821,7 @@ public:
     /** How much a clip's gain changes for each pixel it is Command-dragged. */
     static constexpr float clipGainPerPixel = 0.25f;
 
-    static constexpr int headerWidth = 220, timeRulerHeight = 24, markerLaneHeight = 16, arrangerHeight = 18,
+    static constexpr int headerWidth = 220, timeRulerHeight = 40, markerLaneHeight = 16, arrangerHeight = 18,
                          arrangerTop = timeRulerHeight + markerLaneHeight, rulerHeight = arrangerTop + arrangerHeight, trackHeight = 104;
 
 private:
@@ -1023,7 +1026,10 @@ private:
     std::set<torq::uint32> armed;
     bool timeWithBars = false;
     std::optional<torq::Range<torq::int64>> loopPreview;   // the loop as a drag in the strip has it
+    std::optional<torq::Range<torq::int64>> loopHoverRange; // hovered 1-bar slot in empty Loop strip
     torq::int64 loopGrab = 0;                              // a moved loop: the frame grabbed, from its start
+    bool loopDragMoved = false;                            // true once a loop drag moved past a click
+    bool loopDragFromBarRuler = false;                     // true when drag started on the bar numbers ruler
     torq::uint32 dragSection = 0;                          // the section being moved or sized
     std::optional<torq::Range<torq::int64>> sectionPreview;   // a section being drawn or sized, or where a moved one lands
     bool sectionCopy = false;                              // a section drag with Option: a copy

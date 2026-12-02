@@ -1504,6 +1504,20 @@ MainComponent::MainComponent()
     };
     multitrack.onSelectionChanged = [this] { commands.commandStatusChanged(); timerCallback(); };
     multitrack.isLoopPlaybackOn = [this] { return loopPlayback; };
+    multitrack.onSetLoopPlayback = [this] (bool on)
+    {
+        if (loopPlayback == on)
+        {
+            updatePlaybackLoop();
+            return;
+        }
+        loopPlayback = on;
+        if (auto* s = appProperties.getUserSettings())
+            s->setValue (loopPlaybackKey, loopPlayback);
+        updatePlaybackLoop();
+        commands.commandStatusChanged();
+        multitrack.repaint();
+    };
 
     // Option-dragging a clip's edge: the clip (selected by the drag) stretched to where it was let go.
     multitrack.onStretchClip = [this] (torq::uint32 clipId, double ratio, bool keepEnd)
@@ -3829,7 +3843,16 @@ bool MainComponent::perform (const InvocationInfo& info)
         case cmdSessionNotes: dock->toggle (Panels::notes); break;
         case cmdSaveTrackTemplate: chooseTrackTemplateToSave(); break;
         case cmdSaveInstrumentPreset: showSaveInstrumentPreset(); break;
-        case cmdLoopToSelection: multitrack.setLoopFromSelection(); updatePlaybackLoop(); break;
+        case cmdLoopToSelection:
+            if (multitrack.setLoopFromSelection() && ! loopPlayback)
+            {
+                loopPlayback = true;
+                if (auto* s = appProperties.getUserSettings())
+                    s->setValue (loopPlaybackKey, loopPlayback);
+                commands.commandStatusChanged();
+            }
+            updatePlaybackLoop();
+            break;
         case cmdClearLoop: multitrack.clearLoop(); updatePlaybackLoop(); break;
         case cmdSilenceInstruments: InstrumentKeys::silenceEveryStrip(); engine.getPlayer().silenceInstruments(); break;
         case cmdSaveCopyWithAudio: saveSessionCopyWithAudio(); break;

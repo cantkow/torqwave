@@ -1355,6 +1355,63 @@ void runPatternEditorTests (AudioEngine& engine)
                                + "), holds tail across loop end (" + torq::String (preWrapEnd, 3)
                                + "), and never resets on wrap (resets=" + torq::String (resetCount) + ")");
                 }
+
+                // PluginListComponent sorting check: clicking column headers re-sorts rows cleanly
+                {
+                    torq::KnownPluginList kpl;
+                    auto addDesc = [&] (const char* name, const char* fmt, const char* cat, const char* mfg)
+                    {
+                        torq::PluginDescription d;
+                        d.name = name; d.pluginFormatName = fmt; d.category = cat; d.manufacturerName = mfg;
+                        d.fileOrIdentifier = torq::String (fmt) + ":" + name;
+                        kpl.addType (d);
+                    };
+                    addDesc ("Zeta EQ", "VST3", "EQ", "Acme");
+                    addDesc ("Alpha Comp", "AU", "Dynamics", "ZedAudio");
+                    addDesc ("Beta Verb", "CLAP", "Reverb", "BetaDSP");
+
+                    torq::PluginListComponent plc (engine.pluginFormatManager, kpl, {}, nullptr, false);
+                    plc.setBounds (0, 0, 700, 300);
+                    auto& hdr = plc.getTableListBox().getHeader();
+                    hdr.setSortColumnId (1, true);   // Name asc -> Alpha, Beta, Zeta
+                    plc.getTableListBox().selectRow (0);
+                    plc.removeSelectedPlugins();     // must remove Alpha Comp (the sorted row 0), NOT Zeta EQ!
+                    const bool sortedNameRemoveOk = kpl.getNumTypes() == 2
+                                                 && ! kpl.getTypeForFile ("AU:Alpha Comp").hasValue()
+                                                 && kpl.getTypeForFile ("VST3:Zeta EQ").hasValue();
+
+                    hdr.setSortColumnId (3, false);  // Category desc -> Reverb (Beta Verb) before EQ (Zeta EQ)
+                    plc.getTableListBox().selectRow (0);
+                    plc.removeSelectedPlugins();     // must remove Beta Verb!
+                    const bool sortedCatRemoveOk = kpl.getNumTypes() == 1
+                                                && ! kpl.getTypeForFile ("CLAP:Beta Verb").hasValue()
+                                                && kpl.getTypeForFile ("VST3:Zeta EQ").hasValue();
+
+                    check (sortedNameRemoveOk && sortedCatRemoveOk,
+                           "plug-ins table sorting: clicking Name/Category headers re-sorts rows and maps selection accurately");
+                }
+
+                // Visual Loop Strip workflow check: setLoopRange auto-enables Loop Playback, Loop Strip height is generous
+                {
+                    SessionState lvs = SessionState::newEmpty (rate);
+                    lvs.tempo = 120.0;
+                    lvs.addTrack();
+                    engine.session.reset (lvs, {});
+                    MultitrackView lmt (engine);
+                    lmt.setBounds (0, 0, 1000, 320);
+                    bool loopOn = false;
+                    lmt.isLoopPlaybackOn = [&] { return loopOn; };
+                    lmt.onSetLoopPlayback = [&] (bool on) { loopOn = on; };
+
+                    const auto barFrames = lvs.tempoMap().barFrame (1);
+                    lmt.setLoopRange ({ 0, barFrames * 2 }, true);
+                    const bool setAndEnabled = loopOn && lmt.getLoop() == torq::Range<torq::int64> (0, barFrames * 2);
+                    lmt.clearLoop();
+                    const bool cleared = lmt.getLoop().isEmpty();
+
+                    check (MultitrackView::loopStripHeight >= 18 && setAndEnabled && cleared,
+                           "visual loop strip: dedicated 18px Loop Strip auto-enables Loop Playback on range set and clears cleanly");
+                }
             }
         }
     }
@@ -1422,6 +1479,8 @@ void savePatternEditorSnapshots (AudioEngine& engine, const torq::File& folder)
 
         if (torq::String (theme) == "Dark")
         {
+            mt.isLoopPlaybackOn = [] { return true; };
+            mt.setLoopRange ({ 0, barFrames * 2 }, false);
             mt.setPatternTrackCollapsed (ptId, true);
             torq::MessageManager::getInstance()->runDispatchLoopUntil (30);
             writeSnap (mt, "pattern-lanes-collapsed");

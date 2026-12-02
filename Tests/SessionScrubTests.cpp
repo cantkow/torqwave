@@ -232,10 +232,11 @@ namespace
                "(empty) file instead, it scrubs that and the session isn't heard");
     }
 
-    torq::MouseEvent mouseAt (torq::Component& c, torq::Point<float> at, torq::Point<float> down, bool dragged)
+    torq::MouseEvent mouseAt (torq::Component& c, torq::Point<float> at, torq::Point<float> down, bool dragged,
+                              int mods = torq::ModifierKeys::leftButtonModifier)
     {
         const auto now = torq::Time::getCurrentTime();
-        return { torq::Desktop::getInstance().getMainMouseSource(), at, torq::ModifierKeys::leftButtonModifier, torq::MouseInputSource::defaultPressure,
+        return { torq::Desktop::getInstance().getMainMouseSource(), at, mods, torq::MouseInputSource::defaultPressure,
                  torq::MouseInputSource::defaultOrientation, torq::MouseInputSource::defaultRotation, torq::MouseInputSource::defaultTiltX,
                  torq::MouseInputSource::defaultTiltY, &c, &c, now, down, now, 1, dragged };
     }
@@ -252,15 +253,16 @@ namespace
         torq::MessageManager::getInstance()->runDispatchLoopUntil (30);
         auto& scrubber = player.getScrubber();
 
-        // Down on the time ruler and dragged: it scrubs, the cursor following; let go, it stops.
-        const auto rulerY = (float) MultitrackView::timeRulerHeight / 2.0f;
+        // Option+Drag on the bar numbers ruler while stopped scrubs, the cursor following; let go, it stops.
+        const auto rulerY = (float) (MultitrackView::loopStripHeight + (MultitrackView::timeRulerHeight - MultitrackView::loopStripHeight) / 2);
         const torq::Point<float> from ((float) MultitrackView::headerWidth + 200.0f, rulerY), to ((float) MultitrackView::headerWidth + 400.0f, rulerY);
-        view.mouseDown (mouseAt (view, from, from, false));
+        const int altLeft = torq::ModifierKeys::leftButtonModifier | torq::ModifierKeys::altModifier;
+        view.mouseDown (mouseAt (view, from, from, false, altLeft));
         const auto startedOn = scrubber.isOn();
         const auto startCursor = view.getCursor();
-        view.mouseDrag (mouseAt (view, to, from, true));
+        view.mouseDrag (mouseAt (view, to, from, true, altLeft));
         const auto movedCursor = view.getCursor();
-        view.mouseUp (mouseAt (view, to, from, true));
+        view.mouseUp (mouseAt (view, to, from, true, altLeft));
         const auto stopped = ! scrubber.isOn();
         const auto noSelection = view.getTimeSelection().isEmpty();
 

@@ -6226,24 +6226,24 @@ namespace torq
             table.setMultipleSelectionEnabled (true);
             addAndMakeVisible (table);
             plugins.addChangeListener (this);
+            rebuildRows();
         }
         ~PluginListComponent() override { plugins.removeChangeListener (this); }
         [[nodiscard]] TextButton& getOptionsButton() noexcept { return optionsButton; }
+        [[nodiscard]] TableListBox& getTableListBox() noexcept { return table; }
         void removeSelectedPlugins()
         {
             const auto sel = table.getSelectedRows();
-            const auto types = plugins.getTypes();
-            const auto bl = plugins.getBlacklistedFiles();
             for (int i = sel.size() - 1; i >= 0; --i)
             {
                 const int row = sel[i];
-                if (isPositiveAndBelow (row, types.size()))
-                    plugins.removeType (types[row]);
-                else if (const int bi = row - types.size(); isPositiveAndBelow (bi, bl.size()))
-                    plugins.removeFromBlacklist (bl[bi]);
+                if (isPositiveAndBelow (row, (int) sortedTypes.size()))
+                    plugins.removeType (sortedTypes[(size_t) row]);
+                else if (const int bi = row - (int) sortedTypes.size(); isPositiveAndBelow (bi, (int) sortedBlacklist.size()))
+                    plugins.removeFromBlacklist (sortedBlacklist[(size_t) bi]);
             }
             table.deselectAllRows();
-            table.updateContent();
+            rebuildRows();
         }
         void resized() override { table.setBounds (getLocalBounds()); }
         void paint (Graphics& g) override
@@ -6254,8 +6254,52 @@ namespace torq
             g.fillAll (bg);
         }
     private:
-        void changeListenerCallback (ChangeBroadcaster*) override { table.updateContent(); }
-        int getNumRows() override { return plugins.getNumTypes() + plugins.getBlacklistedFiles().size(); }
+        void rebuildRows()
+        {
+            const auto types = plugins.getTypes();
+            sortedTypes.assign (types.begin(), types.end());
+            const auto bl = plugins.getBlacklistedFiles();
+            sortedBlacklist.assign (bl.begin(), bl.end());
+
+            if (sortColumn >= 1 && sortColumn <= 4)
+            {
+                const int col = sortColumn;
+                const bool fwd = sortForwards;
+                auto fieldOf = [col] (const PluginDescription& d) -> const String&
+                {
+                    return col == 1 ? d.name
+                         : col == 2 ? d.pluginFormatName
+                         : col == 3 ? d.category
+                                    : d.manufacturerName;
+                };
+                std::stable_sort (sortedTypes.begin(), sortedTypes.end(), [&] (const PluginDescription& a, const PluginDescription& b)
+                {
+                    int cmp = fieldOf (a).compareIgnoreCase (fieldOf (b));
+                    if (cmp == 0) cmp = a.name.compareIgnoreCase (b.name);
+                    if (cmp == 0) cmp = a.pluginFormatName.compareIgnoreCase (b.pluginFormatName);
+                    return fwd ? (cmp < 0) : (cmp > 0);
+                });
+                std::stable_sort (sortedBlacklist.begin(), sortedBlacklist.end(), [col, fwd] (const String& a, const String& b)
+                {
+                    const File fa (a), fb (b);
+                    const String sa = col == 4 ? fa.getParentDirectory().getFullPathName() : fa.getFileName();
+                    const String sb = col == 4 ? fb.getParentDirectory().getFullPathName() : fb.getFileName();
+                    const int cmp = sa.compareIgnoreCase (sb);
+                    return fwd ? (cmp < 0) : (cmp > 0);
+                });
+            }
+
+            table.updateContent();
+            table.repaint();
+        }
+        void changeListenerCallback (ChangeBroadcaster*) override { rebuildRows(); }
+        void sortOrderChanged (int column, bool forwards) override
+        {
+            sortColumn = column;
+            sortForwards = forwards;
+            rebuildRows();
+        }
+        int getNumRows() override { return (int) (sortedTypes.size() + sortedBlacklist.size()); }
         void paintRowBackground (Graphics& g, int row, int w, int h, bool sel) override
         {
             const Colour base = getLookAndFeel().isColourSpecified (ListBox::backgroundColourId)
@@ -6273,20 +6317,18 @@ namespace torq
             const Colour tc = getLookAndFeel().isColourSpecified (ListBox::textColourId)
                                   ? getLookAndFeel().findColour (ListBox::textColourId)
                                   : Colour (0xffe6e9efu);
-            const auto types = plugins.getTypes();
-            if (isPositiveAndBelow (row, types.size()))
+            if (isPositiveAndBelow (row, (int) sortedTypes.size()))
             {
-                const auto& d = types[row];
+                const auto& d = sortedTypes[(size_t) row];
                 const String txt = colId == 1 ? d.name : colId == 2 ? d.pluginFormatName : colId == 3 ? d.category : d.manufacturerName;
                 g.setColour (tc);
                 g.setFont (Font (12.5f));
                 g.drawText (txt, 6, 0, jmax (0, w - 10), h, Justification::centredLeft, true);
                 return;
             }
-            const auto bl = plugins.getBlacklistedFiles();
-            const int bi = row - types.size();
-            if (! isPositiveAndBelow (bi, bl.size())) return;
-            const File f (bl[bi]);
+            const int bi = row - (int) sortedTypes.size();
+            if (! isPositiveAndBelow (bi, (int) sortedBlacklist.size())) return;
+            const File f (sortedBlacklist[(size_t) bi]);
             const String txt = colId == 1 ? f.getFileName() : colId == 2 ? "Not working" : colId == 3 ? "Failed scan" : f.getParentDirectory().getFullPathName();
             g.setColour (Colour (0xffe06c75u));
             g.setFont (Font (12.5f));
@@ -6296,6 +6338,10 @@ namespace torq
         KnownPluginList& plugins;
         TableListBox table;
         TextButton optionsButton { "Options..." };
+        std::vector<PluginDescription> sortedTypes;
+        std::vector<String> sortedBlacklist;
+        int sortColumn = 0;
+        bool sortForwards = true;
     };
 
     class AudioProcessorEditor : public Component
