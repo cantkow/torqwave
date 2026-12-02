@@ -105,7 +105,7 @@ Choose an **Input** at the bottom of the window. In a session, choose each armed
 
 - **Check the scan:** open **Plug-ins...**. Plug-ins that failed their check are at the end of the list, and the reason for each is in the log.
 - **Try again:** **Retry Not Working** checks them again. Use it after updating a plug-in.
-- **Not in the list at all:** it may be in a folder Torqwave doesn't search ([plug-in folders](04-effects-and-the-rack.md#plug-ins)), or it may be a VST2, which Torqwave doesn't support.
+- **Not in the list at all:** it may be in a folder Torqwave doesn't search ([plug-in folders](04-effects-and-the-rack.md#plug-ins)), or it may be a legacy 32-bit plug-in (Torqwave hosts 64-bit VST2, VST3, Audio Units, CLAP 1.2, and LV2 only).
 - **Instruments:** they don't appear under + Add Effect. They go on instrument tracks.
 
 ### A file won't open, or the video panel is empty

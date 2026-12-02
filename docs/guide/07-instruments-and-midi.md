@@ -341,7 +341,8 @@ Its window draws the guitar: the strings with the lowest at the bottom, each nam
 | **Source** | **Strings** (as it comes) or **Swarm**: a sawtooth oscillator in place of each string. The settings below are the swarm's. |
 | **Spread** | How far apart the swarm's oscillators are fanned, evenly around the note, up to an octave: a few cents beat slowly, an octave is a cloud. |
 | **Converge** | The fan closing to one pitch over this time (up to 5 s); below 0, opening from one pitch to the full Spread. |
-| **Glide** | Each oscillator sliding from the last note played to the new one over about this time, each at its own speed. |
+| **Glide** | Portamento glide time in both **Strings** (deterministic fractional-delay pitch glide) and **Swarm** modes, also controllable via MIDI CC 5 (Portamento Time) and CC 65 (Portamento On/Off). |
+| **Glide Mode** | **Poly** (each voice glides from the last played note), **Legato** (glides only when notes overlap without re-attacking), or **Mono** (single-voice mono lead with legato glide). |
 | **Drift** | Each oscillator wandering on its own slow course, up to 30 cents either way. |
 | **Cutoff**, **Reso**, **Env** | The swarm's resonant low-pass (it follows the note by half), how much it rings, and how far its envelope opens it on each note and each Strum Rate pulse. |
 | **Attack**, **Decay**, **Sustain Lvl** | The swarm's envelope: how long a note swells in, how long it falls to the sustain level (and the filter closes), and the level a held note stays at. Release lets it go. |
@@ -763,6 +764,32 @@ A **pack** is a folder of sequences and kits zipped into one file (`.tqpack`) to
 **Make one.** Right-click a folder and choose **Save as Pack...**, then choose where to save it. Every sequence and kit in that folder and in the folders inside it goes in. A folder with none can't be packed.
 
 **Open one.** Click **Import...** and choose **Pack...**, then choose a `.tqpack` file (an ordinary `.zip` of sequences works too). Or drag a pack from the Finder onto any folder in the library. Each sequence goes into the folder of its own role and sub-role (a sequence filed under Drums > Kick goes to Drums > Kick, whatever folder it was packed from), each kit into Kits, and a sequence with no role, or a role Torqwave doesn't know, into the Inbox. A name already used there gets a number (Groove 2). Anything in the pack that is not a sequence or a kit is skipped. The panel then selects the first one opened and says how many came in.
+
+## Pattern Editor and Pattern Picker
+
+Torqwave includes an FL-Studio-style **Pattern Editor (Channel Rack)** and **Pattern Picker** for building multi-channel patterns up to **256 bars** long, auditioning them live through your session's real instruments, and painting them onto dedicated **Pattern Tracks** in Multitrack view. Every pattern is stored directly inside the `.tqsession` file.
+
+![The Pattern Editor showing collapsible multi-channel patterns, beat-grouped step pads, inline Pan and Volume mini-knobs, and melodic preview](../screenshots/guide-pattern-editor.png)
+
+*The Pattern Editor (Channel Rack) with collapsible patterns, inline Pan (`P`) and Volume (`V`) rotary knobs, beat-grouped step pads, and melodic mini-roll preview.*
+
+### Writing patterns
+
+- **Open the panels:** choose **Window > Pattern Editor** and **Window > Pattern Picker**.
+- **Step through and create patterns:** use **`<`** and **`>`** in the Pattern Editor header to step between patterns, click **`+ New`**, or press **`F4`** (**Next Empty Pattern**) to jump straight to a fresh pattern.
+- **Paint steps and melodies:** left-drag across beat-grouped step pads (8, 12, 16, or 32 steps per bar, up to 256 bars) to paint hits, right-drag to erase, and dial in **Swing**. Click **Drums** or **Roll** on any channel row to open the inline drum grid or Piano Roll with sibling-channel ghost notes.
+- **Inline mix & Graph drawer:** tweak each channel's **Pan (`P`)** and **Volume (`V`)** rotary mini-knobs directly in the Channel Rack, or click **Graph** to open the per-step **Velocity / Pitch / Pan** Graph drawer underneath that channel.
+- **PAT / SONG audition & recording:** toggle the main transport between **PAT** (auditions only the active pattern in a click-free seamless loop) and **SONG** (plays the full Multitrack arrangement). Live MIDI recording works in PAT mode too.
+
+### Arranging patterns on Pattern Tracks
+
+<img src="../screenshots/guide-pattern-picker.png" width="240" alt="The Pattern Picker panel showing Main Groove and Breakdown Fill with the orange Pattern Brush button armed">
+
+*The Pattern Picker with the Pattern Brush armed for direct timeline painting.*
+
+- **Drag or paint onto the timeline:** drag any pattern from the Pattern Picker onto a **Pattern Track** (with a live grid-snapped drop ghost preview), or arm **Brush** in the Pattern Picker to paint repeated PAT clips directly in the Multitrack timeline.
+- **Linked clips & arrangement tools:** placed PAT clips stay linked to their source pattern so edits update every instance. Right-click a PAT clip (or open **More...**) to **Make Unique**, **Split by Channel**, **Unlink**, **Merge Pattern Clips**, **Quick Render Pattern as Audio Clip**, or **Export Pattern as MIDI...** (`.mid`).
+- **Two-way Sequence Library bridge:** drop sequences from the Sequence Library straight into a Pattern Editor channel, or export a pattern back into the Sequence Library.
 
 ## The Sequencer
 

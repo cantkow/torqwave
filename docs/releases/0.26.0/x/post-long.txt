@@ -1,0 +1,32 @@
+Torqwave 0.26.0 is out, and Torqwave is now in Feature Lock on the road to 1.0.0.
+
+Torqwave is a free, open-source (AGPL-3.0) audio editor and multitrack DAW in one native C++20 app for macOS, Windows, and Linux. Zero JUCE, zero telemetry, zero tracking, no account, and no subscription (100% offline-first).
+
+Our clean-room TorqCore engine has now been hammered by 13.79B+ ASan+UBSan parser fuzz runs (0 open crashes), 3,200+ automated cross-platform checks, 100% WaveSynth bit-identity verification, and real-world plug-in audits. With 0.26.0, we are locking the feature set to focus purely on dogfooding, polish, and bug fixes toward 1.0.0.
+
+HERE IS EVERYTHING NEW IN 0.26.0
+
+FL-STYLE PATTERN EDITOR, PICKER & PATTERN TRACKS
+• Multi-channel Channel Rack patterns up to 256 bars saved inside .tqsession files, with beat-grouped 8/12/16/32 step pads, swing, inline Pan (P) and Volume (V) rotary mini-knobs, per-step Velocity/Pitch/Pan Graph drawer, inline Piano Roll with sibling-channel ghost notes, < / > pattern stepping, and F4 Next Empty Pattern.
+• Dedicated Pattern Tracks, PAT/SONG transport switch with click-free loop wraps, PAT recording, Pattern Brush painting, live drop ghost preview, Merge Pattern Clips, Quick Render Pattern as Audio Clip, and linked PAT clip tools (Make Unique, Split by Channel, Unlink).
+
+CLEAN-ROOM FL STUDIO .FLP & .ZIP PROJECT IMPORT
+• Open or drag-and-drop .flp projects and .zip loop packages with clean-room Ogg-in-WAV decoding, multi-arrangement picker, automatic sample resolution, and interactive Missing-Sample Relinker.
+• Translates patterns, Playlist placements, Automation Clips, Pattern Edit Events, monophonic slide pitch-bends, acyclic bus-to-bus parallel sends with full PDC, Fruity Wrapper third-party plug-ins (matching installed 64-bit VST2, VST3, CLAP, and AU with raw chunk state), FL stock FX, and 3xOsc / FPC / Slicex / Layer generators. Hardened by our 8th ASan+UBSan fuzzer (fuzz_flp_import).
+
+CLEAN-ROOM 64-BIT VST2 HOSTING (LIFTS MATRIX TO 49 / 53)
+• 100% clean-room AGPL-3.0 64-bit VST 2.4 host (zero Steinberg SDK headers) across macOS (.vst/.dylib), Windows (.dll), and Linux (.so): single & shell plug-ins, stereo sidechain bus, sample-accurate MIDI, playhead sync, .fxp/.fxb/raw chunk state, and native Cocoa/Win32/X11 UIs.
+• Lifts Torqwave from 48 to 49 of 53 documented rows against 15 editors and DAWs (only ARA 2 remains unmarked).
+
+STANDARD MIDI FILE (.MID) EXPORT, THERMAL EQ & SWARM PORTAMENTO
+• Export full multitrack sessions (tempo map, markers, note clips, and placed PAT clips) or individual multi-channel patterns as Type 1 .mid files.
+• Upgraded Parametric EQ & Frequency Analysis with a dual-layer thermal heatmap + frosted FFT histogram and C1-C9 / SUB-PRESENCE mix-band header.
+• Added Poly / Legato / Mono portamento (plus MIDI CC 5 & CC 65) to StringSwarm.
+
+HONEST LIMITATIONS
+Installers remain ad-hoc signed / unsigned (not notarized yet); Windows and Linux desktop GUIs are verified via headless test suites rather than extended hardware sessions; exported ADM BWF files have not been hand-tested in Dolby Atmos Renderer; 32-bit plug-ins remain out of scope; and proprietary FL native synths (Sytrus, Harmor, FLEX, Patcher) are not reproduced natively.
+
+GET TORQWAVE 0.26.0 (FREE, AGPL-3.0, ZERO TELEMETRY)
+Site & 1,243 built-in audio clips: https://bobclawblaw.github.io/torqwave/
+15-product matrix: https://github.com/BobClawblaw/torqwave/blob/main/docs/compare/MATRIX.md
+Download: https://github.com/BobClawblaw/torqwave/releases/tag/v0.26.0

@@ -59,14 +59,14 @@ The rack is the **Effects Rack** panel beside the editor. Window > Effects Rack 
 ### Build a chain
 
 1. Click **+ Add Effect**. The menu lists effects by format, then by maker:
-   - **Torqwave**: the built-in effects. These are Parametric EQ, Dynamic EQ, both Graphic EQs, Compressor, Multiband Compressor, Limiter, Maximizer, De-esser, Transient Shaper, Noise Gate, Exciter, Multiband Stereo Width, Delay (Stereo, Ping-Pong and Tape with wet ducking), Shimmer Delay (tempo-synced or free stereo delay with pitch-shifted shimmer grains, diffusion, damping and stereo spread), Distortion (Tape, Tube, Soft/Hard Clip, Wavefold and Bitcrush with 4x oversampling), Auto-Filter (LFO, envelope follower and sidechain), Volume Shaper (tempo-synced sidechain pump and custom 8-step curve with low-band split), Frequency Shifter (Hilbert single-sideband frequency shift, stereo split, ring mod, LFO and feedback), Vocoder (24-band filterbank vocoder with internal Saw/Pulse/Noise chord carrier or external sidechain carrier, formant shift and unvoiced sibilance), Spectral Freeze (real-time 2048-pt STFT freeze hold, spectral blur, pitch shift and brightness tilt), Tremolo & Auto-Pan, Chorus, Flanger, Phaser, Reverb, Convolution Reverb, four live MIDI FX (MIDI Arpeggiator, Chord Trigger, Scale Lock, Note Echo — for instrument tracks), and Hardware Insert (outboard gear through the interface; see [Hardware inserts](06-multitrack-sessions.md#hardware-inserts)).
-   - **CLAP** (1.2), **VST3**, **Audio Units** on the Mac and **LV2** on the Mac and Linux: the plug-ins your scan found.
+   - **Torqwave**: the built-in effects. These are Parametric EQ, Dynamic EQ, both Graphic EQs, Compressor, Multiband Compressor, Limiter, Maximizer, De-esser, Transient Shaper, Noise Gate, Exciter, Multiband Stereo Width, Delay (Stereo, Ping-Pong and Tape with wet ducking), Shimmer Delay (tempo-synced or free stereo delay with pitch-shifted shimmer grains, diffusion, damping and stereo spread), Distortion (Tape, Tube, Soft/Hard Clip, Wavefold and Bitcrush with 4x oversampling), Auto-Filter (LFO, envelope follower and sidechain), Volume Shaper (tempo-synced sidechain pump and custom 8-step curve with low-band split), Frequency Shifter (Hilbert single-sideband frequency shift, stereo split, ring mod, LFO and feedback), Vocoder (24-band filterbank vocoder with internal Saw/Pulse/Noise chord carrier or external sidechain carrier, formant shift and unvoiced sibilance), Spectral Freeze (real-time 2048-pt STFT freeze hold, spectral blur, pitch shift and brightness tilt), Tremolo & Auto-Pan, Chorus, Flanger, Phaser, Reverb, Convolution Reverb, four live MIDI FX (MIDI Arpeggiator, Chord Trigger, Scale Lock, Note Echo, for instrument tracks), and Hardware Insert (outboard gear through the interface; see [Hardware inserts](06-multitrack-sessions.md#hardware-inserts)).
+   - **CLAP** (1.2), **VST3**, **64-bit VST2**, **Audio Units** on the Mac and **LV2** on the Mac and Linux: the plug-ins your scan found.
 2. The new effect's window opens in front. Set it up while you play the file.
 3. Add more effects. They run from top to bottom.
 
-<img src="../screenshots/guide-eq-dialog.png" width="522" alt="The Parametric EQ window from the rack: a low shelf lifted 2.6 dB, a 3.8 dB cut at 400 Hz and a high shelf lifted 4.2 dB, drawn on the curve and listed band by band">
+<img src="../screenshots/guide-eq-dialog.png" width="720" alt="The Parametric EQ window with dual-layer thermal heatmap, frosted FFT histogram, C1-C9 octave and mix-band header, and five bands drawn on the curve">
 
-*The Parametric EQ's window. Drag a band's point on the curve, or type its values in the list.*
+*The Parametric EQ's window with its dual-layer thermal heatmap, frosted FFT histogram, and octave / mix-band header. Drag a band's point on the curve, or type its values in the list.*
 
 Each effect has a row of controls:
 
@@ -102,7 +102,7 @@ Each effect has a row of controls:
 
 ## Plug-ins
 
-Torqwave hosts CLAP 1.2 (with embedded custom plug-in UIs on macOS, Windows and Linux, falling back to a generic parameter list when a plug-in has no embeddable window) and VST3 plug-ins everywhere, Audio Units (v2 and v3) on the Mac, and LV2 plug-ins on the Mac and Linux. VST2 isn't supported, because Steinberg no longer licenses it.
+Torqwave hosts **64-bit VST2** (via a clean-room AGPL-3.0 host with native Cocoa/Win32/X11 UIs, sidechain, MIDI, and `.fxp`/`.fxb`/chunk state), **CLAP 1.2** (with embedded custom plug-in UIs on macOS, Windows and Linux, falling back to a generic parameter list when a plug-in has no embeddable window) and **VST3** plug-ins everywhere, **Audio Units** (v2 and v3) on the Mac, and **LV2** plug-ins on the Mac and Linux. 32-bit plug-ins are not supported.
 
 1. Click **Plug-ins...** in the toolbar (or Window > Plug-ins...), then **Scan for Plug-ins**.
 2. Each plug-in is loaded in a separate worker while it is checked. One that crashes, or hangs for more than 60 seconds, is marked as not working, and Torqwave keeps running.
@@ -119,6 +119,9 @@ Where Torqwave looks for plug-ins:
 | VST3 (Mac) | `/Library/Audio/Plug-Ins/VST3`, `~/Library/Audio/Plug-Ins/VST3` |
 | VST3 (Windows) | `C:\Program Files\Common Files\VST3` |
 | VST3 (Linux) | `~/.vst3`, `/usr/lib/vst3`, `/usr/local/lib/vst3` |
+| VST2 64-bit (Mac) | `/Library/Audio/Plug-Ins/VST`, `~/Library/Audio/Plug-Ins/VST` |
+| VST2 64-bit (Windows) | `C:\Program Files\VstPlugins`, `C:\Program Files\Steinberg\VstPlugins`, `C:\Program Files\Common Files\VST2` |
+| VST2 64-bit (Linux) | `~/.vst`, `/usr/lib/vst`, `/usr/local/lib/vst`, and folders in `VST_PATH` |
 | LV2 (Mac) | `~/Library/Audio/Plug-Ins/LV2`, `~/.lv2`, `/Library/Audio/Plug-Ins/LV2`, `/usr/local/lib/lv2`, `/usr/lib/lv2`, and the folders in `LV2_PATH` |
 | LV2 (Linux) | `~/.lv2`, `/usr/local/lib/lv2`, `/usr/lib/lv2` (`lib64` where the system has it), and the folders in `LV2_PATH` |
 

@@ -55,17 +55,28 @@ While a session has unsaved changes, Torqwave writes a copy of it every two minu
 | Recorded sequences | **Effects > Record Sequence**, played with **Play Sequence...** |
 | Markers and regions | **File > Export Markers as CSV...** and **Import Markers from CSV...** |
 
+## Importing FL Studio projects (`.flp` and `.zip`)
+
+Torqwave includes a clean-room **FL Studio `.flp` and `.zip` project importer**: open a project via **File > Open** or drag and drop an `.flp` or zipped loop package directly onto the window.
+
+- **Patterns, Playlist & multi-arrangement picker:** imports multi-channel patterns (up to 256 bars), Playlist placements onto Pattern Tracks, Automation Clips, Pattern Edit Events, monophonic slide pitch-bends, and lets you choose which arrangement to load when a project has more than one.
+- **Audio & missing-sample relinker:** resolves packed `.zip` audio and clean-room **Ogg-in-WAV** samples automatically; if samples are missing from disk, the interactive **Missing-Sample Relinker** lets you point Torqwave at a folder or individual files.
+- **Routing, FX & plug-ins:** preserves mixer routing including **acyclic bus-to-bus parallel sends** with full latency compensation, translates core FL stock FX (`Parametric EQ 2`, `Reeverb 2`, `Delay 3`, `Limiter`, `Compressor`, `Chorus`, `Flanger`, `Phaser`, distortion, filters, stereo tools) and FL generators (`3xOsc`, `FPC`, `Slicex`, `Layer`), and matches **Fruity Wrapper** third-party plug-ins to your installed **64-bit VST2, VST3, CLAP, or Audio Unit** plug-ins (including raw VST2 / `.fxp` / `.fxb` chunk state transfer).
+- **Honest limits:** proprietary FL native synths (such as Sytrus, Harmor, FLEX, and Patcher) cannot be reproduced natively and are listed plainly in the post-import report.
+
 ## Audio file types
 
 | Format | Opens | Writes |
 |---|---|---|
-| WAV (RF64 too) | Yes, with markers and regions | 8, 16 or 24-bit, or 32-bit float, with markers and regions |
+| WAV (RF64, BW64, Ogg-in-WAV, ADM BWF) | Yes, with markers, regions and ADM metadata | 8, 16 or 24-bit, 32-bit float, or 24-bit ADM BWF |
 | AIFF | Yes, with markers and tags | 8, 16 or 24-bit, with markers and tags |
 | FLAC | Yes, with tags | 16 or 24-bit, with tags |
 | MP3 | Yes | Export as MP3 or AAC: constant 96 to 320 kbps, or variable V0, V2 or V4 |
 | AAC (.m4a) | Yes | Export as MP3 or AAC: 96 to 320 kbps |
 | Ogg Vorbis | Yes | No |
 | Opus | Yes, with tags | Export with ffmpeg |
+| Standard MIDI (`.mid`) | Yes (tracks and Sequence Library) | Type 1 `.mid` (Multitrack > Render and Export > Export MIDI File..., or per-pattern export) |
+| FL Studio (`.flp` / `.zip`) | Yes (clean-room project import) | No |
 | Apple Lossless, WavPack, AC-3 | Through ffmpeg | Export with ffmpeg |
 | WMA, E-AC-3, Monkey's Audio, TTA, MKA, MP2, AMR, DTS | Through ffmpeg | No |
 | The sound of a video | Through ffmpeg | Save Sound into Video... |

@@ -1,0 +1,29 @@
+--- POST 1 / 5 ---
+
+Torqwave 0.26.0 is out, entering Feature Lock toward 1.0.0.
+
+New: FL-style Pattern Editor & Picker, clean-room FL Studio .flp/.zip import, clean-room 64-bit VST2 hosting, .mid export, thermal heatmap EQ & StringSwarm glide.
+
+https://github.com/BobClawblaw/torqwave/releases/tag/v0.26.0
+
+--- POST 2 / 5 ---
+
+Clean-room 64-bit VST2 hosting (macOS, Windows, Linux, zero Steinberg SDK headers) lifts Torqwave from 48 to 49 of 53 rows in our 15-product feature comparison. Only ARA 2 remains unmarked.
+
+Matrix: https://github.com/BobClawblaw/torqwave/blob/main/docs/compare/MATRIX.md
+
+--- POST 3 / 5 ---
+
+Open FL Studio .flp and .zip projects directly: Ogg-in-WAV decoding, missing-sample relinker, bus-to-bus parallel sends with PDC, Automation Clips, Fruity Wrapper (VST2/VST3/CLAP/AU + raw chunk state), FL stock FX & 3xOsc/FPC/Slicex.
+
+--- POST 4 / 5 ---
+
+Also in 0.26.0: Type 1 .mid export for full sessions and patterns, dual-layer thermal heatmap + frosted FFT histogram in Parametric EQ, StringSwarm Poly/Legato/Mono portamento, and 13.79B+ ASan+UBSan fuzz runs (0 crashes).
+
+Site: https://bobclawblaw.github.io/torqwave/
+
+--- POST 5 / 5 ---
+
+Honest limits: installers are not notarized/signed yet, Win/Linux GUIs need more hand testing, 32-bit plug-ins and proprietary FL native synths stay out of scope.
+
+Zero telemetry, zero tracking, no account, AGPL-3.0. Dogfooding toward 1.0.0 starts now.

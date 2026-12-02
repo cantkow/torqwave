@@ -66,11 +66,11 @@ Communities report different metrics, so a single cross-site ranking would not b
 | File handling | Opens files passed as absolute paths on the command line and through macOS open-document events; Save writes back in place in the same format and bit depth | `TorqCore/src/framework/TorqFramework.cpp`, `Source/Main.cpp`, `Source/MainComponent.cpp` |
 
 **Limitations every campaign must state where relevant:**
-- 0.25.x is "VERY, VERY RAW" (README wording); v0.24.3 stays on Releases.
+- 0.26.x is in Feature Lock on the road to 1.0.0 (dogfooding and polishing rough edges before 1.0.0).
 - macOS build is signed ad hoc and not notarized. The Windows build is unsigned, so SmartScreen warns.
-- The 0.25.x Windows and Linux GUIs have not been hand-tested on physical hardware (README).
-- No VST2 (deliberate), no AAX, no AAF/OMF/Pro Tools session interchange, no native JACK backend, ffmpeg not bundled.
-- The plug-in audit covers macOS arm64 only.
+- Windows and Linux builds are verified via headless test suites across every release, though Win32/X11 desktop GUIs have not had extended hand-testing on physical hardware yet.
+- 32-bit plug-ins, AAX, AAF/OMF/Pro Tools session interchange, native JACK backend, and bundled ffmpeg are not included (clean-room 64-bit VST2, VST3, AU, CLAP 1.2, and LV2 are hosted).
+- The 1,050-plug-in audit covers macOS arm64 only.
 
 ---
 
@@ -97,8 +97,8 @@ Communities report different metrics, so a single cross-site ranking would not b
 - **Hook:** VST3, AU, CLAP 1.2, and LV2 hosting with out-of-process scanning, plus a public audit: 954 of 1,050 plug-ins working on macOS arm64.
 - **Offer:** "Tell us which plug-in fails and we'll work on it in the open." Link the audit JSON and the issue tracker.
 - **Draft:**
-  > **Torqwave: free, open-source audio editor + DAW with VST3 / AU / CLAP 1.2 / LV2 hosting**
-  > I'm the developer. Torqwave is AGPL-3.0, free, with no account, no subscription, and zero telemetry. We publish our plug-in audit: 1,050 plug-ins tested on macOS arm64, 954 working; the 96 that don't are listed (mostly Intel-only builds and timeouts). Scans run in a separate process, so a bad plug-in can't take the app down while scanning. Honest status: 0.25.x is very raw after an engine rewrite, the Mac build isn't notarized, the Windows build is unsigned, and the audit covers Mac only. If your plug-in misbehaves, please open an issue.
+  > **Torqwave: free, open-source audio editor + DAW with 64-bit VST2 / VST3 / AU / CLAP 1.2 / LV2 hosting**
+  > I'm the developer. Torqwave is AGPL-3.0, free, with no account, no subscription, and zero telemetry. We publish our plug-in audit: 1,050 plug-ins tested on macOS arm64, 954 working; the 96 that don't are listed (mostly Intel-only builds and timeouts). Scans run in a separate process, so a bad plug-in can't take the app down while scanning. Honest status: 0.26.x is in Feature Lock as we dogfood toward 1.0.0, the Mac build isn't notarized, the Windows build is unsigned, and the audit covers Mac only. If your plug-in misbehaves, please open an issue.
 - **Steps:** apply for the developer account, add the product listing, post the announcement, then submit a news item with each release.
 
 ### Reddit production cluster (Phases 1 to 3, per sub)
@@ -115,7 +115,7 @@ Communities report different metrics, so a single cross-site ranking would not b
 
 **r/edmproduction draft (Rule 6 exception):**
 > **Free & open-source (AGPL-3.0) wavetable synth inside a free DAW: 9 oscillators, 478 parameters, 3,685 patches**
-> I'm the developer. It's on GitHub, with no paid tier, no sign-up, and zero data collection (the only network feature is an optional AI helper that's off by default). Torqwave Synth ships inside Torqwave, an audio editor + DAW for macOS, Windows, and Linux. Decrypt tries to build a patch from an audio clip. Honest status: 0.25.x is very raw, the Mac build isn't notarized, and the Windows build is unsigned...
+> I'm the developer. It's on GitHub, with no paid tier, no sign-up, and zero data collection (the only network feature is an optional AI helper that's off by default). Torqwave Synth ships inside Torqwave, an audio editor + DAW for macOS, Windows, and Linux. Decrypt tries to build a patch from an audio clip. Honest status: 0.26.x is in Feature Lock on the road to 1.0.0, the Mac build isn't notarized, and the Windows build is unsigned...
 
 ### Freesound.org (Phase 2)
 
@@ -156,7 +156,7 @@ Communities report different metrics, so a single cross-site ranking would not b
 - **Audience:** working engineers.
 - **Verification gap:** automated visits got an anti-bot check, so rules and board names are unverified. **Read the rules and find the right board by hand.**
 - **Hook:** evidence over adjectives. Delivery specs with exact targets, the public plug-in audit, and the fuzzing ledger ([FUZZING.md](../FUZZING.md)).
-- **Why Phase 3:** a professional audience will judge the unsigned, unnotarized, "very raw" build harshly. Pass the stability gate in §6 first.
+- **Why Phase 3:** a professional audience will judge unsigned, unnotarized installers harshly. Pass the stability gate in §6 first.
 
 ### Cockos REAPER Forum (Phase 3)
 
@@ -193,8 +193,8 @@ flowchart LR
 **Stability gate (all must be true before Phase 3):**
 - macOS build notarized.
 - Windows build signed.
-- 0.25.x Windows and Linux GUIs hand-tested on physical hardware.
-- README no longer calls the build "VERY, VERY RAW".
+- Windows and Linux GUIs hand-tested on physical hardware.
+- 0.26.x Feature Lock dogfooding round completed toward 1.0.0.
 
 **Calendar notes:**
 - Black Friday was 2026-11-27, so December posts arrive just after the plug-in sale season. "Free, no subscription" needs no sale.

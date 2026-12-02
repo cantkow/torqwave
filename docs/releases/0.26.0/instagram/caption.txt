@@ -1,0 +1,15 @@
+Torqwave 0.26.0 is out, and Torqwave is now in Feature Lock on the road to 1.0.0.
+
+A free, open-source (AGPL-3.0) audio editor and multitrack DAW in one native app for macOS, Windows, and Linux.
+
+New in 0.26.0:
+• FL-style multi-channel Pattern Editor (Channel Rack), Pattern Picker & dedicated Pattern Tracks (up to 256 bars, inline Pan/Vol knobs, Vel/Pitch/Pan Graph drawer, Pattern Brush, Merge Clips, Quick Render to audio)
+• Clean-room FL Studio .flp & .zip project import (Ogg-in-WAV, relinker, bus-to-bus parallel sends with PDC, Automation Clips, Fruity Wrapper VST2/VST3/CLAP/AU matching, FL stock FX, 3xOsc/FPC/Slicex/Layer)
+• Clean-room 64-bit VST2 hosting across macOS, Windows & Linux (49 of 53 matrix rows)
+• Type 1 Standard MIDI File (.mid) export for full sessions and patterns
+• Dual-layer thermal heatmap + frosted FFT histogram Parametric EQ
+• StringSwarm Poly / Legato / Mono portamento (CC 5 / CC 65)
+
+Zero JUCE. Zero telemetry. Zero tracking. No account. No subscription. Hear 1,243 built-in clips at bobclawblaw.github.io/torqwave (link in bio).
+
+#torqwave #daw #audioeditor #musicproduction #flstudio #vst2 #sounddesign #synth #opensource #zerotelemetry #privacy #beatmaking #electronicmusic #producer

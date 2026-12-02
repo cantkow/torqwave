@@ -14,7 +14,7 @@ A running comparison of Torqwave with the editors and DAWs that are real alterna
 - **[data/snapshots/](data/snapshots/):** one file per Torqwave release with every cell: its value, a note, the page it was read on, a short quotation or what was checked, the version assessed and the date looked up. The files together are the history the trend is drawn from.
 - **[generate.py](generate.py):** makes MATRIX.md and the graphics from the data. Python's standard library only.
 
-The announcement and social graphics for each release live in `docs/releases/<version>/`, for example [releases/0.25.4/ANNOUNCEMENT.md](../releases/0.25.4/ANNOUNCEMENT.md).
+The announcement and social graphics for each release live in `docs/releases/<version>/`, for example [releases/0.26.0/ANNOUNCEMENT.md](../releases/0.26.0/ANNOUNCEMENT.md).
 
 ## Regenerating
 
@@ -129,5 +129,13 @@ The cells marked `not confirmed` are listed in MATRIX.md under "Cells not confir
 ## 0.25.0
 
 - 0.25.0 is set against 0.24.3 (matrix coverage stays at **48 of 53** rows; highlights the major clean-room **TorqCore** zero-JUCE C++20 core engine rewrite across 47,723 LOC, 100% WaveSynth bit-identity, 1,050-plug-in library audit with 954 working and 0 VST3/CLAP crashes, 83-plug-in flagship native Cocoa GUI sweep, 29-check multi-codec video pipeline audit, Design G1 Retina graphics + Unicode symbol fallback, live selected-track Sequence Library auditioning with automatic preset fallback, and Zero Telemetry & Zero Tracking).
-- **Honesty / rawness caveat:** Because 0.25.0 removes JUCE completely and moves the entire application onto TorqCore, all 0.25.0 docs and graphics explicitly warn users that this release is likely to be **VERY, VERY RAW**, and that issues will be addressed as we come across them in TorqCore.
+- **Honesty / rawness caveat (historical for 0.25.0):** Because 0.25.0 removed JUCE completely and moved the entire application onto TorqCore, the initial 0.25.x docs and graphics warned users to expect early rough edges while TorqCore settled in.
+- The other products' cells were not read again for it: they are as read on 2026-11-23.
+
+## 0.26.0
+
+- 0.26.0 is set against 0.25.4 (following the 0.25.1-0.25.4 TorqCore hardening, 3D spatial / ADM BWF compliance, and 13.79B+ fuzzing series) and marks **Feature Lock toward 1.0.0**.
+- One matrix row flips from **no** to **yes**, lifting Torqwave from **48 of 53** to **49 of 53** scored rows (only ARA 2 remains `no`, plus 3 `partial`):
+  - **VST2 plug-ins** (`no` -> `yes`): 100% clean-room AGPL-3.0 64-bit VST 2.4 host (`Vst2Abi.h` / `Vst2Host.cpp`, zero Steinberg SDK headers) across macOS (`.vst`/`.dylib`), Windows (`.dll`), and Linux (`.so`), supporting single and shell plug-ins, stereo sidechain, sample-accurate MIDI, playhead sync, `.fxp`/`.fxb`/raw chunk state, and native Cocoa/Win32/X11 UIs (32-bit plug-ins remain out of scope).
+- Updated notes across existing rows capture the rest of 0.26.0: FL-style multi-channel Pattern Editor (Channel Rack), Pattern Picker & dedicated Pattern Tracks up to 256 bars, clean-room FL Studio `.flp`/`.zip` project import (Ogg-in-WAV, multi-arrangement picker, relinker, bus-to-bus parallel sends with PDC, Automation Clips, Fruity Wrapper VST3/CLAP/AU/VST2 matching, FL stock FX, 3xOsc/FPC/Slicex/Layer translators, 8th fuzzer `fuzz_flp_import`), Standard MIDI File (`.mid`) session & pattern export, thermal heatmap + frosted FFT histogram Parametric EQ, StringSwarm portamento, and Zero Telemetry & Zero Tracking.
 - The other products' cells were not read again for it: they are as read on 2026-11-23.

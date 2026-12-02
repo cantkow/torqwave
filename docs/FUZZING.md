@@ -89,6 +89,7 @@ Long-running campaigns use `Scripts/fuzz-overnight.sh` (supporting `--hours N`, 
 | `fuzz_sampler_importers` | `Fuzz/FuzzSamplerImporters.cpp` | Clean-room SoundFont 2 (`.sf2` RIFF `sfbk`), SFZ (`.sfz`), and Akai MPC (`.xpm` Drum & Keygroup XML) | 2 MB | Full parse into `Sampler::Zone` / `MpcKit::Program` structures with zero disk sample reads |
 | `fuzz_markers_csv` | `Fuzz/FuzzMarkersCsv.cpp` | `MarkerEdits::fromCsv` (RFC 4180 CSV), `MarkerEdits::fromMetadata` (WAV cue/ltxt + AIFF MARK), and `torq::parseXML` | 1 MB | Full CSV parse + `toCsv` & `toMetadata` round-trip, arbitrary key/value cue metadata parsing, XML DOM parse + serialize |
 | `fuzz_adm_bwf` | `Fuzz/FuzzAdmBwf.cpp` | Clean-room ADM BWF (`Source/AdmBwf.cpp`): RIFF/RF64/BW64, `<ds64>`, `<fmt >`, `<bext>`, `<dbmd>`, `<chna>`, `<axml>`, and ADM timecodes | 512 KB | Full validation across permissive, strict Dolby Atmos v1.1, and ITU-R BS.2076-3 profiles, plus direct `parseChna`, `validateDbmdChunk`, and `parseAdmTime` fuzzing |
+| `fuzz_flp_import` | `Fuzz/FuzzFlpImport.cpp` | Clean-room FL Studio `.flp` binary & `.zip` project parser (`Source/FlpParser.cpp`, `Source/FlpImport.cpp`, `Source/FlpEffectMap.cpp`) | 1 MB | Full event-stream parsing, ZIP extraction bounds, Fruity Wrapper chunk decoding, and session conversion without reading host sample paths |
 
 ---
 

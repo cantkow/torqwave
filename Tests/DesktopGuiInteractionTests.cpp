@@ -1,12 +1,14 @@
 #include <torq/TorqHeader.h>
 #include "DesktopGuiInteractionTests.h"
 #include "TestUtils.h"
+#include "../Source/Analysis.h"
 #include "../Source/AudioEdits.h"
 #include "../Source/AudioEngine.h"
 #include "../Source/AudioFileIO.h"
 #include "../Source/BuiltInEffects.h"
 #include "../Source/DrumMachineEditor.h"
 #include "../Source/GuideView.h"
+#include "../Source/ParametricEq.h"
 #include "../Source/SamplerEditor.h"
 #include "../Source/SwarmGuitarEditor.h"
 #include "../Source/WaveSynth.h"
@@ -2856,7 +2858,7 @@ void saveRelease025Pictures (AudioEngine& engine, const torq::File& folder)
                 g.drawText ("WAVE", 67, 0, 52, 36, torq::Justification::centredLeft);
                 g.setFont (torq::Font (torq::FontOptions (12.0f)));
                 g.setColour (Theme::dimText);
-                g.drawText ("0.25.0 Preview  |  TorqCore (Zero JUCE)  |  Demo Mix.wav  (48.0 kHz, Stereo, 24-bit)", 132, 0, 760, 36, torq::Justification::centredLeft);
+                g.drawText (torq::String (TORQ_APPLICATION_VERSION_STRING) + "  |  TorqCore (Zero JUCE)  |  Demo Mix.wav  (48.0 kHz, Stereo, 24-bit)", 132, 0, 760, 36, torq::Justification::centredLeft);
                 g.setColour (Theme::line);
                 g.fillRect (0, 35, getWidth(), 1);
                 g.fillRect (225, 76, 1, getHeight() - 148);
@@ -2925,18 +2927,17 @@ void saveRelease025Pictures (AudioEngine& engine, const torq::File& folder)
         leadTrack.colour = 0xffff5c1f;
         leadTrack.gainDb = -3.0f;
         leadTrack.pan = 0.15f;
+        const auto leadTrackId = leadTrack.id;
 
         auto& kitTrack = s.addInstrumentTrack();
         kitTrack.name = "Club Perc";
         kitTrack.colour = 0xff9b6bd4;
         kitTrack.gainDb = -2.5f;
+        const auto kitTrackId = kitTrack.id;
 
         auto& bus = s.addBus();
         bus.name = "Reverb Bus";
         bus.gainDb = -6.0f;
-
-        const auto leadTrackId = leadTrack.id;
-        const auto kitTrackId = kitTrack.id;
 
         auto addAudio = [&] (int trackIdx, const torq::String& name, torq::int64 pos, int bars, int mode)
         {
@@ -3021,7 +3022,7 @@ void saveRelease025Pictures (AudioEngine& engine, const torq::File& folder)
                 g.drawText ("WAVE", 67, 0, 52, 36, torq::Justification::centredLeft);
                 g.setFont (torq::Font (torq::FontOptions (12.0f)));
                 g.setColour (Theme::dimText);
-                g.drawText ("0.25.0 Preview  |  TorqCore (Zero JUCE)  |  Multitrack Session  (128 BPM, 4/4, 48.0 kHz)", 132, 0, 760, 36, torq::Justification::centredLeft);
+                g.drawText (torq::String (TORQ_APPLICATION_VERSION_STRING) + "  |  TorqCore (Zero JUCE)  |  Multitrack Session  (128 BPM, 4/4, 48.0 kHz)", 132, 0, 760, 36, torq::Justification::centredLeft);
                 g.setColour (Theme::line);
                 g.fillRect (0, 35, getWidth(), 1);
             }
@@ -3056,6 +3057,29 @@ void saveRelease025Pictures (AudioEngine& engine, const torq::File& folder)
         SequenceLibrary::setFactoryFolder (prevFactory);
         base.deleteRecursively();
         engine.clearTrackEffects();
+    }
+
+    // 4) Parametric EQ with 0.26.0 dual-layer thermal heatmap + frosted FFT histogram (1440 x 872 @2x)
+    {
+        Theme::apply (Theme::make ("Dark", "Blue"));
+        auto eqSettings = ParametricEq::defaultSettings();
+        eqSettings[0].band.frequency = 98.8;
+        eqSettings[0].band.gainDb = 2.6;
+        eqSettings[0].band.q = 0.71;
+        eqSettings[1].band.frequency = 397.6;
+        eqSettings[1].band.gainDb = -3.8;
+        eqSettings[1].band.q = 1.0;
+        eqSettings[4].band.frequency = 7904.4;
+        eqSettings[4].band.gainDb = 4.2;
+        eqSettings[4].band.q = 0.71;
+
+        auto richBuf = makeMusicBuffer (4, 128.0, 0);
+        const auto spec = Analysis::spectrumDb (richBuf.getReadPointer (0) + 48000, Analysis::fftSize);
+
+        ParametricEq eqUi (eqSettings, rate);
+        eqUi.setSize (720, 444);
+        eqUi.takeSpectrum (spec, rate);
+        writePng ("guide-eq-dialog.png", eqUi.createComponentSnapshot (eqUi.getLocalBounds(), true, 2.0f));
     }
 
     torq::LookAndFeel::setDefaultLookAndFeel (nullptr);

@@ -40,7 +40,7 @@ The model works Torqwave through tools: functions with typed settings that Torqw
 
 ### Plug-ins
 
-Plug-ins are driven through what every host can see: their parameters and their saved state. So this works for any AU, CLAP, VST3 or LV2 plug-in you have, not only Torqwave's built-in effects.
+Plug-ins are driven through what every host can see: their parameters and their saved state. So this works for any AU, CLAP, VST3, 64-bit VST2 or LV2 plug-in you have, not only Torqwave's built-in effects.
 
 - **Find:** list the built-in effects and instruments and every scanned plug-in, with maker, category and format.
 - **Build a chain:** add a plug-in to the effects rack, a track, a bus, or a track's instrument slot, then reorder, bypass or remove it.

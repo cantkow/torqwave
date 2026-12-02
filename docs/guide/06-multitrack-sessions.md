@@ -188,6 +188,7 @@ A **bus** mixes what is sent to it, through its own effects. A reverb bus is the
 
 The same **Sends** panel holds the rest of a track's routing:
 
+- **Bus-to-bus parallel sends:** buses can also send into other buses (as long as the routing stays acyclic, with full plug-in delay compensation across every branch).
 - **Output:** a track or bus can play into the mix, into a bus in its place, or out of another pair of the interface's outputs. A pair of outputs plays past the rack and is left out of mixdowns.
 - **Duck under:** the track comes down while another track is heard. Use it to keep music under a voice.
 
@@ -309,7 +310,7 @@ A parameter that has an envelope is marked "(automated)" in the menu.
 
 ### Track modulators
 
-In addition to drawn envelopes, a session track can carry live **Track Modulators** — tempo-synced or free-running LFOs (sine, triangle, saw, square, sample-and-hold) and audio **Envelope Followers** — targeting any automatable parameter of any plug-in in the track's chain. Modulators are evaluated continuously during playback and mixdown and are saved with the session.
+In addition to drawn envelopes, a session track can carry live **Track Modulators**: tempo-synced or free-running LFOs (sine, triangle, saw, square, sample-and-hold) and audio **Envelope Followers** targeting any automatable parameter of any plug-in in the track's chain. Modulators are evaluated continuously during playback and mixdown and are saved with the session.
 
 ## Tempo and bars
 
@@ -417,6 +418,7 @@ Ask Torq can set a clip's pitch shift and add effects to it (`set_clip_effects`)
 | Export Stems... | One file for each track, through its own effects |
 | Export Folder Stems... | One file for each folder |
 | Export Regions... | One mixed file for each region |
+| Export MIDI File... | Standard Type 1 `.mid` file containing the session's tempo map, markers, note clips, and placed multi-channel PAT clips |
 | Bounce Track | Renders a track through its effects onto a new track, and mutes the original |
 | Freeze Track | Renders a track's effects so they stop using the processor while you work |
 
