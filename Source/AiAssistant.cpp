@@ -114,7 +114,7 @@ torq::String Turn::after() const
 
 torq::String releaseNotesFor()
 {
-    return "0.26.0";
+    return "0.26.1";
 }
 
 bool asksAboutRelease (const torq::String& request)
@@ -137,7 +137,16 @@ torq::String aboutThisRelease (bool withNotes)
 
     return line + " The user may be asking about the program, not for a change: then answer from these notes in a few lines, make no changes, and "
            "say the full list is the changelog at https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md. "
-           "New in 0.26.0: Feature Lock toward 1.0.0; FL-Studio-style multi-channel Pattern Editor (Channel Rack), Pattern Picker, and dedicated Pattern Tracks (multi-channel SessionPatterns up to 256 bars saved inside .tqsession, beat-grouped 8/12/16/32 step pads with swing, inline Channel Rack Pan/Volume mini-knobs, per-step Velocity/Pitch/Pan Graph drawer, < and > pattern stepping, F4 Next Empty Pattern, Merge Pattern Clips, Quick Render Pattern as Audio Clip, inline Piano Roll with sibling-channel ghost notes, PAT/SONG transport audition mode with click-free loop wraps, Pattern Brush painting, live drop ghost preview, linked PAT clips with Make Unique / Split by Channel / Unlink, PAT recording, Idea Board & two-way Sequence Library bridge); "
+           "New in 0.26.1 (Dogfooding & Studio Polish Pass under Feature Lock toward 1.0.0): "
+           "Visual Track FX Rack popover on every track (matching Master Bus Effects with one-click bypass, Edit, reorder, sidechain key picker, remove, and + Add Effect) plus a PATTERN CHANNELS drill-in section on Pattern Tracks; "
+           "full 3-row mix parity on Pattern Tracks (Volume, Pan, Sends, Automation, live metering, bus-to-bus sends, and Track Inspector sync backed by an auto-linked Pattern FX Bus) alongside collapsible pattern instrument lanes with live mirrored MIDI clips; "
+           "dedicated 18px visual Loop Strip along the top of the timeline (click Loop ON/OFF, drag to draw loop brackets and auto-enable Loop Playback, double-click to clear, plus Loop This Clip / Loop This Pattern menu items); "
+           "PDC-compensated loop wrapping and seamless effect tail carryover on Pattern FX Buses with latent third-party plug-ins; "
+           "Stop-Play residual pop fix (real AudioUnitReset, VST3 setProcessing, VST2 kEffMainsChanged, and LV2 reset across TorqCore plug-in hosts, natural 4s tail ring-out on Stop, silent flush on reset for stubborn third-party VST3 amp sims/multi-FX like Guitar Rig 7, and 64-sample stop de-click); "
+           "Sends popover overhaul (fixes zero-bus collapse, labels default/active outputs clearly, enables bus-to-bus sends, and fixes macOS borderless CallOutBox dismissal) plus working Plug-ins table column-header sorting; "
+           "Ask Torq upgrade (PR #105: zero-LLM offline DirectPlanner, 64 session tools covering Patterns, 3D Spatial, single-turn FX, and mix analysis, per-step selective apply and audition, small-model argument coercion, and user-initiated Detect Local); "
+           "and audio-thread crash hardening (fixing Duck Under Pattern Track and SessionMixer mono/zero-channel segfaults, backed by 3 new harsh crash torture suites and 3,256+ automated checks) while keeping Zero Telemetry & Zero Tracking. "
+           "0.26.0: Feature Lock toward 1.0.0; FL-Studio-style multi-channel Pattern Editor (Channel Rack), Pattern Picker, and dedicated Pattern Tracks (multi-channel SessionPatterns up to 256 bars saved inside .tqsession, beat-grouped 8/12/16/32 step pads with swing, inline Channel Rack Pan/Volume mini-knobs, per-step Velocity/Pitch/Pan Graph drawer, < and > pattern stepping, F4 Next Empty Pattern, Merge Pattern Clips, Quick Render Pattern as Audio Clip, inline Piano Roll with sibling-channel ghost notes, PAT/SONG transport audition mode with click-free loop wraps, Pattern Brush painting, live drop ghost preview, linked PAT clips with Make Unique / Split by Channel / Unlink, PAT recording, Idea Board & two-way Sequence Library bridge); "
            "clean-room FL Studio .flp and .zip project import (Phases 1-3: binary parser, Ogg-in-WAV codec, sample resolver and interactive missing-sample relinker, multi-arrangement picker, acyclic bus-to-bus parallel sends with full latency compensation, Automation Clips and Pattern Edit Events, monophonic slide pitch-bend synthesis, Fruity Wrapper third-party VST3/CLAP/AU/VST2 plugin matching with raw chunk state transfer, FL stock FX translation, 3xOsc/FPC/Slicex/Layer generator translators, plus 8th coverage-guided ASan+UBSan fuzzer fuzz_flp_import); "
            "clean-room 64-bit VST2 hosting on macOS (.vst/.dylib), Windows (.dll), and Linux (.so) with single and shell plug-ins, sidechain bus, sample-accurate MIDI, playhead sync, .fxp/.fxb/raw chunk state persistence, and native Cocoa/Win32/X11 embedded UIs (lifting the 15-product comparison matrix to 49 of 53 rows); "
            "Standard MIDI File (.mid) export for full multitrack sessions (Multitrack > Render and Export > Export MIDI File..., including tempo map, markers, note clips, and placed PAT clips) and individual multi-channel patterns; "

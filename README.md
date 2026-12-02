@@ -11,31 +11,28 @@ Torqwave combines waveform and spectral editing, audio repair, and mastering wit
 
 **[Download Latest Release](https://github.com/BobClawblaw/torqwave/releases/latest)** · **[Website & Audio Demos](https://bobclawblaw.github.io/torqwave/)** · **[User Guide](docs/guide/README.md)** · **[Compare vs 15 Editors/DAWs](docs/compare/README.md)**
 
-> **Torqwave 0.26.0 enters Feature Lock on the road to 1.0.0.**
-> Our clean-room, zero-JUCE **TorqCore** C++20 engine has now survived **13.79B+ ASan+UBSan parser fuzz runs** (`0` open crashes), **3,200+ automated cross-platform checks**, 100% WaveSynth bit-identity verification, and real-world plug-in audits. With FL-style multi-channel patterns, clean-room FL Studio `.flp`/`.zip` project import, 64-bit VST2 hosting, and Standard MIDI File export now landed, **new feature work is locked** so we can focus entirely on dogfooding, polish, and bug fixes toward **1.0.0**. Please [open an issue](https://github.com/BobClawblaw/torqwave/issues) whenever you hit a snag.
+> **Torqwave 0.26.1 (Feature Lock toward 1.0.0 - Studio Dogfooding & Polish Pass).**
+> Our clean-room, zero-JUCE **TorqCore** C++20 engine has survived **13.79B+ ASan+UBSan parser fuzz runs** (`0` open crashes), **3,256+ automated cross-platform checks**, 100% WaveSynth bit-identity verification, and real-world plug-in audits. Feature work remains locked while we dogfood, polish ergonomics, and fix real studio bugs toward **1.0.0**. Please [open an issue](https://github.com/BobClawblaw/torqwave/issues) whenever you hit a snag.
 
-![Torqwave 0.26.0 Editor: waveform over spectrogram, loaded Effects Rack, and live meters](docs/screenshots/editor.png)
+![Torqwave 0.26.1 Editor: waveform over spectrogram, loaded Effects Rack, and live meters](docs/screenshots/editor.png)
 
 ---
 
-## What's new in 0.26.0
+## What's new in 0.26.1
 
-- **FL-Style Multi-Channel Pattern Editor, Pattern Picker & Pattern Tracks:**
-  - Build multi-channel patterns up to **256 bars** directly inside `.tqsession` files with beat-grouped 8/12/16/32 step pads, swing, inline Channel Rack **Pan (`P`)** and **Volume (`V`)** rotary mini-knobs, per-step **Velocity / Pitch / Pan** Graph drawer, inline Piano Roll with sibling-channel ghost notes, `<`/`>` pattern stepping, and `F4` Next Empty Pattern.
-  - Switch the main transport between **PAT** and **SONG** with click-free loop wraps, record directly into patterns, drag patterns onto dedicated **Pattern Tracks** with a live grid-snapped drop preview, paint clips with **Pattern Brush**, **Merge Pattern Clips**, **Quick Render Pattern as Audio Clip**, or **Make Unique / Split by Channel / Unlink** any linked PAT clip.
-  - Bridges two-way with the **Sequence Library** and **Idea Board**.
-- **Clean-Room FL Studio `.flp` & `.zip` Project Import:**
-  - Open or drag-and-drop FL Studio `.flp` projects and `.zip` loop packages directly into Torqwave, with clean-room **Ogg-in-WAV** decoding, multi-arrangement selection, automatic sample resolution, and an interactive **Missing-Sample Relinker**.
-  - Translates patterns, Playlist placements, Automation Clips, Pattern Edit Events, monophonic slide pitch-bends, **acyclic bus-to-bus parallel sends** with full latency compensation, **Fruity Wrapper** third-party plug-ins (matching installed **VST3, CLAP, AU, and 64-bit VST2** plug-ins with raw chunk state transfer), FL stock FX (EQ 2, Reeverb 2, Delay 3, Limiter, Compressor, Chorus, Flanger, Phaser, Distortion, Filter, Stereo tools), and FL generators (`3xOsc`, `FPC`, `Slicex`, `Layer`). Hardened by our 8th coverage-guided ASan+UBSan fuzzer (`fuzz_flp_import`). *Honesty note: proprietary FL native synths (Sytrus, Harmor, FLEX, Patcher, etc.) cannot be reproduced natively and are clearly listed in the import report.*
-- **Clean-Room 64-Bit VST2 Hosting (macOS, Windows, Linux):**
-  - 100% clean-room AGPL-3.0 64-bit VST 2.4 host (`Vst2Abi.h` / `Vst2Host.cpp`, zero Steinberg SDK headers) supporting `.vst`/`.dylib` (macOS), `.dll` (Windows), and `.so` (Linux), single and shell plug-ins, stereo sidechain bus, sample-accurate MIDI in/out, playhead sync, `.fxp`/`.fxb`/raw chunk state persistence, and native Cocoa/Win32/X11 embedded UIs. Lifts Torqwave to **49 of 53 rows** in our 15-product comparison matrix. *(32-bit plug-ins remain out of scope.)*
-- **Standard MIDI File (`.mid`) Export:**
-  - Export complete multitrack sessions (**Multitrack > Render and Export > Export MIDI File...**, preserving tempo map, markers, note clips, and placed PAT clips) or individual multi-channel patterns from the Pattern Editor and Pattern Picker.
-- **Thermal Heatmap + Frosted Histogram EQ & StringSwarm Portamento:**
-  - Upgraded **Parametric EQ** and **Frequency Analysis** with a dual-layer thermal heatmap + frosted FFT histogram and musical `C1-C9` octave / `SUB-PRESENCE` mix-band header.
-  - Added **Poly / Legato / Mono** portamento across both Strings and Swarm modes in **StringSwarm**, with MIDI CC 5 (Portamento Time) and CC 65 (Portamento On/Off).
-- **Feature Lock Toward 1.0.0 & Zero Telemetry:**
-  - Feature set locked for dogfooding and stabilization toward `1.0.0`. Remains 100% offline-first, free, open source (AGPL-3.0), with zero telemetry, zero tracking, no account, and no subscription.
+- **Visual Track FX Rack & Full 3-Row Pattern Track Parity:**
+  - Clicking `FX` on any track (including Pattern Tracks) now opens a visual rack matching **Master Bus Effects** (one-click bypass, Edit, reorder up/down, `[SC]` sidechain key picker, remove, and `+ Add Effect`), plus a **`PATTERN CHANNELS`** drill-in section (`FX >` / `< Back`) and `Show/Hide Bus Lane` toggle on Pattern Tracks.
+  - Pattern Tracks now share the exact same 3-row track header (`Volume`, `Pan`, `Sends`, `A`, `FX`), live audio metering, bus-to-bus sends, and **Track Inspector** sync as Audio and Instrument tracks, alongside collapsible instrument lanes with live mirrored pattern MIDI clips.
+- **Dedicated Visual Loop Strip & Plug-ins Table Sorting:**
+  - Added an 18px **Loop Strip** along the top of the timeline with a `Loop (ON/OFF)` toggle, hover bar highlight, draggable orange `LOOP` bracket handles, auto-enabling Loop Playback on draw, and **Loop This Clip** / **Loop This Pattern** right-click actions.
+  - Fixed column-header sorting in the **Plug-ins** manager table after scanning.
+- **PDC Loop Tail Carryover & Stop-Play Pop Fix:**
+  - Added per-track PDC-compensated loop folding on Pattern FX Buses so latent plug-ins hold reverb/delay/distortion tails cleanly across the loop boundary without dropping Beat 1.
+  - Implemented real `reset()` across all four TorqCore plug-in hosts (AU `AudioUnitReset`, VST3 `setProcessing`, VST2 `kEffMainsChanged`, LV2 `deactivate/activate`), added natural Stop tail ring-out (up to 4 s, auto-idling when silent) plus silent block flushing for stubborn third-party VST3 amp sims/multi-FX (such as Guitar Rig 7), and added a 64-sample mid-waveform Stop de-click ramp.
+- **Sends UI Overhaul, macOS Popover Fix & Crash Hardening:**
+  - Fixed the 0-bus Sends popover collapse, clearly labeled active/default outputs (`Master (Default)` / `None (Off)`), fixed macOS borderless `CallOutBox` popovers getting stuck on top, fixed the Duck Under Pattern Track and `SessionMixer` mono/0-channel buffer crashes, and added three harsh crash torture suites (`3,256+` checks passing).
+- **Ask Torq Upgrade (PR #105) & Zero Telemetry:**
+  - Added zero-LLM offline command mode (`AiDirectPlanner`), 64 session tools (Patterns, 3D Spatial, single-turn FX, offline mix/masking analysis), per-step selective apply + **Audition**, small-model argument coercion, and strictly user-initiated **Detect Local** discovery. Remains 100% offline-first, AGPL-3.0, with zero telemetry, zero tracking, no account, and no subscription.
 
 See [CHANGELOG.md](CHANGELOG.md) for the complete history, [docs/TORQCORE_VERIFICATION.md](docs/TORQCORE_VERIFICATION.md) for the TorqCore verification report and plug-in audit, [docs/verification/ADM-COMPLIANCE.md](docs/verification/ADM-COMPLIANCE.md) for the 83-requirement ADM spatial compliance matrix, [docs/DOGFOODING.md](docs/DOGFOODING.md) for the studio fix log, and [docs/FUZZING.md](docs/FUZZING.md) for the parser fuzzing ledger.
 

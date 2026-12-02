@@ -26,94 +26,92 @@
 <text x="62.0" y="43.0" font-size="16" fill="#f8fafc" text-anchor="start" font-weight="800" letter-spacing="0.14em">TORQ</text>
 <text x="117.0" y="43.0" font-size="16" fill="#ff5c1f" text-anchor="start" font-weight="800" letter-spacing="0.14em">WAVE</text>
 <rect x="188.0" y="24.0" width="74.1" height="24.0" rx="12.0" fill="url(#pillBg)" stroke="#ff5c1f" stroke-width="1.1"/>
-<text x="225.0" y="40.2" font-size="12" fill="#ff8a4d" text-anchor="middle" font-weight="bold" letter-spacing="0.06em">v0.26.0</text>
+<text x="225.0" y="40.2" font-size="12" fill="#ff8a4d" text-anchor="middle" font-weight="bold" letter-spacing="0.06em">v0.26.1</text>
 <text x="1550.0" y="42.0" font-size="13" fill="#929eb3" text-anchor="end" font-weight="600" letter-spacing="0.09em">FREE · OPEN SOURCE · ZERO TELEMETRY · macOS / WIN / LINUX</text>
-<text x="50.0" y="92.0" font-size="40" fill="#f8fafc" text-anchor="start" font-weight="800" letter-spacing="-0.02em">Torqwave 0.26.0: what it adds over 0.25.4</text>
+<text x="50.0" y="92.0" font-size="40" fill="#f8fafc" text-anchor="start" font-weight="800" letter-spacing="-0.02em">Torqwave 0.26.1: what it adds over 0.26.0</text>
 <text x="50.0" y="124.0" font-size="20" fill="#929eb3" text-anchor="start" font-weight="400">By the numbers, counted directly from the release&#x27;s build, tests and documentation</text>
 <rect x="50.0" y="138.0" width="1500.0" height="1.5" rx="0" fill="url(#accentFade)"/>
 <rect x="50.0" y="166.0" width="312.0" height="310.0" rx="14" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="66.0" y="166.0" width="280.0" height="3.5" rx="2" fill="url(#accentH)"/>
 <rect x="290.0" y="186.0" width="54.0" height="28.0" rx="14" fill="url(#deltaBg)" stroke="#279e78" stroke-width="1"/>
-<text x="317.0" y="205.0" font-size="15" fill="#34e8a8" text-anchor="middle" font-weight="700">+1</text>
-<text x="74.0" y="280.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">49</text>
-<text x="74.0" y="324.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Matrix rows</text>
-<text x="74.0" y="356.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.25.4: 48</text>
+<text x="317.0" y="205.0" font-size="15" fill="#34e8a8" text-anchor="middle" font-weight="700">+56</text>
+<text x="74.0" y="280.0" font-size="68" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">3,256</text>
+<text x="74.0" y="324.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Automated checks</text>
+<text x="74.0" y="356.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.26.0: 3,200</text>
 <line x1="74.0" y1="374.0" x2="338.0" y2="374.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
-<text x="74.0" y="402.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">49 of 53 scored rows</text>
-<text x="74.0" y="425.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">(+clean-room 64-bit VST2</text>
-<text x="74.0" y="448.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">hosting); only ARA 2 remains No</text>
+<text x="74.0" y="402.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">+3 harsh crash torture suites +</text>
+<text x="74.0" y="425.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">Stop-Play, PDC loop, Loop Strip</text>
+<text x="74.0" y="448.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">&amp; Track FX tests</text>
 <rect x="382.0" y="166.0" width="312.0" height="310.0" rx="14" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="398.0" y="166.0" width="280.0" height="3.5" rx="2" fill="url(#accentH)"/>
 <rect x="622.0" y="186.0" width="54.0" height="28.0" rx="14" fill="url(#deltaBg)" stroke="#279e78" stroke-width="1"/>
-<text x="649.0" y="205.0" font-size="15" fill="#34e8a8" text-anchor="middle" font-weight="700">+1</text>
-<text x="406.0" y="280.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">5</text>
-<text x="406.0" y="324.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Plug-in formats</text>
-<text x="406.0" y="356.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.25.4: 4</text>
+<text x="649.0" y="205.0" font-size="15" fill="#34e8a8" text-anchor="middle" font-weight="700">+22</text>
+<text x="406.0" y="280.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">64</text>
+<text x="406.0" y="324.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Ask Torq tools</text>
+<text x="406.0" y="356.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.26.0: 42</text>
 <line x1="406.0" y1="374.0" x2="670.0" y2="374.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
-<text x="406.0" y="402.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">64-bit VST2, VST3, Audio Units,</text>
-<text x="406.0" y="425.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">CLAP 1.2 &amp; LV2 (zero Steinberg</text>
-<text x="406.0" y="448.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">SDK headers)</text>
+<text x="406.0" y="402.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">Offline zero-LLM DirectPlanner,</text>
+<text x="406.0" y="425.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">Pattern/Spatial/FX tools,</text>
+<text x="406.0" y="448.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">LUFS/masking &amp; selective apply</text>
 <rect x="714.0" y="166.0" width="312.0" height="310.0" rx="14" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="730.0" y="166.0" width="280.0" height="3.5" rx="2" fill="url(#accentH)"/>
-<rect x="948.0" y="186.0" width="60.0" height="28.0" rx="14" fill="url(#deltaBg)" stroke="#279e78" stroke-width="1"/>
-<text x="978.0" y="205.0" font-size="15" fill="#34e8a8" text-anchor="middle" font-weight="700">+256</text>
-<text x="738.0" y="280.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">256</text>
-<text x="738.0" y="324.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Max pattern bars</text>
-<text x="738.0" y="356.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.25.4: 0</text>
+<rect x="954.0" y="186.0" width="54.0" height="28.0" rx="14" fill="url(#deltaBg)" stroke="#279e78" stroke-width="1"/>
+<text x="981.0" y="205.0" font-size="15" fill="#34e8a8" text-anchor="middle" font-weight="700">+4</text>
+<text x="738.0" y="280.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">4</text>
+<text x="738.0" y="324.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Plug-in hosts reset</text>
+<text x="738.0" y="356.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.26.0: 0</text>
 <line x1="738.0" y1="374.0" x2="1002.0" y2="374.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
-<text x="738.0" y="402.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">FL-style multi-channel Pattern</text>
-<text x="738.0" y="425.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">Editor, Pattern Picker &amp;</text>
-<text x="738.0" y="448.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">dedicated Pattern Tracks</text>
+<text x="738.0" y="402.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">Real AU/VST3/VST2/LV2 reset() +</text>
+<text x="738.0" y="425.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">natural Stop tail ring-out +</text>
+<text x="738.0" y="448.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">stubborn VST3 flush</text>
 <rect x="50.0" y="496.0" width="312.0" height="310.0" rx="14" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="66.0" y="496.0" width="280.0" height="3.5" rx="2" fill="url(#accentH)"/>
-<rect x="290.0" y="516.0" width="54.0" height="28.0" rx="14" fill="url(#deltaBg)" stroke="#279e78" stroke-width="1"/>
-<text x="317.0" y="535.0" font-size="15" fill="#34e8a8" text-anchor="middle" font-weight="700">+1</text>
-<text x="74.0" y="610.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">8</text>
-<text x="74.0" y="654.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Fuzz targets</text>
-<text x="74.0" y="686.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.25.4: 7</text>
+<text x="74.0" y="610.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">49</text>
+<text x="74.0" y="654.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Matrix rows</text>
+<text x="74.0" y="686.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.26.0: 49</text>
 <line x1="74.0" y1="704.0" x2="338.0" y2="704.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
-<text x="74.0" y="732.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">13.79B+ ASan+UBSan runs (0 open</text>
-<text x="74.0" y="755.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">crashes), now including</text>
-<text x="74.0" y="778.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">fuzz_flp_import</text>
+<text x="74.0" y="732.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">49 of 53 scored rows (5 plug-in</text>
+<text x="74.0" y="755.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">formats); only ARA 2 remains No</text>
 <rect x="382.0" y="496.0" width="312.0" height="310.0" rx="14" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="398.0" y="496.0" width="280.0" height="3.5" rx="2" fill="url(#accentH)"/>
-<text x="406.0" y="610.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">0</text>
-<text x="406.0" y="654.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">JUCE modules</text>
-<text x="406.0" y="686.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.25.4: 0</text>
+<text x="406.0" y="610.0" font-size="68" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">13.79</text>
+<text x="406.0" y="654.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Fuzz runs (B)</text>
+<text x="406.0" y="686.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.26.0: 13.79</text>
 <line x1="406.0" y1="704.0" x2="670.0" y2="704.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
-<text x="406.0" y="732.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">100% clean-room TorqCore C++20</text>
-<text x="406.0" y="755.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">runtime, Feature Lock toward</text>
-<text x="406.0" y="778.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">1.0.0</text>
+<text x="406.0" y="732.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">8 ASan+UBSan parser fuzzers</text>
+<text x="406.0" y="755.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">with 0 open crashes on</text>
+<text x="406.0" y="778.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">zero-JUCE TorqCore</text>
 <rect x="714.0" y="496.0" width="312.0" height="310.0" rx="14" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="730.0" y="496.0" width="280.0" height="3.5" rx="2" fill="url(#accentH)"/>
 <text x="738.0" y="610.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">0</text>
 <text x="738.0" y="654.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Telemetry calls</text>
-<text x="738.0" y="686.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.25.4: 0</text>
+<text x="738.0" y="686.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.26.0: 0</text>
 <line x1="738.0" y1="704.0" x2="1002.0" y2="704.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
 <text x="738.0" y="732.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">100% offline-first, AGPL-3.0,</text>
 <text x="738.0" y="755.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">no account, no subscription</text>
 <rect x="1054.0" y="166.0" width="496.0" height="640.0" rx="14" fill="url(#panelGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="1074.0" y="166.0" width="120.0" height="3.5" rx="2" fill="url(#accentH)"/>
-<text x="1082.0" y="216.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Highlights since 0.25.4</text>
+<text x="1082.0" y="216.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Highlights since 0.26.0</text>
 <line x1="1082.0" y1="234.0" x2="1522.0" y2="234.0" stroke="#232d40" stroke-width="1" opacity="0.8"/>
 <polygon points="1088,256 1093,261 1088,266 1083,261" fill="url(#accentH)"/>
-<text x="1106.0" y="268.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">FL-style multi-channel Pattern Editor,</text>
-<text x="1106.0" y="296.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Picker &amp; Pattern Tracks</text>
+<text x="1106.0" y="268.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Track FX Rack popover on every track +</text>
+<text x="1106.0" y="296.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Pattern 3-row mix parity</text>
 <polygon points="1088,334 1093,339 1088,344 1083,339" fill="url(#accentH)"/>
-<text x="1106.0" y="346.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Clean-room FL Studio .flp &amp; .zip</text>
-<text x="1106.0" y="374.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">import (FX, Wrapper, 3xOsc/FPC)</text>
+<text x="1106.0" y="346.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Dedicated 18px visual Loop Strip &amp;</text>
+<text x="1106.0" y="374.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Plug-ins table header sorting</text>
 <polygon points="1088,412 1093,417 1088,422 1083,417" fill="url(#accentH)"/>
-<text x="1106.0" y="424.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Clean-room 64-bit VST2 hosting on</text>
-<text x="1106.0" y="452.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">macOS/Win/Linux (49/53 rows)</text>
+<text x="1106.0" y="424.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">PDC-compensated Pattern FX Bus loop</text>
+<text x="1106.0" y="452.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">wrap &amp; seamless tail carryover</text>
 <polygon points="1088,490 1093,495 1088,500 1083,495" fill="url(#accentH)"/>
-<text x="1106.0" y="502.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Standard MIDI File (.mid) export for</text>
-<text x="1106.0" y="530.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">sessions and patterns</text>
-<polygon points="1088,568 1093,573 1088,578 1083,573" fill="url(#accentH)"/>
-<text x="1106.0" y="580.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Thermal heatmap + frosted FFT EQ &amp;</text>
-<text x="1106.0" y="608.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">StringSwarm portamento</text>
-<polygon points="1088,646 1093,651 1088,656 1083,651" fill="url(#accentH)"/>
-<text x="1106.0" y="658.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Feature Lock toward 1.0.0 on TorqCore</text>
-<text x="1106.0" y="686.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">with Zero Telemetry</text>
+<text x="1106.0" y="502.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Zero-pop Stop-Play: real</text>
+<text x="1106.0" y="530.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">AU/VST3/VST2/LV2 reset() &amp; Stop tail</text>
+<text x="1106.0" y="558.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">drain</text>
+<polygon points="1088,596 1093,601 1088,606 1083,601" fill="url(#accentH)"/>
+<text x="1106.0" y="608.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Sends UI overhaul, macOS popover fix &amp;</text>
+<text x="1106.0" y="636.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">3 crash torture suites</text>
+<polygon points="1088,674 1093,679 1088,684 1083,679" fill="url(#accentH)"/>
+<text x="1106.0" y="686.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Ask Torq offline planner (64 tools) &amp;</text>
+<text x="1106.0" y="714.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Zero Telemetry (AGPL-3.0)</text>
 <line x1="50.0" y1="848.0" x2="1550.0" y2="848.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
-<text x="1550.0" y="876.0" font-size="14" fill="#68758c" text-anchor="end" font-weight="normal">As of 2026-12-02 · Torqwave 0.26.0 (released) · Sources &amp; method: docs/compare</text>
+<text x="1550.0" y="876.0" font-size="14" fill="#68758c" text-anchor="end" font-weight="normal">As of 2026-12-02 · Torqwave 0.26.1 (released) · Sources &amp; method: docs/compare</text>
 </svg>

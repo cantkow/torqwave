@@ -12,7 +12,7 @@ wide: true
   <p class="tag">An audio editor and a multitrack DAW in one free, offline native app.</p>
   <p class="sub">Waveform and spectral repair, mastering, multitrack sessions, an FL-style Pattern Editor, FL Studio project import, four built-in instruments, 3D spatial mixing, a UCS Sound Library, and video tools for macOS, Windows, and Linux. No account, no subscription, and zero background network calls.</p>
   <div class="raw-notice">
-    <strong>Feature Lock toward 1.0.0:</strong> Our clean-room, zero-JUCE <strong>TorqCore</strong> C++20 audio engine has now been hammered by <strong>13.79B+ ASan+UBSan parser fuzz runs</strong> (0 open crashes), <strong>3,200+ automated cross-platform checks</strong>, 100% WaveSynth bit-identity verification, and real-world plug-in audits. With <strong>0.26.0</strong> completing FL-style patterns, clean-room FL Studio <code>.flp</code>/<code>.zip</code> import, 64-bit VST2 hosting, and Standard MIDI File export, new feature work is now locked while we dogfood and stabilize toward <strong>1.0.0</strong>. Please <a href="https://github.com/BobClawblaw/torqwave/issues">report bugs on GitHub</a>.
+    <strong>Feature Lock toward 1.0.0:</strong> Our clean-room, zero-JUCE <strong>TorqCore</strong> C++20 audio engine has now been hammered by <strong>13.79B+ ASan+UBSan parser fuzz runs</strong> (0 open crashes), <strong>3,256+ automated cross-platform checks</strong>, 100% WaveSynth bit-identity verification, and real-world plug-in audits. <strong>0.26.1</strong> ships our first studio dogfooding and polish pass while feature work stays locked toward <strong>1.0.0</strong>. Please <a href="https://github.com/BobClawblaw/torqwave/issues">report bugs on GitHub</a>.
   </div>
   <div class="actions">
     <a class="button primary" href="https://github.com/BobClawblaw/torqwave/releases/latest">Download Torqwave {{ site.version }}</a>
@@ -60,23 +60,23 @@ wide: true
 </section>
 
 <section id="new">
-  <h2>What is new in 0.26.0</h2>
-  <p class="lede"><strong>Feature Lock toward 1.0.0:</strong> FL-Studio-style multi-channel <strong>Pattern Editor &amp; Pattern Picker</strong>, clean-room <strong>FL Studio <code>.flp</code> / <code>.zip</code> project import</strong>, clean-room <strong>64-bit VST2 hosting</strong> (lifting our comparison matrix to <strong>49 of 53 rows</strong>), <strong>Standard MIDI File (<code>.mid</code>) export</strong>, thermal-heatmap EQ, and StringSwarm portamento, with zero JUCE and zero telemetry.</p>
+  <h2>What is new in 0.26.1</h2>
+  <p class="lede"><strong>Studio Dogfooding &amp; Polish Pass (Feature Lock toward 1.0.0):</strong> Visual <strong>Track FX Rack</strong> popover on every track, full 3-row mix parity on <strong>Pattern Tracks</strong>, dedicated visual <strong>Loop Strip</strong>, <strong>PDC-compensated loop tail carryover</strong>, <strong>Stop-Play pop fix</strong> (real AU/VST3/VST2/LV2 <code>reset()</code> + Stop tail ring-out + stubborn VST3 flush), <strong>Sends &amp; macOS popover fixes</strong>, <strong>crash torture hardening</strong>, and the offline <strong>Ask Torq</strong> upgrade, with zero JUCE and zero telemetry.</p>
   <div class="numbers">
     <div><b>49 / 53</b><span>documented comparison rows (+VST2)</span></div>
-    <div><b>5 Formats</b><span>64-bit VST2, VST3, AU, CLAP 1.2, LV2</span></div>
+    <div><b>3,256+</b><span>automated checks (+3 crash torture suites)</span></div>
     <div><b>13.79B+</b><span>ASan+UBSan fuzz runs (8 targets, 0 crashes)</span></div>
     <div><b>0</b><span>telemetry calls, accounts, or subscriptions</span></div>
   </div>
   <figure>
-    <img loading="lazy" src="compare/graphics/0-release-hero.png" alt="Torqwave 0.26.0 release overview: FL-style Pattern Editor and Picker, clean-room FL Studio .flp and .zip import, clean-room 64-bit VST2 hosting, Standard MIDI File export, thermal heatmap EQ, StringSwarm portamento, Feature Lock toward 1.0.0, and zero telemetry" width="1600" height="900">
-    <figcaption>0.26.0 at a glance. Full details live in the <a href="https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md">Changelog</a>, <a href="compare/">15-Product Comparison</a>, and <a href="FUZZING.html">Live Fuzzing Log</a>.</figcaption>
+    <img loading="lazy" src="compare/graphics/0-release-hero.png" alt="Torqwave 0.26.1 release overview: Visual Track FX Rack and Pattern Track mix parity, dedicated visual Loop Strip, PDC loop tail carryover, Stop-Play pop fix across AU/VST3/VST2/LV2, Sends and macOS popover fixes, crash torture hardening, offline Ask Torq upgrade, and zero telemetry" width="1600" height="900">
+    <figcaption>0.26.1 at a glance. Full details live in the <a href="https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md">Changelog</a>, <a href="compare/">15-Product Comparison</a>, and <a href="FUZZING.html">Live Fuzzing Log</a>.</figcaption>
   </figure>
   <div class="grid">
-    <div class="card"><h3>FL-Style Pattern Editor &amp; Picker</h3><p>Multi-channel patterns up to 256 bars, beat-grouped step pads with swing, inline Pan/Volume mini-knobs, Velocity/Pitch/Pan Graph drawer, Pattern Brush, Merge Clips, Quick Render to audio, and PAT/SONG transport.</p><p class="more"><a href="guide/07-instruments-and-midi.html#pattern-editor-and-pattern-picker">Pattern workflow guide</a></p></div>
-    <div class="card"><h3>Clean-Room FL Studio Import</h3><p>Open <code>.flp</code> projects and <code>.zip</code> packages with Ogg-in-WAV decoding, multi-arrangement picker, missing-sample relinker, bus-to-bus parallel sends, Automation Clips, Fruity Wrapper (VST3/CLAP/AU/VST2), FL stock FX, and 3xOsc/FPC/Slicex/Layer translators.</p><p class="more"><a href="guide/11-projects-and-file-types.html">Projects &amp; file types</a></p></div>
-    <div class="card"><h3>64-Bit VST2 &amp; MIDI Export</h3><p>100% clean-room AGPL-3.0 64-bit VST2 host on macOS, Windows, and Linux (single/shell plug-ins, sidechain, MIDI, native UIs, <code>.fxp</code>/<code>.fxb</code> state), plus Type 1 <code>.mid</code> export for full sessions and multi-channel patterns.</p><p class="more"><a href="guide/04-effects-and-the-rack.html">Plug-in hosting guide</a></p></div>
-    <div class="card"><h3>Thermal EQ, Portamento &amp; Feature Lock</h3><p>Dual-layer thermal heatmap + frosted FFT histogram in Parametric EQ &amp; Frequency Analysis, StringSwarm Poly/Legato/Mono portamento (CC 5/65), and Feature Lock as we dogfood toward 1.0.0 with zero telemetry.</p><p class="more"><a href="ROADMAP.html">Road to 1.0.0</a></p></div>
+    <div class="card"><h3>Visual Track FX Rack &amp; Pattern Parity</h3><p>Master-style visual FX rack popover on every track (bypass, Edit, reorder, sidechain key, remove, + Add Effect), <code>PATTERN CHANNELS</code> drill-in, and full 3-row Volume/Pan/Sends/A + Track Inspector parity on Pattern Tracks.</p><p class="more"><a href="guide/07-instruments-and-midi.html#pattern-editor-and-pattern-picker">Pattern workflow guide</a></p></div>
+    <div class="card"><h3>Visual Loop Strip &amp; PDC Loop Tails</h3><p>Dedicated 18px Loop Strip at the top of the timeline with draggable orange loop brackets and auto-enable Loop Playback, plus PDC-compensated loop folding so latent bus plug-ins carry reverb/delay tails cleanly across the loop.</p><p class="more"><a href="guide/06-multitrack-sessions.html">Multitrack guide</a></p></div>
+    <div class="card"><h3>Stop-Play Pop Fix &amp; Plug-in Polish</h3><p>Real <code>reset()</code> across AU, VST3, VST2, and LV2 hosts, natural 4s tail ring-out on Stop, silent flush for stubborn VST3 amp sims (such as Guitar Rig 7), working Plug-ins table sorting, and macOS popover/Sends UI fixes.</p><p class="more"><a href="guide/04-effects-and-the-rack.html">Plug-in hosting guide</a></p></div>
+    <div class="card"><h3>Crash Hardening &amp; Offline Ask Torq</h3><p>Fixed Duck Under Pattern Track and mono/0-channel mixer segfaults with 3 harsh crash torture suites (3,256+ checks), plus PR #105 offline DirectPlanner, 64 session tools, selective apply, and zero telemetry.</p><p class="more"><a href="AI.html">Ask Torq guide</a></p></div>
   </div>
 </section>
 

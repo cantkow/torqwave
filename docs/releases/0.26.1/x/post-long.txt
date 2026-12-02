@@ -1,0 +1,32 @@
+Torqwave 0.26.1 is out: our first studio dogfooding and polish pass under Feature Lock toward 1.0.0.
+
+Torqwave is a free, open-source (AGPL-3.0) audio editor and multitrack DAW in one native C++20 app for macOS, Windows, and Linux. Zero JUCE, zero telemetry, zero tracking, no account, and no subscription (100% offline-first).
+
+Real studio sessions on 0.26.0 turned up nine high-impact routing, looping, UI, and third-party plug-in rough edges. 0.26.1 fixes every one of them and adds three harsh crash torture suites (3,256+ automated checks across 127 suites).
+
+HERE IS EVERYTHING NEW IN 0.26.1
+
+VISUAL TRACK FX RACK & FULL 3-ROW PATTERN TRACK PARITY
+• Clicking FX on any track now opens a Master-style visual rack popover (one-click bypass, Edit, reorder up/down, SC sidechain key picker, remove, + Add Effect) instead of nested popup menus.
+• Pattern Tracks add a PATTERN CHANNELS drill-in section inside the FX rack plus full 3-row Volume / Pan / Sends / Automation parity, live meters, bus-to-bus sends, Track Inspector sync, and collapsible mirrored MIDI lanes.
+
+DEDICATED VISUAL LOOP STRIP & PLUG-INS TABLE SORTING
+• New 18px visual Loop Strip along the top of the timeline with a clickable Loop ON/OFF toggle, hover bar highlight, draggable orange LOOP bracket caps, auto-enabling Loop Playback on draw, and Loop This Clip / Loop This Pattern menu actions.
+• Fixed Plug-ins manager table header sorting after scanning.
+
+PDC LOOP TAIL CARRYOVER & ZERO-POP STOP-PLAY
+• Added per-track PDC-compensated loop folding on Pattern FX Buses so latent plug-ins hold reverb, delay, and distortion tails seamlessly across the loop wrap without dropping Beat 1.
+• Implemented real reset() across all four TorqCore plug-in hosts (AU AudioUnitReset, VST3 setProcessing, VST2 kEffMainsChanged, LV2 deactivate/activate), added natural 4s Stop tail ring-out, silent block flushing for stubborn VST3 amp sims (such as Guitar Rig 7), and a 64-sample mid-waveform Stop de-click ramp.
+
+SENDS UI, MACOS POPOVERS, CRASH HARDENING & OFFLINE ASK TORQ
+• Fixed the 0-bus Sends popover collapse, clearly labeled active/default outputs, and fixed macOS borderless CallOutBox popovers getting stuck on top of plug-in windows.
+• Fixed Duck Under Pattern Track and SessionMixer mono/0-channel buffer segfaults, backed by 3 new crash torture suites.
+• Integrated the upgraded Ask Torq (PR #105): zero-LLM offline DirectPlanner, 64 session tools (Patterns, 3D Spatial, single-turn FX, LUFS/masking analysis), per-step selective apply + audition, and user-initiated Detect Local.
+
+HONEST LIMITATIONS
+Installers remain ad-hoc signed / unsigned (not notarized yet); Windows and Linux desktop GUIs are verified via headless test suites rather than extended hardware sessions; exported ADM BWF files have not been hand-tested in Dolby Atmos Renderer; and 32-bit plug-ins remain out of scope.
+
+GET TORQWAVE 0.26.1 (FREE, AGPL-3.0, ZERO TELEMETRY)
+Site & 1,243 built-in audio clips: https://bobclawblaw.github.io/torqwave/
+15-product matrix: https://github.com/BobClawblaw/torqwave/blob/main/docs/compare/MATRIX.md
+Download: https://github.com/BobClawblaw/torqwave/releases/tag/v0.26.1

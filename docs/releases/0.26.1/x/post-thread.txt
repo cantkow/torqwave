@@ -1,0 +1,25 @@
+--- POST 1 / 5 ---
+
+Torqwave 0.26.1 is out: first studio dogfooding and polish pass under Feature Lock toward 1.0.0.
+
+New: visual Track FX Rack on every track, Pattern Track mix parity, 18px visual Loop Strip & zero-pop Stop/Loop audio.
+
+https://github.com/BobClawblaw/torqwave/releases/tag/v0.26.1
+
+--- POST 2 / 5 ---
+
+Clicking FX on any track now opens a Master-style visual rack (bypass, Edit, reorder, sidechain, remove, + Add Effect) with PATTERN CHANNELS drill-in on Pattern Tracks. Pattern Tracks also get 3-row Volume/Pan/Sends/A + Track Inspector sync.
+
+--- POST 3 / 5 ---
+
+Two major audio fixes from real sessions: PDC-compensated Pattern FX Bus loop wrapping holds latent FX tails cleanly across loops, and real AU/VST3/VST2/LV2 reset() + natural Stop tail drain + stubborn VST3 flush (Guitar Rig 7) kills Stop-Play pops.
+
+--- POST 4 / 5 ---
+
+Also in 0.26.1: 18px visual Loop Strip with orange brackets, Plug-ins table sorting, Sends UI + macOS popover fixes, 3 harsh crash torture suites (3,256+ checks), and Ask Torq offline zero-LLM DirectPlanner (64 tools).
+
+Site: https://bobclawblaw.github.io/torqwave/
+
+--- POST 5 / 5 ---
+
+Still free, AGPL-3.0, zero JUCE, and zero telemetry (no account, no phone-home). Honest limits: installers are unsigned, Win/Linux GUIs are verified headless, and 32-bit plug-ins stay out of scope.

@@ -1,0 +1,16 @@
+Torqwave 0.26.1 is out: our first studio dogfooding and polish pass under Feature Lock toward 1.0.0.
+
+What is new in 0.26.1:
+• Visual Track FX Rack popover on every track + PATTERN CHANNELS drill-in
+• Full 3-row Volume / Pan / Sends / A + Track Inspector parity on Pattern Tracks
+• Dedicated 18px visual Loop Strip + working Plug-ins table header sorting
+• PDC-compensated Pattern FX Bus loop wrapping with seamless tail carryover
+• Zero-pop Stop-Play: real AU / VST3 / VST2 / LV2 reset(), natural 4s Stop tail ring-out, and silent flush for stubborn VST3 amp sims (Guitar Rig 7)
+• Sends UI overhaul, macOS popover fix, and 3 harsh crash torture suites (3,256+ checks)
+• Ask Torq offline zero-LLM DirectPlanner (64 session tools, PR #105)
+
+Free, open-source (AGPL-3.0), zero JUCE, and 100% offline with zero telemetry, zero tracking, no account, and no subscription. Available for macOS Universal, Windows x64, and Linux x86_64.
+
+Link in bio -> bobclawblaw.github.io/torqwave
+
+#torqwave #daw #audioeditor #musicproduction #opensource #audioproduction #sounddesign #vst3 #vst2 #clap #zerotelemetry

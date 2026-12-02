@@ -26,290 +26,252 @@
 <text x="62.0" y="43.0" font-size="16" fill="#f8fafc" text-anchor="start" font-weight="800" letter-spacing="0.14em">TORQ</text>
 <text x="117.0" y="43.0" font-size="16" fill="#ff5c1f" text-anchor="start" font-weight="800" letter-spacing="0.14em">WAVE</text>
 <rect x="188.0" y="24.0" width="74.1" height="24.0" rx="12.0" fill="url(#pillBg)" stroke="#ff5c1f" stroke-width="1.1"/>
-<text x="225.0" y="40.2" font-size="12" fill="#ff8a4d" text-anchor="middle" font-weight="bold" letter-spacing="0.06em">v0.26.0</text>
+<text x="225.0" y="40.2" font-size="12" fill="#ff8a4d" text-anchor="middle" font-weight="bold" letter-spacing="0.06em">v0.26.1</text>
 <text x="1550.0" y="42.0" font-size="13" fill="#929eb3" text-anchor="end" font-weight="600" letter-spacing="0.09em">FREE · OPEN SOURCE · ZERO TELEMETRY · macOS / WIN / LINUX</text>
-<text x="50.0" y="92.0" font-size="40" fill="#f8fafc" text-anchor="start" font-weight="800" letter-spacing="-0.02em">Torqwave 0.26.0 and the audio editors</text>
+<text x="50.0" y="92.0" font-size="40" fill="#f8fafc" text-anchor="start" font-weight="800" letter-spacing="-0.02em">Torqwave 0.26.1 and the audio editors</text>
 <text x="50.0" y="124.0" font-size="20" fill="#929eb3" text-anchor="start" font-weight="400">What ships built into each product, read from its own documentation</text>
 <rect x="50.0" y="138.0" width="1500.0" height="1.5" rx="0" fill="url(#accentFade)"/>
 <rect x="38.0" y="158.0" width="1524.0" height="672.0" rx="12" fill="#0c111b" stroke="#232d40" stroke-width="1" opacity="0.65"/>
-<rect x="435.0" y="158.0" width="318.6" height="672.0" rx="10" fill="url(#tqColGrad)" stroke="#5c3322" stroke-width="1.2"/>
-<rect x="447.0" y="158.0" width="294.6" height="3.5" rx="2" fill="url(#accentH)"/>
-<text x="514.6" y="192.0" font-size="20" fill="#f8fafc" text-anchor="middle" font-weight="700">Torqwave</text>
-<text x="514.6" y="216.0" font-size="18" fill="#ff8a3d" text-anchor="middle" font-weight="700">0.26.0</text>
-<text x="673.9" y="192.0" font-size="20" fill="#f8fafc" text-anchor="middle" font-weight="700">Torqwave</text>
-<text x="673.9" y="216.0" font-size="18" fill="#929eb3" text-anchor="middle" font-weight="700">0.25.4</text>
-<text x="833.2" y="191.0" font-size="18" fill="#dce3ee" text-anchor="middle" font-weight="600">Adobe</text>
-<text x="833.2" y="214.0" font-size="18" fill="#dce3ee" text-anchor="middle" font-weight="600">Audition</text>
-<text x="992.5" y="204.0" font-size="18" fill="#dce3ee" text-anchor="middle" font-weight="600">Audacity</text>
-<text x="1151.8" y="191.0" font-size="18" fill="#dce3ee" text-anchor="middle" font-weight="600">iZotope</text>
-<text x="1151.8" y="214.0" font-size="18" fill="#dce3ee" text-anchor="middle" font-weight="600">RX</text>
-<text x="1311.1" y="191.0" font-size="18" fill="#dce3ee" text-anchor="middle" font-weight="600">Steinberg</text>
-<text x="1311.1" y="214.0" font-size="18" fill="#dce3ee" text-anchor="middle" font-weight="600">SpectraLayers</text>
-<text x="1470.4" y="191.0" font-size="18" fill="#dce3ee" text-anchor="middle" font-weight="600">Steinberg</text>
-<text x="1470.4" y="214.0" font-size="18" fill="#dce3ee" text-anchor="middle" font-weight="600">WaveLab</text>
+<rect x="435.0" y="158.0" width="185.8" height="672.0" rx="10" fill="url(#tqColGrad)" stroke="#5c3322" stroke-width="1.2"/>
+<rect x="447.0" y="158.0" width="161.8" height="3.5" rx="2" fill="url(#accentH)"/>
+<text x="527.9" y="192.0" font-size="20" fill="#f8fafc" text-anchor="middle" font-weight="700">Torqwave</text>
+<text x="527.9" y="216.0" font-size="18" fill="#ff8a3d" text-anchor="middle" font-weight="700">0.26.1</text>
+<text x="713.8" y="191.0" font-size="18" fill="#dce3ee" text-anchor="middle" font-weight="600">Adobe</text>
+<text x="713.8" y="214.0" font-size="18" fill="#dce3ee" text-anchor="middle" font-weight="600">Audition</text>
+<text x="899.6" y="204.0" font-size="18" fill="#dce3ee" text-anchor="middle" font-weight="600">Audacity</text>
+<text x="1085.4" y="191.0" font-size="18" fill="#dce3ee" text-anchor="middle" font-weight="600">iZotope</text>
+<text x="1085.4" y="214.0" font-size="18" fill="#dce3ee" text-anchor="middle" font-weight="600">RX</text>
+<text x="1271.2" y="191.0" font-size="18" fill="#dce3ee" text-anchor="middle" font-weight="600">Steinberg</text>
+<text x="1271.2" y="214.0" font-size="18" fill="#dce3ee" text-anchor="middle" font-weight="600">SpectraLayers</text>
+<text x="1457.1" y="191.0" font-size="18" fill="#dce3ee" text-anchor="middle" font-weight="600">Steinberg</text>
+<text x="1457.1" y="214.0" font-size="18" fill="#dce3ee" text-anchor="middle" font-weight="600">WaveLab</text>
 <line x1="38.0" y1="232.0" x2="1562.0" y2="232.0" stroke="#232d40" stroke-width="1"/>
 <rect x="40.0" y="232.0" width="395.0" height="33.2" rx="0" fill="#121a29" opacity="0.65"/>
-<rect x="753.6" y="232.0" width="806.4" height="33.2" rx="0" fill="#121a29" opacity="0.65"/>
+<rect x="620.8" y="232.0" width="939.2" height="33.2" rx="0" fill="#121a29" opacity="0.65"/>
 <text x="54.0" y="254.6" font-size="19" fill="#dce3ee" text-anchor="start" font-weight="400">Edits a single audio file</text>
-<circle cx="514.6" cy="248.6" r="10.5" fill="url(#barYes)"/>
-<path d="M 510.6 249.0 L 513.5 251.9 L 519.0 245.5" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="673.9" cy="248.6" r="10.5" fill="url(#barYes)"/>
-<path d="M 669.9 249.0 L 672.8 251.9 L 678.3 245.5" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="833.2" cy="248.6" r="10.5" fill="url(#barYes)"/>
-<path d="M 829.2 249.0 L 832.1 251.9 L 837.6 245.5" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="992.5" cy="248.6" r="10.5" fill="url(#barYes)"/>
-<path d="M 988.5 249.0 L 991.4 251.9 L 996.9 245.5" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="1151.8" cy="248.6" r="10.5" fill="url(#barYes)"/>
-<path d="M 1147.8 249.0 L 1150.6 251.9 L 1156.2 245.5" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="1311.1" cy="248.6" r="9.7" fill="#261f0d" stroke="#f4ca53" stroke-width="1.8"/>
-<path d="M 1311.1 239.6 A 9.0 9.0 0 0 0 1311.1 257.6 Z" fill="#f4ca53"/>
-<circle cx="1470.4" cy="248.6" r="10.5" fill="url(#barYes)"/>
-<path d="M 1466.3 249.0 L 1469.2 251.9 L 1474.7 245.5" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="527.9" cy="248.6" r="10.5" fill="url(#barYes)"/>
+<path d="M 523.9 249.0 L 526.8 251.9 L 532.3 245.5" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="713.8" cy="248.6" r="10.5" fill="url(#barYes)"/>
+<path d="M 709.7 249.0 L 712.6 251.9 L 718.1 245.5" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="899.6" cy="248.6" r="10.5" fill="url(#barYes)"/>
+<path d="M 895.6 249.0 L 898.4 251.9 L 904.0 245.5" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1085.4" cy="248.6" r="10.5" fill="url(#barYes)"/>
+<path d="M 1081.4 249.0 L 1084.3 251.9 L 1089.8 245.5" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1271.2" cy="248.6" r="9.7" fill="#261f0d" stroke="#f4ca53" stroke-width="1.8"/>
+<path d="M 1271.2 239.6 A 9.0 9.0 0 0 0 1271.2 257.6 Z" fill="#f4ca53"/>
+<circle cx="1457.1" cy="248.6" r="10.5" fill="url(#barYes)"/>
+<path d="M 1453.1 249.0 L 1455.9 251.9 L 1461.5 245.5" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="54.0" y="287.8" font-size="19" fill="#dce3ee" text-anchor="start" font-weight="400">Spectral selection and editing</text>
-<circle cx="514.6" cy="281.8" r="10.5" fill="url(#barYes)"/>
-<path d="M 510.6 282.2 L 513.5 285.2 L 519.0 278.7" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="673.9" cy="281.8" r="10.5" fill="url(#barYes)"/>
-<path d="M 669.9 282.2 L 672.8 285.2 L 678.3 278.7" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="833.2" cy="281.8" r="10.5" fill="url(#barYes)"/>
-<path d="M 829.2 282.2 L 832.1 285.2 L 837.6 278.7" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="992.5" cy="281.8" r="10.5" fill="url(#barYes)"/>
-<path d="M 988.5 282.2 L 991.4 285.2 L 996.9 278.7" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="1151.8" cy="281.8" r="10.5" fill="url(#barYes)"/>
-<path d="M 1147.8 282.2 L 1150.6 285.2 L 1156.2 278.7" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="1311.1" cy="281.8" r="10.5" fill="url(#barYes)"/>
-<path d="M 1307.0 282.2 L 1309.9 285.2 L 1315.4 278.7" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="1470.4" cy="281.8" r="10.5" fill="url(#barYes)"/>
-<path d="M 1466.3 282.2 L 1469.2 285.2 L 1474.7 278.7" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="527.9" cy="281.8" r="10.5" fill="url(#barYes)"/>
+<path d="M 523.9 282.2 L 526.8 285.2 L 532.3 278.7" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="713.8" cy="281.8" r="10.5" fill="url(#barYes)"/>
+<path d="M 709.7 282.2 L 712.6 285.2 L 718.1 278.7" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="899.6" cy="281.8" r="10.5" fill="url(#barYes)"/>
+<path d="M 895.6 282.2 L 898.4 285.2 L 904.0 278.7" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1085.4" cy="281.8" r="10.5" fill="url(#barYes)"/>
+<path d="M 1081.4 282.2 L 1084.3 285.2 L 1089.8 278.7" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1271.2" cy="281.8" r="10.5" fill="url(#barYes)"/>
+<path d="M 1267.2 282.2 L 1270.1 285.2 L 1275.6 278.7" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1457.1" cy="281.8" r="10.5" fill="url(#barYes)"/>
+<path d="M 1453.1 282.2 L 1455.9 285.2 L 1461.5 278.7" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
 <rect x="40.0" y="298.4" width="395.0" height="33.2" rx="0" fill="#121a29" opacity="0.65"/>
-<rect x="753.6" y="298.4" width="806.4" height="33.2" rx="0" fill="#121a29" opacity="0.65"/>
+<rect x="620.8" y="298.4" width="939.2" height="33.2" rx="0" fill="#121a29" opacity="0.65"/>
 <text x="54.0" y="321.1" font-size="19" fill="#dce3ee" text-anchor="start" font-weight="400">Spectral heal</text>
-<circle cx="514.6" cy="315.1" r="10.5" fill="url(#barYes)"/>
-<path d="M 510.6 315.4 L 513.5 318.4 L 519.0 311.9" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="673.9" cy="315.1" r="10.5" fill="url(#barYes)"/>
-<path d="M 669.9 315.4 L 672.8 318.4 L 678.3 311.9" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="833.2" cy="315.1" r="10.5" fill="url(#barYes)"/>
-<path d="M 829.2 315.4 L 832.1 318.4 L 837.6 311.9" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<line x1="985.5" y1="315.1" x2="999.5" y2="315.1" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
-<circle cx="1151.8" cy="315.1" r="10.5" fill="url(#barYes)"/>
-<path d="M 1147.8 315.4 L 1150.6 318.4 L 1156.2 311.9" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="1311.1" cy="315.1" r="10.5" fill="url(#barYes)"/>
-<path d="M 1307.0 315.4 L 1309.9 318.4 L 1315.4 311.9" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="1470.4" cy="315.1" r="10.5" fill="url(#barYes)"/>
-<path d="M 1466.3 315.4 L 1469.2 318.4 L 1474.7 311.9" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="527.9" cy="315.1" r="10.5" fill="url(#barYes)"/>
+<path d="M 523.9 315.4 L 526.8 318.4 L 532.3 311.9" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="713.8" cy="315.1" r="10.5" fill="url(#barYes)"/>
+<path d="M 709.7 315.4 L 712.6 318.4 L 718.1 311.9" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="892.6" y1="315.1" x2="906.6" y2="315.1" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
+<circle cx="1085.4" cy="315.1" r="10.5" fill="url(#barYes)"/>
+<path d="M 1081.4 315.4 L 1084.3 318.4 L 1089.8 311.9" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1271.2" cy="315.1" r="10.5" fill="url(#barYes)"/>
+<path d="M 1267.2 315.4 L 1270.1 318.4 L 1275.6 311.9" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1457.1" cy="315.1" r="10.5" fill="url(#barYes)"/>
+<path d="M 1453.1 315.4 L 1455.9 318.4 L 1461.5 311.9" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="54.0" y="354.3" font-size="19" fill="#dce3ee" text-anchor="start" font-weight="400">Batch processing</text>
-<circle cx="514.6" cy="348.3" r="10.5" fill="url(#barYes)"/>
-<path d="M 510.6 348.6 L 513.5 351.6 L 519.0 345.1" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="673.9" cy="348.3" r="10.5" fill="url(#barYes)"/>
-<path d="M 669.9 348.6 L 672.8 351.6 L 678.3 345.1" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="833.2" cy="348.3" r="9.7" fill="#261f0d" stroke="#f4ca53" stroke-width="1.8"/>
-<path d="M 833.2 339.3 A 9.0 9.0 0 0 0 833.2 357.3 Z" fill="#f4ca53"/>
-<circle cx="992.5" cy="348.3" r="9.7" fill="#261f0d" stroke="#f4ca53" stroke-width="1.8"/>
-<path d="M 992.5 339.3 A 9.0 9.0 0 0 0 992.5 357.3 Z" fill="#f4ca53"/>
-<circle cx="1151.8" cy="348.3" r="10.5" fill="url(#barYes)"/>
-<path d="M 1147.8 348.6 L 1150.6 351.6 L 1156.2 345.1" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="1311.1" cy="348.3" r="10.5" fill="url(#barYes)"/>
-<path d="M 1307.0 348.6 L 1309.9 351.6 L 1315.4 345.1" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="1470.4" cy="348.3" r="10.5" fill="url(#barYes)"/>
-<path d="M 1466.3 348.6 L 1469.2 351.6 L 1474.7 345.1" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="527.9" cy="348.3" r="10.5" fill="url(#barYes)"/>
+<path d="M 523.9 348.6 L 526.8 351.6 L 532.3 345.1" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="713.8" cy="348.3" r="9.7" fill="#261f0d" stroke="#f4ca53" stroke-width="1.8"/>
+<path d="M 713.8 339.3 A 9.0 9.0 0 0 0 713.8 357.3 Z" fill="#f4ca53"/>
+<circle cx="899.6" cy="348.3" r="9.7" fill="#261f0d" stroke="#f4ca53" stroke-width="1.8"/>
+<path d="M 899.6 339.3 A 9.0 9.0 0 0 0 899.6 357.3 Z" fill="#f4ca53"/>
+<circle cx="1085.4" cy="348.3" r="10.5" fill="url(#barYes)"/>
+<path d="M 1081.4 348.6 L 1084.3 351.6 L 1089.8 345.1" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1271.2" cy="348.3" r="10.5" fill="url(#barYes)"/>
+<path d="M 1267.2 348.6 L 1270.1 351.6 L 1275.6 345.1" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1457.1" cy="348.3" r="10.5" fill="url(#barYes)"/>
+<path d="M 1453.1 348.6 L 1455.9 351.6 L 1461.5 345.1" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
 <rect x="40.0" y="364.9" width="395.0" height="33.2" rx="0" fill="#121a29" opacity="0.65"/>
-<rect x="753.6" y="364.9" width="806.4" height="33.2" rx="0" fill="#121a29" opacity="0.65"/>
+<rect x="620.8" y="364.9" width="939.2" height="33.2" rx="0" fill="#121a29" opacity="0.65"/>
 <text x="54.0" y="387.5" font-size="19" fill="#dce3ee" text-anchor="start" font-weight="400">Noise reduction</text>
-<circle cx="514.6" cy="381.5" r="10.5" fill="url(#barYes)"/>
-<path d="M 510.6 381.9 L 513.5 384.8 L 519.0 378.4" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="673.9" cy="381.5" r="10.5" fill="url(#barYes)"/>
-<path d="M 669.9 381.9 L 672.8 384.8 L 678.3 378.4" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="833.2" cy="381.5" r="10.5" fill="url(#barYes)"/>
-<path d="M 829.2 381.9 L 832.1 384.8 L 837.6 378.4" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="992.5" cy="381.5" r="10.5" fill="url(#barYes)"/>
-<path d="M 988.5 381.9 L 991.4 384.8 L 996.9 378.4" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="1151.8" cy="381.5" r="10.5" fill="url(#barYes)"/>
-<path d="M 1147.8 381.9 L 1150.6 384.8 L 1156.2 378.4" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="1311.1" cy="381.5" r="10.5" fill="url(#barYes)"/>
-<path d="M 1307.0 381.9 L 1309.9 384.8 L 1315.4 378.4" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="1470.4" cy="381.5" r="10.5" fill="url(#barYes)"/>
-<path d="M 1466.3 381.9 L 1469.2 384.8 L 1474.7 378.4" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="527.9" cy="381.5" r="10.5" fill="url(#barYes)"/>
+<path d="M 523.9 381.9 L 526.8 384.8 L 532.3 378.4" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="713.8" cy="381.5" r="10.5" fill="url(#barYes)"/>
+<path d="M 709.7 381.9 L 712.6 384.8 L 718.1 378.4" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="899.6" cy="381.5" r="10.5" fill="url(#barYes)"/>
+<path d="M 895.6 381.9 L 898.4 384.8 L 904.0 378.4" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1085.4" cy="381.5" r="10.5" fill="url(#barYes)"/>
+<path d="M 1081.4 381.9 L 1084.3 384.8 L 1089.8 378.4" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1271.2" cy="381.5" r="10.5" fill="url(#barYes)"/>
+<path d="M 1267.2 381.9 L 1270.1 384.8 L 1275.6 378.4" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1457.1" cy="381.5" r="10.5" fill="url(#barYes)"/>
+<path d="M 1453.1 381.9 L 1455.9 384.8 L 1461.5 378.4" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="54.0" y="420.7" font-size="19" fill="#dce3ee" text-anchor="start" font-weight="400">Click, hum and clipping repair</text>
-<circle cx="514.6" cy="414.7" r="10.5" fill="url(#barYes)"/>
-<path d="M 510.6 415.1 L 513.5 418.0 L 519.0 411.6" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="673.9" cy="414.7" r="10.5" fill="url(#barYes)"/>
-<path d="M 669.9 415.1 L 672.8 418.0 L 678.3 411.6" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="833.2" cy="414.7" r="10.5" fill="url(#barYes)"/>
-<path d="M 829.2 415.1 L 832.1 418.0 L 837.6 411.6" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="992.5" cy="414.7" r="10.5" fill="url(#barYes)"/>
-<path d="M 988.5 415.1 L 991.4 418.0 L 996.9 411.6" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="1151.8" cy="414.7" r="10.5" fill="url(#barYes)"/>
-<path d="M 1147.8 415.1 L 1150.6 418.0 L 1156.2 411.6" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="1311.1" cy="414.7" r="10.5" fill="url(#barYes)"/>
-<path d="M 1307.0 415.1 L 1309.9 418.0 L 1315.4 411.6" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="1470.4" cy="414.7" r="9.7" fill="#261f0d" stroke="#f4ca53" stroke-width="1.8"/>
-<path d="M 1470.4 405.7 A 9.0 9.0 0 0 0 1470.4 423.7 Z" fill="#f4ca53"/>
+<circle cx="527.9" cy="414.7" r="10.5" fill="url(#barYes)"/>
+<path d="M 523.9 415.1 L 526.8 418.0 L 532.3 411.6" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="713.8" cy="414.7" r="10.5" fill="url(#barYes)"/>
+<path d="M 709.7 415.1 L 712.6 418.0 L 718.1 411.6" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="899.6" cy="414.7" r="10.5" fill="url(#barYes)"/>
+<path d="M 895.6 415.1 L 898.4 418.0 L 904.0 411.6" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1085.4" cy="414.7" r="10.5" fill="url(#barYes)"/>
+<path d="M 1081.4 415.1 L 1084.3 418.0 L 1089.8 411.6" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1271.2" cy="414.7" r="10.5" fill="url(#barYes)"/>
+<path d="M 1267.2 415.1 L 1270.1 418.0 L 1275.6 411.6" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1457.1" cy="414.7" r="9.7" fill="#261f0d" stroke="#f4ca53" stroke-width="1.8"/>
+<path d="M 1457.1 405.7 A 9.0 9.0 0 0 0 1457.1 423.7 Z" fill="#f4ca53"/>
 <rect x="40.0" y="431.3" width="395.0" height="33.2" rx="0" fill="#121a29" opacity="0.65"/>
-<rect x="753.6" y="431.3" width="806.4" height="33.2" rx="0" fill="#121a29" opacity="0.65"/>
+<rect x="620.8" y="431.3" width="939.2" height="33.2" rx="0" fill="#121a29" opacity="0.65"/>
 <text x="54.0" y="453.9" font-size="19" fill="#dce3ee" text-anchor="start" font-weight="400">Reverb reduction</text>
-<circle cx="514.6" cy="447.9" r="10.5" fill="url(#barYes)"/>
-<path d="M 510.6 448.3 L 513.5 451.3 L 519.0 444.8" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="673.9" cy="447.9" r="10.5" fill="url(#barYes)"/>
-<path d="M 669.9 448.3 L 672.8 451.3 L 678.3 444.8" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="833.2" cy="447.9" r="10.5" fill="url(#barYes)"/>
-<path d="M 829.2 448.3 L 832.1 451.3 L 837.6 444.8" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<line x1="985.5" y1="447.9" x2="999.5" y2="447.9" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
-<circle cx="1151.8" cy="447.9" r="10.5" fill="url(#barYes)"/>
-<path d="M 1147.8 448.3 L 1150.6 451.3 L 1156.2 444.8" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="1311.1" cy="447.9" r="10.5" fill="url(#barYes)"/>
-<path d="M 1307.0 448.3 L 1309.9 451.3 L 1315.4 444.8" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="1470.4" cy="447.9" r="10.5" fill="url(#barYes)"/>
-<path d="M 1466.3 448.3 L 1469.2 451.3 L 1474.7 444.8" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="527.9" cy="447.9" r="10.5" fill="url(#barYes)"/>
+<path d="M 523.9 448.3 L 526.8 451.3 L 532.3 444.8" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="713.8" cy="447.9" r="10.5" fill="url(#barYes)"/>
+<path d="M 709.7 448.3 L 712.6 451.3 L 718.1 444.8" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="892.6" y1="447.9" x2="906.6" y2="447.9" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
+<circle cx="1085.4" cy="447.9" r="10.5" fill="url(#barYes)"/>
+<path d="M 1081.4 448.3 L 1084.3 451.3 L 1089.8 444.8" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1271.2" cy="447.9" r="10.5" fill="url(#barYes)"/>
+<path d="M 1267.2 448.3 L 1270.1 451.3 L 1275.6 444.8" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1457.1" cy="447.9" r="10.5" fill="url(#barYes)"/>
+<path d="M 1453.1 448.3 L 1455.9 451.3 L 1461.5 444.8" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="54.0" y="487.2" font-size="19" fill="#dce3ee" text-anchor="start" font-weight="400">Dialogue isolation</text>
-<circle cx="514.6" cy="481.2" r="10.5" fill="url(#barYes)"/>
-<path d="M 510.6 481.5 L 513.5 484.5 L 519.0 478.0" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="673.9" cy="481.2" r="10.5" fill="url(#barYes)"/>
-<path d="M 669.9 481.5 L 672.8 484.5 L 678.3 478.0" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="833.2" cy="481.2" r="9.7" fill="#261f0d" stroke="#f4ca53" stroke-width="1.8"/>
-<path d="M 833.2 472.2 A 9.0 9.0 0 0 0 833.2 490.2 Z" fill="#f4ca53"/>
-<circle cx="992.5" cy="481.2" r="9.7" fill="#261f0d" stroke="#f4ca53" stroke-width="1.8"/>
-<path d="M 992.5 472.2 A 9.0 9.0 0 0 0 992.5 490.2 Z" fill="#f4ca53"/>
-<circle cx="1151.8" cy="481.2" r="10.5" fill="url(#barYes)"/>
-<path d="M 1147.8 481.5 L 1150.6 484.5 L 1156.2 478.0" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="1311.1" cy="481.2" r="10.5" fill="url(#barYes)"/>
-<path d="M 1307.0 481.5 L 1309.9 484.5 L 1315.4 478.0" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<line x1="1463.4" y1="481.2" x2="1477.4" y2="481.2" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
+<circle cx="527.9" cy="481.2" r="10.5" fill="url(#barYes)"/>
+<path d="M 523.9 481.5 L 526.8 484.5 L 532.3 478.0" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="713.8" cy="481.2" r="9.7" fill="#261f0d" stroke="#f4ca53" stroke-width="1.8"/>
+<path d="M 713.8 472.2 A 9.0 9.0 0 0 0 713.8 490.2 Z" fill="#f4ca53"/>
+<circle cx="899.6" cy="481.2" r="9.7" fill="#261f0d" stroke="#f4ca53" stroke-width="1.8"/>
+<path d="M 899.6 472.2 A 9.0 9.0 0 0 0 899.6 490.2 Z" fill="#f4ca53"/>
+<circle cx="1085.4" cy="481.2" r="10.5" fill="url(#barYes)"/>
+<path d="M 1081.4 481.5 L 1084.3 484.5 L 1089.8 478.0" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1271.2" cy="481.2" r="10.5" fill="url(#barYes)"/>
+<path d="M 1267.2 481.5 L 1270.1 484.5 L 1275.6 478.0" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="1450.1" y1="481.2" x2="1464.1" y2="481.2" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
 <rect x="40.0" y="497.8" width="395.0" height="33.2" rx="0" fill="#121a29" opacity="0.65"/>
-<rect x="753.6" y="497.8" width="806.4" height="33.2" rx="0" fill="#121a29" opacity="0.65"/>
+<rect x="620.8" y="497.8" width="939.2" height="33.2" rx="0" fill="#121a29" opacity="0.65"/>
 <text x="54.0" y="520.4" font-size="19" fill="#dce3ee" text-anchor="start" font-weight="400">Stem separation</text>
-<circle cx="514.6" cy="514.4" r="9.7" fill="#261f0d" stroke="#f4ca53" stroke-width="1.8"/>
-<path d="M 514.6 505.4 A 9.0 9.0 0 0 0 514.6 523.4 Z" fill="#f4ca53"/>
-<circle cx="673.9" cy="514.4" r="9.7" fill="#261f0d" stroke="#f4ca53" stroke-width="1.8"/>
-<path d="M 673.9 505.4 A 9.0 9.0 0 0 0 673.9 523.4 Z" fill="#f4ca53"/>
-<line x1="826.2" y1="514.4" x2="840.2" y2="514.4" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
-<circle cx="992.5" cy="514.4" r="9.7" fill="#261f0d" stroke="#f4ca53" stroke-width="1.8"/>
-<path d="M 992.5 505.4 A 9.0 9.0 0 0 0 992.5 523.4 Z" fill="#f4ca53"/>
-<circle cx="1151.8" cy="514.4" r="10.5" fill="url(#barYes)"/>
-<path d="M 1147.8 514.7 L 1150.6 517.7 L 1156.2 511.2" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="1311.1" cy="514.4" r="10.5" fill="url(#barYes)"/>
-<path d="M 1307.0 514.7 L 1309.9 517.7 L 1315.4 511.2" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<line x1="1463.4" y1="514.4" x2="1477.4" y2="514.4" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
+<circle cx="527.9" cy="514.4" r="9.7" fill="#261f0d" stroke="#f4ca53" stroke-width="1.8"/>
+<path d="M 527.9 505.4 A 9.0 9.0 0 0 0 527.9 523.4 Z" fill="#f4ca53"/>
+<line x1="706.8" y1="514.4" x2="720.8" y2="514.4" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
+<circle cx="899.6" cy="514.4" r="9.7" fill="#261f0d" stroke="#f4ca53" stroke-width="1.8"/>
+<path d="M 899.6 505.4 A 9.0 9.0 0 0 0 899.6 523.4 Z" fill="#f4ca53"/>
+<circle cx="1085.4" cy="514.4" r="10.5" fill="url(#barYes)"/>
+<path d="M 1081.4 514.7 L 1084.3 517.7 L 1089.8 511.2" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1271.2" cy="514.4" r="10.5" fill="url(#barYes)"/>
+<path d="M 1267.2 514.7 L 1270.1 517.7 L 1275.6 511.2" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="1450.1" y1="514.4" x2="1464.1" y2="514.4" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
 <text x="54.0" y="553.6" font-size="19" fill="#dce3ee" text-anchor="start" font-weight="400">Loudness (LUFS) measure and match</text>
-<circle cx="514.6" cy="547.6" r="10.5" fill="url(#barYes)"/>
-<path d="M 510.6 548.0 L 513.5 550.9 L 519.0 544.5" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="673.9" cy="547.6" r="10.5" fill="url(#barYes)"/>
-<path d="M 669.9 548.0 L 672.8 550.9 L 678.3 544.5" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="833.2" cy="547.6" r="10.5" fill="url(#barYes)"/>
-<path d="M 829.2 548.0 L 832.1 550.9 L 837.6 544.5" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="992.5" cy="547.6" r="10.5" fill="url(#barYes)"/>
-<path d="M 988.5 548.0 L 991.4 550.9 L 996.9 544.5" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="1151.8" cy="547.6" r="10.5" fill="url(#barYes)"/>
-<path d="M 1147.8 548.0 L 1150.6 550.9 L 1156.2 544.5" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="1311.1" cy="547.6" r="9.7" fill="#261f0d" stroke="#f4ca53" stroke-width="1.8"/>
-<path d="M 1311.1 538.6 A 9.0 9.0 0 0 0 1311.1 556.6 Z" fill="#f4ca53"/>
-<circle cx="1470.4" cy="547.6" r="10.5" fill="url(#barYes)"/>
-<path d="M 1466.3 548.0 L 1469.2 550.9 L 1474.7 544.5" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="527.9" cy="547.6" r="10.5" fill="url(#barYes)"/>
+<path d="M 523.9 548.0 L 526.8 550.9 L 532.3 544.5" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="713.8" cy="547.6" r="10.5" fill="url(#barYes)"/>
+<path d="M 709.7 548.0 L 712.6 550.9 L 718.1 544.5" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="899.6" cy="547.6" r="10.5" fill="url(#barYes)"/>
+<path d="M 895.6 548.0 L 898.4 550.9 L 904.0 544.5" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1085.4" cy="547.6" r="10.5" fill="url(#barYes)"/>
+<path d="M 1081.4 548.0 L 1084.3 550.9 L 1089.8 544.5" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1271.2" cy="547.6" r="9.7" fill="#261f0d" stroke="#f4ca53" stroke-width="1.8"/>
+<path d="M 1271.2 538.6 A 9.0 9.0 0 0 0 1271.2 556.6 Z" fill="#f4ca53"/>
+<circle cx="1457.1" cy="547.6" r="10.5" fill="url(#barYes)"/>
+<path d="M 1453.1 548.0 L 1455.9 550.9 L 1461.5 544.5" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
 <rect x="40.0" y="564.2" width="395.0" height="33.2" rx="0" fill="#121a29" opacity="0.65"/>
-<rect x="753.6" y="564.2" width="806.4" height="33.2" rx="0" fill="#121a29" opacity="0.65"/>
+<rect x="620.8" y="564.2" width="939.2" height="33.2" rx="0" fill="#121a29" opacity="0.65"/>
 <text x="54.0" y="586.8" font-size="19" fill="#dce3ee" text-anchor="start" font-weight="400">Delivery-spec check with a report</text>
-<circle cx="514.6" cy="580.8" r="10.5" fill="url(#barYes)"/>
-<path d="M 510.6 581.2 L 513.5 584.2 L 519.0 577.7" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="673.9" cy="580.8" r="10.5" fill="url(#barYes)"/>
-<path d="M 669.9 581.2 L 672.8 584.2 L 678.3 577.7" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="833.2" cy="580.8" r="9.7" fill="#261f0d" stroke="#f4ca53" stroke-width="1.8"/>
-<path d="M 833.2 571.8 A 9.0 9.0 0 0 0 833.2 589.8 Z" fill="#f4ca53"/>
-<line x1="985.5" y1="580.8" x2="999.5" y2="580.8" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
-<circle cx="1151.8" cy="580.8" r="10.5" fill="url(#barYes)"/>
-<path d="M 1147.8 581.2 L 1150.6 584.2 L 1156.2 577.7" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<line x1="1304.1" y1="580.8" x2="1318.1" y2="580.8" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
-<circle cx="1470.4" cy="580.8" r="9.7" fill="#261f0d" stroke="#f4ca53" stroke-width="1.8"/>
-<path d="M 1470.4 571.8 A 9.0 9.0 0 0 0 1470.4 589.8 Z" fill="#f4ca53"/>
+<circle cx="527.9" cy="580.8" r="10.5" fill="url(#barYes)"/>
+<path d="M 523.9 581.2 L 526.8 584.2 L 532.3 577.7" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="713.8" cy="580.8" r="9.7" fill="#261f0d" stroke="#f4ca53" stroke-width="1.8"/>
+<path d="M 713.8 571.8 A 9.0 9.0 0 0 0 713.8 589.8 Z" fill="#f4ca53"/>
+<line x1="892.6" y1="580.8" x2="906.6" y2="580.8" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
+<circle cx="1085.4" cy="580.8" r="10.5" fill="url(#barYes)"/>
+<path d="M 1081.4 581.2 L 1084.3 584.2 L 1089.8 577.7" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="1264.2" y1="580.8" x2="1278.2" y2="580.8" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
+<circle cx="1457.1" cy="580.8" r="9.7" fill="#261f0d" stroke="#f4ca53" stroke-width="1.8"/>
+<path d="M 1457.1 571.8 A 9.0 9.0 0 0 0 1457.1 589.8 Z" fill="#f4ca53"/>
 <text x="54.0" y="620.1" font-size="19" fill="#dce3ee" text-anchor="start" font-weight="400">Multitrack sessions</text>
-<circle cx="514.6" cy="614.1" r="10.5" fill="url(#barYes)"/>
-<path d="M 510.6 614.4 L 513.5 617.4 L 519.0 610.9" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="673.9" cy="614.1" r="10.5" fill="url(#barYes)"/>
-<path d="M 669.9 614.4 L 672.8 617.4 L 678.3 610.9" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="833.2" cy="614.1" r="10.5" fill="url(#barYes)"/>
-<path d="M 829.2 614.4 L 832.1 617.4 L 837.6 610.9" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="992.5" cy="614.1" r="10.5" fill="url(#barYes)"/>
-<path d="M 988.5 614.4 L 991.4 617.4 L 996.9 610.9" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<line x1="1144.8" y1="614.1" x2="1158.8" y2="614.1" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
-<circle cx="1311.1" cy="614.1" r="9.7" fill="#261f0d" stroke="#f4ca53" stroke-width="1.8"/>
-<path d="M 1311.1 605.1 A 9.0 9.0 0 0 0 1311.1 623.1 Z" fill="#f4ca53"/>
-<circle cx="1470.4" cy="614.1" r="10.5" fill="url(#barYes)"/>
-<path d="M 1466.3 614.4 L 1469.2 617.4 L 1474.7 610.9" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="527.9" cy="614.1" r="10.5" fill="url(#barYes)"/>
+<path d="M 523.9 614.4 L 526.8 617.4 L 532.3 610.9" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="713.8" cy="614.1" r="10.5" fill="url(#barYes)"/>
+<path d="M 709.7 614.4 L 712.6 617.4 L 718.1 610.9" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="899.6" cy="614.1" r="10.5" fill="url(#barYes)"/>
+<path d="M 895.6 614.4 L 898.4 617.4 L 904.0 610.9" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="1078.4" y1="614.1" x2="1092.4" y2="614.1" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
+<circle cx="1271.2" cy="614.1" r="9.7" fill="#261f0d" stroke="#f4ca53" stroke-width="1.8"/>
+<path d="M 1271.2 605.1 A 9.0 9.0 0 0 0 1271.2 623.1 Z" fill="#f4ca53"/>
+<circle cx="1457.1" cy="614.1" r="10.5" fill="url(#barYes)"/>
+<path d="M 1453.1 614.4 L 1455.9 617.4 L 1461.5 610.9" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
 <rect x="40.0" y="630.7" width="395.0" height="33.2" rx="0" fill="#121a29" opacity="0.65"/>
-<rect x="753.6" y="630.7" width="806.4" height="33.2" rx="0" fill="#121a29" opacity="0.65"/>
+<rect x="620.8" y="630.7" width="939.2" height="33.2" rx="0" fill="#121a29" opacity="0.65"/>
 <text x="54.0" y="653.3" font-size="19" fill="#dce3ee" text-anchor="start" font-weight="400">VST3</text>
-<circle cx="514.6" cy="647.3" r="10.5" fill="url(#barYes)"/>
-<path d="M 510.6 647.6 L 513.5 650.6 L 519.0 644.1" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="673.9" cy="647.3" r="10.5" fill="url(#barYes)"/>
-<path d="M 669.9 647.6 L 672.8 650.6 L 678.3 644.1" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="833.2" cy="647.3" r="10.5" fill="url(#barYes)"/>
-<path d="M 829.2 647.6 L 832.1 650.6 L 837.6 644.1" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="992.5" cy="647.3" r="10.5" fill="url(#barYes)"/>
-<path d="M 988.5 647.6 L 991.4 650.6 L 996.9 644.1" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="1151.8" cy="647.3" r="10.5" fill="url(#barYes)"/>
-<path d="M 1147.8 647.6 L 1150.6 650.6 L 1156.2 644.1" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="1311.1" cy="647.3" r="10.5" fill="url(#barYes)"/>
-<path d="M 1307.0 647.6 L 1309.9 650.6 L 1315.4 644.1" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="1470.4" cy="647.3" r="10.5" fill="url(#barYes)"/>
-<path d="M 1466.3 647.6 L 1469.2 650.6 L 1474.7 644.1" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="527.9" cy="647.3" r="10.5" fill="url(#barYes)"/>
+<path d="M 523.9 647.6 L 526.8 650.6 L 532.3 644.1" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="713.8" cy="647.3" r="10.5" fill="url(#barYes)"/>
+<path d="M 709.7 647.6 L 712.6 650.6 L 718.1 644.1" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="899.6" cy="647.3" r="10.5" fill="url(#barYes)"/>
+<path d="M 895.6 647.6 L 898.4 650.6 L 904.0 644.1" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1085.4" cy="647.3" r="10.5" fill="url(#barYes)"/>
+<path d="M 1081.4 647.6 L 1084.3 650.6 L 1089.8 644.1" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1271.2" cy="647.3" r="10.5" fill="url(#barYes)"/>
+<path d="M 1267.2 647.6 L 1270.1 650.6 L 1275.6 644.1" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1457.1" cy="647.3" r="10.5" fill="url(#barYes)"/>
+<path d="M 1453.1 647.6 L 1455.9 650.6 L 1461.5 644.1" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="54.0" y="686.5" font-size="19" fill="#dce3ee" text-anchor="start" font-weight="400">Video playback in sync</text>
-<circle cx="514.6" cy="680.5" r="10.5" fill="url(#barYes)"/>
-<path d="M 510.6 680.9 L 513.5 683.8 L 519.0 677.4" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="673.9" cy="680.5" r="10.5" fill="url(#barYes)"/>
-<path d="M 669.9 680.9 L 672.8 683.8 L 678.3 677.4" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="833.2" cy="680.5" r="10.5" fill="url(#barYes)"/>
-<path d="M 829.2 680.9 L 832.1 683.8 L 837.6 677.4" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<line x1="985.5" y1="680.5" x2="999.5" y2="680.5" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
-<line x1="1144.8" y1="680.5" x2="1158.8" y2="680.5" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
-<line x1="1304.1" y1="680.5" x2="1318.1" y2="680.5" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
-<circle cx="1470.4" cy="680.5" r="10.5" fill="url(#barYes)"/>
-<path d="M 1466.3 680.9 L 1469.2 683.8 L 1474.7 677.4" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="527.9" cy="680.5" r="10.5" fill="url(#barYes)"/>
+<path d="M 523.9 680.9 L 526.8 683.8 L 532.3 677.4" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="713.8" cy="680.5" r="10.5" fill="url(#barYes)"/>
+<path d="M 709.7 680.9 L 712.6 683.8 L 718.1 677.4" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="892.6" y1="680.5" x2="906.6" y2="680.5" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="1078.4" y1="680.5" x2="1092.4" y2="680.5" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="1264.2" y1="680.5" x2="1278.2" y2="680.5" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
+<circle cx="1457.1" cy="680.5" r="10.5" fill="url(#barYes)"/>
+<path d="M 1453.1 680.9 L 1455.9 683.8 L 1461.5 677.4" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
 <rect x="40.0" y="697.1" width="395.0" height="33.2" rx="0" fill="#121a29" opacity="0.65"/>
-<rect x="753.6" y="697.1" width="806.4" height="33.2" rx="0" fill="#121a29" opacity="0.65"/>
+<rect x="620.8" y="697.1" width="939.2" height="33.2" rx="0" fill="#121a29" opacity="0.65"/>
 <text x="54.0" y="719.7" font-size="19" fill="#dce3ee" text-anchor="start" font-weight="400">Searchable sound library</text>
-<circle cx="514.6" cy="713.7" r="10.5" fill="url(#barYes)"/>
-<path d="M 510.6 714.1 L 513.5 717.0 L 519.0 710.6" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="673.9" cy="713.7" r="10.5" fill="url(#barYes)"/>
-<path d="M 669.9 714.1 L 672.8 717.0 L 678.3 710.6" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="833.2" cy="713.7" r="9.5" fill="#171f2e" stroke="#37445c" stroke-width="1.2"/>
-<text x="833.2" y="719.2" font-size="15" fill="#929eb3" text-anchor="middle" font-weight="bold">?</text>
-<line x1="985.5" y1="713.7" x2="999.5" y2="713.7" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
-<line x1="1144.8" y1="713.7" x2="1158.8" y2="713.7" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
-<line x1="1304.1" y1="713.7" x2="1318.1" y2="713.7" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
-<line x1="1463.4" y1="713.7" x2="1477.4" y2="713.7" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
+<circle cx="527.9" cy="713.7" r="10.5" fill="url(#barYes)"/>
+<path d="M 523.9 714.1 L 526.8 717.0 L 532.3 710.6" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="713.8" cy="713.7" r="9.5" fill="#171f2e" stroke="#37445c" stroke-width="1.2"/>
+<text x="713.8" y="719.2" font-size="15" fill="#929eb3" text-anchor="middle" font-weight="bold">?</text>
+<line x1="892.6" y1="713.7" x2="906.6" y2="713.7" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="1078.4" y1="713.7" x2="1092.4" y2="713.7" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="1264.2" y1="713.7" x2="1278.2" y2="713.7" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="1450.1" y1="713.7" x2="1464.1" y2="713.7" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
 <text x="54.0" y="752.9" font-size="19" fill="#dce3ee" text-anchor="start" font-weight="400">A typed request becomes edits</text>
-<circle cx="514.6" cy="746.9" r="9.7" fill="#261f0d" stroke="#f4ca53" stroke-width="1.8"/>
-<path d="M 514.6 737.9 A 9.0 9.0 0 0 0 514.6 755.9 Z" fill="#f4ca53"/>
-<circle cx="673.9" cy="746.9" r="9.7" fill="#261f0d" stroke="#f4ca53" stroke-width="1.8"/>
-<path d="M 673.9 737.9 A 9.0 9.0 0 0 0 673.9 755.9 Z" fill="#f4ca53"/>
-<line x1="826.2" y1="746.9" x2="840.2" y2="746.9" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
-<line x1="985.5" y1="746.9" x2="999.5" y2="746.9" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
-<line x1="1144.8" y1="746.9" x2="1158.8" y2="746.9" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
-<line x1="1304.1" y1="746.9" x2="1318.1" y2="746.9" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
-<line x1="1463.4" y1="746.9" x2="1477.4" y2="746.9" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
+<circle cx="527.9" cy="746.9" r="9.7" fill="#261f0d" stroke="#f4ca53" stroke-width="1.8"/>
+<path d="M 527.9 737.9 A 9.0 9.0 0 0 0 527.9 755.9 Z" fill="#f4ca53"/>
+<line x1="706.8" y1="746.9" x2="720.8" y2="746.9" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="892.6" y1="746.9" x2="906.6" y2="746.9" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="1078.4" y1="746.9" x2="1092.4" y2="746.9" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="1264.2" y1="746.9" x2="1278.2" y2="746.9" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="1450.1" y1="746.9" x2="1464.1" y2="746.9" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
 <rect x="40.0" y="763.6" width="395.0" height="33.2" rx="0" fill="#121a29" opacity="0.65"/>
-<rect x="753.6" y="763.6" width="806.4" height="33.2" rx="0" fill="#121a29" opacity="0.65"/>
+<rect x="620.8" y="763.6" width="939.2" height="33.2" rx="0" fill="#121a29" opacity="0.65"/>
 <text x="54.0" y="786.2" font-size="19" fill="#dce3ee" text-anchor="start" font-weight="400">Linux</text>
-<circle cx="514.6" cy="780.2" r="10.5" fill="url(#barYes)"/>
-<path d="M 510.6 780.5 L 513.5 783.5 L 519.0 777.0" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="673.9" cy="780.2" r="10.5" fill="url(#barYes)"/>
-<path d="M 669.9 780.5 L 672.8 783.5 L 678.3 777.0" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<line x1="826.2" y1="780.2" x2="840.2" y2="780.2" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
-<circle cx="992.5" cy="780.2" r="10.5" fill="url(#barYes)"/>
-<path d="M 988.5 780.5 L 991.4 783.5 L 996.9 777.0" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<line x1="1144.8" y1="780.2" x2="1158.8" y2="780.2" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
-<line x1="1304.1" y1="780.2" x2="1318.1" y2="780.2" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
-<line x1="1463.4" y1="780.2" x2="1477.4" y2="780.2" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
+<circle cx="527.9" cy="780.2" r="10.5" fill="url(#barYes)"/>
+<path d="M 523.9 780.5 L 526.8 783.5 L 532.3 777.0" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="706.8" y1="780.2" x2="720.8" y2="780.2" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
+<circle cx="899.6" cy="780.2" r="10.5" fill="url(#barYes)"/>
+<path d="M 895.6 780.5 L 898.4 783.5 L 904.0 777.0" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="1078.4" y1="780.2" x2="1092.4" y2="780.2" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="1264.2" y1="780.2" x2="1278.2" y2="780.2" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="1450.1" y1="780.2" x2="1464.1" y2="780.2" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
 <text x="54.0" y="819.4" font-size="19" fill="#dce3ee" text-anchor="start" font-weight="400">Open source</text>
-<circle cx="514.6" cy="813.4" r="10.5" fill="url(#barYes)"/>
-<path d="M 510.6 813.7 L 513.5 816.7 L 519.0 810.2" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="673.9" cy="813.4" r="10.5" fill="url(#barYes)"/>
-<path d="M 669.9 813.7 L 672.8 816.7 L 678.3 810.2" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<line x1="826.2" y1="813.4" x2="840.2" y2="813.4" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
-<circle cx="992.5" cy="813.4" r="10.5" fill="url(#barYes)"/>
-<path d="M 988.5 813.7 L 991.4 816.7 L 996.9 810.2" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-<line x1="1144.8" y1="813.4" x2="1158.8" y2="813.4" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
-<line x1="1304.1" y1="813.4" x2="1318.1" y2="813.4" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
-<line x1="1463.4" y1="813.4" x2="1477.4" y2="813.4" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
+<circle cx="527.9" cy="813.4" r="10.5" fill="url(#barYes)"/>
+<path d="M 523.9 813.7 L 526.8 816.7 L 532.3 810.2" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="706.8" y1="813.4" x2="720.8" y2="813.4" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
+<circle cx="899.6" cy="813.4" r="10.5" fill="url(#barYes)"/>
+<path d="M 895.6 813.7 L 898.4 816.7 L 904.0 810.2" fill="none" stroke="#071512" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="1078.4" y1="813.4" x2="1092.4" y2="813.4" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="1264.2" y1="813.4" x2="1278.2" y2="813.4" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="1450.1" y1="813.4" x2="1464.1" y2="813.4" stroke="#37445c" stroke-width="2.6" stroke-linecap="round"/>
 <line x1="50.0" y1="848.0" x2="1550.0" y2="848.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
-<text x="1550.0" y="876.0" font-size="14" fill="#68758c" text-anchor="end" font-weight="normal">As of 2026-12-02 · Torqwave 0.26.0 (released) · Sources &amp; method: docs/compare</text>
+<text x="1550.0" y="876.0" font-size="14" fill="#68758c" text-anchor="end" font-weight="normal">As of 2026-12-02 · Torqwave 0.26.1 (released) · Sources &amp; method: docs/compare</text>
 <circle cx="60.0" cy="871.0" r="9.0" fill="url(#barYes)"/>
 <path d="M 56.5 871.3 L 59.0 873.9 L 63.8 868.3" fill="none" stroke="#071512" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="77.0" y="876.0" font-size="15" fill="#929eb3" text-anchor="start" font-weight="500">Yes</text>
