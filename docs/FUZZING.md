@@ -14,8 +14,8 @@ To harden those parsers systematically rather than waiting for user crashes, Tor
 
 <!-- fuzz-kpi:start -->
 <div class="numbers">
-  <div><b>6</b><span>coverage-guided ASan + UBSan parser fuzz targets</span></div>
-  <div><b>10.57B+</b><span>cumulative fuzz executions across Campaigns #1-#3</span></div>
+  <div><b>7</b><span>coverage-guided ASan + UBSan parser fuzz targets</span></div>
+  <div><b>13.79B+</b><span>cumulative fuzz executions across Campaigns #1-#4</span></div>
   <div><b>8 / 8</b><span>memory-safety, UB, and DoS bugs found and remediated</span></div>
   <div><b>65 / 65</b><span>saved crash and hang artifacts replayed cleanly after fixes</span></div>
 </div>
@@ -62,17 +62,18 @@ extern "C" int LLVMFuzzerTestOneInput (const uint8_t* data, size_t size);
 
 ### 2.2 Zero-Fixture Seed Synthesis (`Fuzz/SeedGenerator.cpp`)
 
-Instead of committing opaque binary blobs to Git, `torqwave_fuzz_seeds` synthesizes valid minimal seed files for all 6 targets on demand using TorqCore and Torqwave's own encoders:
+Instead of committing opaque binary blobs to Git, `torqwave_fuzz_seeds` synthesizes valid minimal seed files for all 7 targets on demand using TorqCore and Torqwave's own encoders:
 - **Audio:** 48 kHz stereo 16-bit sine waves encoded via `createWavCodec()`, `createAiffCodec()`, and `createFlacCodec()`, plus minimal OggS Vorbis framing.
 - **Data:** `deflateZlib`, `ZipArchive::Builder`, `encodePng` (8x8 RGBA), `encodeJpeg` (8x8 YCbCr), XML, JSON, LV2 Turtle, and `MidiFile::writeToMemory`.
 - **Fonts:** Minimal `sfnt` header plus a system `.ttf` when present on the host.
 - **Importers & Markers:** `MaschineKit::write`, minimal RIFF/NIKS header, `BatteryKit::write` + `BatteryKit::pack`, `Sf2Import::writeMinimal`, SFZ text, `MpcKit::writeXml`, `MarkerEdits::toCsv`, cue metadata, and session XML.
+- **ADM BWF Spatial:** Minimal 7.1.2 + object ADM BWF files written via `AdmBwf::StreamingWriter` across RIFF, RF64, and BW64 containers and both Dolby Atmos v1.1 and ITU-R BS.2076-3 profiles.
 
 ### 2.3 Continuous Parallel Supervisor (`Scripts/fuzz-overnight.sh`)
 
 Long-running campaigns use `Scripts/fuzz-overnight.sh` (supporting `--hours N`, `--minutes N`, or `--forever`) under `caffeinate -i` on macOS:
-- Runs all **6 fuzz targets concurrently** (1 dedicated CPU core per target) with independent seeds and shared persistent corpora.
-- **Auto-restarts on crash or hang:** If a target trips ASan, UBSan, or the 5-second watchdog, the supervisor preserves the unique binary artifact and full symbolized stack trace log, records the signature, and immediately restarts that worker with a fresh seed (up to 30 hits per target so a single high-frequency bug never exhausts disk space while the other 5 targets keep fuzzing undisturbed).
+- Runs all **7 fuzz targets concurrently** (1 dedicated CPU core per target) with independent seeds and shared persistent corpora.
+- **Auto-restarts on crash or hang:** If a target trips ASan, UBSan, or the 5-second watchdog, the supervisor preserves the unique binary artifact and full symbolized stack trace log, records the signature, and immediately restarts that worker with a fresh seed (up to 30 hits per target so a single high-frequency bug never exhausts disk space while the other 6 targets keep fuzzing undisturbed).
 - **Live Markdown telemetry:** Refreshes `build-fuzz/overnight-latest/SUMMARY.md` every 30 seconds with per-target runs, crashes/hangs, corpus growth, coverage edge counts, and deduplicated sanitizer signatures.
 
 ---
@@ -87,24 +88,26 @@ Long-running campaigns use `Scripts/fuzz-overnight.sh` (supporting `--hours N`, 
 | `fuzz_ni_importers` | `Fuzz/FuzzNiImporters.cpp` | Clean-room NI Maschine (`.mxgrp`/`.mxsnd`), Massive X (`.nksf` RIFF/NIKS + MessagePack + zlib), Battery 4 (`.nbkt`/`.nbcl`), and FastLZ `unpack` | 2 MB | Full parse from memory, `isSafeRelativePath` traversal checks on every parsed zone, isolated from host sample libraries |
 | `fuzz_sampler_importers` | `Fuzz/FuzzSamplerImporters.cpp` | Clean-room SoundFont 2 (`.sf2` RIFF `sfbk`), SFZ (`.sfz`), and Akai MPC (`.xpm` Drum & Keygroup XML) | 2 MB | Full parse into `Sampler::Zone` / `MpcKit::Program` structures with zero disk sample reads |
 | `fuzz_markers_csv` | `Fuzz/FuzzMarkersCsv.cpp` | `MarkerEdits::fromCsv` (RFC 4180 CSV), `MarkerEdits::fromMetadata` (WAV cue/ltxt + AIFF MARK), and `torq::parseXML` | 1 MB | Full CSV parse + `toCsv` & `toMetadata` round-trip, arbitrary key/value cue metadata parsing, XML DOM parse + serialize |
+| `fuzz_adm_bwf` | `Fuzz/FuzzAdmBwf.cpp` | Clean-room ADM BWF (`Source/AdmBwf.cpp`): RIFF/RF64/BW64, `<ds64>`, `<fmt >`, `<bext>`, `<dbmd>`, `<chna>`, `<axml>`, and ADM timecodes | 512 KB | Full validation across permissive, strict Dolby Atmos v1.1, and ITU-R BS.2076-3 profiles, plus direct `parseChna`, `validateDbmdChunk`, and `parseAdmTime` fuzzing |
 
 ---
 
 ## 4. Live Campaign Telemetry & History
 
 <!-- fuzz-live:start -->
-*Last synced from live campaign telemetry: **2026-12-01 14:20** (`overnight-20261201-045416`, **RUNNING (6/6 workers active)**, elapsed: 566 min (budget: continuous (until stopped))).*
+*Last synced from completed campaign telemetry: **2026-12-01 21:01** (`overnight-20261201-175454`, **COMPLETED**, elapsed: 180 min (budget: 180 min)).*
 
-### Current Campaign (#3: Continuous macOS `arm64`, Post-FUZZ-008 Remediation)
+### Latest Completed Campaign (#4: 7-Target macOS `arm64` Soak Including ADM BWF)
 
 | Target | Status | Executions | Speed | Edge Coverage | Corpus Files | Findings |
 |---|---|---:|---:|---:|---:|---:|
-| `fuzz_audio_codecs` | **Running** | 1,034,512,896 | 30459/s | 1,713 / 23,119 | 194 | **0** |
-| `fuzz_data_formats` | **Running** | 6,355,780,352 | 187152/s | 4,753 / 18,111 | 526 | **0** |
-| `fuzz_truetype` | **Running** | 35,327,744 | 1039/s | 725 / 7,508 | 56 | **0** |
-| `fuzz_ni_importers` | **Running** | 143,340,800 | 4225/s | 3,036 / 1,953,654 | 301 | **0** |
-| `fuzz_sampler_importers` | **Running** | 161,809,664 | 4770/s | 3,580 / 1,952,976 | 221 | **0** |
-| `fuzz_markers_csv` | **Running** | 1,621,379,072 | 47741/s | 2,657 / 1,954,090 | 203 | **0** |
+| `fuzz_audio_codecs` | **Completed** | 345,266,432 | 31,969/s | 1,726 / 24,026 | 190 | **0** |
+| `fuzz_data_formats` | **Completed** | 2,080,858,368 | 192,672/s | 4,745 / 18,111 | 521 | **0** |
+| `fuzz_truetype` | **Completed** | 11,869,440 | 1,099/s | 719 / 7,508 | 54 | **0** |
+| `fuzz_ni_importers` | **Completed** | 48,188,672 | 4,461/s | 2,983 / 2,009,168 | 289 | **0** |
+| `fuzz_sampler_importers` | **Completed** | 89,998,848 | 8,333/s | 3,588 / 2,008,490 | 227 | **0** |
+| `fuzz_markers_csv` | **Completed** | 549,476,096 | 50,877/s | 2,649 / 2,009,604 | 194 | **0** |
+| `fuzz_adm_bwf` | **Completed** | 11,514,368 | 1,066/s | 5,422 / 2,008,326 | 777 | **0** |
 
 ### Completed Campaign Ledger
 
@@ -113,7 +116,8 @@ Long-running campaigns use `Scripts/fuzz-overnight.sh` (supporting `--hours N`, 
 | **Smoke Run #1** | 2026-12-01 | macOS `arm64`, standalone ASan+UBSan (5s/target) | 3.16M+ (post-fix verification) | Discovered **FUZZ-001**, **FUZZ-002**, **FUZZ-003**, **FUZZ-004** immediately; all 4 patched, replayed cleanly, and passed 3.16M+ post-fix smoke executions with 0 hits. |
 | **Overnight Campaign #1** | 2026-12-01 | macOS `arm64`, coverage-guided (`trace-pc-guard`) + ASan+UBSan, 6 parallel workers (109 min checkpoint) | 436.8M+ (`fuzz_truetype` 7.1M, `fuzz_ni_importers` 32.7M, `fuzz_sampler_importers` 42.2M, `fuzz_markers_csv` 354.8M, plus 1.15M post-fix audio/data check) | Zero findings across `fuzz_truetype`, `fuzz_ni_importers`, `fuzz_sampler_importers`, and `fuzz_markers_csv`. Caught **FUZZ-005** (`FlacCodec` UB, 30/30 hits) and **FUZZ-006** (`JpegCodec` 2.13 GB allocation bomb, 30/30 hits), plus proactive **FUZZ-007** (`ImageCodec` PNG pixel cap). All 60 saved artifacts replayed cleanly after fixes. |
 | **Continuous Campaign #2** | 2026-12-01 | macOS `arm64`, coverage-guided (`trace-pc-guard`) + ASan+UBSan, 6 parallel workers (45 min) | 772.3M+ (`fuzz_data_formats` 548.5M, `fuzz_markers_csv` 120.3M, `fuzz_audio_codecs` 75.4M, `fuzz_ni_importers` 13.3M, `fuzz_sampler_importers` 12.0M, `fuzz_truetype` 2.8M) | Zero findings across 5 targets (`fuzz_data_formats`, `fuzz_truetype`, `fuzz_ni_importers`, `fuzz_sampler_importers`, `fuzz_markers_csv`). Caught **FUZZ-008** (`FlacCodec` stereo decorrelation signed overflow & shift UB on a 225-byte input after 64.5M audio-codec execs); fixed, replayed cleanly, and passed `TorqCoreTests` (205/205). |
-| **Continuous Campaign #3** | 2026-12-01 | macOS `arm64`, coverage-guided (`trace-pc-guard`) + ASan+UBSan, 6 parallel workers (`--forever`) | 9.35B+ and climbing | Running continuously on all 6 freshly patched targets, carrying forward all accumulated corpus seeds. Current findings: **0**. |
+| **Continuous Campaign #3** | 2026-12-01 | macOS `arm64`, coverage-guided (`trace-pc-guard`) + ASan+UBSan, 6 parallel workers (572 min) | 9.44B+ (`fuzz_data_formats` 6.42B, `fuzz_markers_csv` 1.64B, `fuzz_audio_codecs` 1.04B, `fuzz_sampler_importers` 163.4M, `fuzz_ni_importers` 144.9M, `fuzz_truetype` 35.7M) | Stopped cleanly after 9.5+ hours across all 6 patched targets with **0** findings, carrying forward all accumulated corpus seeds. |
+| **ADM BWF Soak Campaign #4** | 2026-12-01 | macOS `arm64`, coverage-guided (`trace-pc-guard`) + ASan+UBSan, 7 parallel workers (180 min) | 3.14B+ (3,137,172,224) | Zero findings across all 7 targets, including 11.5M+ executions on the new `fuzz_adm_bwf` ADM BWF validator (5,422 edges, 777 corpus seeds). Total findings: **0**. |
 <!-- fuzz-live:end -->
 
 ---
@@ -207,23 +211,23 @@ Long-running campaigns use `Scripts/fuzz-overnight.sh` (supporting `--hours N`, 
 
 Whenever ongoing fuzzing turns up a new artifact, we follow a strict, repeatable hardening loop:
 
-1. **Detect & Capture:** `Scripts/fuzz-overnight.sh` automatically saves the crashing/hanging binary (`crashes/<target>-run<N>-*.bin`) and full symbolized ASan/UBSan stack trace (`logs/<target>-run<N>.log`) without stopping the other 5 workers.
+1. **Detect & Capture:** `Scripts/fuzz-overnight.sh` automatically saves the crashing/hanging binary (`crashes/<target>-run<N>-*.bin`) and full symbolized ASan/UBSan stack trace (`logs/<target>-run<N>.log`) without stopping the other 6 workers.
 2. **Isolate & Deduplicate:** Group hits by sanitizer `SUMMARY:` line and inspect the smallest reproducer.
 3. **Patch & Harden:** Fix the root cause cleanly in `TorqCore/` or `Source/`, and audit sibling parsers for the same vulnerability class (e.g., applying `FUZZ-006`'s pixel cap proactively to `ImageCodec.cpp` as `FUZZ-007`).
 4. **Verify Against Every Artifact:** Rebuild the fuzz target and replay **100%** of saved crash/hang artifacts under ASan + UBSan, then run `TorqCoreTests` (205/205) and a post-fix smoke fuzz.
 5. **Update This Page & Publish:** Run `python3 Scripts/update_fuzz_docs.py` to refresh live telemetry from `build-fuzz/overnight-latest/SUMMARY.md`, append the new `FUZZ-NNN` entry to the ledger above, commit, and push to `main` so GitHub Pages stays current.
-6. **Resume Continuous Fuzzing:** Restart all 6 workers with `--forever`, preserving all accumulated coverage corpora so every campaign pushes deeper than the last.
+6. **Resume Continuous Fuzzing:** Restart all 7 workers with `--forever`, preserving all accumulated coverage corpora so every campaign pushes deeper than the last.
 
 ---
 
 ## 7. Running Locally & Reproducing Findings
 
 ```bash
-# Quick check across all 6 targets (20 seconds each; auto-selects libFuzzer or Apple Clang trace-pc-guard)
+# Quick check across all 7 targets (20 seconds each; auto-selects libFuzzer or Apple Clang trace-pc-guard)
 bash Scripts/fuzz.sh
 
 # Focused soak on specific targets (e.g., 5 minutes each)
-bash Scripts/fuzz.sh --time 300 fuzz_audio_codecs fuzz_data_formats fuzz_truetype
+bash Scripts/fuzz.sh --time 300 fuzz_audio_codecs fuzz_data_formats fuzz_adm_bwf
 
 # Parallel multi-target overnight or continuous campaign (keeps macOS awake via caffeinate -i)
 caffeinate -i bash Scripts/fuzz-overnight.sh --hours 8
@@ -236,4 +240,4 @@ bash Scripts/fuzz.sh --repro <target> build-fuzz/overnight-latest/crashes/<artif
 python3 Scripts/update_fuzz_docs.py
 ```
 
-*Honesty note: Fuzzing has been executed primarily on macOS Apple Silicon (`arm64`) using Apple Clang `-fsanitize-coverage=trace-pc-guard` + ASan + UBSan; Linux `libFuzzer` runs on the same 6 targets with zero code changes. Fuzzing drastically reduces parser crash and DoS risk, but does not replace real-world studio testing of TorqCore 0.25.0.*
+*Honesty note: Fuzzing has been executed primarily on macOS Apple Silicon (`arm64`) using Apple Clang `-fsanitize-coverage=trace-pc-guard` + ASan + UBSan; Linux `libFuzzer` runs on the same 7 targets with zero code changes. Fuzzing drastically reduces parser crash and DoS risk, but does not replace real-world studio testing of TorqCore 0.25.x.*

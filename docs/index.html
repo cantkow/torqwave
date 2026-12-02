@@ -61,22 +61,22 @@ wide: true
 
 <section id="new">
   <h2>What is new in 0.25.4</h2>
-  <p class="lede"><strong>Clean-room ADM BWF &amp; 3D spatial standards compliance pass</strong> (83 normative ITU-R / EBU / Dolby Profile v1.1 requirements audited): <strong>dual ADM export profiles</strong>, <strong>BS.2127-1 Cartesian/allocentric 3D panner</strong>, <strong>BS.1770-5 5.1 Atmos QC</strong>, <strong>Reverse 3D Room Rotation toggle</strong>, <strong>11.47B+</strong> fuzz runs, zero JUCE, and zero telemetry.</p>
+  <p class="lede"><strong>Clean-room ADM BWF &amp; 3D spatial standards compliance pass</strong> (83 normative ITU-R / EBU / Dolby Profile v1.1 requirements audited): <strong>dual ADM export profiles</strong>, <strong>BS.2127-1 Cartesian/allocentric 3D panner</strong>, <strong>BS.1770-5 5.1 Atmos QC</strong>, <strong>Reverse 3D Room Rotation toggle</strong>, <strong>13.79B+</strong> fuzz runs, zero JUCE, and zero telemetry.</p>
   <div class="numbers">
     <div><b>83 Reqs</b><span>ITU-R / EBU / Dolby v1.1 clean-room audit</span></div>
     <div><b>2 Profiles</b><span>Dolby Atmos v1.1 (RF64) + ITU BS.2076-3 (BW64)</span></div>
-    <div><b>11.47B+</b><span>ASan+UBSan parser fuzz runs (0 open crashes)</span></div>
+    <div><b>13.79B+</b><span>ASan+UBSan parser fuzz runs (0 open crashes)</span></div>
     <div><b>0</b><span>JUCE modules, Dolby SDKs, or telemetry calls</span></div>
   </div>
   <figure>
-    <img loading="lazy" src="compare/graphics/0-release-hero.png" alt="Torqwave 0.25.4 release overview: clean-room ADM BWF and 3D spatial standards compliance across 83 ITU-R, EBU, and Dolby Profile v1.1 requirements, dual export profiles, BS.2127-1 Cartesian panner, BS.1770-5 loudness QC, 11.47B+ ASan+UBSan parser fuzzing, zero JUCE, and zero telemetry" width="1600" height="900">
+    <img loading="lazy" src="compare/graphics/0-release-hero.png" alt="Torqwave 0.25.4 release overview: clean-room ADM BWF and 3D spatial standards compliance across 83 ITU-R, EBU, and Dolby Profile v1.1 requirements, dual export profiles, BS.2127-1 Cartesian panner, BS.1770-5 loudness QC, 13.79B+ ASan+UBSan parser fuzzing, zero JUCE, and zero telemetry" width="1600" height="900">
     <figcaption>0.25.4 at a glance. Full details live in the <a href="verification/ADM-COMPLIANCE.html">ADM Compliance Report</a>, <a href="guide/09-video-and-surround.html">3D Spatial &amp; ADM Guide</a>, and <a href="FUZZING.html">Live Fuzzing Log</a>.</figcaption>
   </figure>
   <div class="grid">
     <div class="card"><h3>Dual ADM BWF Export Profiles</h3><p>Strict Dolby Atmos Master ADM Profile v1.1 (BS.2076-0 whitelist, custom RoomCentric 7.1.2 bed, AO_100b reservation, RF64 &gt;= 4 GiB) plus open ITU-R BS.2076-3 / BS.2094-2 / BW64 mode. Not certified by Dolby; no proprietary &lt;dbmd&gt; chunk.</p><p class="more"><a href="verification/ADM-COMPLIANCE.html">ADM compliance report</a></p></div>
     <div class="card"><h3>BS.2127-1 Cartesian 3D Panner</h3><p>Separable 3D dual-balance point-source and extent panning with exact speaker isolation, full Z in [-1, 1], BS.2051-3 5.1.4 and +30 deg heights, block-size-invariant spatial automation, and Reverse 3D Room Rotation toggle.</p><p class="more"><a href="guide/09-video-and-surround.html">3D Spatial guide</a></p></div>
     <div class="card"><h3>BS.1770-5 Loudness &amp; 16-Ch Engine</h3><p>Live and export 5.1 BS.1770-5 Atmos QC (-18.0 LKFS / -1.0 dBTP), 9.1.6 Lw/Rw 1.41 weighting, &gt;= 192 kHz oversampled true peak, 16-ch master metering &amp; effects, and WavCodec BW64 / overflow hardening.</p><p class="more"><a href="TESTING.html">Testing &amp; compliance suites</a></p></div>
-    <div class="card"><h3>11.47B+ Fuzz Runs &amp; Zero Telemetry</h3><p>7 coverage-guided ASan+UBSan fuzzers past 11.47B+ executions with 0 open crashes, 100% WaveSynth bit-identity, 100% offline-first AGPL-3.0, zero tracking, and zero phone-home.</p><p class="more"><a href="FUZZING.html">Live fuzzing report</a></p></div>
+    <div class="card"><h3>13.79B+ Fuzz Runs &amp; Zero Telemetry</h3><p>7 coverage-guided ASan+UBSan fuzzers past 13.79B+ executions with 0 open crashes, 100% WaveSynth bit-identity, 100% offline-first AGPL-3.0, zero tracking, and zero phone-home.</p><p class="more"><a href="FUZZING.html">Live fuzzing report</a></p></div>
   </div>
 </section>
 
@@ -181,7 +181,7 @@ wide: true
     <a class="card" href="quality/"><div class="count">Quality</div><h3>Before &amp; After</h3><p>Rendered repair and loudness clips with measurements and plain statements of what was not checked.</p></a>
     <a class="card" href="compare/"><div class="count">Compare</div><h3>15-Product Matrix</h3><p>48 of 53 documented rows against 15 editors and DAWs, showing every gap as plainly as what ships.</p></a>
     <a class="card" href="verification/"><div class="count">Formal Proofs</div><h3>20/20 Z3 &amp; RT Safety</h3><p>Formal proofs for mixer acyclicity, PDC alignment, zero audio-thread allocations, and safe parsers.</p></a>
-    <a class="card" href="FUZZING.html"><div class="count">ASan + UBSan</div><h3>Parser Fuzzing Log</h3><p>6 coverage-guided fuzzers across 5.1B+ executions, tracking 8 codec, font, and marker parser fixes.</p></a>
+    <a class="card" href="FUZZING.html"><div class="count">ASan + UBSan</div><h3>Parser Fuzzing Log</h3><p>7 coverage-guided fuzzers across 13.79B+ executions, tracking 8 codec, font, and marker parser fixes.</p></a>
   </div>
 </section>
 
