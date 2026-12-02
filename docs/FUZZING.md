@@ -14,10 +14,10 @@ To harden those parsers systematically rather than waiting for user crashes, Tor
 
 <!-- fuzz-kpi:start -->
 <div class="numbers">
-  <div><b>7</b><span>coverage-guided ASan + UBSan parser fuzz targets</span></div>
-  <div><b>13.79B+</b><span>cumulative fuzz executions across Campaigns #1-#4</span></div>
-  <div><b>8 / 8</b><span>memory-safety, UB, and DoS bugs found and remediated</span></div>
-  <div><b>65 / 65</b><span>saved crash and hang artifacts replayed cleanly after fixes</span></div>
+  <div><b>9</b><span>coverage-guided ASan + UBSan parser fuzz targets</span></div>
+  <div><b>14.33B+</b><span>cumulative fuzz executions across Campaigns #1-#5</span></div>
+  <div><b>8 / 11</b><span>memory-safety, UB, and DoS bugs remediated (3 Campaign #5 findings under triage)</span></div>
+  <div><b>65 / 65</b><span>prior crash and hang artifacts replayed cleanly after fixes</span></div>
 </div>
 <!-- fuzz-kpi:end -->
 
@@ -89,31 +89,35 @@ Long-running campaigns use `Scripts/fuzz-overnight.sh` (supporting `--hours N`, 
 | `fuzz_sampler_importers` | `Fuzz/FuzzSamplerImporters.cpp` | Clean-room SoundFont 2 (`.sf2` RIFF `sfbk`), SFZ (`.sfz`), and Akai MPC (`.xpm` Drum & Keygroup XML) | 2 MB | Full parse into `Sampler::Zone` / `MpcKit::Program` structures with zero disk sample reads |
 | `fuzz_markers_csv` | `Fuzz/FuzzMarkersCsv.cpp` | `MarkerEdits::fromCsv` (RFC 4180 CSV), `MarkerEdits::fromMetadata` (WAV cue/ltxt + AIFF MARK), and `torq::parseXML` | 1 MB | Full CSV parse + `toCsv` & `toMetadata` round-trip, arbitrary key/value cue metadata parsing, XML DOM parse + serialize |
 | `fuzz_adm_bwf` | `Fuzz/FuzzAdmBwf.cpp` | Clean-room ADM BWF (`Source/AdmBwf.cpp`): RIFF/RF64/BW64, `<ds64>`, `<fmt >`, `<bext>`, `<dbmd>`, `<chna>`, `<axml>`, and ADM timecodes | 512 KB | Full validation across permissive, strict Dolby Atmos v1.1, and ITU-R BS.2076-3 profiles, plus direct `parseChna`, `validateDbmdChunk`, and `parseAdmTime` fuzzing |
-| `fuzz_flp_import` | `Fuzz/FuzzFlpImport.cpp` | Clean-room FL Studio `.flp` binary & `.zip` project parser (`Source/FlpParser.cpp`, `Source/FlpImport.cpp`, `Source/FlpEffectMap.cpp`) | 1 MB | Full event-stream parsing, ZIP extraction bounds, Fruity Wrapper chunk decoding, and session conversion without reading host sample paths |
+| `fuzz_flp_import` | `Fuzz/FuzzFlpImport.cpp` | Clean-room FL Studio `.flp` binary & `.zip` project parser (`Source/FlpParser.cpp`, `Source/FlpImport.cpp`, `Source/FlpEffectMap.cpp`) | 512 KB | Full event-stream parsing, ZIP extraction bounds, Fruity Wrapper chunk decoding, and session conversion without reading host sample paths |
+| `fuzz_session_patterns` | `Fuzz/FuzzSessionPatterns.cpp` | Standard MIDI Files (`.mid`), `SessionFile::readEnvelopes` XML, `SessionState` / `SessionPattern` / `SessionEdits`, and `SessionMixer::render` | 256 KB | Binary MIDI parsing, arbitrary XML envelope loading, pattern/routing/ducking/spatial mutations, and hostile multi-channel + loop-folded audio renders |
 
 ---
 
 ## 4. Live Campaign Telemetry & History
 
 <!-- fuzz-live:start -->
-*Last synced from completed campaign telemetry: **2026-12-01 21:01** (`overnight-20261201-175454`, **COMPLETED**, elapsed: 180 min (budget: 180 min)).*
+*Last synced from live Campaign #5 telemetry: **2026-12-02 16:48** (**RUNNING**, 6 workers on macOS `arm64` + 6 workers on Linux `x86_64` LLVM `libFuzzer`, 12 rotating rounds completed per host).*
 
-### Latest Completed Campaign (#4: 7-Target macOS `arm64` Soak Including ADM BWF)
+### Active Campaign (#5: 9-Target Continuous Dual-Host macOS `arm64` + Linux `x86_64` Soak)
 
-| Target | Status | Executions | Speed | Edge Coverage | Corpus Files | Findings |
-|---|---|---:|---:|---:|---:|---:|
-| `fuzz_audio_codecs` | **Completed** | 345,266,432 | 31,969/s | 1,726 / 24,026 | 190 | **0** |
-| `fuzz_data_formats` | **Completed** | 2,080,858,368 | 192,672/s | 4,745 / 18,111 | 521 | **0** |
-| `fuzz_truetype` | **Completed** | 11,869,440 | 1,099/s | 719 / 7,508 | 54 | **0** |
-| `fuzz_ni_importers` | **Completed** | 48,188,672 | 4,461/s | 2,983 / 2,009,168 | 289 | **0** |
-| `fuzz_sampler_importers` | **Completed** | 89,998,848 | 8,333/s | 3,588 / 2,008,490 | 227 | **0** |
-| `fuzz_markers_csv` | **Completed** | 549,476,096 | 50,877/s | 2,649 / 2,009,604 | 194 | **0** |
-| `fuzz_adm_bwf` | **Completed** | 11,514,368 | 1,066/s | 5,422 / 2,008,326 | 777 | **0** |
+| Target | Status | macOS `arm64` Execs | Linux `x86_64` Execs | Combined Execs | macOS Speed | macOS Corpus | Findings (Open) |
+|---|---|---:|---:|---:|---:|---:|---|
+| `fuzz_audio_codecs` | **Running** | 47,947,264 | 11,493,397 | 59,440,661 | 33,958/s | 196 | **0** |
+| `fuzz_data_formats` | **Running** | 297,000,448 | 3,540,650 | 300,541,098 | 229,571/s | 525 | **1 signature** (ASan `stack-overflow` on Linux, under triage) |
+| `fuzz_truetype` | **Running** | 1,483,520 | 64,577,772 | 66,061,292 | 1,197/s | 55 | **0** (1 slow unit logged) |
+| `fuzz_ni_importers` | **Running** | 5,808,128 | 7,098,039 | 12,906,167 | 4,239/s | 290 | **0** |
+| `fuzz_sampler_importers` | **Running** | 6,879,744 | 2,948,772 | 9,828,516 | 4,970/s | 227 | **0** |
+| `fuzz_markers_csv` | **Running** | 66,309,632 | 1,078,764 | 67,388,396 | 53,814/s | 194 | **1 signature** (UBSan signed overflow in `Source/Markers.cpp:434`, under triage) |
+| `fuzz_adm_bwf` | **Running** | 1,465,856 | 1,227,644 | 2,693,500 | 1,198/s | 786 | **0** |
+| `fuzz_flp_import` | **Running** | 144,896 | 222,794 | 367,690 | 122/s | 617 | **1 artifact** (`SIGABRT` on macOS, under triage) |
+| `fuzz_session_patterns` | **Running** | 10,071,808 | 10,235,191 | 20,306,999 | 7,042/s | 361 | **0** |
 
 ### Completed Campaign Ledger
 
 | Campaign | Date | Platform & Mode | Total Executions | Findings & Outcome |
 |---|---|---|---:|---|
+| **Campaign #5 (Live)** | 2026-12-02 | macOS `arm64` (6 workers, `trace-pc-guard` ASan+UBSan) + Linux `x86_64` (6 workers, LLVM `libFuzzer` ASan+UBSan), 9 targets rotating | 539.5M+ (539,534,319 so far) | 6 of 9 targets at **0** findings (`fuzz_audio_codecs`, `fuzz_truetype`, `fuzz_ni_importers`, `fuzz_sampler_importers`, `fuzz_adm_bwf`, and new `fuzz_session_patterns` at 20.3M+ execs). Surfaced 3 open findings under triage: `fuzz_data_formats` ASan stack-overflow (Linux), `fuzz_markers_csv` UBSan signed overflow at `Source/Markers.cpp:434` (Linux), and 1 `fuzz_flp_import` `SIGABRT` artifact (macOS). |
 | **Smoke Run #1** | 2026-12-01 | macOS `arm64`, standalone ASan+UBSan (5s/target) | 3.16M+ (post-fix verification) | Discovered **FUZZ-001**, **FUZZ-002**, **FUZZ-003**, **FUZZ-004** immediately; all 4 patched, replayed cleanly, and passed 3.16M+ post-fix smoke executions with 0 hits. |
 | **Overnight Campaign #1** | 2026-12-01 | macOS `arm64`, coverage-guided (`trace-pc-guard`) + ASan+UBSan, 6 parallel workers (109 min checkpoint) | 436.8M+ (`fuzz_truetype` 7.1M, `fuzz_ni_importers` 32.7M, `fuzz_sampler_importers` 42.2M, `fuzz_markers_csv` 354.8M, plus 1.15M post-fix audio/data check) | Zero findings across `fuzz_truetype`, `fuzz_ni_importers`, `fuzz_sampler_importers`, and `fuzz_markers_csv`. Caught **FUZZ-005** (`FlacCodec` UB, 30/30 hits) and **FUZZ-006** (`JpegCodec` 2.13 GB allocation bomb, 30/30 hits), plus proactive **FUZZ-007** (`ImageCodec` PNG pixel cap). All 60 saved artifacts replayed cleanly after fixes. |
 | **Continuous Campaign #2** | 2026-12-01 | macOS `arm64`, coverage-guided (`trace-pc-guard`) + ASan+UBSan, 6 parallel workers (45 min) | 772.3M+ (`fuzz_data_formats` 548.5M, `fuzz_markers_csv` 120.3M, `fuzz_audio_codecs` 75.4M, `fuzz_ni_importers` 13.3M, `fuzz_sampler_importers` 12.0M, `fuzz_truetype` 2.8M) | Zero findings across 5 targets (`fuzz_data_formats`, `fuzz_truetype`, `fuzz_ni_importers`, `fuzz_sampler_importers`, `fuzz_markers_csv`). Caught **FUZZ-008** (`FlacCodec` stereo decorrelation signed overflow & shift UB on a 225-byte input after 64.5M audio-codec execs); fixed, replayed cleanly, and passed `TorqCoreTests` (205/205). |
