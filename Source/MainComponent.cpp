@@ -45,6 +45,7 @@
 #include "SampleRateConverter.h"
 #include "SessionCollect.h"
 #include "SessionRecovery.h"
+#include "SequenceMidi.h"
 #include "KeyShortcuts.h"
 #include "SessionRecording.h"
 #include "SpectralEdit.h"
@@ -206,7 +207,7 @@ namespace
         cmdSevenOneMaster, cmdMeetDeliverySpec, cmdShowSoundLibrary, cmdDynamicEq, cmdMultibandWidth, cmdExciter, cmdMaximizer, cmdTransientShaper, cmdCaptureMatchReference, cmdCaptureMatchReferenceFromFile, cmdMatchEq, cmdShowTonalBalance, cmdDither, cmdDialogueIsolation, cmdAdaptiveDenoise, cmdMouthDeClick, cmdDeCrackle, cmdDePlosive, cmdBreathControl, cmdSpill, cmdWowFlutter, cmdSpectralRecovery, cmdRebalance, cmdCaptureAmbience, cmdAmbienceMatch, cmdDialogueContour, cmdAzimuth, cmdCodecPreview,
         cmdNudgeStartEarlier, cmdNudgeStartLater, cmdNudgeEndEarlier, cmdNudgeEndLater, cmdSelectZeroCrossings, cmdBrushLighter, cmdBrushHeavier, cmdShowStatistics,
         cmdTimeMinutesSeconds, cmdTimeDecimalSeconds, cmdTimeSamples, cmdTimeSmpte24, cmdTimeSmpte25, cmdTimeSmpte2997Drop, cmdTimeSmpte2997, cmdTimeSmpte30,   // one a TimeFormat::Kind, in its order
-        cmdExtremeStretch, cmdNewFile, cmdSettings, cmdGenerateInstrument, cmdShowPianoRoll, cmdShowScore, cmdShowKeyboard, cmdRecordNotes, cmdCaptureMidi, cmdImportMidi, cmdAddInstrumentTrack, cmdOpenTrackInstrument,
+        cmdExtremeStretch, cmdNewFile, cmdSettings, cmdGenerateInstrument, cmdShowPianoRoll, cmdShowScore, cmdShowKeyboard, cmdRecordNotes, cmdCaptureMidi, cmdImportMidi, cmdExportMidi, cmdAddInstrumentTrack, cmdOpenTrackInstrument,
         cmdTrackToolSelect, cmdTrackToolDraw, cmdTrackToolSplit, cmdTrackToolStretch, cmdTrackToolGlue, cmdTrackToolRange, cmdTrackToolMute,   // one a MultitrackView::Tool, in its order
         cmdTimeWithBars, cmdMusicalTimebase, cmdTransposeNotes, cmdNoteVelocity, cmdQuantizeNotes, cmdTimeTool,
         cmdUserGuide, cmdShortcutList, cmdSplitAllTracks, cmdRippleOff, cmdRippleTrack, cmdRippleAll,
@@ -2582,6 +2583,8 @@ void MainComponent::describeCommand (torq::CommandID id, torq::ApplicationComman
                            info.setActive (multitrackMode && (recordingNotes || (multitrack.getSelectedTrack() >= 0 && ! isRecording()))); break;
         case cmdImportMidi: info.setInfo ("Import MIDI File...", "Add a Standard MIDI File's tracks to the session as note clips, each on a new track, at the cursor", "Multitrack", 0);
                            info.setActive (multitrackMode); break;
+        case cmdExportMidi: info.setInfo ("Export MIDI File...", "Write the session's tempo map, markers, instrument tracks, and placed pattern clips to a Standard MIDI File (.mid)", "Multitrack", 0);
+                           info.setActive (multitrackMode && backgroundJob == nullptr); break;
         case cmdShowVideo: info.setInfo ("Video", "Show or hide the panel with the file's or session's video, following the playhead", "Window", 0);
                            info.setTicked (dock->isShown (Panels::video)); break;
         case cmdAttachVideo: info.setInfo ("Attach Video...", "Choose the video this file's sound goes with, to watch in the Video panel and to put the sound back into", "File", 0);
@@ -3970,6 +3973,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case cmdRecordNotes: toggleRecordNotes(); break;
         case cmdCaptureMidi: captureMidi(); break;
         case cmdImportMidi: chooseMidiFiles(); break;
+        case cmdExportMidi: exportSessionMidi(); break;
         case cmdOpenProject: chooseProject(); break;
         case cmdContinueLeftOff: continueWhereLeftOff(); break;
         case cmdSaveProject: saveProject (false); break;
@@ -4228,7 +4232,7 @@ torq::PopupMenu MainComponent::getMenuForIndex (int index, const torq::String&)
                 menu.addSubMenu ("MIDI Clock Out", clock);
             }
             group ("Surround", { cmdSurroundMaster, cmdSevenOneMaster, cmdSpatialMaster, 0, cmdReverseSpatialOrbit });
-            group ("Render and Export", { cmdBounceTrack, cmdFreezeTrack, 0, cmdMixDown, cmdExportAdmBwf, cmdExportAdmBwfItu, cmdExportStems, cmdExportFolderStems, cmdExportRegions });
+            group ("Render and Export", { cmdBounceTrack, cmdFreezeTrack, 0, cmdMixDown, cmdExportAdmBwf, cmdExportAdmBwfItu, cmdExportStems, cmdExportFolderStems, cmdExportRegions, 0, cmdExportMidi });
             break;
         case 5: add ({ cmdPlayPause, cmdStop, cmdTogglePatternPlayMode, cmdLoopPlayback, cmdLoopRegion, cmdLoopToSelection, cmdClearLoop, cmdRecord, cmdRecordingOptions, 0, cmdSilenceInstruments, 0, cmdGoToStart, cmdGoToEnd, cmdPreviousEdge, cmdNextEdge, cmdGoToTime, 0, cmdSurroundFoldDown, cmdSurroundOutputs }); break;
         case 6: add ({ cmdAddMarker, cmdRegionFromClips, cmdRegionsOverClips, cmdMarkersAtIntervals, cmdMarkersAtSilences, cmdRegionsOverSounds, cmdMarkClipping, cmdRegionsFromMarkers, cmdFitRegions, cmdRenameMarkers, 0, cmdPreviousMarker, cmdNextMarker, cmdSelectBetweenMarkers, cmdSelectRegion, cmdPreviousRegion, cmdNextRegion, cmdMarkersToZero, 0, cmdMoveMarkersInSelection, cmdDeleteMarkersInSelection, cmdDeleteAllMarkers }); break;
@@ -5846,6 +5850,70 @@ void MainComponent::quickRenderPattern (torq::uint32 patternId)
         });
     backgroundJob->launchThread();
     commands.commandStatusChanged();
+}
+
+void MainComponent::exportSessionMidi()
+{
+    const auto state = engine.session.getState();
+    if (state == nullptr)
+        return;
+
+    const auto sessionFile = engine.session.getFile();
+    const auto baseName = sessionFile != torq::File() ? sessionFile.getFileNameWithoutExtension() : torq::String ("Session");
+    const auto startDir = sessionFile != torq::File() ? sessionFile.getParentDirectory()
+                                                      : torq::File::getSpecialLocation (torq::File::userDesktopDirectory);
+    const auto initial = startDir.getChildFile (torq::File::createLegalFileName (baseName) + ".mid");
+
+    chooser = std::make_unique<torq::FileChooser> ("Export MIDI File", initial, "*.mid");
+    chooser->launchAsync (torq::FileBrowserComponent::saveMode | torq::FileBrowserComponent::canSelectFiles
+                              | torq::FileBrowserComponent::warnAboutOverwriting,
+                          [state] (const torq::FileChooser& fc)
+    {
+        auto target = fc.getResult();
+        if (target == torq::File())
+            return;
+
+        if (! target.hasFileExtension ("mid") && ! target.hasFileExtension ("midi"))
+            target = target.withFileExtension ("mid");
+
+        const auto error = SequenceMidi::exportSession (*state, target);
+        if (error.isNotEmpty())
+            showError ("Export MIDI File", error);
+    });
+}
+
+void MainComponent::exportPatternMidi (torq::uint32 patternId)
+{
+    const auto state = engine.session.getState();
+    if (state == nullptr)
+        return;
+
+    const auto* pat = state->findPattern (patternId);
+    if (pat == nullptr)
+        return;
+
+    const auto baseName = pat->name.isNotEmpty() ? pat->name : torq::String ("Pattern");
+    const auto sessionFile = engine.session.getFile();
+    const auto startDir = sessionFile != torq::File() ? sessionFile.getParentDirectory()
+                                                      : torq::File::getSpecialLocation (torq::File::userDesktopDirectory);
+    const auto initial = startDir.getChildFile (torq::File::createLegalFileName (baseName) + ".mid");
+
+    chooser = std::make_unique<torq::FileChooser> ("Export Pattern as MIDI", initial, "*.mid");
+    chooser->launchAsync (torq::FileBrowserComponent::saveMode | torq::FileBrowserComponent::canSelectFiles
+                              | torq::FileBrowserComponent::warnAboutOverwriting,
+                          [state, patternId] (const torq::FileChooser& fc)
+    {
+        auto target = fc.getResult();
+        if (target == torq::File())
+            return;
+
+        if (! target.hasFileExtension ("mid") && ! target.hasFileExtension ("midi"))
+            target = target.withFileExtension ("mid");
+
+        const auto error = SequenceMidi::exportPattern (*state, patternId, target);
+        if (error.isNotEmpty())
+            showError ("Export Pattern as MIDI", error);
+    });
 }
 
 void MainComponent::freezeOrUnfreezeTrack()
@@ -17668,6 +17736,7 @@ torq::Component* MainComponent::getPanel (const torq::String& id)
         panel->onSavePatternToLibrary = [this] (torq::uint32 patId) { savePatternToSequenceLibrary (patId); };
         panel->onSaveChannelToLibrary = [this] (torq::uint32 patId, torq::uint32 trackId) { savePatternChannelToSequenceLibrary (patId, trackId); };
         panel->onQuickRenderPattern = [this] (torq::uint32 patId) { quickRenderPattern (patId); };
+        panel->onExportPatternMidi = [this] (torq::uint32 patId) { exportPatternMidi (patId); };
         panel->onPlacePatternAtCursor = [this] (torq::uint32 patId) { placePatternAtCursor (patId); };
         panel->onPlayModeChanged = [this] (bool) { commands.commandStatusChanged(); };
         panel->onTogglePlay = [this]
@@ -17710,6 +17779,7 @@ torq::Component* MainComponent::getPanel (const torq::String& id)
         panel->onPlacePatternAtCursor = [this] (torq::uint32 patId) { placePatternAtCursor (patId); };
         panel->onSavePatternToLibrary = [this] (torq::uint32 patId) { savePatternToSequenceLibrary (patId); };
         panel->onQuickRenderPattern = [this] (torq::uint32 patId) { quickRenderPattern (patId); };
+        panel->onExportPatternMidi = [this] (torq::uint32 patId) { exportPatternMidi (patId); };
         panel->onImportSequenceAsPattern = [this] (const torq::File& file) { importSequenceAsPattern (file); };
         panel->onBrushChanged = [this] (bool armed, torq::uint32 patId)
         {

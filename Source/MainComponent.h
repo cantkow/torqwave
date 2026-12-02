@@ -279,6 +279,8 @@ private:
     void savePatternToSequenceLibrary (torq::uint32 patternId);
     void quickRenderPatternClip (torq::uint32 clipId);
     void quickRenderPattern (torq::uint32 patternId);
+    void exportSessionMidi();
+    void exportPatternMidi (torq::uint32 patternId);
     void savePatternChannelToSequenceLibrary (torq::uint32 patternId, torq::uint32 trackId);
     void importSequenceAsPattern (const torq::File& file, int placeOnPatternTrack = -1, torq::int64 placeFrame = -1);
     void loadSequenceIntoPatternChannel (const torq::File& file, torq::uint32 patternId, torq::uint32 trackId);

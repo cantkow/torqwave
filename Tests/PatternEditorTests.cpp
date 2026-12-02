@@ -14,6 +14,7 @@
 #include "../Source/Bounce.h"
 #include "../Source/OfflineRender.h"
 #include "../Source/AudioEdits.h"
+#include "../Source/SequenceMidi.h"
 #include "../Source/AiWorkspace.h"
 #include "../Source/Theme.h"
 
@@ -671,6 +672,46 @@ void runPatternEditorTests (AudioEngine& engine)
         const auto* emptyPat = sAfter != nullptr ? sAfter->findPattern (emptyPatId) : nullptr;
         check (afterStep != pA && emptyPat != nullptr && emptyPat->channels.empty(),
                "pattern polish: PatternEditorView stepActivePattern and selectNextEmptyPattern (F4) work");
+
+        // Standard MIDI File (.mid) export of Session (standalone + placed PAT + tempo changes + markers) & Pattern
+        {
+            SessionState ms = SessionState::newEmpty (rate);
+            ms.tempo = 128.0;
+            ms.beatsPerBar = 4;
+            ms.tempoChanges.push_back ({ 2, 140.0, 4 });
+            ms.markers.push_back ({ 0, 0, "Intro" });
+            const auto dId = [&] { auto& t = ms.addInstrumentTrack(); t.name = "Drums"; t.drumGrid = true; return t.id; }();
+            const auto bId = [&] { auto& t = ms.addInstrumentTrack(); t.name = "Bass"; return t.id; }();
+            ms.addPatternTrack ("Pattern Track 1");
+
+            const auto pat = SessionEdits::addPattern (ms, "Groove MIDI", 1, 16);
+            SessionEdits::setPatternStep (ms, pat, dId, 0, true, 36, 0.9f);
+            SessionEdits::setPatternStep (ms, pat, dId, 4, true, 38, 0.85f);
+            SessionEdits::setPatternStep (ms, pat, bId, 0, true, 48, 0.8f);
+            SessionEdits::setPatternStepPan (ms, pat, bId, 0, 0.75f);
+            SessionEdits::placePattern (ms, pat, 2, 0, 2);
+
+            const auto tmpDir = torq::File::getSpecialLocation (torq::File::tempDirectory);
+            const auto patMidFile = tmpDir.getNonexistentChildFile ("torqwave-pat-export-", ".mid");
+            const auto sesMidFile = tmpDir.getNonexistentChildFile ("torqwave-ses-export-", ".mid");
+
+            const auto patErr = SequenceMidi::exportPattern (ms, pat, patMidFile);
+            const auto patImp = SequenceMidi::importFile (patMidFile);
+            patMidFile.deleteFile();
+            check (patErr.isEmpty() && patImp.error.isEmpty() && patImp.sequences.size() == 2
+                       && patImp.sequences[0].notes.size() == 2 && patImp.sequences[1].notes.size() == 1
+                       && std::abs (patImp.sequences[0].writtenTempo - 128.0) < 0.5,
+                   "midi export: exportPattern writes multi-channel Type 1 .mid that round-trips cleanly");
+
+            const auto sesErr = SequenceMidi::exportSession (ms, sesMidFile);
+            const auto sesImp = SequenceMidi::importFile (sesMidFile);
+            sesMidFile.deleteFile();
+            // 2 repeats of pat -> Drums has 4 notes, Bass has 2 notes
+            check (sesErr.isEmpty() && sesImp.error.isEmpty() && sesImp.sequences.size() == 2
+                       && sesImp.sequences[0].notes.size() == 4 && sesImp.sequences[1].notes.size() == 2
+                       && std::abs (sesImp.sequences[0].writtenTempo - 128.0) < 0.5,
+                   "midi export: exportSession unrolls placed pattern repeats, tempo map, and markers into Type 1 .mid");
+        }
     }
 }
 

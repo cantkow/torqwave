@@ -64,6 +64,7 @@ public:
     std::function<void (torq::uint32 patternId)> onSavePatternToLibrary;
     std::function<void (torq::uint32 patternId, torq::uint32 trackId)> onSaveChannelToLibrary;
     std::function<void (torq::uint32 patternId)> onQuickRenderPattern;
+    std::function<void (torq::uint32 patternId)> onExportPatternMidi;
     std::function<void (torq::uint32 patternId)> onPlacePatternAtCursor;
     std::function<void (bool patMode)> onPlayModeChanged;
     std::function<void()> onTogglePlay;

@@ -1815,6 +1815,7 @@ void PatternEditorView::showMoreMenu()
     menu.addItem (3, "Split by Channel & Replace Placed Clips", hasPat);
     menu.addSeparator();
     menu.addItem (7, "Quick Render Pattern as Audio Clip", hasPat && onQuickRenderPattern != nullptr);
+    menu.addItem (9, "Export Pattern as MIDI (.mid)...", hasPat && onExportPatternMidi != nullptr);
     menu.addItem (4, "Save Pattern to Sequence Library...", hasPat);
     menu.addSeparator();
     menu.addItem (5, "Delete Active Pattern", hasPat);
@@ -1832,6 +1833,10 @@ void PatternEditorView::showMoreMenu()
         else if (id == 7 && activePatternId != 0 && onQuickRenderPattern != nullptr)
         {
             onQuickRenderPattern (activePatternId);
+        }
+        else if (id == 9 && activePatternId != 0 && onExportPatternMidi != nullptr)
+        {
+            onExportPatternMidi (activePatternId);
         }
         else if (id == 1 && activePatternId != 0)
         {

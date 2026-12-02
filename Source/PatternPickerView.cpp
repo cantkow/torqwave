@@ -240,6 +240,7 @@ private:
         menu.addItem (4, "Clone Pattern");
         menu.addItem (5, "Split by Channel");
         menu.addItem (8, "Quick Render as Audio Clip", owner.onQuickRenderPattern != nullptr);
+        menu.addItem (9, "Export as MIDI (.mid)...", owner.onExportPatternMidi != nullptr);
         menu.addItem (6, "Save to Sequence Library...");
 
         torq::PopupMenu colours;
@@ -284,6 +285,8 @@ private:
                 owner.onSavePatternToLibrary (id);
             else if (choice == 8 && owner.onQuickRenderPattern != nullptr)
                 owner.onQuickRenderPattern (id);
+            else if (choice == 9 && owner.onExportPatternMidi != nullptr)
+                owner.onExportPatternMidi (id);
             else if (choice == 7)
             {
                 editSession (owner.engine, "Delete Pattern", [id] (SessionState& s)
