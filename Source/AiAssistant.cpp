@@ -113,7 +113,7 @@ torq::String Turn::after() const
 
 torq::String releaseNotesFor()
 {
-    return "0.25.3";
+    return "0.25.4";
 }
 
 bool asksAboutRelease (const torq::String& request)
@@ -136,7 +136,12 @@ torq::String aboutThisRelease (bool withNotes)
 
     return line + " The user may be asking about the program, not for a change: then answer from these notes in a few lines, make no changes, and "
            "say the full list is the changelog at https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md. "
-           "New in 0.25.3: Track right-click context menus in Multitrack view (both track headers and track lanes) now expose Automation (Mode: Off/Read/Touch/Latch/Write, Show Volume/Pan/3D Surround/Instrument & FX parameter envelopes, Hide, Clear) and 3D Spatial (toggle 3D Spatial Master, one-click Route as 3D Object or 7.1.2 Bed, Stereo Object Pair, Binaural Room Off/Near/Mid/Far, Open Spatial Monitor) directly in context; "
+           "New in 0.25.4: Clean-room ADM BWF and 3D spatial standards compliance pass audited against 83 normative requirements across ITU-R BS.2076-0/3, BS.2088-2, BS.2094-2, BS.2051-3, BS.2127-1, BS.1770-5, EBU Tech 3285/3306, and Dolby Atmos Master ADM Profile v1.1 (PR #100); "
+           "dual ADM export profiles (strict Dolby Atmos Master ADM Profile v1.1 with BS.2076-0 whitelist, custom RoomCentric 7.1.2 bed, AO_100b reservation, split stereo objects, mandatory jumpPosition, and RF64 >= 4 GiB; plus ITU-R BS.2076-3 / BW64 mode with BS.2094-2 Common Definitions and loudnessMetadata); "
+           "BS.2127-1 Cartesian/allocentric 3D dual-balance point-source and extent panner, BS.2051-3 5.1.4 and +30 deg heights, block-size-invariant spatial automation, BinauralMode::off overwrite fix, wide-track delay aliasing fix, full Z in [-1, 1], 16-channel master metering and effects, BS.1770-5 9.1.6 weighting and >= 192 kHz true peak with 5.1 live and export Atmos QC, "
+           "flipped default 3D room horizontal orbit with Reverse Left/Right 3D Room Rotation toggle (Multitrack > Surround and File > Settings > Multitrack), "
+           "11.47B+ cumulative ASan+UBSan parser fuzzing executions (0 open crashes), and zero telemetry (independent clean-room writer, not Dolby-certified, no proprietary <dbmd> chunk). "
+           "0.25.3: Track right-click context menus in Multitrack view (both track headers and track lanes) now expose Automation (Mode: Off/Read/Touch/Latch/Write, Show Volume/Pan/3D Surround/Instrument & FX parameter envelopes, Hide, Clear) and 3D Spatial (toggle 3D Spatial Master, one-click Route as 3D Object or 7.1.2 Bed, Stereo Object Pair, Binaural Room Off/Near/Mid/Far, Open Spatial Monitor) directly in context; "
            "rotatable 3D Spatial Room camera in Spatial Monitor (Right-drag, Option/Alt-drag, or Middle-drag to orbit 360 degrees in yaw and pitch, Alt+scroll orbit, 3D/Top/Front/Side camera presets, double-click reset, depth-sorted spheres, and camera-aware left-drag XY panning); "
            "full live menu, keyboard shortcut, settings, and context-menu lookup pass for Ask Torq (new search_ui tool walking all 9 top-level menus, every section/option of File > Settings..., and right-click/panel controls, plus expanded open_panel support for Spatial Renderer, Control Surface, Audio Settings, Plug-ins, Shortcuts, Settings, and User Guide); "
            "and 10.56B+ cumulative ASan+UBSan parser fuzzing executions with 0 open crashes (zero JUCE, zero telemetry). "
