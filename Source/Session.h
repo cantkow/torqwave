@@ -501,15 +501,17 @@ struct PatternChannel
     instrument track through the session mixer. */
 struct SessionPattern
 {
+    static constexpr int maxBars = 256;
+
     torq::uint32 id = 0;
     torq::String name;
     int colour = -1;                       // TrackColours::palette index, or -1 for auto
-    int bars = 1;                          // 1 to 16
+    int bars = 1;                          // 1 to maxBars (256)
     int stepsPerBar = 16;                  // 8, 12, 16, 24, or 32
     double swing = 0.5;                    // 0.50 (straight) to 0.75
     std::vector<PatternChannel> channels;
 
-    int totalSteps() const noexcept        { return torq::jmax (1, bars) * torq::jmax (1, stepsPerBar); }
+    int totalSteps() const noexcept        { return torq::jlimit (1, maxBars, bars) * torq::jmax (1, stepsPerBar); }
     torq::int64 lengthFrames (const Metronome::TempoMap&) const noexcept;
     torq::int64 stepFrame (int step, const Metronome::TempoMap&) const noexcept;
     torq::int64 stepDuration (const Metronome::TempoMap&) const noexcept;

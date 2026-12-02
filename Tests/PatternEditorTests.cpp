@@ -579,6 +579,104 @@ void runPatternEditorTests (AudioEngine& engine)
         check (infoText.contains ("Pattern: 2 ch") && infoText.contains ("Drums") && infoText.contains ("Bass") && infoText.contains ("4 notes"),
                "clip properties for PAT clip: reports real channel names and note count (" + infoText + ")");
     }
+
+    // 9. Extended Pattern Lengths (1..256 bars): SessionPattern::maxBars, SessionFile save/load round-trip, convertNoteClipsToPattern, and PatternEditorView display.
+    {
+        static_assert (SessionPattern::maxBars == 256, "SessionPattern::maxBars must be 256");
+
+        SessionState s = SessionState::newEmpty (rate);
+        s.tempo = 120.0; // 1 bar (4/4) = 96000 frames
+        const auto leadId = [&] { auto& t = s.addInstrumentTrack(); t.name = "Lead"; return t.id; }();
+        const auto bassId = [&] { auto& t = s.addInstrumentTrack(); t.name = "Bass"; return t.id; }();
+        s.addPatternTrack ("Pattern Track 1");
+
+        const auto map = s.tempoMap();
+        const auto oneBarFrames = map.frameAtBeatPosition (4.0);
+
+        // Verify addPattern & clamping at 1..256
+        const auto pat32 = SessionEdits::addPattern (s, "Long Verse", 32, 16);
+        const auto pat19 = SessionEdits::addPattern (s, "Odd Bridge", 19, 16);
+        const auto patMax = SessionEdits::addPattern (s, "Epic Arrangement", 500, 16);
+        const auto patMin = SessionEdits::addPattern (s, "Clamped Low", 0, 16);
+
+        const bool addOk = s.findPattern (pat32)->bars == 32
+                        && s.findPattern (pat32)->lengthFrames (map) == oneBarFrames * 32
+                        && s.findPattern (pat32)->totalSteps() == 32 * 16
+                        && s.findPattern (pat19)->bars == 19
+                        && s.findPattern (patMax)->bars == SessionPattern::maxBars
+                        && s.findPattern (patMax)->lengthFrames (map) == oneBarFrames * SessionPattern::maxBars
+                        && s.findPattern (patMin)->bars == 1;
+
+        // Place steps in bar 32 and bar 256 (well beyond the old 16-bar ceiling)
+        const bool lateStepsOk = SessionEdits::setPatternStep (s, pat32, leadId, 31 * 16 + 4, true, 64, 0.9f)
+                              && SessionEdits::setPatternStep (s, patMax, bassId, 255 * 16, true, 48, 0.85f);
+
+        // Resize pat32 -> 64 bars via setPatternGrid without clamping to 16
+        const bool gridResizeOk = SessionEdits::setPatternGrid (s, pat32, 64, 16, 0.5)
+                               && s.findPattern (pat32)->bars == 64
+                               && s.findPattern (pat32)->lengthFrames (map) == oneBarFrames * 64;
+
+        // Convert a 24-bar standalone MIDI clip into a 24-bar linked pattern (no 16-bar truncation)
+        NoteClip longClip;
+        longClip.name = "24-Bar Solo";
+        longClip.position = 0;
+        longClip.length = oneBarFrames * 24;
+        longClip.notes = { { 60, 0, 12000, 0.9f }, { 72, oneBarFrames * 23, 24000, 0.9f } };
+        const auto longClipId = SessionEdits::addNoteClip (s, leadId, longClip);
+        const auto [convPatId, convPlacedId] = SessionEdits::convertNoteClipsToPattern (s, { longClipId });
+        const auto* convPat = s.findPattern (convPatId);
+        const bool convert24Ok = convPat != nullptr && convPlacedId != 0
+                              && convPat->bars == 24
+                              && convPat->findChannel (leadId) != nullptr
+                              && convPat->findChannel (leadId)->notes.size() == 2
+                              && convPat->findChannel (leadId)->notes[1].start == oneBarFrames * 23;
+
+        // Save/load round-trip preserves 64, 19, 256, 1, and 24-bar patterns and their late notes
+        const auto tmp = torq::File::getSpecialLocation (torq::File::tempDirectory).getNonexistentChildFile ("pattern-256bars-", ".tqsession");
+        const auto saveErr = SessionFile::save (s, tmp);
+        const auto loaded = SessionFile::load (tmp, engine.formatManager);
+        tmp.deleteFile();
+
+        const auto& ls = loaded.state;
+        bool roundTripOk = saveErr.isEmpty() && loaded.error.isEmpty() && ls.patterns.size() == 5;
+        if (roundTripOk)
+        {
+            const auto& lp64  = ls.patterns[0];
+            const auto& lp19  = ls.patterns[1];
+            const auto& lp256 = ls.patterns[2];
+            const auto& lp1   = ls.patterns[3];
+            const auto& lp24  = ls.patterns[4];
+            const auto* ch256 = lp256.findChannel (ls.tracks[1].id);
+            roundTripOk = lp64.bars == 64 && lp19.bars == 19 && lp256.bars == 256 && lp1.bars == 1 && lp24.bars == 24
+                       && ch256 != nullptr && ch256->notes.size() == 1
+                       && ch256->notes[0].start == lp256.stepFrame (255 * 16, ls.tempoMap());
+        }
+
+        // PatternEditorView displays standard (> 16) and arbitrary (19) bar counts cleanly and renders without truncating
+        engine.session.reset (std::move (s), {});
+        PatternEditorView editor (engine);
+        editor.setBounds (0, 0, 960, 320);
+
+        editor.setActivePattern (pat32);
+        editor.refreshNow();
+        const bool ui64Ok = editor.getDisplayedBars() == 64 && editor.getDisplayedBarsText() == "64 bars";
+
+        editor.setActivePattern (pat19);
+        editor.refreshNow();
+        const bool ui19Ok = editor.getDisplayedBars() == 19 && editor.getDisplayedBarsText() == "19 bars";
+
+        editor.setActivePattern (patMax);
+        editor.refreshNow();
+        const bool ui256Ok = editor.getDisplayedBars() == 256 && editor.getDisplayedBarsText() == "256 bars";
+
+        // Verify inline Piano Roll opens cleanly on a 256-bar pattern without truncating its length
+        editor.openPianoRoll (bassId);
+        const bool rollOpenOk = editor.isPianoRollOpen();
+        editor.closePianoRoll();
+
+        check (addOk && lateStepsOk && gridResizeOk && convert24Ok && roundTripOk && ui64Ok && ui19Ok && ui256Ok && rollOpenOk,
+               "pattern extended lengths (1..256 bars): addPattern/setPatternGrid/convertNoteClipsToPattern, SessionFile round-trip, and PatternEditorView Bars combo (19/64/256) all work without clamping");
+    }
 }
 
 void savePatternEditorSnapshots (AudioEngine& engine, const torq::File& folder)

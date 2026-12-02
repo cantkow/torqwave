@@ -17,6 +17,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -317,6 +318,101 @@ namespace
         std::error_code ec;
         fs::remove_all (tmpDir, ec);
     }
+
+    void generateFlpSeeds (const fs::path& dir)
+    {
+        auto pushU16 = [] (std::vector<uint8_t>& v, uint16_t x)
+        {
+            v.push_back (static_cast<uint8_t> (x & 0xFFu));
+            v.push_back (static_cast<uint8_t> ((x >> 8) & 0xFFu));
+        };
+        auto pushU32 = [] (std::vector<uint8_t>& v, uint32_t x)
+        {
+            v.push_back (static_cast<uint8_t> (x & 0xFFu));
+            v.push_back (static_cast<uint8_t> ((x >> 8) & 0xFFu));
+            v.push_back (static_cast<uint8_t> ((x >> 16) & 0xFFu));
+            v.push_back (static_cast<uint8_t> ((x >> 24) & 0xFFu));
+        };
+        auto buildMinimalFlp = [&] (const char* versionStr, bool utf16)
+        {
+            std::vector<uint8_t> ev;
+            // Event 199: version (always ASCII)
+            const size_t vlen = std::strlen (versionStr) + 1;
+            ev.push_back (199);
+            ev.push_back (static_cast<uint8_t> (vlen));
+            ev.insert (ev.end(), versionStr, versionStr + vlen);
+
+            // Event 156: milli-BPM = 128000 (128.0 BPM)
+            ev.push_back (156);
+            pushU32 (ev, 128000u);
+
+            // Event 17 / 18: 4/4, 4 steps/beat
+            ev.push_back (17); ev.push_back (4);
+            ev.push_back (18); ev.push_back (4);
+
+            // Event 64: channel 0, Event 21: Sampler, Event 97: insert 1
+            ev.push_back (64); pushU16 (ev, 0);
+            ev.push_back (21); ev.push_back (0);
+            ev.push_back (97); pushU16 (ev, 1);
+
+            // Event 203: channel name "Kick"
+            ev.push_back (203);
+            if (utf16)
+            {
+                const uint8_t name16[] = { 'K',0, 'i',0, 'c',0, 'k',0, 0,0 };
+                ev.push_back (static_cast<uint8_t> (sizeof (name16)));
+                ev.insert (ev.end(), std::begin (name16), std::end (name16));
+            }
+            else
+            {
+                const uint8_t name8[] = { 'K', 'i', 'c', 'k', 0 };
+                ev.push_back (static_cast<uint8_t> (sizeof (name8)));
+                ev.insert (ev.end(), std::begin (name8), std::end (name8));
+            }
+
+            // Event 65: pattern 1 + Event 224: one 24-byte note record
+            ev.push_back (65); pushU16 (ev, 1);
+            ev.push_back (224); ev.push_back (24);
+            pushU32 (ev, 0);   // pos
+            pushU16 (ev, 0);   // flags
+            pushU16 (ev, 0);   // rackChannel
+            pushU32 (ev, 96);  // length
+            pushU16 (ev, 60);  // key
+            pushU16 (ev, 0);   // group
+            ev.insert (ev.end(), { 120, 0, 64, 0, 64, 100, 128, 128 });
+
+            // Event 233: one 32-byte playlist item
+            ev.push_back (233); ev.push_back (32);
+            pushU32 (ev, 0);      // pos
+            pushU16 (ev, 20480);  // patternBase
+            pushU16 (ev, 20481);  // pattern 1
+            pushU32 (ev, 384);    // length
+            pushU32 (ev, 499);    // track 1
+            pushU16 (ev, 0);
+            pushU16 (ev, 0);
+            pushU16 (ev, 0);
+            pushU16 (ev, 0);
+            pushU32 (ev, 0xFFFFFFFFu);
+            pushU32 (ev, 0xFFFFFFFFu);
+
+            std::vector<uint8_t> flp;
+            flp.insert (flp.end(), { 'F', 'L', 'h', 'd' });
+            pushU32 (flp, 6u);
+            pushU16 (flp, 0);
+            pushU16 (flp, 1);
+            pushU16 (flp, 96);
+            flp.insert (flp.end(), { 'F', 'L', 'd', 't' });
+            pushU32 (flp, static_cast<uint32_t> (ev.size()));
+            flp.insert (flp.end(), ev.begin(), ev.end());
+            return flp;
+        };
+
+        const auto ansiFlp = buildMinimalFlp ("11.1.1", false);
+        writeFile (dir / "minimal_fl11.flp.seed", ansiFlp.data(), ansiFlp.size());
+
+        const auto utf16Flp = buildMinimalFlp ("21.2.3", true);
+        writeFile (dir / "minimal_fl21.flp.seed", utf16Flp.data(), utf16Flp.size());
+    }
 }
 
 int main (int argc, char** argv)
@@ -329,6 +425,7 @@ int main (int argc, char** argv)
     generateSamplerSeeds  (root / "fuzz_sampler_importers");
     generateMarkerSeeds   (root / "fuzz_markers_csv");
     generateAdmBwfSeeds   (root / "fuzz_adm_bwf");
+    generateFlpSeeds      (root / "fuzz_flp_import");
     std::cout << "[fuzz-seeds] Generated seed corpora under " << root.string() << "\n";
     return 0;
 }

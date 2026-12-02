@@ -79,6 +79,7 @@ class ClipProperties;
 class MainComponent final : public torq::Component,
                             public torq::ApplicationCommandTarget,
                             public torq::MenuBarModel,
+                            public torq::FileDragAndDropTarget,
                             private torq::ChangeListener,
                             private torq::Timer,
                             private Dock::Host
@@ -125,6 +126,10 @@ public:
     torq::StringArray getMenuBarNames() override;
     torq::PopupMenu getMenuForIndex (int index, const torq::String& name) override;
     void menuItemSelected (int menuItemId, int) override;
+
+    // FileDragAndDropTarget
+    bool isInterestedInFileDrag (const torq::StringArray& files) override;
+    void filesDropped (const torq::StringArray& files, int x, int y) override;
 
 private:
     class PluginEditorWindow;
@@ -556,6 +561,9 @@ private:
         master tracks gets one with the rack's effects (or those of `rack`, a project's), which
         played on its whole mix until then. */
     void openSession (const torq::File&, std::optional<torq::File> as = std::nullopt, const torq::XmlElement* rack = nullptr);
+    void chooseFlpProject();
+    void importFlpProject (const torq::File& file);
+    void showFlpImportReport (const torq::String& summary, const torq::File& sourceFile);
 
     /** Writes a recovery copy of the session when it has changes made since the last copy, at
         most every SessionRecovery::intervalSeconds; removes it as soon as there is nothing

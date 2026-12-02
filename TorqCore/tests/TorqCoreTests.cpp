@@ -1,4 +1,5 @@
 #include "tq/TorqHeader.h"
+#include "torq/TorqAudio.h"
 #include "TorqCoreAssets.h"
 
 #include <cmath>
@@ -625,6 +626,311 @@ namespace
                    "aiff: MARK chunk round-trip");
         }
 
+        // Clean-room synthetic Ogg-in-WAV test (FL Studio factory pack format tags 0x674f..0x6771)
+        {
+            struct BitWriter
+            {
+                std::vector<uint8_t> bytes;
+                uint8_t cur = 0;
+                int bitPos = 0;
+
+                void writeBits (uint32_t val, int count)
+                {
+                    for (int i = 0; i < count; ++i)
+                    {
+                        cur |= static_cast<uint8_t> (((val >> i) & 1u) << bitPos);
+                        if (++bitPos == 8)
+                        {
+                            bytes.push_back (cur);
+                            cur = 0;
+                            bitPos = 0;
+                        }
+                    }
+                }
+
+                void flush()
+                {
+                    if (bitPos > 0)
+                    {
+                        bytes.push_back (cur);
+                        cur = 0;
+                        bitPos = 0;
+                    }
+                }
+            };
+
+            auto appendOggPage = [] (std::vector<uint8_t>& out, uint8_t headerType,
+                                     int64_t granulePos, uint32_t serial, uint32_t seqNo,
+                                     const std::vector<uint8_t>& payload)
+            {
+                std::vector<uint8_t> segs;
+                size_t rem = payload.size();
+                while (rem >= 255)
+                {
+                    segs.push_back (255);
+                    rem -= 255;
+                }
+                segs.push_back (static_cast<uint8_t> (rem));
+
+                const size_t start = out.size();
+                out.resize (start + 27 + segs.size() + payload.size(), 0);
+                std::memcpy (out.data() + start, "OggS", 4);
+                out[start + 4] = 0; // version
+                out[start + 5] = headerType;
+                tq::ByteOrder::writeLE64 (out.data() + start + 6, static_cast<uint64_t> (granulePos));
+                tq::ByteOrder::writeLE32 (out.data() + start + 14, serial);
+                tq::ByteOrder::writeLE32 (out.data() + start + 18, seqNo);
+                tq::ByteOrder::writeLE32 (out.data() + start + 22, 0u); // CRC placeholder
+                out[start + 26] = static_cast<uint8_t> (segs.size());
+                std::memcpy (out.data() + start + 27, segs.data(), segs.size());
+                if (! payload.empty())
+                    std::memcpy (out.data() + start + 27 + segs.size(), payload.data(), payload.size());
+            };
+
+            auto buildSyntheticOggTone = [&] (uint32_t sampleRate, int numAudioPackets, int64_t expectedSamples)
+            {
+                // Packet 0: Vorbis Identification header (1 ch, blocksize 256/256)
+                std::vector<uint8_t> idPkt (30, 0);
+                idPkt[0] = 1;
+                std::memcpy (idPkt.data() + 1, "vorbis", 6);
+                tq::ByteOrder::writeLE32 (idPkt.data() + 7, 0u);
+                idPkt[11] = 1;
+                tq::ByteOrder::writeLE32 (idPkt.data() + 12, sampleRate);
+                idPkt[28] = 0x88u; // blocksize_0 = 256 (2^8), blocksize_1 = 256 (2^8)
+                idPkt[29] = 1;
+
+                // Packet 1: Vorbis Comment header
+                const std::string vendor = "TorqCore";
+                const std::string tag = "title=OggInWavTest";
+                std::vector<uint8_t> cmtPkt;
+                cmtPkt.push_back (3);
+                cmtPkt.insert (cmtPkt.end(), { 'v','o','r','b','i','s' });
+                auto pushLE32 = [&] (std::vector<uint8_t>& v, uint32_t x) {
+                    uint8_t b[4] {};
+                    tq::ByteOrder::writeLE32 (b, x);
+                    v.insert (v.end(), b, b + 4);
+                };
+                pushLE32 (cmtPkt, static_cast<uint32_t> (vendor.size()));
+                cmtPkt.insert (cmtPkt.end(), vendor.begin(), vendor.end());
+                pushLE32 (cmtPkt, 1u);
+                pushLE32 (cmtPkt, static_cast<uint32_t> (tag.size()));
+                cmtPkt.insert (cmtPkt.end(), tag.begin(), tag.end());
+                cmtPkt.push_back (1);
+
+                // Packet 2: Minimal Vorbis Setup header (2 codebooks, flat floor1, 1-partition residue)
+                BitWriter setup;
+                setup.writeBits (1, 8); // 2 codebooks (count - 1)
+                // Codebook 0 (classbook): dim=1, entries=2, lengths=[1,1], lookup=0
+                setup.writeBits (0x564342u, 24);
+                setup.writeBits (1, 16);
+                setup.writeBits (2, 24);
+                setup.writeBits (0, 1); // unordered
+                setup.writeBits (0, 1); // non-sparse
+                setup.writeBits (0, 5); // len = 1
+                setup.writeBits (0, 5); // len = 1
+                setup.writeBits (0, 4); // lookupType = 0
+                // Codebook 1 (residue VQ): dim=1, entries=2, lengths=[1,1], lookup=2, values=[0.0, 1.0]
+                setup.writeBits (0x564342u, 24);
+                setup.writeBits (1, 16);
+                setup.writeBits (2, 24);
+                setup.writeBits (0, 1);
+                setup.writeBits (0, 1);
+                setup.writeBits (0, 5);
+                setup.writeBits (0, 5);
+                setup.writeBits (2, 4);                  // lookupType = 2
+                setup.writeBits (0u, 32);                // minVal = 0.0f
+                setup.writeBits ((788u << 21) | 1u, 32); // deltaVal = 1.0f
+                setup.writeBits (0, 4);                  // valBits = 1
+                setup.writeBits (0, 1);                  // sequence_p = 0
+                setup.writeBits (0, 1);                  // mult[0] = 0 -> 0.0f
+                setup.writeBits (1, 1);                  // mult[1] = 1 -> 1.0f
+                // Time domain transforms (1 placeholder)
+                setup.writeBits (0, 6);
+                setup.writeBits (0, 16);
+                // Floors (1 Floor 1 with 0 partitions, flat amplitude between x=0 and x=128)
+                setup.writeBits (0, 6);
+                setup.writeBits (1, 16); // type 1
+                setup.writeBits (0, 5);  // partitions = 0
+                setup.writeBits (0, 2);  // multiplier = 1 (range = 256, 8 bits)
+                setup.writeBits (7, 4);  // rangeBits = 7
+                // Residues (1 Residue type 1, begin=0, end=4, partitionSize=4, classifications=1, classbook=0)
+                setup.writeBits (0, 6);
+                setup.writeBits (1, 16); // type 1
+                setup.writeBits (0, 24); // begin = 0
+                setup.writeBits (4, 24); // end = 4
+                setup.writeBits (3, 24); // partitionSize = 4 (encoded as 3)
+                setup.writeBits (0, 6);  // classifications = 1 (encoded as 0)
+                setup.writeBits (0, 8);  // classbook = 0
+                setup.writeBits (1, 3);  // cascade lo = 1 (pass 0)
+                setup.writeBits (0, 1);  // cascade hi flag = 0
+                setup.writeBits (1, 8);  // books[0][0] = codebook 1
+                // Mappings (1 mapping, 1 submap, no coupling)
+                setup.writeBits (0, 6);
+                setup.writeBits (0, 16); // type 0
+                setup.writeBits (0, 1);  // submaps = 1
+                setup.writeBits (0, 1);  // coupling = 0
+                setup.writeBits (0, 2);  // reserved
+                setup.writeBits (0, 8);  // time placeholder
+                setup.writeBits (0, 8);  // floor 0
+                setup.writeBits (0, 8);  // residue 0
+                // Modes (1 mode, short block, mapping 0)
+                setup.writeBits (0, 6);
+                setup.writeBits (0, 1);  // blockFlag = 0
+                setup.writeBits (0, 16); // windowType = 0
+                setup.writeBits (0, 16); // transformType = 0
+                setup.writeBits (0, 8);  // mapping = 0
+                setup.writeBits (1, 1);  // framing = 1
+                setup.flush();
+
+                std::vector<uint8_t> setupPkt;
+                setupPkt.push_back (5);
+                setupPkt.insert (setupPkt.end(), { 'v','o','r','b','i','s' });
+                setupPkt.insert (setupPkt.end(), setup.bytes.begin(), setup.bytes.end());
+
+                // Audio packet: excites MDCT bin 2 with floor amplitude Y=200 for a clean non-silent tone
+                BitWriter aud;
+                aud.writeBits (0, 1);   // audio packet type
+                aud.writeBits (1, 1);   // floor1 nonzero
+                aud.writeBits (200, 8); // Y[0]
+                aud.writeBits (200, 8); // Y[1]
+                aud.writeBits (0, 1);   // residue classbook symbol = 0
+                aud.writeBits (0, 1);   // bin 0 = 0.0
+                aud.writeBits (0, 1);   // bin 1 = 0.0
+                aud.writeBits (1, 1);   // bin 2 = 1.0
+                aud.writeBits (0, 1);   // bin 3 = 0.0
+                aud.flush();
+
+                std::vector<uint8_t> ogg;
+                uint32_t seq = 0;
+                appendOggPage (ogg, 0x02u, 0, 0x12345678u, seq++, idPkt);
+                appendOggPage (ogg, 0x00u, 0, 0x12345678u, seq++, cmtPkt);
+                appendOggPage (ogg, 0x00u, 0, 0x12345678u, seq++, setupPkt);
+                for (int p = 0; p < numAudioPackets; ++p)
+                {
+                    const bool isLast = (p + 1 == numAudioPackets);
+                    const int64_t gran = isLast ? expectedSamples : static_cast<int64_t> (p * 128);
+                    appendOggPage (ogg, isLast ? 0x04u : 0x00u, gran, 0x12345678u, seq++, aud.bytes);
+                }
+                return ogg;
+            };
+
+            auto wrapInRiffWav = [] (uint16_t fmtTag, uint16_t channels, uint32_t sampleRate,
+                                     const std::vector<uint8_t>& dataPayload, bool withSmpl)
+            {
+                std::vector<uint8_t> wav;
+                auto appendChunk = [&] (const char id[4], const std::vector<uint8_t>& body) {
+                    const size_t off = wav.size();
+                    wav.resize (off + 8 + body.size() + (body.size() & 1u), 0);
+                    std::memcpy (wav.data() + off, id, 4);
+                    tq::ByteOrder::writeLE32 (wav.data() + off + 4, static_cast<uint32_t> (body.size()));
+                    if (! body.empty())
+                        std::memcpy (wav.data() + off + 8, body.data(), body.size());
+                };
+
+                wav.resize (12, 0);
+                std::memcpy (wav.data() + 0, "RIFF", 4);
+                std::memcpy (wav.data() + 8, "WAVE", 4);
+
+                // Minimal 16-byte fmt chunk with bitsPerSample=0, blockAlign=0 (as FL Studio writes for Vorbis ACM)
+                std::vector<uint8_t> fmt (16, 0);
+                tq::ByteOrder::writeLE16 (fmt.data() + 0, fmtTag);
+                tq::ByteOrder::writeLE16 (fmt.data() + 2, channels);
+                tq::ByteOrder::writeLE32 (fmt.data() + 4, sampleRate);
+                tq::ByteOrder::writeLE32 (fmt.data() + 8, 16000u); // avgBytesPerSec
+                tq::ByteOrder::writeLE16 (fmt.data() + 12, 0u);    // blockAlign = 0 for compressed Vorbis
+                tq::ByteOrder::writeLE16 (fmt.data() + 14, 0u);    // bitsPerSample = 0 for compressed Vorbis
+                appendChunk ("fmt ", fmt);
+
+                appendChunk ("data", dataPayload);
+
+                if (withSmpl)
+                {
+                    std::vector<uint8_t> smpl (36, 0);
+                    tq::ByteOrder::writeLE32 (smpl.data() + 12, 60u); // MidiUnityNote = 60 (C4)
+                    appendChunk ("smpl", smpl);
+                }
+
+                tq::ByteOrder::writeLE32 (wav.data() + 4, static_cast<uint32_t> (wav.size() - 8));
+                return wav;
+            };
+
+            constexpr int64_t kExpectedSamples = 2048;
+            const auto oggBytes = buildSyntheticOggTone (48000u, 17, kExpectedSamples);
+
+            // Verify every FL Studio Ogg-in-WAV format tag via both tq::AudioCodecRegistry and torq::AudioFormatManager / WavAudioFormat
+            torq::AudioFormatManager fm;
+            fm.registerBasicFormats();
+            torq::WavAudioFormat wavFmt;
+
+            bool allTagsOk = true;
+            for (uint16_t tag : { uint16_t (0x674fu), uint16_t (0x6750u), uint16_t (0x6751u), uint16_t (0x6770u), uint16_t (0x6771u) })
+            {
+                const auto wavBytes = wrapInRiffWav (tag, 1, 48000u, oggBytes, true);
+
+                // 1) Low-level TorqCore WavCodec / AudioCodecRegistry
+                auto tqReader = reg.openMemory (wavBytes, ".wav");
+                if (! tqReader || tqReader->lengthInSamples != kExpectedSamples || tqReader->numChannels != 1
+                    || std::abs (tqReader->sampleRate - 48000.0) > 1.0
+                    || tqReader->metadata["title"] != "OggInWavTest"
+                    || tqReader->metadata["MidiUnityNote"] != "60")
+                {
+                    allTagsOk = false;
+                    break;
+                }
+
+                // 2) High-level torq::WavAudioFormat via MemoryInputStream
+                auto memIn = std::make_unique<torq::MemoryInputStream> (wavBytes.data(), wavBytes.size(), false);
+                std::unique_ptr<torq::AudioFormatReader> wavReader (wavFmt.createReaderFor (memIn.release(), true));
+                if (! wavReader || wavReader->lengthInSamples != kExpectedSamples || wavReader->numChannels != 1)
+                {
+                    allTagsOk = false;
+                    break;
+                }
+
+                // 3) High-level torq::AudioFormatManager via .wav file on disk (for primary 0x6771 tag)
+                if (tag == 0x6771u)
+                {
+                    const auto wavPath = tmpDir / "synthetic_ogg_in_wav_6771.wav";
+                    {
+                        std::ofstream out (wavPath, std::ios::binary);
+                        out.write (reinterpret_cast<const char*> (wavBytes.data()), static_cast<std::streamsize> (wavBytes.size()));
+                    }
+                    std::unique_ptr<torq::AudioFormatReader> fmReader (fm.createReaderFor (torq::File (wavPath)));
+                    if (! fmReader || fmReader->lengthInSamples != kExpectedSamples
+                        || fmReader->numChannels != 1 || std::abs (fmReader->sampleRate - 48000.0) > 1.0)
+                    {
+                        allTagsOk = false;
+                        break;
+                    }
+                    torq::AudioBuffer<float> decoded (1, static_cast<int> (fmReader->lengthInSamples));
+                    fmReader->read (&decoded, 0, decoded.getNumSamples(), 0, true, false);
+                    float peak = 0.0f;
+                    bool finite = true;
+                    for (int i = 0; i < decoded.getNumSamples(); ++i)
+                    {
+                        const float s = decoded.getSample (0, i);
+                        if (! std::isfinite (s)) finite = false;
+                        peak = tq::max (peak, std::abs (s));
+                    }
+                    check (finite && peak > 0.01f,
+                           "wav-ogg: AudioFormatManager reads synthetic 0x6771 Ogg-in-WAV (samples="
+                           + std::to_string (fmReader->lengthInSamples) + ", peak=" + std::to_string (peak) + ")");
+                }
+            }
+            check (allTagsOk, "wav-ogg: all 5 Vorbis ACM fmt tags (0x674f..0x6771) decode with exact length and WAV+Vorbis metadata");
+
+            // Negative / malformed bounds checks
+            const std::vector<uint8_t> nonOggData = { 'N', 'O', 'P', 'E', 1, 2, 3, 4 };
+            const auto badPayload = wrapInRiffWav (0x6771u, 1, 48000u, nonOggData, false);
+            const auto badTag = wrapInRiffWav (0x1234u, 1, 48000u, oggBytes, false);
+            const std::vector<uint8_t> truncOgg (oggBytes.begin(), oggBytes.begin() + 16);
+            const auto truncWav = wrapInRiffWav (0x6771u, 1, 48000u, truncOgg, false);
+            check (reg.openMemory (badPayload, ".wav") == nullptr
+                   && reg.openMemory (badTag, ".wav") == nullptr
+                   && reg.openMemory (truncWav, ".wav") == nullptr,
+                   "wav-ogg: rejects non-OggS payload, unknown fmt tag, and truncated Ogg bitstream cleanly");
+        }
+
         // Clean-room Ogg Vorbis I decoder against real libvorbis-encoded .ogg (if ffmpeg available)
         if (std::filesystem::exists ("/opt/homebrew/bin/ffmpeg"))
         {
@@ -678,6 +984,40 @@ namespace
                     check (snr0 > 100.0 && snr1 > 100.0,
                            "ogg: Vorbis I vs ffmpeg ref SNR L=" + std::to_string (snr0)
                            + " dB R=" + std::to_string (snr1) + " dB (>100 dB)");
+
+                    // Also wrap real ffmpeg-encoded Ogg Vorbis stream in a 0x6771 RIFF WAVE and confirm bit-identical decode
+                    std::ifstream oggFile (oggOut, std::ios::binary | std::ios::ate);
+                    const auto oggLen = static_cast<size_t> (oggFile.tellg());
+                    std::vector<uint8_t> rawOgg (oggLen);
+                    oggFile.seekg (0, std::ios::beg);
+                    oggFile.read (reinterpret_cast<char*> (rawOgg.data()), static_cast<std::streamsize> (oggLen));
+
+                    std::vector<uint8_t> wrapped (12 + 24 + 8 + rawOgg.size() + (rawOgg.size() & 1u), 0);
+                    std::memcpy (wrapped.data() + 0, "RIFF", 4);
+                    tq::ByteOrder::writeLE32 (wrapped.data() + 4, static_cast<uint32_t> (wrapped.size() - 8));
+                    std::memcpy (wrapped.data() + 8, "WAVE", 4);
+                    std::memcpy (wrapped.data() + 12, "fmt ", 4);
+                    tq::ByteOrder::writeLE32 (wrapped.data() + 16, 16u);
+                    tq::ByteOrder::writeLE16 (wrapped.data() + 20, 0x6771u);
+                    tq::ByteOrder::writeLE16 (wrapped.data() + 22, 2u);
+                    tq::ByteOrder::writeLE32 (wrapped.data() + 24, 48000u);
+                    std::memcpy (wrapped.data() + 36, "data", 4);
+                    tq::ByteOrder::writeLE32 (wrapped.data() + 40, static_cast<uint32_t> (rawOgg.size()));
+                    std::memcpy (wrapped.data() + 44, rawOgg.data(), rawOgg.size());
+
+                    auto oggInWav = reg.openMemory (wrapped, ".wav");
+                    bool exactMatch = oggInWav != nullptr && oggInWav->lengthInSamples == r->lengthInSamples
+                                   && oggInWav->numChannels == r->numChannels;
+                    if (exactMatch)
+                    {
+                        tq::AudioBuffer<float> wrappedDec (2, static_cast<int> (oggInWav->lengthInSamples));
+                        oggInWav->read (wrappedDec, 0, wrappedDec.getNumSamples(), 0);
+                        for (int ch = 0; ch < 2 && exactMatch; ++ch)
+                            for (int i = 0; i < dec.getNumSamples(); ++i)
+                                if (wrappedDec.getSample (ch, i) != dec.getSample (ch, i))
+                                    { exactMatch = false; break; }
+                    }
+                    check (exactMatch, "wav-ogg: real libvorbis Ogg wrapped in 0x6771 RIFF WAVE decodes sample-for-sample identically");
                 }
             }
         }

@@ -48,6 +48,7 @@
 #include "DecryptTests.h"
 #include "BatteryKitTests.h"
 #include "MaschineKitTests.h"
+#include "FlpImportTests.h"
 #include "Release024Tests.h"
 #include "DecryptReal.h"
 #include "WaveSynthTests.h"
@@ -1355,6 +1356,14 @@ int main (int argc, char* argv[])
         return TestUtils::failures == 0 ? 0 : 1;
     }
 
+    if (args.contains ("--flp"))
+    {
+        AudioEngine engine;
+        runFlpImportTests (engine);
+        std::cout << (TestUtils::failures == 0 ? "ALL PASSED" : torq::String (TestUtils::failures) + " FAILED") << std::endl;
+        return TestUtils::failures == 0 ? 0 : 1;
+    }
+
     if (args.contains ("--023"))
     {
         runRelease023Tests();
@@ -1674,6 +1683,7 @@ int main (int argc, char* argv[])
         suites.emplace_back ([] { runTimeViewStripTests(); });
         suites.emplace_back ([] { runRelease023Tests(); });
         suites.emplace_back ([] { runMaschineKitTests(); });
+        suites.emplace_back ([&] { runFlpImportTests (engine); });
         suites.emplace_back ([] { runRelease024Tests(); });
         if (headless)
         {
