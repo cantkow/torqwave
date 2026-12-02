@@ -75,6 +75,8 @@ namespace Resume { class Keeper; struct Loaded; struct Waiting; }
 
 namespace Guide { class Window; }
 
+namespace FlpImport { struct Options; struct Report; }
+
 class ClipProperties;
 class MainComponent final : public torq::Component,
                             public torq::ApplicationCommandTarget,
@@ -563,7 +565,8 @@ private:
     void openSession (const torq::File&, std::optional<torq::File> as = std::nullopt, const torq::XmlElement* rack = nullptr);
     void chooseFlpProject();
     void importFlpProject (const torq::File& file);
-    void showFlpImportReport (const torq::String& summary, const torq::File& sourceFile);
+    void importFlpProjectWithOptions (const torq::File& file, const FlpImport::Options& opts);
+    void showFlpImportReport (FlpImport::Report report, const torq::File& sourceFile, const torq::String& statusBanner = {});
 
     /** Writes a recovery copy of the session when it has changes made since the last copy, at
         most every SessionRecovery::intervalSeconds; removes it as soon as there is nothing

@@ -567,6 +567,167 @@ namespace
             flp.insert (flp.end(), ev.begin(), ev.end());
             writeFile (dir / "phase2_auto_fx_wrapper.flp.seed", flp.data(), flp.size());
         }
+
+        // Phase 3 seed: multi-arrangement (events 100/241/242), 3xOsc/FPC/Slicex blobs, Layer (event 96), and slide notes
+        {
+            auto pushU64 = [] (std::vector<uint8_t>& v, uint64_t x)
+            {
+                for (int i = 0; i < 8; ++i)
+                    v.push_back (static_cast<uint8_t> ((x >> (i * 8)) & 0xFFu));
+            };
+            auto pushF32 = [&] (std::vector<uint8_t>& v, float f)
+            {
+                uint32_t u = 0;
+                std::memcpy (&u, &f, 4);
+                pushU32 (v, u);
+            };
+            auto pushVlq = [] (std::vector<uint8_t>& v, size_t n)
+            {
+                do
+                {
+                    uint8_t b = static_cast<uint8_t> (n & 0x7Fu);
+                    n >>= 7u;
+                    if (n != 0) b |= 0x80u;
+                    v.push_back (b);
+                } while (n != 0);
+            };
+            auto writeData = [&] (std::vector<uint8_t>& ev, uint8_t id, const std::vector<uint8_t>& payload)
+            {
+                ev.push_back (id);
+                pushVlq (ev, payload.size());
+                ev.insert (ev.end(), payload.begin(), payload.end());
+            };
+            auto writeUtf16 = [&] (std::vector<uint8_t>& ev, uint8_t id, const char* ascii)
+            {
+                std::vector<uint8_t> p;
+                for (const char* s = ascii; *s != '\0'; ++s)
+                {
+                    p.push_back (static_cast<uint8_t> (*s));
+                    p.push_back (0);
+                }
+                p.push_back (0);
+                p.push_back (0);
+                writeData (ev, id, p);
+            };
+
+            std::vector<uint8_t> ev;
+            const char* ver = "21.2.3";
+            ev.push_back (199);
+            ev.push_back (static_cast<uint8_t> (std::strlen (ver) + 1));
+            ev.insert (ev.end(), ver, ver + std::strlen (ver) + 1);
+            ev.push_back (156); pushU32 (ev, 128000u);
+            ev.push_back (17); ev.push_back (4);
+            ev.push_back (18); ev.push_back (4);
+            ev.push_back (100); pushU16 (ev, 1u); // active arrangement = 1
+
+            // Ch 0: 3xOsc (Format A 80-byte blob)
+            ev.push_back (64); pushU16 (ev, 0u);
+            ev.push_back (21); ev.push_back (2u);
+            writeUtf16 (ev, 201, "3x Osc");
+            writeUtf16 (ev, 203, "Bass3xOsc");
+            {
+                std::vector<uint8_t> osc { '3', 'X', 'O', 'S' };
+                pushU32 (osc, 1u);
+                // Osc 1: saw, 0 semi, 0 ct, detune 12.0, mix 1.0, pan 0.0
+                pushU32 (osc, 3u); pushU32 (osc, 0u); pushU32 (osc, 0u); pushF32 (osc, 12.0f); pushF32 (osc, 1.0f); pushF32 (osc, 0.0f);
+                // Osc 2: square, -12 semi, +5 ct, detune -8.0, mix 0.6, pan -0.25
+                pushU32 (osc, 2u); pushU32 (osc, static_cast<uint32_t> (-12)); pushU32 (osc, 5u); pushF32 (osc, -8.0f); pushF32 (osc, 0.6f); pushF32 (osc, -0.25f);
+                // Osc 3: noise, 0 semi, 0 ct, detune 0.0, mix 0.2, pan 0.25
+                pushU32 (osc, 5u); pushU32 (osc, 0u); pushU32 (osc, 0u); pushF32 (osc, 0.0f); pushF32 (osc, 0.2f); pushF32 (osc, 0.25f);
+                writeData (ev, 213, osc);
+            }
+
+            // Ch 1: FPC (Format A blob)
+            ev.push_back (64); pushU16 (ev, 1u);
+            ev.push_back (21); ev.push_back (2u);
+            writeUtf16 (ev, 201, "FPC");
+            writeUtf16 (ev, 203, "KitFPC");
+            {
+                std::vector<uint8_t> fpc { 'F', 'P', 'C', '1' };
+                pushU32 (fpc, 1u);
+                pushU32 (fpc, 1u); // 1 pad
+                const std::string pName = "Kick";
+                pushU16 (fpc, static_cast<uint16_t> (pName.size()));
+                fpc.insert (fpc.end(), pName.begin(), pName.end());
+                pushU32 (fpc, 36u); // midiNote
+                pushF32 (fpc, -1.5f); // gainDb
+                pushF32 (fpc, 0.0f);  // pan
+                pushU32 (fpc, 1u);    // cutGroup
+                pushU32 (fpc, 2u);    // mixerOffset
+                pushU32 (fpc, 1u);    // layerCount
+                const std::string lPath = "Kick.wav";
+                pushU16 (fpc, static_cast<uint16_t> (lPath.size()));
+                fpc.insert (fpc.end(), lPath.begin(), lPath.end());
+                pushU32 (fpc, 1u); pushU32 (fpc, 127u); pushF32 (fpc, 0.0f); pushF32 (fpc, 0.0f);
+                writeData (ev, 213, fpc);
+            }
+
+            // Ch 2: Slicex (Format A blob)
+            ev.push_back (64); pushU16 (ev, 2u);
+            ev.push_back (21); ev.push_back (2u);
+            writeUtf16 (ev, 201, "Slicex");
+            writeUtf16 (ev, 203, "BreakSlice");
+            {
+                std::vector<uint8_t> slx { 'S', 'L', 'X', '1' };
+                pushU32 (slx, 1u);
+                pushU32 (slx, 60u); // rootKey
+                const std::string sp = "Break.wav";
+                pushU16 (slx, static_cast<uint16_t> (sp.size()));
+                slx.insert (slx.end(), sp.begin(), sp.end());
+                pushU32 (slx, 2u); // 2 slices
+                const std::string s0 = "Hit1", s1 = "Hit2";
+                pushU16 (slx, static_cast<uint16_t> (s0.size())); slx.insert (slx.end(), s0.begin(), s0.end());
+                pushU64 (slx, 0u); pushU64 (slx, 4800u); pushU32 (slx, 60u);
+                pushU16 (slx, static_cast<uint16_t> (s1.size())); slx.insert (slx.end(), s1.begin(), s1.end());
+                pushU64 (slx, 4800u); pushU64 (slx, 9600u); pushU32 (slx, 61u);
+                writeData (ev, 213, slx);
+            }
+
+            // Ch 3: Layer channel fanning out to Ch 0 + Ch 1
+            ev.push_back (64); pushU16 (ev, 3u);
+            ev.push_back (21); ev.push_back (3u);
+            writeUtf16 (ev, 203, "StackLayer");
+            ev.push_back (96); pushU16 (ev, 0u);
+            ev.push_back (96); pushU16 (ev, 1u);
+
+            // Pattern 1: monophonic slide note on Ch 0 + Layer note on Ch 3
+            ev.push_back (65); pushU16 (ev, 1u);
+            {
+                std::vector<uint8_t> notes;
+                auto addN = [&] (uint32_t pos, uint16_t flg, uint16_t ch, uint32_t len, uint16_t key)
+                {
+                    pushU32 (notes, pos); pushU16 (notes, flg); pushU16 (notes, ch); pushU32 (notes, len);
+                    pushU16 (notes, key); pushU16 (notes, 0u);
+                    notes.insert (notes.end(), { 120, 0, 64, 0, 64, 100, 128, 128 });
+                };
+                addN (0u, 0x0000u, 0u, 384u, 60u);
+                addN (96u, 0x0001u, 0u, 96u, 72u); // monophonic slide
+                addN (0u, 0x0000u, 3u, 192u, 48u); // layer note
+                writeData (ev, 224, notes);
+            }
+
+            // Arrangement 0 + Arrangement 1
+            for (uint32_t arrId = 0; arrId < 2; ++arrId)
+            {
+                std::vector<uint8_t> aid;
+                pushU32 (aid, arrId);
+                writeData (ev, 241, aid);
+                writeUtf16 (ev, 242, arrId == 0 ? "Main" : "Alt");
+                std::vector<uint8_t> pl;
+                pushU32 (pl, 0u); pushU16 (pl, 20480u); pushU16 (pl, 20481u); pushU32 (pl, 384u);
+                pushU32 (pl, 499u); pushU16 (pl, 0u); pushU16 (pl, 0u); pushU16 (pl, 0u); pushU16 (pl, 0u);
+                pushU32 (pl, 0xFFFFFFFFu); pushU32 (pl, 0xFFFFFFFFu);
+                writeData (ev, 233, pl);
+            }
+
+            std::vector<uint8_t> flp;
+            flp.insert (flp.end(), { 'F', 'L', 'h', 'd' });
+            pushU32 (flp, 6u); pushU16 (flp, 0); pushU16 (flp, 4); pushU16 (flp, 96);
+            flp.insert (flp.end(), { 'F', 'L', 'd', 't' });
+            pushU32 (flp, static_cast<uint32_t> (ev.size()));
+            flp.insert (flp.end(), ev.begin(), ev.end());
+            writeFile (dir / "phase3_multiarr_gens_layer_slides.flp.seed", flp.data(), flp.size());
+        }
     }
 }
 
