@@ -2,7 +2,7 @@
 
 A formal multi-phase implementation plan for importing FL Studio projects (`.flp`) and Zipped Loop Packages (`.zip`) directly into Torqwave multitrack sessions (`.tqsession`), building on Torqwave's multi-channel `SessionPattern` and Pattern Track architecture.
 
-Status: **Proposed (not yet started).** Target branch(es): phased implementation PRs following review of this plan.
+Status: **Approved (2026-12-02).** Executing as three phase-by-phase PRs (Phase 1, Phase 2, Phase 3).
 
 ---
 
@@ -277,8 +277,8 @@ Unmapped FL stock effects (e.g., Patcher, Vocodex, Effector, ZGameEditor) are sk
 
 ---
 
-## 8. Open Decisions Before Starting Phase 1
+## 8. Approved Decisions (2026-12-02)
 
-1. **Phase-by-phase PRs vs. single mega-PR:** Recommended to ship **Phase 1**, **Phase 2**, and **Phase 3** as three separate, independently testable PRs so each milestone can be fuzzed and verified on macOS, Windows, and Linux cleanly.
-2. **Default sample extraction location for `.zip` loop packages:** Extract beside the `.zip` into `<ProjectName> Imported Files/` (recommended, keeps relative paths intact when saving `.tqsession`) vs. extracting into `~/Music/Torqwave/Samples/Imported/<ProjectName>/`.
-3. **Placeholder instrument for unmapped FL native synths (Sytrus, Harmor, FLEX):** Leave the Instrument Track empty (MIDI intact, ready for user's synth, recommended) vs. insert a default `Torqwave Synth` init patch so the project plays audio immediately on press of Play.
+1. **Phase-by-phase PR integration:** Ship **Phase 1**, **Phase 2**, and **Phase 3** as three separate, independently verified PRs.
+2. **Default sample extraction location for `.zip` loop packages:** Extract beside the `.zip` into `<ProjectName> Imported Files/` so relative paths stay intact when saving `.tqsession`.
+3. **Placeholder instrument for unmapped FL native synths (Sytrus, Harmor, FLEX):** Leave the Instrument Track empty with all MIDI patterns intact, ready for the user to insert their preferred instrument.
