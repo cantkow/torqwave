@@ -1,0 +1,35 @@
+--- POST 1 / 5 ---
+
+Torqwave 0.27.1 is out: free, open-source audio editor + DAW for macOS, Windows & Linux.
+
+Plug-in FX slot UX overhaul: swap any effect slot in place, drag-to-reorder with live drop bars, full Effects (FX) in Track Inspector & Mixer FX buttons.
+
+https://github.com/BobClawblaw/torqwave/releases/tag/v0.27.1
+
+--- POST 2 / 5 ---
+
+Every FX slot across the Track FX popover, Track Inspector, Master Bus Effects & File Effects Rack now shares the same tactile workflow:
+• Click slot to open editor
+• Click dropdown to swap plug-in in place
+• Drag grip or slot to reorder
+• One-click bypass & remove
+
+--- POST 3 / 5 ---
+
+Track Inspector now exposes a full Effects (FX) section (+ Add, bypass, swap/sidechain dropdown, drag-reorder, remove) right alongside Volume, Pan, Output, Instrument & Sends, and Mixer strips add a one-click FX popover button.
+
+--- POST 4 / 5 ---
+
+Built on TorqCore (zero JUCE, C++20):
+• 3,369+ automated checks across macOS Universal, Windows x64 & Linux x86_64
+• 10 ASan+UBSan fuzzers across 14.33B+ runs (0 open crashes)
+• 100% WaveSynth bit-identity
+
+Fuzz log: https://bobclawblaw.github.io/torqwave/FUZZING.html
+
+--- POST 5 / 5 ---
+
+Honest status: installers are unsigned, Windows/Linux GUIs are tested headless, and exported .dawproject & ADM BWF files are not yet hand-tested in third-party DAWs.
+
+Zero telemetry, zero tracking, no account, no subscription. AGPL-3.0.
+https://bobclawblaw.github.io/torqwave/

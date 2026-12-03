@@ -72,14 +72,15 @@ Each effect has a row of controls:
 
 | Control | What it does |
 |---|---|
+| The drag grip (`⋮⋮`) or dragging the slot | Drag vertically above or below other slots to reorder the chain (shown by a live orange drop line) |
 | The switch at the left | Turns the effect on or off (bypass), to compare |
-| **Edit** | Opens its window again |
-| **▲** and **▼** | Move it up or down the chain |
+| Clicking the plug-in slot | Opens its editor window |
+| **▼** (swap dropdown) or right-click | Swaps the slot's plug-in in place (keeping exact chain order), opens sidechain/move options, or removes it |
 | **x** | Removes it |
 
 ![The Effects Rack holding 1. Parametric EQ, 2. Compressor and 3. Limiter beside the editor](../screenshots/guide-rack.png)
 
-*A mastering chain of three built-in effects. Each row has its bypass switch, Edit, the arrows to reorder it, and x.*
+*A mastering chain of three built-in effects. Every slot in the Effects Rack, Master Bus Effects, Track FX popover, and Track Inspector supports drag-to-reorder, bypass, click-to-open, in-place plug-in swapping, and one-click remove.*
 
 ### Apply it, or keep it live
 

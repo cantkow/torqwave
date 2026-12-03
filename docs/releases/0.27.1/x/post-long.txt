@@ -1,0 +1,25 @@
+Torqwave 0.27.1 is out.
+
+Torqwave is a free, open-source audio editor and multitrack DAW in one native C++20 app for macOS, Windows, and Linux. Zero telemetry, zero tracking, no account, no subscription, 100% offline-first.
+
+WHAT IS NEW IN 0.27.1: PLUG-IN FX SLOT USABILITY OVERHAUL
+
+Building and reshaping effect chains should take one click or one drag, never deleting and re-arranging slots. 0.27.1 overhauls every plug-in effects surface in Torqwave:
+
+• IN-PLACE PLUG-IN SWAP DROPDOWNS: Every slot in the Track FX popover, Track Inspector, Master Bus Effects, and File Effects Rack now has an attached dropdown to swap its plug-in directly in place without losing chain position.
+• MOUSE DRAG-TO-REORDER: Grab the left drag grip (or drag vertically on any slot) to move effects above or below other slots with a live Torqwave Hot Orange drop indicator bar, plus right-click quick actions.
+• FULL TRACK INSPECTOR EFFECTS (FX): Replaced bare Inserts buttons with an Effects (FX) header + Add button and full per-slot bypass, click-to-open, swap/sidechain dropdown, drag-reorder, and one-click remove (auto-linking Pattern Track FX buses when needed).
+• MIXER CHANNEL STRIP FX BUTTONS: Every non-folder Mixer strip now shows an FX button with active count opening the Track FX popover right over the strip.
+
+PLUS EVERYTHING FROM 0.27.0
+• Clean-room DAWproject (.dawproject v1.0) import & export (Cubase, Bitwig, Studio One).
+• Hardware Console UI across all 10 themes + live DSP preview curves.
+• Cross-Project Pattern Library tree with Spacebar stop-audition.
+• 10 ASan+UBSan fuzzers across 14.33B+ runs (11/11 fixed, 0 open crashes).
+
+HONEST LIMITATIONS
+Installers remain ad-hoc signed / unsigned (no Developer ID notarization yet), Windows/Linux GUIs are verified headless, exported .dawproject and ADM BWF files are not yet hand-tested in third-party DAWs, and 32-bit plug-ins / ARA 2 remain out of scope.
+
+GET TORQWAVE 0.27.1 (FREE, AGPL-3.0, ZERO TELEMETRY)
+Site & Demos: https://bobclawblaw.github.io/torqwave/
+Download: https://github.com/BobClawblaw/torqwave/releases/tag/v0.27.1

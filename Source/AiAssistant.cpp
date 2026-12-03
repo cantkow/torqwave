@@ -114,7 +114,7 @@ torq::String Turn::after() const
 
 torq::String releaseNotesFor()
 {
-    return "0.27.0";
+    return "0.27.1";
 }
 
 bool asksAboutRelease (const torq::String& request)
@@ -137,7 +137,12 @@ torq::String aboutThisRelease (bool withNotes)
 
     return line + " The user may be asking about the program, not for a change: then answer from these notes in a few lines, make no changes, and "
            "say the full list is the changelog at https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md. "
-           "New in 0.27.0: Clean-room DAWproject (.dawproject v1.0) open-standard project import and export (File > Import DAWproject... / Multitrack > Render and Export > Export DAWproject..., compatible with Cubase 14/15, Cubasis, Bitwig Studio, and Studio One, transferring tracks, folders, buses, sends, VCAs, embedded audio, AudioWarp markers, clip gain, MIDI/pattern clips, CC/pitch-bend, tempo/time-signature maps, markers, automation, built-in EQ/dynamics, third-party VST3/CLAP/AU/VST2 preset states, interactive missing-audio relinking, and 10th ASan+UBSan fuzzer fuzz_dawproject); "
+           "New in 0.27.1: Plug-in FX Slot Usability Overhaul across every effects surface (Track FX popover, Track Inspector, Master Bus Effects, File Effects Rack, and Mixer channel strips): "
+           "atomic in-place plug-in slot swapping via an attached dropdown menu on every slot (keeping exact chain order without deleting and re-arranging), "
+           "mouse drag-and-drop reordering with a tactile drag grip and live Torqwave Hot Orange insertion bar, "
+           "full Effects (FX) section inside Track Inspector (+ Add, bypass, click-to-open, swap/sidechain/reorder dropdown, drag-to-reorder, and one-click remove), "
+           "and an FX rack popover button on every Mixer channel strip showing active effect count, while keeping Zero Telemetry & Zero Tracking. "
+           "0.27.0: Clean-room DAWproject (.dawproject v1.0) open-standard project import and export (File > Import DAWproject... / Multitrack > Render and Export > Export DAWproject..., compatible with Cubase 14/15, Cubasis, Bitwig Studio, and Studio One, transferring tracks, folders, buses, sends, VCAs, embedded audio, AudioWarp markers, clip gain, MIDI/pattern clips, CC/pitch-bend, tempo/time-signature maps, markers, automation, built-in EQ/dynamics, third-party VST3/CLAP/AU/VST2 preset states, interactive missing-audio relinking, and 10th ASan+UBSan fuzzer fuzz_dawproject); "
            "Hardware Console UI overhaul across all 10 themes (tactile console sliders, rotary dials, LED pill toggles, recessed checkboxes, redesigned EffectDialog with top preset toolbar and PARAMETERS card, and live DSP preview curves in Noise Reduction, Compressor, Limiter, and EQ Band dialogs); "
            "organized cross-project Pattern Library tree inside Pattern Picker (This Project split above searchable My Library, Other Projects via fast XML scan, Factory Kits by style, and Factory Patterns by Role or Style, with double-click instrument/FX/drum-map import, smart drum/song-playing audition fallback, and Spacebar/Escape stopping audition from anywhere); "
            "third-party VST3 compatibility and main-thread safety fixes (legacy VST3 VC2! container state decoding for Predator3 and Lush2, main-thread third-party instantiation/teardown fixing SequencePreview beachballs, and OS pthread_main_np message-thread checks); "

@@ -11,25 +11,21 @@ Torqwave combines waveform and spectral editing, audio repair, and mastering wit
 
 **[Download Latest Release](https://github.com/BobClawblaw/torqwave/releases/latest)** · **[Website & Audio Demos](https://bobclawblaw.github.io/torqwave/)** · **[User Guide](docs/guide/README.md)** · **[Compare vs 15 Editors/DAWs](docs/compare/README.md)**
 
-> **Torqwave 0.27.0 (Clean-Room DAWproject v1.0 Import/Export, Hardware Console UI & Studio Hardening).**
-> Our clean-room, zero-JUCE **TorqCore** C++20 engine has survived **14.33B+ ASan+UBSan parser fuzz runs** across 10 targets (`11/11` remediated, `0` open crashes), **3,350+ automated cross-platform checks**, 100% WaveSynth bit-identity verification, and real-world plug-in audits. We continue daily studio dogfooding and polish toward **1.0.0**. Please [open an issue](https://github.com/BobClawblaw/torqwave/issues) whenever you hit a snag.
+> **Torqwave 0.27.1 (Plug-in FX Slot Usability Overhaul + DAWproject v1.0 & Hardware Console UI).**
+> Our clean-room, zero-JUCE **TorqCore** C++20 engine has survived **14.33B+ ASan+UBSan parser fuzz runs** across 10 targets (`11/11` remediated, `0` open crashes), **3,369+ automated cross-platform checks**, 100% WaveSynth bit-identity verification, and real-world plug-in audits. We continue daily studio dogfooding and polish toward **1.0.0**. Please [open an issue](https://github.com/BobClawblaw/torqwave/issues) whenever you hit a snag.
 
-![Torqwave 0.27.0 Editor: waveform over spectrogram, loaded Effects Rack, and live meters](docs/screenshots/editor.png)
+![Torqwave 0.27.1 Editor: waveform over spectrogram, loaded Effects Rack, and live meters](docs/screenshots/editor.png)
 
 ---
 
-## What's new in 0.27.0
+## What's new in 0.27.1
 
-- **Clean-Room DAWproject (`.dawproject` v1.0) Import & Export (PR #106):**
-  - Open-standard session interchange with **Cubase 14/15**, **Cubasis 3.7.5+**, **Bitwig Studio**, and **Studio One / Fender Studio Pro** via **File > Import DAWproject...** and **Multitrack > Render and Export > Export DAWproject...** (tracks, folders, buses, sends, VCAs, embedded audio, AudioWarp markers, clip gain, MIDI/pattern clips, CC/pitch-bend, tempo/time-signature maps, markers, automation, built-in EQ/dynamics, third-party VST3/CLAP/AU/VST2 preset states, interactive missing-audio relinking, 73 round-trip checks, and 10th ASan+UBSan fuzzer `fuzz_dawproject`).
-- **Hardware Console UI Overhaul & Live DSP Curves:**
-  - Overhauled linear sliders, rotary dials, LED pill toggles, recessed checkboxes, and primary CTA buttons across all 10 themes, and redesigned `EffectDialog` with a top preset toolbar, raised `PARAMETERS` card, and live DSP preview curves in **Noise Reduction** (noise-print spectrum), **Compressor**, **Limiter**, and **EQ Band** dialogs.
-- **Cross-Project Pattern Library Tree & Smart Audition (PR #107):**
-  - Upgraded the `Patterns` browser with a resizable split showing **This Project** above a searchable, collapsible **Pattern Library** tree (**My Library**, **Other Projects** across saved `.tqsession` files, **Factory Kits** by style, and **Factory Patterns** by Role or Style), preserving full instrument/FX/drum-map chains on double-click import, falling back smartly to each pattern's own voice when auditioning drums or while a song plays, and stopping audition from anywhere with **Space** or **Escape**.
-- **Third-Party VST3 Compatibility, Main-Thread Safety & Dogfooding Polish:**
-  - Added legacy VST3 `VC2!` container state decoding (`Predator3`, `Lush2`), moved third-party plug-in instantiation/teardown onto the message thread during background `SequencePreview` (fixing JUCE-based VST3 beachballs), fixed `TransportBar` `SONG` button 30 Hz flicker, added muted-italic `Thinking:` vs crisp `Torq:` styling in `Ask Torq` (PR #108), and flattened the redundant `Torqwave > Torqwave` plug-in submenu.
-- **10 Fuzz Targets, Campaign #5 Hardening & Zero Telemetry:**
-  - Added `fuzz_session_patterns` and `fuzz_dawproject` (**14.33B+ cumulative ASan+UBSan executions**), fixed all three Campaign #5 findings (`FUZZ-009` FLP/filesystem iterator, `FUZZ-010` Turtle parser recursion cap, `FUZZ-011` Marker CSV overflow), and verified **163/163** cumulative crash/hang artifacts cleanly (`0` open). Remains 100% offline-first, AGPL-3.0, with zero telemetry, zero tracking, no account, and no subscription.
+- **Plug-in FX Slot Usability Overhaul (`#161`):**
+  - **In-Place Plug-in Swap Dropdown (`▼`) on Every Slot:** Swap any plug-in in the Track FX popover, Track Inspector, Master Bus Effects, or File Effects Rack directly in place without deleting, re-adding, and re-arranging.
+  - **Mouse Drag-to-Reorder:** Grab the `⋮⋮` drag grip (or drag vertically anywhere on a slot) to move effects above or below other slots with a live Torqwave Hot Orange drop insertion bar, plus right-click quick actions.
+  - **Full `Effects (FX)` Section in Track Inspector:** Replaced bare `Inserts` buttons with an `Effects (FX)` header + `+ Add` button and per-slot drag-reorder, bypass toggle, click-to-open editor, `▼` swap/sidechain/reorder dropdown, and one-click `x` remove.
+  - **Mixer Strip `FX` Buttons:** Every non-folder Mixer strip now shows an `FX` (`FX N`) button that opens the Track FX popover directly for that track.
+- **Included from 0.27.0:** Clean-room **DAWproject (`.dawproject` v1.0)** import and export (PR #106), **Hardware Console UI** overhaul across all 10 themes with live DSP preview curves, organized **Cross-Project Pattern Library** tree with Spacebar stop-audition and smart voice fallback (PR #107), third-party VST3 legacy `VC2!` state decoding & main-thread preview safety, styled `Ask Torq` transcripts (PR #108), flattened built-in plug-in menus, and 10 ASan+UBSan fuzzers (**14.33B+ runs, 0 open crashes**). Remains 100% offline-first, AGPL-3.0, with zero telemetry, zero tracking, no account, and no subscription.
 
 See [CHANGELOG.md](CHANGELOG.md) for the complete history, [docs/TORQCORE_VERIFICATION.md](docs/TORQCORE_VERIFICATION.md) for the TorqCore verification report and plug-in audit, [docs/verification/ADM-COMPLIANCE.md](docs/verification/ADM-COMPLIANCE.md) for the 83-requirement ADM spatial compliance matrix, [docs/DOGFOODING.md](docs/DOGFOODING.md) for the studio fix log, and [docs/FUZZING.md](docs/FUZZING.md) for the parser fuzzing ledger.
 

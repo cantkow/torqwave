@@ -1,0 +1,12 @@
+Torqwave 0.27.1 is out: a free, open-source audio editor and multitrack DAW in one native C++20 app for macOS, Windows, and Linux.
+
+New in 0.27.1 (Plug-in FX Slot Usability Overhaul):
+• In-place plug-in swap dropdowns on every slot across Track FX, Track Inspector, Master Bus Effects & File Effects Rack
+• Mouse drag-and-drop reordering with tactile drag grips and live Torqwave Hot Orange drop indicator bars
+• Full Effects (FX) section inside Track Inspector (+ Add, bypass, click-to-open, swap/sidechain dropdown, drag-reorder & remove)
+• Mixer channel strip FX popover buttons showing active effect count
+• Plus 0.27.0's clean-room DAWproject v1.0 import/export, Hardware Console UI across 10 themes, Cross-Project Pattern Library tree & 14.33B+ fuzz runs with 0 open crashes
+
+Zero telemetry. Zero tracking. No account. No subscription. Free forever under AGPL-3.0. Download at bobclawblaw.github.io/torqwave (link in bio).
+
+#torqwave #daw #audioeditor #musicproduction #sounddesign #plugins #vst3 #clap #opensource #zerotelemetry #privacy #electronicmusic #producer
