@@ -89,19 +89,29 @@ namespace Instrument
                 if (d.pluginFormatName == format)
                     makers[d.manufacturerName.trim().isEmpty() ? torq::String ("Unknown maker") : d.manufacturerName.trim()].push_back (d);
 
+            const auto title = PluginMenu::formatTitle (format);
+            const bool flattenSingleMaker = makers.size() == 1 && makers.begin()->first.equalsIgnoreCase (title);
             torq::PopupMenu byMaker;
 
             for (auto& [maker, list] : makers)
             {
-                torq::PopupMenu items;
+                if (flattenSingleMaker)
+                {
+                    for (auto& d : list)
+                        byMaker.addItem (d.name, true, isTicked (d), [choose, d] { choose (d); });
+                }
+                else
+                {
+                    torq::PopupMenu items;
 
-                for (auto& d : list)
-                    items.addItem (d.name, true, isTicked (d), [choose, d] { choose (d); });
+                    for (auto& d : list)
+                        items.addItem (d.name, true, isTicked (d), [choose, d] { choose (d); });
 
-                byMaker.addSubMenu (maker, items);
+                    byMaker.addSubMenu (maker, items);
+                }
             }
 
-            menu.addSubMenu (PluginMenu::formatTitle (format), byMaker);
+            menu.addSubMenu (title, byMaker);
         }
     }
 

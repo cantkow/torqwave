@@ -39,6 +39,8 @@ namespace PluginMenu
                     makers[types.getReference (i).manufacturerName.trim().isEmpty() ? torq::String ("Unknown maker")
                                                                                      : types.getReference (i).manufacturerName.trim()].push_back (i);
 
+            const auto title = formatTitle (format);
+            const bool flattenSingleMaker = makers.size() == 1 && makers.begin()->first.equalsIgnoreCase (title);
             torq::PopupMenu byMaker;
 
             for (auto& [maker, indices] : makers)
@@ -48,15 +50,23 @@ namespace PluginMenu
                     return types.getReference (a).name.compareIgnoreCase (types.getReference (b).name) < 0;
                 });
 
-                torq::PopupMenu plugins;
+                if (flattenSingleMaker)
+                {
+                    for (auto i : indices)
+                        byMaker.addItem (firstId + i, types.getReference (i).name);
+                }
+                else
+                {
+                    torq::PopupMenu plugins;
 
-                for (auto i : indices)
-                    plugins.addItem (firstId + i, types.getReference (i).name);
+                    for (auto i : indices)
+                        plugins.addItem (firstId + i, types.getReference (i).name);
 
-                byMaker.addSubMenu (maker, plugins);
+                    byMaker.addSubMenu (maker, plugins);
+                }
             }
 
-            menu.addSubMenu (formatTitle (format), byMaker);
+            menu.addSubMenu (title, byMaker);
         }
     }
 

@@ -459,6 +459,37 @@ namespace
                    && PluginMenu::chosen (types, types.size() + 1) == -1,
                "plug-in menu: " + torq::String (types.size()) + " effects under " + formats.joinIntoString (", ")
                    + ", each once, under its maker, sorted; its ids stay below the track menu's slot actions");
+
+        // Built-in Torqwave format has only maker "Torqwave": it must list effects directly under
+        // "Torqwave" without a redundant "Torqwave > Torqwave" nested submenu.
+        {
+            torq::Array<torq::PluginDescription> builtIns;
+            torq::PluginDescription d1, d2;
+            d1.name = "Reverb";
+            d1.pluginFormatName = "Torqwave";
+            d1.manufacturerName = "Torqwave";
+            d2.name = "Compressor";
+            d2.pluginFormatName = "Torqwave";
+            d2.manufacturerName = "Torqwave";
+            builtIns.add (d1);
+            builtIns.add (d2);
+
+            torq::PopupMenu m;
+            PluginMenu::add (m, builtIns);
+            torq::StringArray flatNames;
+            bool hasRedundantSubmenu = false;
+            for (torq::PopupMenu::MenuItemIterator top (m); top.next();)
+                if (top.getItem().text == "Torqwave" && top.getItem().subMenu != nullptr)
+                    for (torq::PopupMenu::MenuItemIterator sub (*top.getItem().subMenu); sub.next();)
+                    {
+                        if (sub.getItem().subMenu != nullptr)
+                            hasRedundantSubmenu = true;
+                        flatNames.add (sub.getItem().text);
+                    }
+
+            check (! hasRedundantSubmenu && flatNames == torq::StringArray { "Compressor", "Reverb" },
+                   "plug-in menu: Torqwave built-ins list directly under Torqwave without a redundant Torqwave > Torqwave submenu");
+        }
     }
 
     void testRack (AudioEngine& engine, const torq::Array<torq::PluginDescription>& found)
