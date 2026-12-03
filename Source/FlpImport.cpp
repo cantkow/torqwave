@@ -1513,19 +1513,36 @@ namespace
               sourceDir (flpSourceDir),
               extraDir (extraFolder)
         {
+            auto isBlockedSystemRoot = [] (const torq::File& dir) -> bool
+            {
+                const auto p = dir.getFullPathName();
+                if (p == "/" || p.length() <= 3)
+                    return true;
+                for (const char* exact : { "/var", "/private", "/private/var" })
+                    if (p == exact)
+                        return true;
+                for (const char* prefix : { "/usr", "/System", "/Library", "/private/etc", "/etc", "/bin", "/sbin", "/dev", "/proc", "/sys" })
+                    if (p == prefix || p.startsWith (torq::String (prefix) + "/"))
+                        return true;
+                return false;
+            };
+
             if (projectDataPath.isNotEmpty())
             {
                 const auto normalized = normalizeSeparators (projectDataPath);
                 if (torq::File::isAbsolutePath (normalized))
                 {
-                    torq::File dp (normalized);
-                    if (dp.isDirectory())
-                        dataPathDir = dp;
+                    if (allowHostFlScan)
+                    {
+                        torq::File dp (normalized);
+                        if (dp.isDirectory() && ! isBlockedSystemRoot (dp))
+                            dataPathDir = dp;
+                    }
                 }
                 else if (sourceDir.isDirectory())
                 {
                     auto dp = sourceDir.getChildFile (normalized);
-                    if (dp.isDirectory())
+                    if (dp.isDirectory() && dp.isAChildOf (sourceDir) && ! isBlockedSystemRoot (dp))
                         dataPathDir = dp;
                 }
             }
@@ -1675,16 +1692,41 @@ namespace
             if (sibling.existsAsFile() && sibling.isAChildOf (root))
                 return sibling;
 
-            // Lazy bounded recursive filename index (cached once per root)
+            // Lazy bounded recursive filename index (cached once per root, non-throwing)
             if (! index.built)
             {
                 index.built = true;
+                namespace fs = std::filesystem;
                 constexpr size_t kMaxIndexedFiles = 4096;
-                const auto children = root.findChildFiles (torq::File::findFiles | torq::File::ignoreHiddenFiles, true, "*");
-                const int limit = std::min (children.size(), static_cast<int> (kMaxIndexedFiles));
-                for (int i = 0; i < limit; ++i)
+                constexpr int kMaxIndexDepth = 8;
+                std::error_code ec;
+                const fs::path rootPath = root.nativePath();
+                fs::recursive_directory_iterator it (rootPath, fs::directory_options::skip_permission_denied, ec);
+                fs::recursive_directory_iterator end;
+                size_t visited = 0;
+
+                for (; ! ec && it != end && visited < kMaxIndexedFiles; it.increment (ec))
                 {
-                    const auto& f = children[i];
+                    if (it.depth() > kMaxIndexDepth)
+                    {
+                        it.disable_recursion_pending();
+                        continue;
+                    }
+
+                    std::error_code entryEc;
+                    const auto nameStr = it->path().filename().string();
+                    if (! nameStr.empty() && nameStr[0] == '.')
+                    {
+                        if (it->is_directory (entryEc) && ! entryEc)
+                            it.disable_recursion_pending();
+                        continue;
+                    }
+
+                    if (! it->is_regular_file (entryEc) || entryEc)
+                        continue;
+
+                    ++visited;
+                    torq::File f (it->path());
                     const auto key = f.getFileName().toLowerCase().toStdString();
                     index.byLowerName.emplace (key, f);
                 }

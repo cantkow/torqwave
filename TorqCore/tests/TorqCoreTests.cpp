@@ -1099,6 +1099,23 @@ namespace
                 check (! name.empty(), "turtle: extracts doap:name (" + name + ")");
             }
         }
+
+        // Deeply nested Turtle lists/blank nodes must fail cleanly without stack overflow
+        {
+            std::string nestedParens (512, '(');
+            nestedParens.append (512, ')');
+            tq::RdfGraph g1;
+            std::string err1;
+            check (! g1.parseTurtle (nestedParens, "file:///fuzz/", &err1),
+                   "turtle: deeply nested () list rejected without stack overflow");
+
+            std::string nestedBrackets (512, '[');
+            nestedBrackets.append (512, ']');
+            tq::RdfGraph g2;
+            std::string err2;
+            check (! g2.parseTurtle (nestedBrackets, "file:///fuzz/", &err2),
+                   "turtle: deeply nested [] blank nodes rejected without stack overflow");
+        }
     }
 
     void testDesignG1GraphicsAndFont()

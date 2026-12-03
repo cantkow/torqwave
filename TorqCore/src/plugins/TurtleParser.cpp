@@ -96,6 +96,8 @@ namespace
         std::vector<RdfTriple>& triples;
         int& blankId;
         size_t pos = 0;
+        int depth = 0;
+        static constexpr int kMaxDepth = 64;
 
         RdfTerm makeBlank() { return { RdfTerm::Kind::blank, "_:b" + std::to_string (blankId++), {}, {} }; }
 
@@ -249,6 +251,18 @@ namespace
 
         bool parseTerm (RdfTerm& out, std::string* err)
         {
+            if (depth >= kMaxDepth)
+            {
+                if (err) *err = "Maximum Turtle nesting depth exceeded";
+                return false;
+            }
+            struct DepthGuard
+            {
+                int& d;
+                explicit DepthGuard (int& ref) noexcept : d (ref) { ++d; }
+                ~DepthGuard() noexcept { --d; }
+            } guard (depth);
+
             skipWsAndComments();
             if (pos >= src.size())
             {

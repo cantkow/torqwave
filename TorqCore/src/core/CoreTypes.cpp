@@ -381,18 +381,24 @@ std::vector<File> File::findChildFiles (bool files, bool dirs, bool recursive) c
     std::error_code ec;
     if (! isDirectory()) return out;
     auto push = [&] (const std::filesystem::directory_entry& e) {
-        if ((files && e.is_regular_file (ec)) || (dirs && e.is_directory (ec)))
+        std::error_code entryEc;
+        if ((files && e.is_regular_file (entryEc) && ! entryEc)
+            || (dirs && e.is_directory (entryEc) && ! entryEc))
             out.emplace_back (e.path());
     };
     if (recursive)
     {
-        for (const auto& e : std::filesystem::recursive_directory_iterator (path, ec))
-            push (e);
+        std::filesystem::recursive_directory_iterator it (path, std::filesystem::directory_options::skip_permission_denied, ec);
+        std::filesystem::recursive_directory_iterator end;
+        for (; ! ec && it != end; it.increment (ec))
+            push (*it);
     }
     else
     {
-        for (const auto& e : std::filesystem::directory_iterator (path, ec))
-            push (e);
+        std::filesystem::directory_iterator it (path, std::filesystem::directory_options::skip_permission_denied, ec);
+        std::filesystem::directory_iterator end;
+        for (; ! ec && it != end; it.increment (ec))
+            push (*it);
     }
     return out;
 }

@@ -16,8 +16,8 @@ To harden those parsers systematically rather than waiting for user crashes, Tor
 <div class="numbers">
   <div><b>9</b><span>coverage-guided ASan + UBSan parser fuzz targets</span></div>
   <div><b>14.33B+</b><span>cumulative fuzz executions across Campaigns #1-#5</span></div>
-  <div><b>8 / 11</b><span>memory-safety, UB, and DoS bugs remediated (3 Campaign #5 findings under triage)</span></div>
-  <div><b>65 / 65</b><span>prior crash and hang artifacts replayed cleanly after fixes</span></div>
+  <div><b>11 / 11</b><span>memory-safety, UB, and DoS bugs remediated (0 open findings)</span></div>
+  <div><b>152 / 152</b><span>crash and hang artifacts replayed cleanly after fixes</span></div>
 </div>
 <!-- fuzz-kpi:end -->
 
@@ -104,20 +104,20 @@ Long-running campaigns use `Scripts/fuzz-overnight.sh` (supporting `--hours N`, 
 | Target | Status | macOS `arm64` Execs | Linux `x86_64` Execs | Combined Execs | macOS Speed | macOS Corpus | Findings (Open) |
 |---|---|---:|---:|---:|---:|---:|---|
 | `fuzz_audio_codecs` | **Running** | 47,947,264 | 11,493,397 | 59,440,661 | 33,958/s | 196 | **0** |
-| `fuzz_data_formats` | **Running** | 297,000,448 | 3,540,650 | 300,541,098 | 229,571/s | 525 | **1 signature** (ASan `stack-overflow` on Linux, under triage) |
+| `fuzz_data_formats` | **Running** | 297,000,448 | 3,540,650 | 300,541,098 | 229,571/s | 525 | **0** (**FUZZ-010** fixed & verified) |
 | `fuzz_truetype` | **Running** | 1,483,520 | 64,577,772 | 66,061,292 | 1,197/s | 55 | **0** (1 slow unit logged) |
 | `fuzz_ni_importers` | **Running** | 5,808,128 | 7,098,039 | 12,906,167 | 4,239/s | 290 | **0** |
 | `fuzz_sampler_importers` | **Running** | 6,879,744 | 2,948,772 | 9,828,516 | 4,970/s | 227 | **0** |
-| `fuzz_markers_csv` | **Running** | 66,309,632 | 1,078,764 | 67,388,396 | 53,814/s | 194 | **1 signature** (UBSan signed overflow in `Source/Markers.cpp:434`, under triage) |
+| `fuzz_markers_csv` | **Running** | 66,309,632 | 1,078,764 | 67,388,396 | 53,814/s | 194 | **0** (**FUZZ-011** fixed & verified) |
 | `fuzz_adm_bwf` | **Running** | 1,465,856 | 1,227,644 | 2,693,500 | 1,198/s | 786 | **0** |
-| `fuzz_flp_import` | **Running** | 144,896 | 222,794 | 367,690 | 122/s | 617 | **1 artifact** (`SIGABRT` on macOS, under triage) |
+| `fuzz_flp_import` | **Running** | 144,896 | 222,794 | 367,690 | 122/s | 617 | **0** (**FUZZ-009** fixed & verified) |
 | `fuzz_session_patterns` | **Running** | 10,071,808 | 10,235,191 | 20,306,999 | 7,042/s | 361 | **0** |
 
 ### Completed Campaign Ledger
 
 | Campaign | Date | Platform & Mode | Total Executions | Findings & Outcome |
 |---|---|---|---|---|
-| **Campaign #5 (Live)** | 2026-12-02 | macOS `arm64` (6 workers, `trace-pc-guard` ASan+UBSan) + Linux `x86_64` (6 workers, LLVM `libFuzzer` ASan+UBSan), 9 targets rotating | 539.5M+ (539,534,319 so far) | 6 of 9 targets at **0** findings (`fuzz_audio_codecs`, `fuzz_truetype`, `fuzz_ni_importers`, `fuzz_sampler_importers`, `fuzz_adm_bwf`, and new `fuzz_session_patterns` at 20.3M+ execs). Surfaced 3 open findings under triage: `fuzz_data_formats` ASan stack-overflow (Linux), `fuzz_markers_csv` UBSan signed overflow at `Source/Markers.cpp:434` (Linux), and 1 `fuzz_flp_import` `SIGABRT` artifact (macOS). |
+| **Campaign #5 (Live)** | 2026-12-02 | macOS `arm64` (6 workers, `trace-pc-guard` ASan+UBSan) + Linux `x86_64` (6 workers, LLVM `libFuzzer` ASan+UBSan), 9 targets rotating | 539.5M+ (539,534,319 so far) | 6 of 9 targets at **0** findings (`fuzz_audio_codecs`, `fuzz_truetype`, `fuzz_ni_importers`, `fuzz_sampler_importers`, `fuzz_adm_bwf`, and new `fuzz_session_patterns` at 20.3M+ execs). Surfaced 3 findings (**FUZZ-009** in `fuzz_flp_import`, **FUZZ-010** in `fuzz_data_formats`, **FUZZ-011** in `fuzz_markers_csv`); all 3 patched, all saved crash artifacts replayed cleanly, and unit regression tests added. |
 | **Smoke Run #1** | 2026-12-01 | macOS `arm64`, standalone ASan+UBSan (5s/target) | 3.16M+ (post-fix verification) | Discovered **FUZZ-001**, **FUZZ-002**, **FUZZ-003**, **FUZZ-004** immediately; all 4 patched, replayed cleanly, and passed 3.16M+ post-fix smoke executions with 0 hits. |
 | **Overnight Campaign #1** | 2026-12-01 | macOS `arm64`, coverage-guided (`trace-pc-guard`) + ASan+UBSan, 6 parallel workers (109 min checkpoint) | 436.8M+ (`fuzz_truetype` 7.1M, `fuzz_ni_importers` 32.7M, `fuzz_sampler_importers` 42.2M, `fuzz_markers_csv` 354.8M, plus 1.15M post-fix audio/data check) | Zero findings across `fuzz_truetype`, `fuzz_ni_importers`, `fuzz_sampler_importers`, and `fuzz_markers_csv`. Caught **FUZZ-005** (`FlacCodec` UB, 30/30 hits) and **FUZZ-006** (`JpegCodec` 2.13 GB allocation bomb, 30/30 hits), plus proactive **FUZZ-007** (`ImageCodec` PNG pixel cap). All 60 saved artifacts replayed cleanly after fixes. |
 | **Continuous Campaign #2** | 2026-12-01 | macOS `arm64`, coverage-guided (`trace-pc-guard`) + ASan+UBSan, 6 parallel workers (45 min) | 772.3M+ (`fuzz_data_formats` 548.5M, `fuzz_markers_csv` 120.3M, `fuzz_audio_codecs` 75.4M, `fuzz_ni_importers` 13.3M, `fuzz_sampler_importers` 12.0M, `fuzz_truetype` 2.8M) | Zero findings across 5 targets (`fuzz_data_formats`, `fuzz_truetype`, `fuzz_ni_importers`, `fuzz_sampler_importers`, `fuzz_markers_csv`). Caught **FUZZ-008** (`FlacCodec` stereo decorrelation signed overflow & shift UB on a 225-byte input after 64.5M audio-codec execs); fixed, replayed cleanly, and passed `TorqCoreTests` (205/205). |
@@ -128,7 +128,7 @@ Long-running campaigns use `Scripts/fuzz-overnight.sh` (supporting `--hours N`, 
 
 ---
 
-## 5. Detailed Remediation Ledger (`FUZZ-001` through `FUZZ-008`)
+## 5. Detailed Remediation Ledger (`FUZZ-001` through `FUZZ-011`)
 
 ### Summary Table
 
@@ -142,6 +142,9 @@ Long-running campaigns use `Scripts/fuzz-overnight.sh` (supporting `--hours N`, 
 | **FUZZ-006** | `fuzz_data_formats` | `TorqCore/src/data/JpegCodec.cpp` | 2.13 GB Allocation Bomb (5s timeout) + Shift UB | 30 | **Fixed & Verified** |
 | **FUZZ-007** | `fuzz_data_formats` | `TorqCore/src/data/ImageCodec.cpp` | Proactive Allocation Bomb Prevention (PNG) | - | **Fixed & Verified** |
 | **FUZZ-008** | `fuzz_audio_codecs` | `TorqCore/src/audio/codecs/FlacCodec.cpp` | UBSan Stereo Decorrelation Signed Overflow & Shift UB | 1 | **Fixed & Verified** |
+| **FUZZ-009** | `fuzz_flp_import` | `TorqCore/src/core/CoreTypes.cpp`, `Source/FlpImport.cpp` | Uncaught `std::filesystem::filesystem_error` (`SIGABRT`) + Unbounded System Dir Walk | 1 | **Fixed & Verified** |
+| **FUZZ-010** | `fuzz_data_formats` | `TorqCore/src/plugins/TurtleParser.cpp` | ASan Stack-Overflow (Unbounded Recursion) | 43 | **Fixed & Verified** |
+| **FUZZ-011** | `fuzz_markers_csv` | `Source/Markers.cpp` | UBSan Signed 64-Bit Overflow on `llround` Saturation | 43 | **Fixed & Verified** |
 
 ---
 
@@ -210,6 +213,30 @@ Long-running campaigns use `Scripts/fuzz-overnight.sh` (supporting `--hours N`, 
 - **Root Cause:** Left-side (`chAssign == 8`) computed `subBuf[0][i] - subBuf[1][i]` and right-side (`chAssign == 9`) computed `subBuf[0][i] + subBuf[1][i]` directly in signed 32-bit `int32_t`, overflowing on corrupted residual values. In the adjacent mid-side branch (`chAssign == 10`), `(static_cast<int64_t>(subBuf[0][i]) << 1)` shifted a negative signed integer left.
 - **Remediation:** Promoted all left-side and right-side decorrelation arithmetic to 64-bit `int64_t` before narrowing to `int32_t`, and replaced `(static_cast<int64_t>(subBuf[0][idx]) << 1) | (side & 1LL)` with the exact UB-free identity `static_cast<int64_t>(subBuf[0][idx]) * 2LL + (side & 1LL)`.
 - **Verification:** Replayed the saved 225-byte crash artifact (`fuzz_audio_codecs-run1-crash-sig6.bin`) cleanly; passed `TorqCoreTests` (205/205) and 133k post-fix smoke executions before launching Continuous Campaign #3.
+
+### FUZZ-009: FLP Import Uncaught `filesystem_error` (`SIGABRT`) & Unbounded System Directory Walk
+- **Location:** `TorqCore/src/core/CoreTypes.cpp` (`tq::File::findChildFiles` line 389), `Source/FlpImport.cpp` (`SampleResolver` lines 1516-1535 & 1692-1705)
+- **Class:** Uncaught C++ exception (`std::filesystem::filesystem_error`, `SIGABRT`) + host filesystem traversal DoS
+- **Trigger:** A 480-byte mutated `.flp` file in Campaign #5 on macOS set `projectDataPath` to a system directory (`/usr`), causing `SampleResolver` to call `root.findChildFiles(..., true, "*")` and hit SIP-protected `/usr/sbin/authserver` with `Permission denied`.
+- **Root Cause:** `tq::File::findChildFiles()` used range-for on `std::filesystem::recursive_directory_iterator(path, ec)` without `skip_permission_denied` and called throwing `++it` instead of `it.increment(ec)`. In addition, `FlpImport`'s `SampleResolver` accepted arbitrary system roots for `projectDataPath` and enumerated the entire tree before truncating to 4,096 files.
+- **Remediation:** Switched `tq::File::findChildFiles()` to `skip_permission_denied` + non-throwing `it.increment(ec)` across both recursive and non-recursive modes; rejected system root paths in `SampleResolver`, sandboxed `projectDataPath` when `allowHostFlScan` is false, and replaced `root.findChildFiles` in `SampleResolver` with a bounded non-throwing iterator (max 4,096 files, max depth 8).
+- **Verification:** Replayed the saved 480-byte crash artifact (`fuzz_flp_import-crash-sig6.bin`) cleanly under ASan + UBSan.
+
+### FUZZ-010: LV2 Turtle Parser Stack Overflow on Deeply Nested Lists / Blank Nodes
+- **Location:** `TorqCore/src/plugins/TurtleParser.cpp` (`TurtleParser::parseTerm` lines 250-304)
+- **Class:** ASan `stack-overflow` (`DEADLYSIGNAL`)
+- **Trigger:** 43 Campaign #5 hits on Linux `libFuzzer` feeding deeply nested RDF collections (`((((...`) or blank-node blocks (`[[[[...`) into `RdfGraph::parseTurtle()`.
+- **Root Cause:** `parseTerm()` called itself directly on `(` collections and indirectly via `parsePredicateObjectList()` on `[` blank nodes with no recursion depth limit, exhausting the call stack on malformed `.ttl` inputs.
+- **Remediation:** Added a `kMaxDepth = 64` RAII recursion guard on entry to `TurtleParser::parseTerm()`, cleanly failing with `"Maximum Turtle nesting depth exceeded"` when exceeded.
+- **Verification:** Replayed all **43/43** Linux crash artifacts cleanly under ASan + UBSan and added nested `()` / `[]` regression tests in `TorqCoreTests`.
+
+### FUZZ-011: Marker CSV Signed 64-Bit Overflow on Extreme Timestamp Values
+- **Location:** `Source/Markers.cpp` (`MarkerEdits::fromCsv` lines 417 & 434)
+- **Class:** UBSan `runtime error: signed integer overflow: 1 - -9223372036854775808 cannot be represented in type 'long'`
+- **Trigger:** 43 Campaign #5 hits on Linux `libFuzzer` with a valid CSV header followed by a huge numeric timestamp string (`999999999999999999999999...`).
+- **Root Cause:** `std::llround(t.getDoubleValue() * sampleRate)` overflowed `int64_t` on x86_64 and returned `INT64_MIN` (`-9223372036854775808`). That negative sentinel passed `*start <= numFrames`, and the subsequent `end - *start` overflowed signed 64-bit subtraction.
+- **Remediation:** Validated `std::isfinite(sampleRate) && sampleRate > 0.0` and `std::isfinite(frames) && frames >= 0.0 && frames <= INT64_MAX / 2` before `std::llround()`, rejected `*start < 0`, and guarded `end > *start ? end - *start : 0`.
+- **Verification:** Replayed all **43/43** Linux crash artifacts cleanly under ASan + UBSan and added overflowing CSV timestamp regression checks in `Tests/MarkerTests.cpp`.
 
 ---
 

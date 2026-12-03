@@ -177,8 +177,9 @@ namespace
         check (! MarkerEdits::fromCsv ("Track,Name\r\n", 48000.0, 1000) && ! MarkerEdits::fromCsv ({}, 48000.0, 1000)
                    && ! MarkerEdits::fromCsv ("Name,Start (s),End (s),Length (s)\r\nA,abc,,\r\n", 48000.0, 1000)
                    && ! MarkerEdits::fromCsv ("Name,Start (s),End (s),Length (s)\r\n\"open,1,,\r\n", 48000.0, 1000)
+                   && ! MarkerEdits::fromCsv ("Name,Start (s),End (s),Length (s)\r\nHuge,999999999999999999999999999999,1,\r\n", 48000.0, 1000)
                    && MarkerEdits::fromCsv ("Name,Start (s),End (s),Length (s)\r\n", 48000.0, 1000)->empty(),
-               "markers: another CSV, a bad time and an open quote are refused; a header alone is an empty list");
+               "markers: another CSV, a bad/overflowing time and an open quote are refused; a header alone is an empty list");
 
         auto mergedInto = Markers { { 0, 0, "Start" } };
         check (MarkerEdits::merge (mergedInto, listed) == 3 && mergedInto == listed && MarkerEdits::merge (mergedInto, listed) == 0,

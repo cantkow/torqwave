@@ -1,5 +1,7 @@
 #include "Markers.h"
 
+#include <cmath>
+#include <limits>
 #include <set>
 
 namespace MarkerEdits
@@ -409,12 +411,21 @@ std::optional<Markers> fromCsv (const torq::String& csv, double sampleRate, torq
 
     const auto seconds = [sampleRate] (const torq::String& text) -> std::optional<torq::int64>
     {
+        if (! std::isfinite (sampleRate) || sampleRate <= 0.0)
+            return {};
+
         const auto t = text.trim();
 
         if (t.isEmpty() || ! t.containsOnly ("0123456789.") || t.indexOfChar ('.') != t.lastIndexOfChar ('.'))
             return {};
 
-        return (torq::int64) std::llround (t.getDoubleValue() * sampleRate);
+        const double frames = t.getDoubleValue() * sampleRate;
+        constexpr double maxSafeFrames = (double) (std::numeric_limits<torq::int64>::max() / 2);
+
+        if (! std::isfinite (frames) || frames < 0.0 || frames > maxSafeFrames)
+            return {};
+
+        return (torq::int64) std::llround (frames);
     };
 
     Markers markers;
@@ -423,15 +434,16 @@ std::optional<Markers> fromCsv (const torq::String& csv, double sampleRate, torq
     {
         const auto& r = rows[i];
         const auto start = r.size() >= 3 ? seconds (r[1]) : std::nullopt;
+        const auto endOpt = (r.size() >= 3 && r[2].trim().isNotEmpty()) ? seconds (r[2]) : std::nullopt;
 
-        if (! start || (r[2].trim().isNotEmpty() && ! seconds (r[2])))
+        if (! start || (r[2].trim().isNotEmpty() && ! endOpt))
             return {};
 
-        if (*start > numFrames)
+        if (*start < 0 || *start > numFrames)
             continue;
 
-        const auto end = r[2].trim().isNotEmpty() ? torq::jmin (numFrames, *seconds (r[2])) : *start;
-        markers.push_back ({ *start, torq::jmax ((torq::int64) 0, end - *start), r[0] });
+        const auto end = endOpt ? torq::jmin (numFrames, *endOpt) : *start;
+        markers.push_back ({ *start, end > *start ? end - *start : (torq::int64) 0, r[0] });
     }
 
     sort (markers);
