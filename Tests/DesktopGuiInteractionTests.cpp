@@ -2156,7 +2156,7 @@ namespace
                    + torq::String (x1) + " -> " + torq::String (x2) + ")");
         }
 
-        // 4) Settings::Panel numeric slider does not hijack vertical mousewheel scrolling
+        // 4) Settings::Panel numeric slider supports scroll-wheel value adjustment (#166)
         {
             double val = 50.0;
             Settings::Model model;
@@ -2171,8 +2171,8 @@ namespace
             panel.setVisible (true);
             panel.resized();
             auto* ctrl = dynamic_cast<torq::Slider*> (panel.getControl ("Slider 0"));
-            check (ctrl != nullptr && ! ctrl->isScrollWheelEnabled(),
-                   "regression: Settings::Panel sliders leave mousewheel free to scroll the page");
+            check (ctrl != nullptr && ctrl->isScrollWheelEnabled(),
+                   "regression: Settings::Panel sliders support scroll-wheel adjustment");
         }
 
         // 5) ThreadWithProgressWindow fast job (<5 ms) completes cleanly without crashing
@@ -2359,7 +2359,7 @@ namespace
             sim.wheel ({ 400.0f, 160.0f }, 0.05f, -0.10f);
             const int yAfterDiag = mt.getScrollY();
 
-            // Wheel over TrackHeader gain & pan sliders (must scroll tracks, NOT change gainDb or pan)
+            // Wheel over TrackHeader gain/pan slider adjusts that slider WITHOUT scrolling the Arranger (#166)
             const float gainBefore = engine.session.getState()->tracks[0].gainDb;
             const float panBefore  = engine.session.getState()->tracks[0].pan;
             torq::Slider* headerSlider = nullptr;
@@ -2382,28 +2382,29 @@ namespace
                 const auto pt = sim.rootPointOf (*headerSlider, headerSlider->getLocalBounds().getCentre().toFloat());
                 sim.wheel (pt, 0.0f, -0.25f);
                 yAfterHeader = mt.getScrollY();
-                // Scroll back up to top
-                sim.wheel (pt, 0.0f, 1.5f);
             }
+            // Scroll back up to top over the timeline
+            sim.wheel ({ 400.0f, 160.0f }, 0.0f, 1.5f);
             const int yAfterUp = mt.getScrollY();
             const float gainAfter = engine.session.getState()->tracks[0].gainDb;
             const float panAfter  = engine.session.getState()->tracks[0].pan;
+            const bool sliderMoved = std::abs (gainAfter - gainBefore) > 1.0e-3f || std::abs (panAfter - panBefore) > 1.0e-3f;
 
-            // Shift+wheel pans horizontally
+            // Shift+wheel pans horizontally over timeline
             const double startBefore = mt.getVisibleFrames().getStart();
             sim.wheel ({ 400.0f, 160.0f }, 0.0f, -0.25f, torq::ModifierKeys (torq::ModifierKeys::shiftModifier));
             const double startAfter = mt.getVisibleFrames().getStart();
 
             check (y0 == 0 && yAfterTimeline > y0 && yAfterDiag > yAfterTimeline && headerSlider != nullptr
-                       && yAfterHeader > yAfterDiag && yAfterUp == 0
-                       && std::abs (gainAfter - gainBefore) < 1.0e-4f && std::abs (panAfter - panBefore) < 1.0e-4f
+                       && yAfterHeader == yAfterDiag && yAfterUp == 0
+                       && sliderMoved
                        && startAfter > startBefore,
-                   "regression: MultitrackView mousewheel scrolls over timeline & TrackHeader sliders without changing mix (scrollY "
+                   "regression: MultitrackView mousewheel scrolls timeline & adjusts TrackHeader sliders without scrolling tracks (scrollY "
                    + torq::String (y0) + "->" + torq::String (yAfterTimeline) + "->" + torq::String (yAfterDiag)
                    + "->" + torq::String (yAfterHeader) + "->" + torq::String (yAfterUp) + ", panX " + torq::String (startAfter, 0) + ")");
         }
 
-        // 11) MixerView mousewheel over channel strip fader scrolls horizontally without altering gain
+        // 11) MixerView mousewheel over channel strip fader adjusts gain without scrolling mixer (#166)
         {
             SessionState s;
             s.sampleRate = 48000.0;
@@ -2435,12 +2436,12 @@ namespace
                 viewXAfter = mixVp->getViewPositionX();
             }
             const float gainAfter = engine.session.getState()->tracks[0].gainDb;
-            check (fader != nullptr && mixVp != nullptr && viewXAfter > 0 && std::abs (gainAfter - gainBefore) < 1.0e-4f,
-                   "regression: MixerView mousewheel over volume fader scrolls mixer horizontally without altering gain (viewX="
-                   + torq::String (viewXAfter) + ")");
+            check (fader != nullptr && mixVp != nullptr && viewXAfter == 0 && gainAfter < gainBefore - 1.0e-3f,
+                   "regression: MixerView mousewheel over volume fader adjusts gain without scrolling mixer (gain "
+                   + torq::String (gainBefore, 2) + "->" + torq::String (gainAfter, 2) + ", viewX=" + torq::String (viewXAfter) + ")");
         }
 
-        // 12) TrackInspector scrolls vertically via mousewheel over volume slider without altering gain
+        // 12) TrackInspector mousewheel over volume slider adjusts gain without scrolling inspector (#166)
         {
             SessionState s;
             s.sampleRate = 48000.0;
@@ -2472,9 +2473,9 @@ namespace
             const auto* tAfter = engine.session.getState()->findTrack (trackId);
             const float gainAfter = tAfter ? tAfter->gainDb : 0.0f;
 
-            check (inspVp != nullptr && viewYAfter > 0 && std::abs (gainAfter - gainBefore) < 1.0e-4f,
-                   "regression: TrackInspector scrolls vertically on mousewheel over volume slider without altering gain (viewY="
-                   + torq::String (viewYAfter) + ")");
+            check (inspVp != nullptr && viewYAfter == 0 && gainAfter < gainBefore - 1.0e-3f,
+                   "regression: TrackInspector mousewheel over volume slider adjusts gain without scrolling inspector (gain "
+                   + torq::String (gainBefore, 2) + "->" + torq::String (gainAfter, 2) + ", viewY=" + torq::String (viewYAfter) + ")");
         }
 
         // 13) RackView scrolls vertically via mousewheel when slots exceed panel height
