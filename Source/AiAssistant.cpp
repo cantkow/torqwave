@@ -114,7 +114,7 @@ torq::String Turn::after() const
 
 torq::String releaseNotesFor()
 {
-    return "0.27.1";
+    return "0.27.2";
 }
 
 bool asksAboutRelease (const torq::String& request)
@@ -137,7 +137,11 @@ torq::String aboutThisRelease (bool withNotes)
 
     return line + " The user may be asking about the program, not for a change: then answer from these notes in a few lines, make no changes, and "
            "say the full list is the changelog at https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md. "
-           "New in 0.27.1: Plug-in FX Slot Usability Overhaul across every effects surface (Track FX popover, Track Inspector, Master Bus Effects, File Effects Rack, and Mixer channel strips): "
+           "New in 0.27.2 (continuing daily studio dogfooding toward a 1.0.0 release): "
+           "Exclusive track, folder, VCA, and mix-group solo on plain click (Shift/Cmd-click for additive multi-solo, unsoloing a folder clears member solos, collapsed folders with soloed children highlight their S button, and non-soloed tracks show muted-by-solo M tint plus dimmed track names and clips across Arranger and Mixer); "
+           "Pattern Library double-click now places the pattern clip directly onto the newly created instrument track (or selected Pattern Track) with full instrument and FX loading and stops audition preview; "
+           "auto-clearing meter clip indicators across Track Headers, Mixer strips/master, and transport output meter whenever track mix settings or live FX parameters change or playback restarts, plus immediate lookahead clamping when lowering Limiter ceiling live. "
+           "0.27.1: Plug-in FX Slot Usability Overhaul across every effects surface (Track FX popover, Track Inspector, Master Bus Effects, File Effects Rack, and Mixer channel strips): "
            "atomic in-place plug-in slot swapping via an attached dropdown menu on every slot (keeping exact chain order without deleting and re-arranging), "
            "mouse drag-and-drop reordering with a tactile drag grip and live Torqwave Hot Orange insertion bar, "
            "full Effects (FX) section inside Track Inspector (+ Add, bypass, click-to-open, swap/sidechain/reorder dropdown, drag-to-reorder, and one-click remove), "

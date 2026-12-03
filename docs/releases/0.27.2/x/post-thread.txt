@@ -1,0 +1,32 @@
+Torqwave 0.27.2 is out as we continue daily studio dogfooding toward a 1.0.0 release.
+
+Free, open-source (AGPL-3.0) audio editor + DAW for macOS, Windows & Linux. Zero telemetry, zero tracking, no account.
+
+https://github.com/BobClawblaw/torqwave/releases/tag/v0.27.2
+
+---
+
+1/ Exclusive Track, Folder & Group Solo (#164):
+
+Plain-clicking S solos that track, folder, or group & clears hidden solos inside collapsed folders (Shift/Cmd adds). Silenced tracks show muted-by-solo M tint + dimmed clips, and folders flag soloed children in amber.
+
+---
+
+2/ Pattern Library Double-Click (#163) & Auto-Clearing Clip Lights (#162):
+
+Double-clicking a Pattern Library item now places its clip straight onto the new track. Meter clip LEDs clear automatically on mix edits, live FX tweaks & Play, and Limiter clamps live ceiling drops.
+
+---
+
+3/ Verified across macOS Universal (arm64 + x86_64), Windows x64 & Linux x86_64:
+
+- 3,373+ automated checks (128/128 suites)
+- 100% WaveSynth bit-identity (3,627 patches)
+- 14.33B+ ASan+UBSan fuzz runs (0 open crashes)
+- 164 studio dogfooding fixes tracked in public
+
+---
+
+4/ Honest status as we dogfood toward 1.0.0:
+
+Installers are still ad-hoc/unsigned; Win & Linux GUIs are tested headless; DAWproject & ADM exports aren't yet hand-tested in 3rd-party DAWs. Offline-first, AGPL-3.0, zero telemetry: https://bobclawblaw.github.io/torqwave/

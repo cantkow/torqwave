@@ -1,0 +1,14 @@
+Torqwave 0.27.2 is out as we continue daily studio dogfooding toward a 1.0.0 release.
+
+Free, open-source (AGPL-3.0) audio editor + multitrack DAW for macOS, Windows, and Linux. 100% offline-first with zero telemetry, zero tracking, no account, and no subscription.
+
+What improved in 0.27.2:
+- Exclusive track, folder & group solo (Shift/Cmd-click for multi-solo) with muted-by-solo M tint, dimmed clips & collapsed-folder solo indicators (#164)
+- Pattern Library double-click now places the clip straight onto the new instrument track with full instrument & FX loading (#163)
+- Auto-clearing meter clip lights across Track Headers, Mixer & transport output on mix edits, live FX parameter tweaks & Play, plus immediate live Limiter lookahead clamping (#162)
+
+Backed by 164 public dogfooding fixes, 3,373+ cross-platform checks, 100% WaveSynth bit-identity, and 14.33B+ ASan+UBSan parser fuzz runs (0 open crashes).
+
+Download & source on GitHub: BobClawblaw/torqwave
+
+#torqwave #daw #audioeditor #musicproduction #sounddesign #opensource #zerotelemetry #mixing #mastering

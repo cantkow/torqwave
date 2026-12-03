@@ -33,7 +33,7 @@ The track list on the left holds a header for each track. Drag its right edge to
 | Name | Double-click to rename it; right-click for the track's menu |
 | **FX** | The track's effects, the same way as the [effects rack](04-effects-and-the-rack.md#the-effects-rack) |
 | **R** | Arms the track for recording |
-| **M**, **S** | Mute, and Solo (play only the soloed tracks) |
+| **M**, **S** | Mute, and Exclusive Solo (plain-clicking **S** solos that track, folder, or group and mutes all others, including hidden tracks in collapsed folders; hold **Shift** or **Cmd** to add tracks to solo; silenced tracks dim and tint **M**, and collapsed folders with soloed children highlight **S** in amber) |
 | Volume, pan | Drag them; they show a value and follow an envelope when one is drawn |
 | **In** | The input the track records from |
 | **Sends** | Sends to buses, the output and ducking (see below) |

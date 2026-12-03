@@ -11,21 +11,20 @@ Torqwave combines waveform and spectral editing, audio repair, and mastering wit
 
 **[Download Latest Release](https://github.com/BobClawblaw/torqwave/releases/latest)** · **[Website & Audio Demos](https://bobclawblaw.github.io/torqwave/)** · **[User Guide](docs/guide/README.md)** · **[Compare vs 15 Editors/DAWs](docs/compare/README.md)**
 
-> **Torqwave 0.27.1 (Plug-in FX Slot Usability Overhaul + DAWproject v1.0 & Hardware Console UI).**
-> Our clean-room, zero-JUCE **TorqCore** C++20 engine has survived **14.33B+ ASan+UBSan parser fuzz runs** across 10 targets (`11/11` remediated, `0` open crashes), **3,369+ automated cross-platform checks**, 100% WaveSynth bit-identity verification, and real-world plug-in audits. We continue daily studio dogfooding and polish toward **1.0.0**. Please [open an issue](https://github.com/BobClawblaw/torqwave/issues) whenever you hit a snag.
+> **Torqwave 0.27.2 (Studio Dogfooding Toward 1.0.0: Exclusive Track/Folder/Group Solo, Pattern Library Double-Click Placement & Auto-Clearing Meter Clips).**
+> Our clean-room, zero-JUCE **TorqCore** C++20 engine has survived **14.33B+ ASan+UBSan parser fuzz runs** across 10 targets (`11/11` remediated, `0` open crashes), **3,373+ automated cross-platform checks**, 100% WaveSynth bit-identity verification, and real-world plug-in audits. We continue daily studio dogfooding and polish toward a **1.0.0** release. Please [open an issue](https://github.com/BobClawblaw/torqwave/issues) whenever you hit a snag.
 
-![Torqwave 0.27.1 Editor: waveform over spectrogram, loaded Effects Rack, and live meters](docs/screenshots/editor.png)
+![Torqwave 0.27.2 Editor: waveform over spectrogram, loaded Effects Rack, and live meters](docs/screenshots/editor.png)
 
 ---
 
-## What's new in 0.27.1
+## What's new in 0.27.2
 
-- **Plug-in FX Slot Usability Overhaul (`#161`):**
-  - **In-Place Plug-in Swap Dropdown (`▼`) on Every Slot:** Swap any plug-in in the Track FX popover, Track Inspector, Master Bus Effects, or File Effects Rack directly in place without deleting, re-adding, and re-arranging.
-  - **Mouse Drag-to-Reorder:** Grab the `⋮⋮` drag grip (or drag vertically anywhere on a slot) to move effects above or below other slots with a live Torqwave Hot Orange drop insertion bar, plus right-click quick actions.
-  - **Full `Effects (FX)` Section in Track Inspector:** Replaced bare `Inserts` buttons with an `Effects (FX)` header + `+ Add` button and per-slot drag-reorder, bypass toggle, click-to-open editor, `▼` swap/sidechain/reorder dropdown, and one-click `x` remove.
-  - **Mixer Strip `FX` Buttons:** Every non-folder Mixer strip now shows an `FX` (`FX N`) button that opens the Track FX popover directly for that track.
-- **Included from 0.27.0:** Clean-room **DAWproject (`.dawproject` v1.0)** import and export (PR #106), **Hardware Console UI** overhaul across all 10 themes with live DSP preview curves, organized **Cross-Project Pattern Library** tree with Spacebar stop-audition and smart voice fallback (PR #107), third-party VST3 legacy `VC2!` state decoding & main-thread preview safety, styled `Ask Torq` transcripts (PR #108), flattened built-in plug-in menus, and 10 ASan+UBSan fuzzers (**14.33B+ runs, 0 open crashes**). Remains 100% offline-first, AGPL-3.0, with zero telemetry, zero tracking, no account, and no subscription.
+- **Continuing Studio Dogfooding Toward 1.0.0 (`#162`-`#164`):**
+  - **Exclusive Track, Folder & Group Solo + Visual Dimming (`#164`):** Plain-clicking `S` on any track, folder, VCA, or mix group now exclusively solos it and mutes everything else (clearing hidden solos inside collapsed folders too); hold `Shift` or `Cmd` to add multiple soloed tracks. Unsoloing a folder clears its members, collapsed folders with soloed children highlight their `S` button in amber, and silenced tracks show a muted-by-solo `M` tint plus dimmed names and timeline clips across Arranger and Mixer.
+  - **Pattern Library Double-Click Clip Assignment (`#163`):** Double-clicking any item in the Pattern Library now creates the new instrument track with its instrument/FX **and places the clip directly onto that new track at the cursor** (or onto the selected Pattern Track when one is selected), stopping audition preview cleanly.
+  - **Auto-Clearing Meter Clip Lights & Live Limiter Clamp (`#162`):** Latched red clip indicators across Track Headers, Mixer strips/master, and the transport output meter now clear automatically when you adjust track mix settings, tweak/swap/bypass FX parameters, or restart playback (with explicit post-fader tooltips), and lowering `Limiter` `Ceiling` live clamps buffered 5 ms lookahead audio immediately.
+- **Included from 0.27.0-0.27.1:** Plug-in FX slot usability overhaul (in-place `▼` swap dropdowns, mouse drag-to-reorder with live orange drop bars, full Track Inspector `Effects (FX)` section, Mixer strip `FX` buttons), clean-room **DAWproject (`.dawproject` v1.0)** import and export (PR #106), **Hardware Console UI** across 10 themes, Cross-Project Pattern Library tree (PR #107), third-party VST3 legacy `VC2!` decoding & main-thread safety, styled `Ask Torq` transcripts (PR #108), and 10 ASan+UBSan fuzzers (**14.33B+ runs, 0 open crashes**). Remains 100% offline-first, AGPL-3.0, with zero telemetry, zero tracking, no account, and no subscription.
 
 See [CHANGELOG.md](CHANGELOG.md) for the complete history, [docs/TORQCORE_VERIFICATION.md](docs/TORQCORE_VERIFICATION.md) for the TorqCore verification report and plug-in audit, [docs/verification/ADM-COMPLIANCE.md](docs/verification/ADM-COMPLIANCE.md) for the 83-requirement ADM spatial compliance matrix, [docs/DOGFOODING.md](docs/DOGFOODING.md) for the studio fix log, and [docs/FUZZING.md](docs/FUZZING.md) for the parser fuzzing ledger.
 

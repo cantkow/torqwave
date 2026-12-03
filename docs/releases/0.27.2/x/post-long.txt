@@ -1,0 +1,20 @@
+Torqwave 0.27.2 is out as we continue daily studio dogfooding toward a 1.0.0 release.
+
+Free, open-source (AGPL-3.0) audio editor + multitrack DAW for macOS, Windows, and Linux. Zero telemetry, zero tracking, no account, no subscription.
+
+Three real studio fixes from live session work on 0.27.1:
+
+- Exclusive Track, Folder & Group Solo (#164): plain-clicking S solos that track, folder, or group and clears all other solos (including hidden soloed tracks inside collapsed folders). Hold Shift or Cmd for multi-solo. Unsoloing a folder clears its children, collapsed folders with soloed children highlight S in amber, and silenced tracks show a muted-by-solo M tint plus dimmed track names and clips.
+- Pattern Library Double-Click Clip Placement (#163): double-clicking any Pattern Library item now creates the new instrument track with its instrument/FX AND places the clip straight onto that new track at the cursor (or onto the selected Pattern Track), stopping audition preview cleanly.
+- Auto-Clearing Meter Clip Lights & Live Limiter Clamp (#162): latched red clip LEDs on Track Headers, Mixer strips/master, and transport output now clear automatically on track mix edits, live FX parameter tweaks, or Play, and lowering Limiter Ceiling live clamps buffered lookahead audio immediately.
+
+Verified across macOS Universal (arm64 + x86_64), Windows x64, and Linux x86_64:
+- 3,373+ automated checks (128/128 suites)
+- 100% WaveSynth bit-identity across 3,627 patches
+- 14.33B+ ASan+UBSan parser fuzz runs across 10 targets (0 open crashes)
+- 164 studio dogfooding fixes shipped in public
+
+Honest notes: installers are not yet notarized with a paid Developer ID / Authenticode cert; Windows & Linux GUIs are verified headless; DAWproject/ADM exports are not yet hand-tested in third-party DAWs.
+
+Download + source: https://github.com/BobClawblaw/torqwave/releases/tag/v0.27.2
+Site & fix log: https://bobclawblaw.github.io/torqwave/

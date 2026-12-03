@@ -139,11 +139,11 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
 <!-- Slide 1: Flagship Cover -->
 <section class="slide" style="--a:#ff5c1f;--a2:#ff9c59;--g1:rgba(255,92,31,.28);--g2:rgba(255,138,61,.18);--glow:rgba(255,92,31,.28)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">v{escape(ver)} · RELEASE</div></div>
- <h1 style="top:154px;--hs:92px">Swap FX In Place.<br>Drag to Reorder.<br><em>Zero Telemetry.</em></h1>
- <div class="sub" style="top:500px">Full <b>FX slot usability overhaul</b> across Track FX, Track Inspector, Master Rack &amp; Mixer, plus <b>DAWproject v1.0</b> &amp; <b>0 open fuzz crashes</b>.</div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">v{escape(ver)} · ROAD TO 1.0.0</div></div>
+ <h1 style="top:154px;--hs:90px">Dogfooding to 1.0.<br>Cleaner Mixing.<br><em>Zero Telemetry.</em></h1>
+ <div class="sub" style="top:500px">Exclusive <b>track &amp; folder solo</b>, <b>Pattern Library double-click</b> clips &amp; <b>auto-clearing meter clip lights</b> on the road to 1.0.0.</div>
  <div class="chips" style="top:654px">
-  <div class="chip"><b>{yes_now} / {total}</b> Matrix Rows</div>
+  <div class="chip"><b>164</b> Studio Fixes</div>
   <div class="chip"><b>14.33B+</b> Fuzz Runs (0 Open)</div>
   <div class="chip"><b>0</b> Telemetry / JUCE</div>
  </div>
@@ -152,19 +152,19 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
  <div class="foot"><span>macOS · WINDOWS · LINUX</span><div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 2: Plug-in FX Slot Overhaul -->
+<!-- Slide 2: Studio Dogfooding Fixes -->
 <section class="slide" style="--a:#f4ca53;--a2:#ff5c1f;--g1:rgba(244,202,83,.24);--g2:rgba(255,92,31,.20);--glow:rgba(255,92,31,.22)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">PLUG-IN FX UX OVERHAUL</div></div>
- <h1 style="top:150px;--hs:84px">Swap any FX slot.<br><em>Drag chains directly.</em></h1>
- <div class="sub" style="top:364px">In-place swap dropdowns, mouse drag-reorder with live orange drop bars, full Track Inspector Effects (FX) &amp; Mixer strip FX buttons.</div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">DOGFOODING TOWARD 1.0.0</div></div>
+ <h1 style="top:150px;--hs:84px">Real studio use.<br><em>Zero guesswork.</em></h1>
+ <div class="sub" style="top:364px">Exclusive track &amp; folder solo with visual dimming, Pattern Library double-click clips &amp; auto-clearing meter clip lights.</div>
  <div class="cards" style="top:502px">
   <div class="card"><h3>{escape(c0_t)}</h3><p>{escape(c0_b)}</p></div>
   <div class="card"><h3>{escape(c1_t)}</h3><p>{escape(c1_b)}</p></div>
  </div>
  <img class="shot" src="{rel_shots}/multitrack.png" style="left:68px;top:790px;width:1360px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
  <div class="fade" style="height:180px"></div>
- <div class="foot"><span>TRACK FX · INSPECTOR · RACK · MIXER</span><div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div></div>
+ <div class="foot"><span>SOLO · PATTERN LIBRARY · METERS</span><div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div></div>
 </section>
 
 <!-- Slide 3: Cross-Project Pattern Library & Smart Audition -->
