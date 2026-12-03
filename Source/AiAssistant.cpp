@@ -114,7 +114,7 @@ torq::String Turn::after() const
 
 torq::String releaseNotesFor()
 {
-    return "0.26.1";
+    return "0.27.0";
 }
 
 bool asksAboutRelease (const torq::String& request)
@@ -137,7 +137,13 @@ torq::String aboutThisRelease (bool withNotes)
 
     return line + " The user may be asking about the program, not for a change: then answer from these notes in a few lines, make no changes, and "
            "say the full list is the changelog at https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md. "
-           "New in 0.26.1: Dogfooding & Studio Polish Pass under Feature Lock toward 1.0.0; "
+           "New in 0.27.0: Clean-room DAWproject (.dawproject v1.0) open-standard project import and export (File > Import DAWproject... / Multitrack > Render and Export > Export DAWproject..., compatible with Cubase 14/15, Cubasis, Bitwig Studio, and Studio One, transferring tracks, folders, buses, sends, VCAs, embedded audio, AudioWarp markers, clip gain, MIDI/pattern clips, CC/pitch-bend, tempo/time-signature maps, markers, automation, built-in EQ/dynamics, third-party VST3/CLAP/AU/VST2 preset states, interactive missing-audio relinking, and 10th ASan+UBSan fuzzer fuzz_dawproject); "
+           "Hardware Console UI overhaul across all 10 themes (tactile console sliders, rotary dials, LED pill toggles, recessed checkboxes, redesigned EffectDialog with top preset toolbar and PARAMETERS card, and live DSP preview curves in Noise Reduction, Compressor, Limiter, and EQ Band dialogs); "
+           "organized cross-project Pattern Library tree inside Pattern Picker (This Project split above searchable My Library, Other Projects via fast XML scan, Factory Kits by style, and Factory Patterns by Role or Style, with double-click instrument/FX/drum-map import, smart drum/song-playing audition fallback, and Spacebar/Escape stopping audition from anywhere); "
+           "third-party VST3 compatibility and main-thread safety fixes (legacy VST3 VC2! container state decoding for Predator3 and Lush2, main-thread third-party instantiation/teardown fixing SequencePreview beachballs, and OS pthread_main_np message-thread checks); "
+           "studio dogfooding polish (fixing TransportBar SONG button 30 Hz flicker, styled italic Thinking vs high-contrast Torq transcript in Ask Torq, and flattened single-maker Torqwave effect menus); "
+           "and 9th fuzzer fuzz_session_patterns plus Campaign #5 hardening (14.33B+ cumulative ASan+UBSan fuzz runs, 11/11 findings remediated including FUZZ-009/010/011, 163/163 crash artifacts replayed cleanly, 0 open crashes) while keeping Zero Telemetry & Zero Tracking. "
+           "0.26.1: Dogfooding & Studio Polish Pass under Feature Lock toward 1.0.0; "
            "Visual Track FX Rack popover on every track (matching Master Bus Effects with one-click bypass, Edit, reorder, sidechain key picker, remove, and + Add Effect) plus a PATTERN CHANNELS drill-in section on Pattern Tracks; "
            "full 3-row mix parity on Pattern Tracks (Volume, Pan, Sends, Automation, live metering, bus-to-bus sends, and Track Inspector sync backed by an auto-linked Pattern FX Bus) alongside collapsible pattern instrument lanes with live mirrored MIDI clips; "
            "dedicated 18px visual Loop Strip along the top of the timeline (click Loop ON/OFF, drag to draw loop brackets and auto-enable Loop Playback, double-click to clear, plus Loop This Clip / Loop This Pattern menu items); "

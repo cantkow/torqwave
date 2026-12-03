@@ -11,28 +11,25 @@ Torqwave combines waveform and spectral editing, audio repair, and mastering wit
 
 **[Download Latest Release](https://github.com/BobClawblaw/torqwave/releases/latest)** · **[Website & Audio Demos](https://bobclawblaw.github.io/torqwave/)** · **[User Guide](docs/guide/README.md)** · **[Compare vs 15 Editors/DAWs](docs/compare/README.md)**
 
-> **Torqwave 0.26.1 (Feature Lock toward 1.0.0 - Studio Dogfooding & Polish Pass).**
-> Our clean-room, zero-JUCE **TorqCore** C++20 engine has survived **13.79B+ ASan+UBSan parser fuzz runs** (`0` open crashes), **3,256+ automated cross-platform checks**, 100% WaveSynth bit-identity verification, and real-world plug-in audits. Feature work remains locked while we dogfood, polish ergonomics, and fix real studio bugs toward **1.0.0**. Please [open an issue](https://github.com/BobClawblaw/torqwave/issues) whenever you hit a snag.
+> **Torqwave 0.27.0 (Clean-Room DAWproject v1.0 Import/Export, Hardware Console UI & Studio Hardening).**
+> Our clean-room, zero-JUCE **TorqCore** C++20 engine has survived **14.33B+ ASan+UBSan parser fuzz runs** across 10 targets (`11/11` remediated, `0` open crashes), **3,350+ automated cross-platform checks**, 100% WaveSynth bit-identity verification, and real-world plug-in audits. We continue daily studio dogfooding and polish toward **1.0.0**. Please [open an issue](https://github.com/BobClawblaw/torqwave/issues) whenever you hit a snag.
 
-![Torqwave 0.26.1 Editor: waveform over spectrogram, loaded Effects Rack, and live meters](docs/screenshots/editor.png)
+![Torqwave 0.27.0 Editor: waveform over spectrogram, loaded Effects Rack, and live meters](docs/screenshots/editor.png)
 
 ---
 
-## What's new in 0.26.1
+## What's new in 0.27.0
 
-- **Visual Track FX Rack & Full 3-Row Pattern Track Parity:**
-  - Clicking `FX` on any track (including Pattern Tracks) now opens a visual rack matching **Master Bus Effects** (one-click bypass, Edit, reorder up/down, `[SC]` sidechain key picker, remove, and `+ Add Effect`), plus a **`PATTERN CHANNELS`** drill-in section (`FX >` / `< Back`) and `Show/Hide Bus Lane` toggle on Pattern Tracks.
-  - Pattern Tracks now share the exact same 3-row track header (`Volume`, `Pan`, `Sends`, `A`, `FX`), live audio metering, bus-to-bus sends, and **Track Inspector** sync as Audio and Instrument tracks, alongside collapsible instrument lanes with live mirrored pattern MIDI clips.
-- **Dedicated Visual Loop Strip & Plug-ins Table Sorting:**
-  - Added an 18px **Loop Strip** along the top of the timeline with a `Loop (ON/OFF)` toggle, hover bar highlight, draggable orange `LOOP` bracket handles, auto-enabling Loop Playback on draw, and **Loop This Clip** / **Loop This Pattern** right-click actions.
-  - Fixed column-header sorting in the **Plug-ins** manager table after scanning.
-- **PDC Loop Tail Carryover & Stop-Play Pop Fix:**
-  - Added per-track PDC-compensated loop folding on Pattern FX Buses so latent plug-ins hold reverb/delay/distortion tails cleanly across the loop boundary without dropping Beat 1.
-  - Implemented real `reset()` across all four TorqCore plug-in hosts (AU `AudioUnitReset`, VST3 `setProcessing`, VST2 `kEffMainsChanged`, LV2 `deactivate/activate`), added natural Stop tail ring-out (up to 4 s, auto-idling when silent) plus silent block flushing for stubborn third-party VST3 amp sims/multi-FX (such as Guitar Rig 7), and added a 64-sample mid-waveform Stop de-click ramp.
-- **Sends UI Overhaul, macOS Popover Fix & Crash Hardening:**
-  - Fixed the 0-bus Sends popover collapse, clearly labeled active/default outputs (`Master (Default)` / `None (Off)`), fixed macOS borderless `CallOutBox` popovers getting stuck on top, fixed the Duck Under Pattern Track and `SessionMixer` mono/0-channel buffer crashes, and added three harsh crash torture suites (`3,256+` checks passing).
-- **Ask Torq Upgrade (PR #105) & Zero Telemetry:**
-  - Added zero-LLM offline command mode (`AiDirectPlanner`), 64 session tools (Patterns, 3D Spatial, single-turn FX, offline mix/masking analysis), per-step selective apply + **Audition**, small-model argument coercion, and strictly user-initiated **Detect Local** discovery. Remains 100% offline-first, AGPL-3.0, with zero telemetry, zero tracking, no account, and no subscription.
+- **Clean-Room DAWproject (`.dawproject` v1.0) Import & Export (PR #106):**
+  - Open-standard session interchange with **Cubase 14/15**, **Cubasis 3.7.5+**, **Bitwig Studio**, and **Studio One / Fender Studio Pro** via **File > Import DAWproject...** and **Multitrack > Render and Export > Export DAWproject...** (tracks, folders, buses, sends, VCAs, embedded audio, AudioWarp markers, clip gain, MIDI/pattern clips, CC/pitch-bend, tempo/time-signature maps, markers, automation, built-in EQ/dynamics, third-party VST3/CLAP/AU/VST2 preset states, interactive missing-audio relinking, 73 round-trip checks, and 10th ASan+UBSan fuzzer `fuzz_dawproject`).
+- **Hardware Console UI Overhaul & Live DSP Curves:**
+  - Overhauled linear sliders, rotary dials, LED pill toggles, recessed checkboxes, and primary CTA buttons across all 10 themes, and redesigned `EffectDialog` with a top preset toolbar, raised `PARAMETERS` card, and live DSP preview curves in **Noise Reduction** (noise-print spectrum), **Compressor**, **Limiter**, and **EQ Band** dialogs.
+- **Cross-Project Pattern Library Tree & Smart Audition (PR #107):**
+  - Upgraded the `Patterns` browser with a resizable split showing **This Project** above a searchable, collapsible **Pattern Library** tree (**My Library**, **Other Projects** across saved `.tqsession` files, **Factory Kits** by style, and **Factory Patterns** by Role or Style), preserving full instrument/FX/drum-map chains on double-click import, falling back smartly to each pattern's own voice when auditioning drums or while a song plays, and stopping audition from anywhere with **Space** or **Escape**.
+- **Third-Party VST3 Compatibility, Main-Thread Safety & Dogfooding Polish:**
+  - Added legacy VST3 `VC2!` container state decoding (`Predator3`, `Lush2`), moved third-party plug-in instantiation/teardown onto the message thread during background `SequencePreview` (fixing JUCE-based VST3 beachballs), fixed `TransportBar` `SONG` button 30 Hz flicker, added muted-italic `Thinking:` vs crisp `Torq:` styling in `Ask Torq` (PR #108), and flattened the redundant `Torqwave > Torqwave` plug-in submenu.
+- **10 Fuzz Targets, Campaign #5 Hardening & Zero Telemetry:**
+  - Added `fuzz_session_patterns` and `fuzz_dawproject` (**14.33B+ cumulative ASan+UBSan executions**), fixed all three Campaign #5 findings (`FUZZ-009` FLP/filesystem iterator, `FUZZ-010` Turtle parser recursion cap, `FUZZ-011` Marker CSV overflow), and verified **163/163** cumulative crash/hang artifacts cleanly (`0` open). Remains 100% offline-first, AGPL-3.0, with zero telemetry, zero tracking, no account, and no subscription.
 
 See [CHANGELOG.md](CHANGELOG.md) for the complete history, [docs/TORQCORE_VERIFICATION.md](docs/TORQCORE_VERIFICATION.md) for the TorqCore verification report and plug-in audit, [docs/verification/ADM-COMPLIANCE.md](docs/verification/ADM-COMPLIANCE.md) for the 83-requirement ADM spatial compliance matrix, [docs/DOGFOODING.md](docs/DOGFOODING.md) for the studio fix log, and [docs/FUZZING.md](docs/FUZZING.md) for the parser fuzzing ledger.
 
@@ -44,7 +41,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the complete history, [docs/TORQCORE_VERIFI
 |---|---|---|
 | **Audio Editor & Spectral Repair** | Waveform + spectrogram views; box, lasso, and brush spectral selection; Heal, Noise Reduction, Adaptive NR, Dialogue Isolation, Click/Hum/De-clip/De-reverb, Spectral Recovery, Rebalance, Batch Process. | [Editing](docs/guide/02-editing-audio.md) · [Repair](docs/guide/03-spectral-editing-and-repair.md) |
 | **Mastering & Loudness** | EBU R128 loudness & true-peak metering, Match Loudness, one-step Meet Delivery Spec (R128 / ATSC A/85 / custom), linear-phase & M/S Parametric EQ (thermal heatmap + histogram), multiband dynamics, Maximizer, dither, Tonal Balance. | [Mastering](docs/guide/05-loudness-and-mastering.md) |
-| **Multitrack DAW, Patterns & MIDI** | Audio, instrument, and Pattern Tracks; FL-style Channel Rack & Pattern Picker; FL Studio `.flp`/`.zip` import; `.mid` export; acyclic bus-to-bus sends, VCAs, folders, sidechain, full PDC, take comping, Piano Roll (ratchets, grooves, ghost notes), Grand-Staff Score + MusicXML 3.1, Audio-to-MIDI. | [Sessions](docs/guide/06-multitrack-sessions.md) · [Recording](docs/guide/08-recording.md) |
+| **Multitrack DAW, Patterns & MIDI** | Audio, instrument, and Pattern Tracks; FL-style Channel Rack & Cross-Project Pattern Library; clean-room **DAWproject v1.0** import/export & FL Studio `.flp`/`.zip` import; `.mid` export; acyclic bus-to-bus sends, VCAs, folders, sidechain, full PDC, take comping, Piano Roll (ratchets, grooves, ghost notes), Grand-Staff Score + MusicXML 3.1, Audio-to-MIDI. | [Sessions](docs/guide/06-multitrack-sessions.md) · [Recording](docs/guide/08-recording.md) |
 | **4 Built-in Instruments** | **Torqwave Synth** (9 wavetable oscs, 478 params, 3,685 patches, Decrypt audio-to-patch, experimental Massive X `.nksf` import), **Basic Drums** (64 pads, 8-bus out, Maschine/Battery 4/MPC import), **Torqwave Sampler** (SFZ/SF2/MPC, Signalsmith Warp), **StringSwarm** (296 presets, Poly/Legato/Mono portamento). | [Instruments](docs/guide/07-instruments-and-midi.md) |
 | **36 Built-in FX + 5 Plug-in Formats** | Live Creative FX (Hilbert Frequency Shifter, Shimmer Delay, 24-band Vocoder, STFT Spectral Freeze, Tape Delay, 4x Distortion, Volume Shaper, Auto-Filter) + 4 Live MIDI FX + out-of-process **64-bit VST2, VST3, AU, CLAP 1.2, and LV2** hosting. | [Effects & Rack](docs/guide/04-effects-and-the-rack.md) |
 | **Sound Library, Video & 3D Spatial** | Fast background-indexed **UCS Sound Library**, docked Video panel with cut detection & audio replacement, **5.1 / 7.1 / 7.1.2 / 7.1.4 / 9.1.6** surround & clean-room **3D object mixing (128 ADM ch)** with dual-profile **ADM BWF** export/import, and optional offline **Ask Torq** (off by default, bring your own local LLM). | [Video & Spatial](docs/guide/09-video-and-surround.md) · [Library](docs/guide/10-sound-library.md) · [Ask Torq](docs/guide/13-ask-torq.md) |

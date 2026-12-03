@@ -14,7 +14,7 @@ A running comparison of Torqwave with the editors and DAWs that are real alterna
 - **[data/snapshots/](data/snapshots/):** one file per Torqwave release with every cell: its value, a note, the page it was read on, a short quotation or what was checked, the version assessed and the date looked up. The files together are the history the trend is drawn from.
 - **[generate.py](generate.py):** makes MATRIX.md and the graphics from the data. Python's standard library only.
 
-The announcement and social graphics for each release live in `docs/releases/<version>/`, for example [releases/0.26.1/ANNOUNCEMENT.md](../releases/0.26.1/ANNOUNCEMENT.md).
+The announcement and social graphics for each release live in `docs/releases/<version>/`, for example [releases/0.27.0/ANNOUNCEMENT.md](../releases/0.27.0/ANNOUNCEMENT.md).
 
 ## Regenerating
 
@@ -144,4 +144,9 @@ The cells marked `not confirmed` are listed in MATRIX.md under "Cells not confir
 
 - 0.26.1 is set against 0.26.0 (matrix coverage stays at **49 of 53** scored rows; only ARA 2 remains `no`, plus 3 `partial`) and ships the first studio dogfooding and polish pass under Feature Lock toward 1.0.0.
 - Captures the visual Track FX Rack popover on every track (with `PATTERN CHANNELS` drill-in), full 3-row mix parity and Track Inspector sync on Pattern Tracks, the dedicated 18px visual Loop Strip, Plug-ins table header sorting, PDC-compensated loop wrapping and tail carryover on Pattern FX Buses, real `reset()` across AU/VST3/VST2/LV2 hosts + natural Stop tail ring-out + stubborn VST3 flush (Guitar Rig 7), Sends popover & macOS borderless `CallOutBox` fixes, audio-thread crash hardening with 3 new crash torture suites (`3,256+` checks), the upgraded offline Ask Torq planner (PR #105), and Zero Telemetry & Zero Tracking.
+- The other products' cells were not read again for it: they are as read on 2026-11-23.
+
+## 0.27.0
+
+- 0.27.0 is set against 0.26.1 (matrix coverage stays at **49 of 53** scored rows; only ARA 2 remains `no`, plus 3 `partial`) and adds clean-room **DAWproject (`.dawproject` v1.0)** open-standard session import and export (PR #106), a **Hardware Console UI** overhaul across all 10 themes with live DSP preview curves, the organized **Cross-Project Pattern Library** tree with double-click voice preservation, smart drum/song-playing audition fallback, and Spacebar stop-audition (PR #107), third-party VST3 legacy `VC2!` state decoding and main-thread instantiation/teardown safety, styled `Ask Torq` transcripts (PR #108), flattened built-in plug-in menus, `fuzz_session_patterns` + `fuzz_dawproject` (10 ASan+UBSan fuzzers, `14.33B+` cumulative runs, `11/11` remediated including `FUZZ-009` through `FUZZ-011`, `163/163` artifacts replayed cleanly, `0` open crashes), and Zero Telemetry & Zero Tracking.
 - The other products' cells were not read again for it: they are as read on 2026-11-23.

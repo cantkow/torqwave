@@ -155,16 +155,16 @@ wide: true
 
 <section id="new">
   <h2>What improved in {{ site.version }}</h2>
-  <p class="lede">Our first studio dogfooding pass under Feature Lock: faster track FX management, easier timeline looping, seamless loop tails with latent plug-ins, and zero-pop Stop/Play with third-party amp sims.</p>
+  <p class="lede">Open-standard DAWproject v1.0 import and export, a Hardware Console UI overhaul across all 10 themes, a Cross-Project Pattern Library tree, third-party VST3 compatibility fixes, and zero open fuzz crashes across 14.33B+ runs.</p>
   <figure>
-    <img loading="lazy" src="compare/graphics/0-release-hero.png" alt="Torqwave 0.26.1 overview: visual Track FX Rack and Pattern Track mix parity, visual Loop Strip, seamless PDC loop tails, zero-pop Stop-Play, Sends and popover fixes, crash hardening, and offline Ask Torq" width="1600" height="900">
-    <figcaption>0.26.1 at a glance. Full details live in the <a href="https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md">Changelog</a> and <a href="DOGFOODING.html">Dogfooding Fix Log</a>.</figcaption>
+    <img loading="lazy" src="compare/graphics/0-release-hero.png" alt="Torqwave 0.27.0 overview: clean-room DAWproject v1.0 import and export, Hardware Console UI overhaul, Cross-Project Pattern Library tree, third-party VST3 safety, and 14.33B+ ASan+UBSan fuzz runs with 0 open crashes" width="1600" height="900">
+    <figcaption>0.27.0 at a glance. Full details live in the <a href="https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md">Changelog</a> and <a href="DOGFOODING.html">Dogfooding Fix Log</a>.</figcaption>
   </figure>
   <div class="grid">
-    <div class="card"><h3>Manage track &amp; pattern FX in one click</h3><p>Clicking <code>FX</code> on any track now opens a visual rack (bypass, Edit, reorder, sidechain, remove, add) with direct drill-in to every Pattern Channel, plus full Volume, Pan, Sends, and Track Inspector controls on Pattern Tracks.</p><p class="more"><a href="guide/07-instruments-and-midi.html#pattern-editor-and-pattern-picker">Pattern workflow guide</a></p></div>
-    <div class="card"><h3>Draw loops directly on the timeline</h3><p>Drag across the new 18px Loop Strip at the top of the timeline to set loop brackets and start looping immediately, while latent bus plug-ins carry reverb, delay, and distortion tails cleanly across the loop point.</p><p class="more"><a href="guide/06-multitrack-sessions.html">Multitrack guide</a></p></div>
-    <div class="card"><h3>Stop and restart cleanly without pops</h3><p>Audio Units, VST3, VST2, and LV2 plug-ins now reset properly, reverb and amp-sim tails ring out naturally on Stop, and stubborn third-party VST3 racks (such as Guitar Rig 7) flush cleanly so pressing Play never pops.</p><p class="more"><a href="DOGFOODING.html">Read the fix log</a></p></div>
-    <div class="card"><h3>Smoother routing, sorting &amp; offline Ask Torq</h3><p>Fixed Sends popover sizing and macOS popover dismissal, fixed Plug-ins table sorting, hardened audio-thread edge cases under 3 new crash torture suites, and added zero-LLM offline commands to Ask Torq.</p><p class="more"><a href="AI.html">Ask Torq guide</a></p></div>
+    <div class="card"><h3>Move projects across DAWs with DAWproject</h3><p>Clean-room <code>.dawproject</code> v1.0 import and export transfers tracks, folders, buses, sends, VCAs, embedded audio, AudioWarp markers, MIDI, automation, built-in EQ/dynamics, and VST3/CLAP/AU/VST2 states with Cubase, Bitwig, and Studio One.</p><p class="more"><a href="guide/11-projects-and-file-types.html">Projects &amp; file types guide</a></p></div>
+    <div class="card"><h3>Hardware Console UI &amp; live DSP curves</h3><p>Overhauled sliders, dials, LED pill toggles, and effect dialogs across all 10 themes with raised parameter cards and live preview curves in Noise Reduction, Compressor, Limiter, and EQ Band dialogs.</p><p class="more"><a href="guide/04-effects-and-the-rack.html">Effects &amp; rack guide</a></p></div>
+    <div class="card"><h3>Browse &amp; audition every pattern in one tree</h3><p>The upgraded Pattern Picker splits This Project above a searchable Pattern Library tree (My Library, Other Projects, Factory Kits, Factory Patterns), preserves full voices on double-click, and stops audition from anywhere with Space.</p><p class="more"><a href="guide/07-instruments-and-midi.html#pattern-editor-and-pattern-picker">Pattern workflow guide</a></p></div>
+    <div class="card"><h3>Hardened VST3 hosting &amp; 0 open fuzz crashes</h3><p>Fixed legacy VST3 <code>VC2!</code> state crashes and main-thread preview deadlocks, styled Ask Torq transcripts, flattened built-in plug-in menus, and remediated all 11/11 ASan+UBSan fuzz findings (163/163 artifacts verified).</p><p class="more"><a href="FUZZING.html">Parser fuzzing ledger</a></p></div>
   </div>
 </section>
 
@@ -173,16 +173,16 @@ wide: true
   <p class="lede">Built by a retired 20-year video game sound designer directing AI-written C++20 code, backed by public measurements, fuzzing logs, and honest limitations instead of hype.</p>
   <ul class="plain">
     <li><b>Why it exists:</b> After two decades shipping game audio, I wanted one fast, offline native app that covers spectral repair, UCS library search, broadcast loudness, video/surround, and full music production with zero subscriptions and zero telemetry.</li>
-    <li><b>Built clean-room in C++20:</b> Runs on our own zero-JUCE <b>TorqCore</b> runtime across macOS, Windows, and Linux, verified by <b>3,256+ automated checks</b>, <b>14.33B+ ASan+UBSan parser fuzz runs</b> across 9 targets, and 100% WaveSynth bit-identity tests.</li>
-    <li><b>Transparent AI history:</b> <b>Claude Opus</b> and <b>Fable</b> built the early foundation; <b>Google Antigravity (Gemini)</b> drove the synth, FX, notation, clean-room importers, FL-style patterns, 64-bit VST2 hosting, and TorqCore rewrite. Local <b>Qwen3.8-27B</b> was used only on local hardware to test optional Ask Torq.</li>
-    <li><b>Honesty first:</b> Every comparison cell is cited from first-party docs, every DSP claim is measured, and what has not been tested by hand (unsigned installers, extended Windows/Linux desktop hand-testing, Dolby Atmos Renderer hand-testing) is stated plainly.</li>
+    <li><b>Built clean-room in C++20:</b> Runs on our own zero-JUCE <b>TorqCore</b> runtime across macOS, Windows, and Linux, verified by <b>3,350+ automated checks</b>, <b>14.33B+ ASan+UBSan parser fuzz runs</b> across 10 targets (0 open crashes), and 100% WaveSynth bit-identity tests.</li>
+    <li><b>Transparent AI history:</b> <b>Claude Opus</b> and <b>Fable</b> built the early foundation; <b>Google Antigravity (Gemini)</b> drove the synth, FX, notation, clean-room importers, FL-style patterns, DAWproject, 64-bit VST2 hosting, and TorqCore rewrite. Local <b>Qwen3.8-27B</b> was used only on local hardware to test optional Ask Torq.</li>
+    <li><b>Honesty first:</b> Every comparison cell is cited from first-party docs, every DSP claim is measured, and what has not been tested by hand (unsigned installers, extended Windows/Linux desktop hand-testing, third-party DAW DAWproject hand-testing, Dolby Atmos Renderer hand-testing) is stated plainly.</li>
   </ul>
   <div class="grid" style="margin-top:24px">
     <a class="card" href="TORQCORE_VERIFICATION.html"><div class="count">TorqCore Audit</div><h3>Engine Verification</h3><p>0 JUCE symbols, 100% WaveSynth bit-identity, 1,050-plug-in audit, 83 native-GUI tests, and 29 video checks.</p></a>
     <a class="card" href="quality/"><div class="count">Quality</div><h3>Before &amp; After</h3><p>Rendered repair and loudness clips with measurements and plain statements of what was not checked.</p></a>
     <a class="card" href="compare/"><div class="count">Compare</div><h3>15-Product Matrix</h3><p>49 of 53 documented rows against 15 editors and DAWs, showing every gap as plainly as what ships.</p></a>
     <a class="card" href="verification/"><div class="count">Formal Proofs</div><h3>20/20 Z3 &amp; RT Safety</h3><p>Formal proofs for mixer acyclicity, PDC alignment, zero audio-thread allocations, and safe parsers.</p></a>
-    <a class="card" href="FUZZING.html"><div class="count">ASan + UBSan</div><h3>Parser Fuzzing Log</h3><p>9 coverage-guided fuzzers across 14.33B+ live executions, with an open remediation log.</p></a>
+    <a class="card" href="FUZZING.html"><div class="count">ASan + UBSan</div><h3>Parser Fuzzing Log</h3><p>10 coverage-guided fuzzers across 14.33B+ live executions (11/11 remediated, 0 open crashes).</p></a>
   </div>
 </section>
 

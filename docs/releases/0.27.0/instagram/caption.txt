@@ -1,0 +1,12 @@
+Torqwave 0.27.0 is out: a free, open-source audio editor and multitrack DAW in one native C++20 app for macOS, Windows, and Linux.
+
+New in 0.27.0:
+• Clean-room DAWproject (.dawproject v1.0) import & export for open session interchange with Cubase, Bitwig Studio, and Studio One (PR #106)
+• Hardware Console UI overhaul across all 10 themes + live DSP preview curves in Noise Reduction, Compressor, Limiter & EQ Band dialogs
+• Cross-Project Pattern Library tree (My Library, Other Projects, Factory Kits & Factory Patterns) with full-voice double-click import, smart drum audition fallback, and Spacebar stop (PR #107)
+• Third-party VST3 legacy VC2! state decoding & main-thread preview teardown safety
+• 10 ASan+UBSan fuzzers across 14.33B+ runs (11/11 findings fixed, 163/163 artifacts verified, 0 open crashes) + 160 studio dogfood fixes
+
+Zero telemetry. Zero tracking. No account. No subscription. Free forever under AGPL-3.0. Download at bobclawblaw.github.io/torqwave (link in bio).
+
+#torqwave #daw #audioeditor #musicproduction #sounddesign #dawproject #opensource #zerotelemetry #privacy #vst3 #clap #electronicmusic #producer

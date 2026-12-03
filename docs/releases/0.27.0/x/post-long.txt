@@ -1,0 +1,37 @@
+Torqwave 0.27.0 is out.
+
+Torqwave is a free, open-source audio editor and multitrack DAW in one native C++20 app for macOS, Windows, and Linux. Zero telemetry, zero tracking, no account, no subscription, 100% offline-first.
+
+HERE IS WHAT IS NEW IN 0.27.0
+
+CLEAN-ROOM DAWPROJECT (.dawproject v1.0) IMPORT & EXPORT (PR #106)
+• Move sessions between Torqwave and Cubase 14/15, Cubasis, Bitwig Studio, and Studio One via File > Import DAWproject... and Multitrack > Render and Export > Export DAWproject...
+• Transfers tracks, folders, buses, sends, VCAs, embedded audio, AudioWarp markers, clip gain, MIDI/pattern clips, CC/pitch-bend, tempo/time-signature maps, markers, automation, built-in EQ/dynamics, and third-party VST3/CLAP/AU/VST2 preset states.
+• Backed by 73 round-trip tests and our new 10th ASan+UBSan fuzzer (fuzz_dawproject).
+
+HARDWARE CONSOLE UI OVERHAUL & LIVE DSP CURVES
+• Tactile console linear sliders, rotary dials, LED pill toggles, recessed checkboxes, and rounded monospace value wells across all 10 themes.
+• Redesigned EffectDialog with a top preset toolbar, raised PARAMETERS card, and live DSP preview curves in Noise Reduction (captured noise print), Compressor, Limiter, and EQ Band dialogs.
+
+CROSS-PROJECT PATTERN LIBRARY TREE & SMART AUDITION (PR #107)
+• Upgraded Pattern Picker splits This Project above a searchable Pattern Library tree (My Library, Other Projects via fast XML scan, Factory Kits by style, Factory Patterns by Role or Style).
+• Double-clicking any pattern imports its full instrument, FX chain, and drum map intact.
+• Smart audition fallback keeps drum patterns and running songs from colliding, and Spacebar/Escape stops pattern auditioning from anywhere.
+
+VST3 COMPATIBILITY, THREAD SAFETY & STUDIO POLISH
+• Legacy VST3 VC2! container state decoding fixes crashes on older saved sequences (verified live on Predator3 and Lush2).
+• Third-party plug-in instantiation and teardown now run safely on the message thread during background preview, eliminating JUCE-based VST3 beachballs.
+• Fixed 30 Hz TransportBar SONG button flicker, styled Ask Torq Thinking (muted italic) vs crisp Torq replies (PR #108), and flattened the redundant Torqwave > Torqwave effect submenu.
+
+10 ASAN+UBSAN FUZZERS · 14.33B+ RUNS · 0 OPEN CRASHES
+• Added fuzz_session_patterns and fuzz_dawproject, fixed all three Campaign #5 findings (FUZZ-009 FLP/filesystem iterator, FUZZ-010 Turtle recursion cap, FUZZ-011 Marker CSV overflow), and verified 163/163 saved crash artifacts cleanly across macOS and Linux.
+
+HONEST LIMITATIONS
+• Installers remain ad-hoc signed / unsigned (no Developer ID notarization yet).
+• Windows and Linux desktop GUIs are verified via headless test suites rather than extended physical hardware sessions.
+• Exported .dawproject and ADM BWF files have not yet been hand-tested inside third-party DAWs or Dolby Atmos Renderer.
+• 32-bit plug-ins, neural stem separation, and ARA 2 remain out of scope.
+
+GET TORQWAVE 0.27.0 (FREE, AGPL-3.0, ZERO TELEMETRY)
+Site & Demos: https://bobclawblaw.github.io/torqwave/
+Download: https://github.com/BobClawblaw/torqwave/releases/tag/v0.27.0

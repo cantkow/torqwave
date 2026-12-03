@@ -1,0 +1,33 @@
+--- POST 1 / 5 ---
+
+Torqwave 0.27.0 is out: free, open-source audio editor + DAW for macOS, Windows & Linux.
+
+New: clean-room DAWproject v1.0 import/export, Hardware Console UI across 10 themes, Cross-Project Pattern Library, VST3 safety & 0 open fuzz crashes.
+
+https://github.com/BobClawblaw/torqwave/releases/tag/v0.27.0
+
+--- POST 2 / 5 ---
+
+Clean-room DAWproject (.dawproject v1.0) import & export (PR #106) moves tracks, folders, buses, sends, VCAs, embedded audio, AudioWarp, MIDI, automation, built-in EQ/dynamics & VST3/CLAP/AU/VST2 states with Cubase, Bitwig & Studio One (73 tests + fuzz_dawproject).
+
+--- POST 3 / 5 ---
+
+Studio UX upgrades in 0.27.0:
+• Hardware Console sliders, LED pill toggles & live DSP curves in NR, Compressor, Limiter & EQ
+• Cross-Project Pattern Library tree (My Library, Other Projects, Factory Kits/Patterns) with Spacebar stop
+• Styled Ask Torq transcripts & flat menus
+
+--- POST 4 / 5 ---
+
+Hardening & stability:
+• Legacy VST3 VC2! state decoding (Predator3/Lush2) & main-thread preview teardown safety
+• 10 ASan+UBSan fuzzers across 14.33B+ runs: fixed FUZZ-009/010/011 (11/11 fixed, 163/163 crash artifacts verified, 0 open)
+
+Fuzz log: https://bobclawblaw.github.io/torqwave/FUZZING.html
+
+--- POST 5 / 5 ---
+
+Honest status: installers are unsigned, Windows/Linux GUIs are tested headless, and exported .dawproject & ADM BWF files are not yet hand-tested in third-party DAWs.
+
+Zero telemetry, zero tracking, no account, no subscription. AGPL-3.0.
+https://bobclawblaw.github.io/torqwave/

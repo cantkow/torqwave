@@ -139,12 +139,12 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
 <!-- Slide 1: Flagship Cover -->
 <section class="slide" style="--a:#ff5c1f;--a2:#ff9c59;--g1:rgba(255,92,31,.28);--g2:rgba(255,138,61,.18);--glow:rgba(255,92,31,.28)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">v{escape(ver)} · FEATURE LOCK</div></div>
- <h1 style="top:154px;--hs:98px">FL Patterns.<br>64-Bit VST2.<br><em>Zero Telemetry.</em></h1>
- <div class="sub" style="top:510px">Multi-channel <b>Channel Rack</b>, clean-room <b>.flp / .zip</b> import, clean-room <b>64-bit VST2</b>, MIDI export &amp; Feature Lock toward <b>1.0.0</b>.</div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">v{escape(ver)} · RELEASE</div></div>
+ <h1 style="top:154px;--hs:92px">DAWproject v1.0.<br>Hardware UI.<br><em>Zero Telemetry.</em></h1>
+ <div class="sub" style="top:500px">Clean-room <b>.dawproject</b> import/export, <b>Hardware Console UI</b> across 10 themes, <b>Cross-Project Pattern Library</b> &amp; <b>0 open fuzz crashes</b>.</div>
  <div class="chips" style="top:654px">
   <div class="chip"><b>{yes_now} / {total}</b> Matrix Rows</div>
-  <div class="chip"><b>Feature Lock</b> Toward 1.0.0</div>
+  <div class="chip"><b>14.33B+</b> Fuzz Runs (0 Open)</div>
   <div class="chip"><b>0</b> Telemetry / JUCE</div>
  </div>
  <img class="shot" src="{rel_shots}/guide-pattern-editor.png" style="left:68px;top:824px;width:1360px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
@@ -152,66 +152,66 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
  <div class="foot"><span>macOS · WINDOWS · LINUX</span><div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 2: FL-Style Pattern Editor & Picker -->
+<!-- Slide 2: Clean-Room DAWproject v1.0 & Hardware Console UI -->
 <section class="slide" style="--a:#f4ca53;--a2:#ff5c1f;--g1:rgba(244,202,83,.24);--g2:rgba(255,92,31,.20);--glow:rgba(255,92,31,.22)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">CHANNEL RACK &amp; PICKER</div></div>
- <h1 style="top:150px;--hs:86px">FL-style patterns,<br><em>up to 256 bars.</em></h1>
- <div class="sub" style="top:364px">Beat-grouped step pads, inline Pan &amp; Volume knobs, Vel/Pitch/Pan Graph drawer, Pattern Brush, Merge Clips &amp; Quick Render.</div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">OPEN INTERCHANGE &amp; UI</div></div>
+ <h1 style="top:150px;--hs:84px">Open DAWproject.<br><em>Hardware Console UI.</em></h1>
+ <div class="sub" style="top:364px">Move sessions with Cubase, Bitwig &amp; Studio One via clean-room .dawproject v1.0, plus tactile console sliders &amp; live DSP preview curves.</div>
  <div class="cards" style="top:502px">
   <div class="card"><h3>{escape(c0_t)}</h3><p>{escape(c0_b)}</p></div>
   <div class="card"><h3>{escape(c1_t)}</h3><p>{escape(c1_b)}</p></div>
  </div>
  <img class="shot" src="{rel_shots}/multitrack.png" style="left:68px;top:790px;width:1360px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
  <div class="fade" style="height:180px"></div>
- <div class="foot"><span>PAT / SONG TRANSPORT · LINKED CLIPS</span><div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div></div>
+ <div class="foot"><span>DAWPROJECT v1.0 · 10 THEMES</span><div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 3: Clean-Room FL Studio .flp/.zip Import & 64-Bit VST2 -->
+<!-- Slide 3: Cross-Project Pattern Library & Smart Audition -->
 <section class="slide" style="--a:#34e8a8;--a2:#38d9f5;--g1:rgba(52,232,168,.26);--g2:rgba(56,217,245,.18);--glow:rgba(52,232,168,.24)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">CLEAN-ROOM .FLP &amp; VST2</div></div>
- <h1 style="top:150px;--hs:86px">Open <em>.flp / .zip</em>.<br>Host 64-bit VST2.</h1>
- <div class="sub" style="top:372px">Zero-SDK AGPL-3.0 64-bit VST2 hosting across all 3 OSes, Fruity Wrapper state matching, bus-to-bus sends &amp; Type 1 .mid export.</div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">PATTERN LIBRARY TREE</div></div>
+ <h1 style="top:150px;--hs:84px">Every pattern,<br><em>one searchable tree.</em></h1>
+ <div class="sub" style="top:368px">Browse This Project above My Library, Other Projects, Factory Kits &amp; Factory Patterns. Double-click loads full voices; Space stops audition.</div>
  <div class="chips" style="top:524px">
-  <div class="chip"><b>5 Formats</b> VST2/3, AU, CLAP, LV2</div>
-  <div class="chip"><b>Ogg-in-WAV</b> + Relinker UI</div>
-  <div class="chip"><b>3xOsc / FPC</b> / Slicex / FX</div>
-  <div class="chip"><b>.mid Export</b> Session &amp; Pattern</div>
+  <div class="chip"><b>Other Projects</b> Fast XML Scan</div>
+  <div class="chip"><b>Full Voice</b> Instrument + FX Import</div>
+  <div class="chip"><b>Space / Esc</b> Instant Stop</div>
+  <div class="chip"><b>Smart Drums</b> Voice Fallback</div>
  </div>
  <img class="shot" src="{rel_shots}/editor.png" style="left:68px;top:748px;width:1300px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
  <div class="fade" style="height:170px"></div>
- <div class="foot"><span>ZERO STEINBERG SDK HEADERS · AGPL-3.0</span><div class="dots"><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i></i></div></div>
+ <div class="foot"><span>MY LIBRARY · OTHER PROJECTS · FACTORY KITS</span><div class="dots"><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 4: Thermal Heatmap EQ & StringSwarm Portamento -->
+<!-- Slide 4: Third-Party VST3 Compatibility & Studio Polish -->
 <section class="slide" style="--a:#a78bfa;--a2:#38d9f5;--g1:rgba(167,139,250,.28);--g2:rgba(56,217,245,.20);--glow:rgba(167,139,250,.25)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">THERMAL EQ &amp; SWARM</div></div>
- <h1 style="top:150px;--hs:88px">Thermal heatmap EQ.<br><em>Swarm portamento.</em></h1>
- <div class="sub" style="top:368px">Dual-layer thermal heatmap + frosted FFT histogram with C1-C9 mix bands, plus StringSwarm Poly / Legato / Mono glide (CC 5 / 65).</div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">VST3 &amp; STUDIO POLISH</div></div>
+ <h1 style="top:150px;--hs:84px">Rock-solid VST3.<br><em>160 dogfood fixes.</em></h1>
+ <div class="sub" style="top:368px">Legacy VST3 VC2! state decoding (Predator3/Lush2), main-thread preview safety, styled Ask Torq transcripts &amp; flattened built-in menus.</div>
  <div class="chips" style="top:524px">
-  <div class="chip"><b>Thermal + FFT</b> Parametric EQ</div>
-  <div class="chip"><b>C1-C9</b> SUB-PRESENCE Header</div>
-  <div class="chip"><b>Poly / Legato</b> / Mono Glide</div>
-  <div class="chip"><b>36 Built-in</b> FX &amp; Instruments</div>
+  <div class="chip"><b>Legacy VC2!</b> VST3 State Unpack</div>
+  <div class="chip"><b>Main-Thread</b> Safe Plug-in Teardown</div>
+  <div class="chip"><b>Ask Torq</b> Italic Thinking / Reply</div>
+  <div class="chip"><b>5 Formats</b> VST2/3, AU, CLAP, LV2</div>
  </div>
  <img class="shot" src="{rel_shots}/guide-eq-dialog.png" style="left:68px;top:748px;width:1180px;transform:perspective(2200px) rotateY(-8deg) rotateX(3deg)">
  <div class="fade" style="height:170px"></div>
- <div class="foot"><span>PARAMETRIC EQ · FREQUENCY ANALYSIS · SWARM</span><div class="dots"><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i></div></div>
+ <div class="foot"><span>ZERO FLICKER · CLEAN MENUS · 10 THEMES</span><div class="dots"><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 5: Hardened TorqCore & 13.79B+ Fuzz Runs -->
+<!-- Slide 5: Hardened TorqCore & 14.33B+ Fuzz Runs -->
 <section class="slide" style="--a:#ff8c5a;--a2:#f4ca53;--g1:rgba(255,140,90,.28);--g2:rgba(244,202,83,.18);--glow:rgba(255,140,90,.24)">
  <div class="grid"></div>
  <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">HARDENED TORQCORE</div></div>
- <h1 style="top:150px;--hs:90px"><em>13.79B+</em> fuzz runs.<br>Zero JUCE left.</h1>
- <div class="sub" style="top:372px">8 ASan+UBSan fuzzers (incl. fuzz_flp_import &amp; fuzz_adm_bwf), 0 open crashes, 100% WaveSynth bit-identity &amp; 3,200+ checks.</div>
+ <h1 style="top:150px;--hs:90px"><em>14.33B+</em> fuzz runs.<br>Zero open crashes.</h1>
+ <div class="sub" style="top:372px">10 ASan+UBSan fuzzers (+fuzz_session_patterns &amp; fuzz_dawproject), 11/11 findings fixed, 163/163 crash artifacts verified &amp; 3,350+ checks.</div>
  <div class="chips" style="top:520px">
-  <div class="chip"><b>8 Targets</b> ASan+UBSan Fuzzing</div>
+  <div class="chip"><b>10 Targets</b> ASan+UBSan Fuzzing</div>
+  <div class="chip"><b>11 / 11</b> Bugs Fixed (0 Open)</div>
+  <div class="chip"><b>163 / 163</b> Artifacts Verified</div>
   <div class="chip"><b>100%</b> WaveSynth Bit-Identity</div>
-  <div class="chip"><b>3,685</b> Factory Synth Patches</div>
-  <div class="chip"><b>954 / 991</b> Apple-Silicon Plug-ins</div>
  </div>
  <img class="shot" src="{rel_shots}/guide-swarm.png" style="left:68px;top:736px;width:1180px;transform:perspective(2200px) rotateY(-8deg) rotateX(3deg)">
  <div class="fade" style="height:170px"></div>
@@ -223,10 +223,10 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
  <div class="grid"></div>
  <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">15-PRODUCT MATRIX</div></div>
  <h1 style="top:148px;--hs:92px"><em>{yes_now} of {total}</em> rows.<br>Honest gaps.</h1>
- <div class="sub" style="top:368px">Clean-room 64-bit VST2 lifts Torqwave to {yes_now}/{total}. Only ARA 2 remains unmarked; 32-bit &amp; proprietary FL synths out of scope.</div>
+ <div class="sub" style="top:368px">Only ARA 2 remains unmarked; 32-bit plug-ins out of scope; DAWproject &amp; ADM BWF not yet hand-tested inside third-party DAWs.</div>
  <img class="chart" src="{rel_gfx}/5-where-torqwave-stands.png" style="top:520px">
  <div class="chips" style="top:1094px">
-  <div class="chip"><b>+VST2</b> ({yes_prev} -&gt; {yes_now} / {total})</div>
+  <div class="chip"><b>{yes_now} / {total}</b> Matrix Coverage</div>
   <div class="chip"><b>Apple Silicon</b> + Rosetta</div>
   <div class="chip"><b>Win &amp; Linux</b> Headless CI</div>
  </div>
@@ -237,8 +237,8 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
 <section class="slide" style="--a:#ff5c1f;--a2:#ff9c59;--g1:rgba(255,92,31,.30);--g2:rgba(255,138,61,.20);--glow:rgba(255,92,31,.26)">
  <div class="grid"></div>
  <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">v{escape(ver)} · ROAD TO 1.0.0</div></div>
- <h1 style="top:174px;--hs:104px"><em>Feature Lock.</em><br>Zero telemetry.<br>Road to 1.0.0.</h1>
- <div class="sub" style="top:556px">Feature set is locked as we dogfood, polish, and stabilize toward <b>Torqwave 1.0.0</b>. Free forever under AGPL-3.0.</div>
+ <h1 style="top:174px;--hs:100px"><em>Free Forever.</em><br>Zero telemetry.<br>Road to 1.0.0.</h1>
+ <div class="sub" style="top:556px">100% offline-first native C++20 editor + DAW on zero-JUCE <b>TorqCore</b>. Free forever under AGPL-3.0.</div>
  <div class="list" style="top:730px">
   <div class="list-row"><span>→</span>Zero telemetry, zero tracking, no phone-home</div>
   <div class="list-row"><span>→</span>macOS (Universal), Windows &amp; Linux · AGPL-3.0</div>

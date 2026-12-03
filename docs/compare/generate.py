@@ -115,6 +115,13 @@ def delta_text(prev, now):
     if not isinstance(prev, (int, float)) or not isinstance(now, (int, float)):
         return None
     d = now - prev
+    if isinstance(prev, float) or isinstance(now, float):
+        d = round(d, 2)
+        if abs(d) < 1e-9:
+            return None
+        sign = "+" if d > 0 else ""
+        s = f"{d:,.2f}".rstrip("0").rstrip(".")
+        return f"{sign}{s}"
     if d == 0:
         return None
     sign = "+" if d > 0 else ""
