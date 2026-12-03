@@ -92,11 +92,18 @@ namespace Theme
     /** Gives a control one of the theme's colours, kept up to date when the theme changes. */
     void follow (torq::Component&, int colourId, const torq::Colour& themeColour);
 
+    /** Marks a button as the dialog's primary action (illuminated accent fill, high-contrast white text). */
+    void markPrimary (torq::Button&);
+
+    /** Marks a toggle button to draw as a hardware LED pill (matching SoundControls::LedToggle). */
+    void markPill (torq::ToggleButton&);
+
     /** The WCAG contrast ratio of two opaque colours, from 1 (the same) to 21 (black on white). */
     double contrast (torq::Colour, torq::Colour);
 
-    /** Draws the standard controls in the theme: flat raised buttons with a thin edge, the accent
-        for what is on, quiet scroll bars, and menus, tooltips and dialogs on the panels' colours. */
+    /** Draws the standard controls in the theme: hardware-console sliders, rounded value wells,
+        LED toggles, flat raised buttons with accent primary actions, quiet scroll bars, and menus,
+        tooltips and dialogs on the panels' colours. */
     class LookAndFeel final : public torq::LookAndFeel_V4
     {
     public:
@@ -109,6 +116,14 @@ namespace Theme
         void drawButtonBackground (torq::Graphics&, torq::Button&, const torq::Colour& backgroundColour,
                                    bool highlighted, bool down) override;
         torq::Font getTextButtonFont (torq::TextButton&, int buttonHeight) override;
+        void drawToggleButton (torq::Graphics&, torq::ToggleButton&, bool highlighted, bool down) override;
+        void drawLinearSlider (torq::Graphics&, int x, int y, int width, int height,
+                               float sliderPos, float minSliderPos, float maxSliderPos,
+                               int style, torq::Slider&) override;
+        void drawRotarySlider (torq::Graphics&, int x, int y, int width, int height,
+                               float sliderPosProportional, float rotaryStartAngle,
+                               float rotaryEndAngle, torq::Slider&) override;
+        void drawSliderTextBox (torq::Graphics&, torq::Rectangle<int>, torq::Slider&) override;
         void drawComboBox (torq::Graphics&, int width, int height, bool down, int buttonX, int buttonY,
                            int buttonW, int buttonH, torq::ComboBox&) override;
         torq::Font getComboBoxFont (torq::ComboBox&) override;

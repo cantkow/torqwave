@@ -11,6 +11,8 @@
 #include "../Source/PluginMenu.h"
 #include "../Source/RackView.h"
 #include "../Source/BuiltInEffects.h"
+#include "../Source/EffectDialog.h"
+#include "../Source/SoundControls.h"
 #include "DocumentTests.h"
 #include "RecorderTests.h"
 #include "MarkerTests.h"
@@ -1490,6 +1492,48 @@ int main (int argc, char* argv[])
             g.drawImageAt (stats.createComponentSnapshot (stats.getLocalBounds()), 905, 0);
             g.drawImageAt (tonal.createComponentSnapshot (tonal.getLocalBounds()), 905, 424);
             g.drawImageAt (markers.createComponentSnapshot (markers.getLocalBounds()), 905, 628);
+
+            EffectDialog::Options nrOpts;
+            nrOpts.message = "Lowers whatever matches the captured noise print by up to the reduction. Raise the threshold if noise is left between sounds; lower it if quiet sounds are thinned.";
+            nrOpts.fields = { { "reduction", "Reduction (dB)", 12.0, 1, {}, 0.0, 60.0, 0.5 },
+                              { "threshold", "Threshold above the print (dB)", 3.0, 1, {}, -10.0, 20.0, 0.5 } };
+            nrOpts.applyText = "Reduce";
+            nrOpts.canPreview = true;
+            nrOpts.drawPreview = [] (torq::Graphics& dg, torq::Rectangle<float> well, const EffectDialog::Values& v, bool bypassed)
+            {
+                const auto plot = well.reduced (8.0f, 6.0f);
+                const auto red = (float) v.at ("reduction"), thr = (float) v.at ("threshold");
+                torq::Path baseP, thrP, redP;
+                for (int i = 0; i <= 64; ++i)
+                {
+                    const auto t = (float) i / 64.0f;
+                    const auto x = plot.getX() + t * plot.getWidth();
+                    const auto db = -52.0f + 10.0f * std::sin (t * 7.5f) + 8.0f * std::exp (-std::pow ((t - 0.35f) * 5.0f, 2.0f));
+                    const auto yOf = [&] (float d) { return plot.getBottom() - torq::jlimit (0.0f, 1.0f, (d + 96.0f) / 96.0f) * plot.getHeight(); };
+                    if (i == 0) { baseP.startNewSubPath (x, yOf (db)); thrP.startNewSubPath (x, yOf (db + thr)); redP.startNewSubPath (x, yOf (bypassed ? db : db - red)); }
+                    else        { baseP.lineTo (x, yOf (db));          thrP.lineTo (x, yOf (db + thr));          redP.lineTo (x, yOf (bypassed ? db : db - red)); }
+                }
+                dg.setColour (Theme::dimText.withAlpha (0.55f));
+                dg.strokePath (baseP, torq::PathStrokeType (1.1f));
+                dg.setColour (Theme::warn.withAlpha (0.65f));
+                dg.strokePath (thrP, torq::PathStrokeType (1.0f));
+                SoundControls::drawGlowingCurve (dg, redP, bypassed ? Theme::dimText : Theme::accent, plot, true);
+                dg.setFont (torq::Font (torq::FontOptions (torq::Font::getDefaultMonospacedFontName(), 10.0f, torq::Font::bold)));
+                dg.setColour (Theme::dimText);
+                dg.drawText ("NOISE PRINT  -" + torq::String (red, 1) + " dB", plot.toNearestInt(), torq::Justification::topLeft, false);
+                dg.setColour (Theme::warn.withAlpha (0.88f));
+                dg.drawText ("THR +" + torq::String (thr, 1) + " dB", plot.toNearestInt(), torq::Justification::topRight, false);
+            };
+            EffectDialog nrDialog (nrOpts);
+            nrDialog.setPreviewOn (true, torq::dontSendNotification);
+            const auto dialogImg = nrDialog.createComponentSnapshot (nrDialog.getLocalBounds());
+            const auto dialogFile = folder.getChildFile ("Dialog-" + name.replaceCharacter (' ', '-') + ".png");
+            dialogFile.deleteFile();
+            {
+                torq::FileOutputStream dout { dialogFile };
+                torq::PNGImageFormat().writeImageToStream (dialogImg, dout);
+            }
+
             g.setColour (torq::Colours::white);
             g.drawText (name, 0, 760, 400, 30, torq::Justification::centredLeft);
             const auto file = folder.getChildFile (name.replaceCharacter (' ', '-') + ".png");

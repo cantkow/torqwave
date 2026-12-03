@@ -167,6 +167,7 @@ namespace torq
         virtual void drawToggleButton (Graphics& g, ToggleButton& button, bool highlighted, bool down);
         virtual void drawLinearSlider (Graphics& g, int x, int y, int width, int height, float sliderPos, float minSliderPos, float maxSliderPos, int style, Slider& slider);
         virtual void drawRotarySlider (Graphics& g, int x, int y, int width, int height, float sliderPosProportional, float rotaryStartAngle, float rotaryEndAngle, Slider& slider);
+        virtual void drawSliderTextBox (Graphics&, Rectangle<int>, Slider&) {}
         virtual void drawComboBox (Graphics& g, int width, int height, bool isButtonDown, int buttonX, int buttonY, int buttonW, int buttonH, ComboBox& box);
         virtual void drawPopupMenuBackground (Graphics&, int, int) {}
         virtual void drawPopupMenuItem (Graphics&, const Rectangle<int>&, bool, bool, bool, bool, bool, const String&, const String&, const void*, const Colour*) {}
@@ -1635,7 +1636,11 @@ namespace torq
         void setNormalisableRange (NormalisableRange<double> r) { range = r; value = jlimit (r.start, r.end, value); updateText(); }
         void setSkewFactor (double f, bool symmetric = false) { range.skew = f; range.symmetricSkew = symmetric; }
         void setSkewFactorFromMidPoint (double mid) { range.setSkewForCentre (mid); }
-        void setDoubleClickReturnValue (bool enabled, double val) { hasDefault = enabled; defaultVal = val; }
+        void setDoubleClickReturnValue (bool enabled, double val) { hasDefault = enabled; defaultVal = val; repaint(); }
+        [[nodiscard]] bool isDoubleClickReturnEnabled() const noexcept { return hasDefault; }
+        [[nodiscard]] double getDoubleClickReturnValue() const noexcept { return defaultVal; }
+        [[nodiscard]] bool isBeingDragged() const noexcept { return isDragging; }
+        [[nodiscard]] bool isTextBoxBeingEdited() const noexcept { return valueBox.isBeingEdited(); }
         void setValue (double v, NotificationType n = sendNotificationAsync)
         {
             const double clamped = range.snapToLegalValue (v);
@@ -1691,11 +1696,13 @@ namespace torq
             if (textPos == NoTextBox) return;
             auto r = getLocalBounds();
             const int bw = jmin (textBoxW, jmax (40, r.getWidth() / 2));
-            const int bh = jmin (textBoxH, jmax (16, r.getHeight() / 2));
-            if (textPos == TextBoxBelow)      valueBox.setBounds (r.removeFromBottom (bh));
-            else if (textPos == TextBoxAbove) valueBox.setBounds (r.removeFromTop (bh));
-            else if (textPos == TextBoxLeft)  valueBox.setBounds (r.removeFromLeft (bw));
-            else if (textPos == TextBoxRight) valueBox.setBounds (r.removeFromRight (bw));
+            const int bh = jmin (textBoxH, jmax (16, r.getHeight()));
+            if (textPos == TextBoxBelow)      valueBox.setBounds (r.removeFromBottom (jmin (bh, jmax (16, r.getHeight() / 2))));
+            else if (textPos == TextBoxAbove) valueBox.setBounds (r.removeFromTop (jmin (bh, jmax (16, r.getHeight() / 2))));
+            else if (textPos == TextBoxLeft)  valueBox.setBounds (r.removeFromLeft (bw).withSizeKeepingCentre (bw, bh));
+            else if (textPos == TextBoxRight) valueBox.setBounds (r.removeFromRight (bw).withSizeKeepingCentre (bw, bh));
+            const float fontH = jlimit (10.5f, 12.5f, static_cast<float> (valueBox.getHeight()) * 0.54f);
+            valueBox.setFont (Font (FontOptions (Font::getDefaultMonospacedFontName(), fontH, Font::plain)));
         }
 
         [[nodiscard]] Rectangle<int> getSliderTrackArea() const noexcept
@@ -1711,10 +1718,14 @@ namespace torq
         }
         [[nodiscard]] TextEntryBoxPosition getTextBoxPosition() const noexcept { return textPos; }
 
+        void mouseEnter (const MouseEvent&) override { repaint(); }
+        void mouseExit (const MouseEvent&) override  { repaint(); }
+
         void mouseDown (const MouseEvent& e) override
         {
             if (! isEnabled() || e.mods.isPopupMenu()) return;
             isDragging = true;
+            repaint();
             dragStartProp = valueToProportionOfLength (value);
             dragStartPos = e.position;
             if (onDragStart) onDragStart();
@@ -1786,6 +1797,7 @@ namespace torq
         {
             if (! isEnabled() || ! isDragging) return;
             isDragging = false;
+            repaint();
             if (onDragEnd) onDragEnd();
             for (auto* l : listeners) l->sliderDragEnded (this);
         }
@@ -1823,6 +1835,8 @@ namespace torq
 
         void paint (Graphics& g) override
         {
+            if (textPos != NoTextBox && ! valueBox.isBeingEdited() && ! valueBox.getBounds().isEmpty())
+                getLookAndFeel().drawSliderTextBox (g, valueBox.getBounds(), *this);
             const auto area = getSliderTrackArea();
             const float prop = static_cast<float> (valueToProportionOfLength (value));
             if (style == Rotary || style == RotaryHorizontalDrag || style == RotaryVerticalDrag || style == RotaryHorizontalVerticalDrag)
@@ -1846,6 +1860,8 @@ namespace torq
             addChildComponent (valueBox);
             valueBox.setVisible (textPos != NoTextBox);
             valueBox.setJustificationType (Justification::centred);
+            valueBox.setBorderSize (4);
+            valueBox.setFont (Font (FontOptions (Font::getDefaultMonospacedFontName(), 12.0f, Font::plain)));
             valueBox.setInterceptsMouseClicks (false, false);
             valueBox.onTextChange = [this] { setValue (getValueFromText (valueBox.getText()), sendNotificationSync); };
             updateText();

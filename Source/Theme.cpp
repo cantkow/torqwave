@@ -186,6 +186,33 @@ namespace
 
     std::vector<Follower>& followers()          { static std::vector<Follower> list; return list; }
     std::vector<LookAndFeel*>& looks()          { static std::vector<LookAndFeel*> list; return list; }
+    std::vector<torq::Component::SafePointer<torq::Component>>& primaryButtons()
+    {
+        static std::vector<torq::Component::SafePointer<torq::Component>> list;
+        return list;
+    }
+    std::vector<torq::Component::SafePointer<torq::Component>>& pillToggles()
+    {
+        static std::vector<torq::Component::SafePointer<torq::Component>> list;
+        return list;
+    }
+
+    bool hasMarker (std::vector<torq::Component::SafePointer<torq::Component>>& list, const torq::Component& c)
+    {
+        for (const auto& p : list)
+            if (p.getComponent() == &c)
+                return true;
+
+        return false;
+    }
+
+    void addMarker (std::vector<torq::Component::SafePointer<torq::Component>>& list, torq::Component& c)
+    {
+        list.erase (std::remove_if (list.begin(), list.end(), [] (const auto& p) { return p == nullptr; }), list.end());
+
+        if (! hasMarker (list, c))
+            list.emplace_back (&c);
+    }
 }
 
 torq::StringArray themeNames()
@@ -272,6 +299,20 @@ void follow (torq::Component& component, int colourId, const torq::Colour& theme
 {
     component.setColour (colourId, themeColour);
     followers().push_back ({ &component, colourId, &themeColour });
+}
+
+void markPrimary (torq::Button& button)
+{
+    addMarker (primaryButtons(), button);
+    button.setColour (torq::TextButton::textColourOffId, torq::Colours::white);
+    button.setColour (torq::TextButton::textColourOnId, torq::Colours::white);
+    button.repaint();
+}
+
+void markPill (torq::ToggleButton& button)
+{
+    addMarker (pillToggles(), button);
+    button.repaint();
 }
 
 double contrast (torq::Colour a, torq::Colour b)
@@ -377,6 +418,39 @@ void LookAndFeel::drawButtonBackground (torq::Graphics& g, torq::Button& button,
                                         bool highlighted, bool down)
 {
     const auto r = button.getLocalBounds().toFloat().reduced (0.5f);
+    const auto alpha = button.isEnabled() ? 1.0f : 0.45f;
+
+    if (hasMarker (primaryButtons(), button))
+    {
+        // Primary dialog CTA: contrast-safe illuminated accent gradient with crisp rim highlight.
+        const auto light = inUse.light;
+        auto baseCol = light ? accent : accent.darker (0.32f);
+
+        if (down)
+            baseCol = baseCol.brighter (0.14f);
+        else if (highlighted)
+            baseCol = baseCol.brighter (0.08f);
+
+        const auto top = baseCol.brighter (light ? 0.10f : 0.14f).withMultipliedAlpha (alpha);
+        const auto bot = baseCol.darker (light ? 0.14f : 0.22f).withMultipliedAlpha (alpha);
+
+        if (! light && button.isEnabled())
+        {
+            g.setColour (accent.withAlpha (highlighted ? 0.24f : 0.15f));
+            g.fillRoundedRectangle (r.expanded (0.5f), radius + 0.5f);
+        }
+
+        g.setGradientFill (torq::ColourGradient (top, 0.0f, r.getY(), bot, 0.0f, r.getBottom(), false));
+        g.fillRoundedRectangle (r, radius);
+
+        g.setColour (torq::Colours::white.withAlpha ((light ? 0.24f : 0.18f) * alpha));
+        g.drawHorizontalLine ((int) std::round (r.getY() + 1.0f), r.getX() + radius, r.getRight() - radius);
+
+        g.setColour ((light ? accent.darker (0.12f) : accentLight.withAlpha (0.85f)).withMultipliedAlpha (alpha));
+        g.drawRoundedRectangle (r, radius, 1.0f);
+        return;
+    }
+
     const auto on = button.getToggleState();
     auto fill = backgroundColour;
 
@@ -397,9 +471,496 @@ void LookAndFeel::drawButtonBackground (torq::Graphics& g, torq::Button& button,
     g.drawRoundedRectangle (r, radius, 1.0f);
 }
 
-torq::Font LookAndFeel::getTextButtonFont (torq::TextButton&, int buttonHeight)
+torq::Font LookAndFeel::getTextButtonFont (torq::TextButton& button, int buttonHeight)
 {
-    return torq::FontOptions (torq::jmin (labelText, (float) buttonHeight * 0.55f));
+    const auto size = torq::jmin (labelText, (float) buttonHeight * 0.55f);
+    return hasMarker (primaryButtons(), button)
+               ? torq::Font (torq::FontOptions (size, torq::Font::bold))
+               : torq::Font (torq::FontOptions (size));
+}
+
+void LookAndFeel::drawToggleButton (torq::Graphics& g, torq::ToggleButton& button, bool highlighted, bool down)
+{
+    const auto enabled = button.isEnabled();
+    const auto on = button.getToggleState();
+    const auto light = inUse.light;
+    const auto alpha = enabled ? 1.0f : 0.45f;
+    const auto tickCol = enabled
+                             ? (button.isColourSpecified (torq::ToggleButton::tickColourId)
+                                    ? button.findColour (torq::ToggleButton::tickColourId)
+                                    : findColour (torq::ToggleButton::tickColourId))
+                             : findColour (torq::ToggleButton::tickDisabledColourId);
+
+    if (hasMarker (pillToggles(), button))
+    {
+        // Hardware Console LED pill toggle (matching SoundControls::LedToggle).
+        const auto r = button.getLocalBounds().toFloat().reduced (0.5f);
+        const auto pillRadius = torq::jmin (r.getHeight() * 0.5f, 13.0f);
+        auto fill = on ? tickCol.withAlpha (light ? 0.14f : 0.18f) : (down ? hover.brighter (0.08f) : highlighted ? hover : raised);
+        g.setColour (fill.withMultipliedAlpha (alpha));
+        g.fillRoundedRectangle (r, pillRadius);
+        g.setColour ((on ? tickCol.withAlpha (0.68f) : highlighted ? lineStrong.brighter (0.15f) : lineStrong).withMultipliedAlpha (alpha));
+        g.drawRoundedRectangle (r, pillRadius, 1.0f);
+
+        const auto d = torq::jlimit (6.0f, 8.0f, r.getHeight() - 10.0f);
+        const auto led = torq::Rectangle<float> (d, d).withCentre ({ r.getX() + torq::jmin (pillRadius, 12.0f) + 1.0f, r.getCentreY() });
+
+        if (on)
+        {
+            g.setColour (tickCol.withAlpha (0.34f * alpha));
+            g.fillEllipse (led.expanded (2.5f));
+            g.setColour (tickCol.withMultipliedAlpha (alpha));
+            g.fillEllipse (led);
+            g.setColour (torq::Colours::white.withAlpha (0.65f * alpha));
+            g.fillEllipse (led.reduced (d * 0.30f).translated (-d * 0.12f, -d * 0.12f));
+        }
+        else
+        {
+            g.setColour (inset.withMultipliedAlpha (alpha));
+            g.fillEllipse (led);
+            g.setColour (lineStrong.withAlpha (0.75f * alpha));
+            g.drawEllipse (led, 0.85f);
+        }
+
+        if (button.getButtonText().isNotEmpty())
+        {
+            g.setColour ((on ? textStrong : dimText).withMultipliedAlpha (alpha));
+            g.setFont (torq::Font (torq::FontOptions (torq::jmin (12.0f, r.getHeight() * 0.52f), torq::Font::bold)));
+            g.drawText (button.getButtonText(),
+                        r.withTrimmedLeft (led.getRight() - r.getX() + 5.0f).withTrimmedRight (7.0f).toNearestInt(),
+                        torq::Justification::centredLeft, true);
+        }
+
+        return;
+    }
+
+    // Standard checkbox: recessed hardware LED square with subtle inner shadow and glowing active state.
+    const auto b = button.getLocalBounds().toFloat();
+    const auto hasText = button.getButtonText().isNotEmpty();
+    const auto box = torq::jlimit (11.0f, 16.0f, b.getHeight() - 6.0f);
+    const auto bx = hasText
+                        ? torq::Rectangle<float> (b.getX() + 2.0f, b.getCentreY() - box * 0.5f, box, box)
+                        : torq::Rectangle<float> (b.getCentreX() - box * 0.5f, b.getCentreY() - box * 0.5f, box, box);
+
+    if (on)
+    {
+        if (enabled && ! light)
+        {
+            g.setColour (tickCol.withAlpha (0.24f));
+            g.fillRoundedRectangle (bx.expanded (1.5f), 4.5f);
+        }
+
+        const auto top = tickCol.brighter (0.10f).withMultipliedAlpha (alpha);
+        const auto bot = tickCol.darker (0.16f).withMultipliedAlpha (alpha);
+        g.setGradientFill (torq::ColourGradient (top, 0.0f, bx.getY(), bot, 0.0f, bx.getBottom(), false));
+        g.fillRoundedRectangle (bx, 3.5f);
+        g.setColour (tickCol.brighter (0.22f).withMultipliedAlpha (alpha));
+        g.drawRoundedRectangle (bx.reduced (0.5f), 3.5f, 1.0f);
+
+        torq::Path tick;
+        tick.startNewSubPath (bx.getX() + box * 0.22f, bx.getCentreY() + box * 0.03f);
+        tick.lineTo (bx.getX() + box * 0.43f, bx.getY() + box * 0.72f);
+        tick.lineTo (bx.getRight() - box * 0.20f, bx.getY() + box * 0.27f);
+        g.setColour (torq::Colours::white.withMultipliedAlpha (alpha));
+        g.strokePath (tick, torq::PathStrokeType (1.85f, torq::PathStrokeType::curved, torq::PathStrokeType::rounded));
+    }
+    else
+    {
+        g.setColour ((down ? hover : highlighted ? surface : inset).withMultipliedAlpha (alpha));
+        g.fillRoundedRectangle (bx, 3.5f);
+        g.setColour (torq::Colours::black.withAlpha ((light ? 0.08f : 0.42f) * alpha));
+        g.fillRoundedRectangle (bx.withHeight (torq::jmin (3.0f, box * 0.25f)), 3.0f);
+        g.setColour ((highlighted ? accent.withAlpha (0.75f) : lineStrong).withMultipliedAlpha (alpha));
+        g.drawRoundedRectangle (bx.reduced (0.5f), 3.5f, 1.0f);
+    }
+
+    if (hasText)
+    {
+        const auto tc = button.isColourSpecified (torq::ToggleButton::textColourId)
+                            ? button.findColour (torq::ToggleButton::textColourId)
+                            : findColour (torq::ToggleButton::textColourId);
+        g.setColour (tc.withMultipliedAlpha (alpha));
+        g.setFont (torq::Font (torq::FontOptions (bodyText)));
+        g.drawText (button.getButtonText(), button.getLocalBounds().withTrimmedLeft (torq::roundToInt (box) + 8),
+                    torq::Justification::centredLeft, true);
+    }
+}
+
+void LookAndFeel::drawLinearSlider (torq::Graphics& g, int x, int y, int width, int height,
+                                    float sliderPos, float, float, int style, torq::Slider& slider)
+{
+    const auto area = torq::Rectangle<int> (x, y, width, height).toFloat();
+
+    if (area.isEmpty())
+        return;
+
+    const auto enabled = slider.isEnabled();
+    const auto alpha = enabled ? 1.0f : 0.45f;
+    const auto light = inUse.light;
+    const auto dragging = slider.isBeingDragged();
+    const auto hovered = slider.isMouseOver (true);
+    const auto focused = slider.hasKeyboardFocus (false);
+    const auto active = enabled && (dragging || hovered);
+    const auto prop = torq::jlimit (0.0f, 1.0f, (float) slider.valueToProportionOfLength (slider.getValue()));
+    const auto sMin = slider.getMinimum(), sMax = slider.getMaximum();
+    // Only treat symmetric ranges around zero (pan, balance, +/- gain, pitch) as bipolar;
+    // asymmetric ranges like -60..+12 dB volume or -10..+20 dB threshold fill from the minimum.
+    const auto bipolar = sMin < 0.0 && sMax > 0.0 && std::abs (sMin + sMax) <= 0.01 * (sMax - sMin);
+    const auto zeroProp = bipolar ? torq::jlimit (0.0f, 1.0f, (float) slider.valueToProportionOfLength (0.0)) : 0.0f;
+
+    const auto trackCol = slider.isColourSpecified (torq::Slider::trackColourId)
+                              ? slider.findColour (torq::Slider::trackColourId)
+                              : findColour (torq::Slider::trackColourId);
+
+    // Inline bar sliders (Track Inspector, Multitrack headers, Mixer pan/width/LFE).
+    if (style == torq::Slider::LinearBar || style == torq::Slider::LinearBarVertical)
+    {
+        const auto r = area.reduced (0.5f);
+        const auto barRadius = torq::jmin (radius, r.getHeight() * 0.35f);
+
+        g.setColour (inset.withMultipliedAlpha (alpha));
+        g.fillRoundedRectangle (r, barRadius);
+
+        // Subtle recessed inner top shadow.
+        g.setGradientFill (torq::ColourGradient (torq::Colours::black.withAlpha ((light ? 0.08f : 0.40f) * alpha), 0.0f, r.getY(),
+                                                 torq::Colours::transparentBlack, 0.0f, r.getY() + 4.0f, false));
+        g.fillRoundedRectangle (r.withHeight (torq::jmin (4.0f, r.getHeight())), barRadius);
+
+        const auto inner = r.reduced (1.0f);
+        const auto usesQuietTrack = trackCol == lineStrong;
+        const auto indicatorCol = usesQuietTrack ? accent : trackCol;
+        const auto fillAlpha = (usesQuietTrack ? (light ? 0.20f : 0.26f) : (light ? 0.28f : 0.36f)) * alpha;
+
+        if (style == torq::Slider::LinearBarVertical)
+        {
+            const auto posY = inner.getBottom() - prop * inner.getHeight();
+            const auto originY = bipolar ? (inner.getBottom() - zeroProp * inner.getHeight()) : inner.getBottom();
+
+            if (bipolar)
+            {
+                g.setColour (lineStrong.withAlpha (0.55f * alpha));
+                g.fillRect (inner.getX() + 2.0f, originY - 0.5f, inner.getWidth() - 4.0f, 1.0f);
+            }
+
+            const auto y0 = torq::jmin (originY, posY), y1 = torq::jmax (originY, posY);
+
+            if (y1 - y0 > 0.5f)
+            {
+                g.setColour (indicatorCol.withAlpha (fillAlpha));
+                g.fillRoundedRectangle ({ inner.getX(), y0, inner.getWidth(), y1 - y0 }, torq::jmax (1.5f, barRadius - 1.0f));
+                g.setColour (indicatorCol.withMultipliedAlpha (alpha));
+                g.fillRect (inner.getX(), posY - 1.0f, inner.getWidth(), 2.0f);
+            }
+        }
+        else
+        {
+            const auto posX = inner.getX() + prop * inner.getWidth();
+            const auto originX = bipolar ? (inner.getX() + zeroProp * inner.getWidth()) : inner.getX();
+
+            if (bipolar)
+            {
+                g.setColour (lineStrong.withAlpha (0.55f * alpha));
+                g.fillRect (originX - 0.5f, inner.getY() + 2.0f, 1.0f, inner.getHeight() - 4.0f);
+            }
+
+            const auto x0 = torq::jmin (originX, posX), x1 = torq::jmax (originX, posX);
+
+            if (x1 - x0 > 0.5f)
+            {
+                g.setColour (indicatorCol.withAlpha (fillAlpha));
+                g.fillRoundedRectangle ({ x0, inner.getY(), x1 - x0, inner.getHeight() }, torq::jmax (1.5f, barRadius - 1.0f));
+                g.setColour (indicatorCol.withAlpha (0.30f * alpha));
+                g.fillRect (posX - 2.0f, inner.getY(), 4.0f, inner.getHeight());
+                g.setColour (indicatorCol.withMultipliedAlpha (alpha));
+                g.fillRect (posX - 1.0f, inner.getY(), 2.0f, inner.getHeight());
+            }
+        }
+
+        g.setColour ((dragging ? accent : hovered ? lineStrong.brighter (0.20f) : line).withMultipliedAlpha (alpha));
+        g.drawRoundedRectangle (r, barRadius, 1.0f);
+
+        if (slider.getTextBoxPosition() == torq::Slider::NoTextBox && r.getWidth() >= 20.0f && r.getHeight() >= 12.0f)
+        {
+            const auto tc = dragging ? accentLight : textStrong;
+            g.setColour (tc.withMultipliedAlpha (alpha));
+            g.setFont (torq::Font (torq::FontOptions (torq::Font::getDefaultMonospacedFontName(),
+                                                      torq::jlimit (9.5f, 11.5f, r.getHeight() * 0.56f), torq::Font::bold)));
+            g.drawText (slider.getTextFromValue (slider.getValue()), r.reduced (4.0f, 0.0f), torq::Justification::centred, true);
+        }
+
+        return;
+    }
+
+    // Vertical console fader (MixerView channels).
+    if (style == torq::Slider::LinearVertical)
+    {
+        const auto cx = area.getCentreX();
+        const auto capW = torq::jlimit (14.0f, 24.0f, area.getWidth() - 4.0f);
+        const auto capH = torq::jlimit (10.0f, 13.0f, area.getHeight() * 0.14f);
+        const auto padY = capH * 0.5f + 2.0f;
+        const auto topY = area.getY() + padY;
+        const auto botY = torq::jmax (topY + 1.0f, area.getBottom() - padY);
+        const auto py = botY - prop * (botY - topY);
+        const auto trackW = 6.0f;
+        const auto groove = torq::Rectangle<float> (cx - trackW * 0.5f, topY, trackW, botY - topY);
+
+        // Console scale ticks flanking the fader slot.
+        if (area.getWidth() >= 20.0f && (botY - topY) >= 40.0f)
+        {
+            for (int i = 0; i <= 8; ++i)
+            {
+                const auto ty = topY + (botY - topY) * ((float) i / 8.0f);
+                const auto major = (i % 4 == 0);
+                const auto tickLen = major ? 4.5f : 2.5f;
+                g.setColour (overlay.withAlpha ((major ? 0.22f : 0.11f) * alpha));
+                g.fillRect (groove.getX() - 2.0f - tickLen, ty - 0.5f, tickLen, 1.0f);
+                g.fillRect (groove.getRight() + 2.0f, ty - 0.5f, tickLen, 1.0f);
+            }
+
+            // Emphasized unity (0 dB) or default detent tick on both sides of the slot.
+            if (slider.isDoubleClickReturnEnabled() || bipolar)
+            {
+                const auto detentVal = slider.isDoubleClickReturnEnabled() ? slider.getDoubleClickReturnValue() : 0.0;
+                const auto dp = torq::jlimit (0.0f, 1.0f, (float) slider.valueToProportionOfLength (detentVal));
+                const auto dy = botY - dp * (botY - topY);
+                g.setColour (accentLight.withAlpha (0.65f * alpha));
+                g.fillRect (groove.getX() - 7.5f, dy - 0.75f, 5.5f, 1.5f);
+                g.fillRect (groove.getRight() + 2.0f, dy - 0.75f, 5.5f, 1.5f);
+            }
+        }
+
+        // Recessed vertical slot.
+        g.setColour (inset.withMultipliedAlpha (alpha));
+        g.fillRoundedRectangle (groove, 3.0f);
+        g.setColour (torq::Colours::black.withAlpha ((light ? 0.12f : 0.55f) * alpha));
+        g.fillRoundedRectangle (groove.withWidth (2.0f), 2.0f);
+        g.setColour (line.withMultipliedAlpha (alpha));
+        g.drawRoundedRectangle (groove, 3.0f, 1.0f);
+
+        // Two-pass glowing fill from bottom to fader cap.
+        if (botY - py > 0.5f)
+        {
+            const auto fillRect = torq::Rectangle<float> (groove.getX() + 0.5f, py, groove.getWidth() - 1.0f, botY - py);
+            g.setColour (trackCol.withAlpha ((active ? 0.30f : 0.18f) * alpha));
+            g.fillRoundedRectangle (fillRect.expanded (1.5f, 0.0f), 3.5f);
+            g.setGradientFill (torq::ColourGradient (trackCol.interpolatedWith (accentLight, 0.40f).withMultipliedAlpha (alpha),
+                                                     cx, py, trackCol.withMultipliedAlpha (alpha), cx, botY, false));
+            g.fillRoundedRectangle (fillRect, 2.5f);
+        }
+
+        // Machined horizontal console fader cap.
+        const auto cap = torq::Rectangle<float> (capW, capH).withCentre ({ cx, py });
+        g.setColour (torq::Colours::black.withAlpha ((light ? 0.22f : 0.60f) * alpha));
+        g.fillRoundedRectangle (cap.translated (0.0f, 1.5f), 3.0f);
+
+        if (dragging || focused)
+        {
+            g.setColour (trackCol.withAlpha (0.28f * alpha));
+            g.fillRoundedRectangle (cap.expanded (2.0f), 4.5f);
+        }
+
+        const auto capTop = light ? torq::Colours::white : (active ? hover.brighter (0.30f) : hover.brighter (0.14f));
+        const auto capBot = light ? raised.darker (0.14f) : raised.darker (0.28f);
+        g.setGradientFill (torq::ColourGradient (capTop.withMultipliedAlpha (alpha), cx, cap.getY(),
+                                                 capBot.withMultipliedAlpha (alpha), cx, cap.getBottom(), false));
+        g.fillRoundedRectangle (cap, 3.0f);
+        g.setColour (torq::Colours::white.withAlpha ((light ? 0.85f : 0.16f) * alpha));
+        g.drawHorizontalLine ((int) std::round (cap.getY() + 1.0f), cap.getX() + 2.5f, cap.getRight() - 2.5f);
+        g.setColour ((dragging ? trackCol : hovered ? lineStrong.brighter (0.20f) : lineStrong).withMultipliedAlpha (alpha));
+        g.drawRoundedRectangle (cap, 3.0f, 1.0f);
+
+        // Center hairline groove.
+        const auto grooveLine = active ? accentLight : textStrong;
+        g.setColour (grooveLine.withMultipliedAlpha (alpha));
+        g.fillRoundedRectangle (cap.getX() + 3.0f, cap.getCentreY() - 0.75f, cap.getWidth() - 6.0f, 1.5f, 0.75f);
+        return;
+    }
+
+    // Horizontal hardware console slider (EffectDialog, EQ, Multiband, Settings, etc.).
+    const auto cy = area.getCentreY();
+    const auto capW = torq::jlimit (9.0f, 12.0f, area.getWidth() * 0.08f);
+    const auto capH = torq::jlimit (13.0f, 19.0f, area.getHeight() - 4.0f);
+    const auto padX = capW * 0.5f + 2.0f;
+    const auto leftX = area.getX() + padX;
+    const auto rightX = torq::jmax (leftX + 1.0f, area.getRight() - padX);
+    const auto trackW = rightX - leftX;
+    const auto px = leftX + prop * trackW;
+    const auto trackH = torq::jlimit (4.5f, 6.0f, area.getHeight() * 0.24f);
+    const auto groove = torq::Rectangle<float> (leftX, cy - trackH * 0.5f, trackW, trackH);
+
+    // Subtle rail ticks along the bottom edge.
+    if (area.getHeight() >= 20.0f && trackW >= 48.0f)
+    {
+        for (int i = 0; i <= 4; ++i)
+        {
+            const auto tx = leftX + trackW * ((float) i / 4.0f);
+            const auto isZeroCenter = bipolar && i == 2 && std::abs (zeroProp - 0.5f) < 0.02f;
+            const auto tickH = isZeroCenter ? 4.5f : 3.0f;
+            g.setColour (overlay.withAlpha ((isZeroCenter ? 0.30f : 0.14f) * alpha));
+            g.fillRect (tx - 0.5f, area.getBottom() - tickH - 0.5f, 1.0f, tickH);
+        }
+    }
+
+    // Recessed grooved channel.
+    g.setColour (inset.withMultipliedAlpha (alpha));
+    g.fillRoundedRectangle (groove, trackH * 0.5f);
+    g.setColour (torq::Colours::black.withAlpha ((light ? 0.14f : 0.58f) * alpha));
+    g.fillRoundedRectangle (groove.withHeight (2.0f), trackH * 0.4f);
+    g.setColour (line.withMultipliedAlpha (alpha));
+    g.drawRoundedRectangle (groove, trackH * 0.5f, 1.0f);
+
+    // Default-value detent notch (double-click return target) and zero tick for bipolar sliders.
+    if (slider.isDoubleClickReturnEnabled())
+    {
+        const auto dp = torq::jlimit (0.0f, 1.0f, (float) slider.valueToProportionOfLength (slider.getDoubleClickReturnValue()));
+        const auto dx = leftX + dp * trackW;
+        g.setColour (lineStrong.withAlpha (0.78f * alpha));
+        g.fillRoundedRectangle (dx - 1.0f, cy - trackH * 0.5f - 2.5f, 2.0f, trackH + 5.0f, 1.0f);
+    }
+    else if (bipolar)
+    {
+        const auto zx = leftX + zeroProp * trackW;
+        g.setColour (lineStrong.withAlpha (0.72f * alpha));
+        g.fillRoundedRectangle (zx - 0.75f, cy - trackH * 0.5f - 2.0f, 1.5f, trackH + 4.0f, 0.75f);
+    }
+
+    // Two-pass glowing accent fill (from zero for bipolar sliders, from left otherwise).
+    const auto originX = bipolar ? (leftX + zeroProp * trackW) : leftX;
+    const auto fx0 = torq::jmin (originX, px), fx1 = torq::jmax (originX, px);
+
+    if (fx1 - fx0 > 0.5f)
+    {
+        const auto fillRect = torq::Rectangle<float> (fx0, groove.getY() + 0.5f, fx1 - fx0, groove.getHeight() - 1.0f);
+        g.setColour (trackCol.withAlpha ((active ? 0.34f : 0.20f) * alpha));
+        g.fillRoundedRectangle (fillRect.expanded (0.0f, 1.5f), trackH * 0.65f);
+        const auto leadCol = trackCol.interpolatedWith (accentLight, 0.42f).withMultipliedAlpha (alpha);
+        const auto baseCol = trackCol.withMultipliedAlpha (alpha);
+        g.setGradientFill (torq::ColourGradient (px >= originX ? baseCol : leadCol, fx0, cy,
+                                                 px >= originX ? leadCol : baseCol, fx1, cy, false));
+        g.fillRoundedRectangle (fillRect, (groove.getHeight() - 1.0f) * 0.5f);
+    }
+
+    // Machined vertical fader cap thumb.
+    const auto cap = torq::Rectangle<float> (capW, capH).withCentre ({ px, cy });
+    g.setColour (torq::Colours::black.withAlpha ((light ? 0.22f : 0.60f) * alpha));
+    g.fillRoundedRectangle (cap.translated (0.0f, 1.5f), 3.0f);
+
+    if (dragging || focused)
+    {
+        g.setColour (trackCol.withAlpha (0.28f * alpha));
+        g.fillRoundedRectangle (cap.expanded (2.0f), 4.5f);
+    }
+
+    const auto capTop = light ? torq::Colours::white : (active ? hover.brighter (0.30f) : hover.brighter (0.14f));
+    const auto capBot = light ? raised.darker (0.14f) : raised.darker (0.28f);
+    g.setGradientFill (torq::ColourGradient (capTop.withMultipliedAlpha (alpha), px, cap.getY(),
+                                             capBot.withMultipliedAlpha (alpha), px, cap.getBottom(), false));
+    g.fillRoundedRectangle (cap, 3.0f);
+    g.setColour (torq::Colours::white.withAlpha ((light ? 0.85f : 0.16f) * alpha));
+    g.drawHorizontalLine ((int) std::round (cap.getY() + 1.0f), cap.getX() + 2.0f, cap.getRight() - 2.0f);
+    g.setColour ((dragging ? trackCol : hovered ? lineStrong.brighter (0.20f) : lineStrong).withMultipliedAlpha (alpha));
+    g.drawRoundedRectangle (cap, 3.0f, 1.0f);
+
+    // Center illuminated hairline.
+    const auto lineH = torq::jmax (5.0f, capH * 0.48f);
+
+    if (active)
+    {
+        g.setColour (trackCol.withAlpha (0.45f * alpha));
+        g.fillRoundedRectangle (px - 1.5f, cy - lineH * 0.5f, 3.0f, lineH, 1.0f);
+    }
+
+    g.setColour ((active ? accentLight : (light ? text : textStrong)).withMultipliedAlpha (alpha));
+    g.fillRoundedRectangle (px - 0.75f, cy - lineH * 0.5f, 1.5f, lineH, 0.75f);
+
+    (void) sliderPos;
+}
+
+void LookAndFeel::drawRotarySlider (torq::Graphics& g, int x, int y, int width, int height,
+                                    float sliderPosProportional, float rotaryStartAngle,
+                                    float rotaryEndAngle, torq::Slider& slider)
+{
+    const auto bounds = torq::Rectangle<int> (x, y, width, height).toFloat().reduced (2.0f);
+    const auto diam = torq::jmin (bounds.getWidth(), bounds.getHeight());
+
+    if (diam < 8.0f)
+        return;
+
+    const auto c = bounds.getCentre();
+    const auto outer = diam * 0.5f;
+    const auto trackW = torq::jlimit (2.2f, 3.6f, outer * 0.16f);
+    const auto trackR = outer - trackW * 0.5f;
+    const auto bodyR = torq::jmax (3.0f, trackR - trackW - 2.0f);
+    const auto light = inUse.light;
+    const auto enabled = slider.isEnabled();
+    const auto alpha = enabled ? 1.0f : 0.45f;
+    const auto active = enabled && (slider.isBeingDragged() || slider.isMouseOver (true));
+    const auto fillCol = slider.isColourSpecified (torq::Slider::rotarySliderFillColourId)
+                             ? slider.findColour (torq::Slider::rotarySliderFillColourId)
+                             : findColour (torq::Slider::rotarySliderFillColourId);
+
+    const auto prop = torq::jlimit (0.0f, 1.0f, sliderPosProportional);
+    const auto sweep = rotaryEndAngle - rotaryStartAngle;
+    const auto angle = rotaryStartAngle + prop * sweep;
+    const auto sMin = slider.getMinimum(), sMax = slider.getMaximum();
+    const auto bipolar = sMin < 0.0 && sMax > 0.0 && std::abs (sMin + sMax) <= 0.01 * (sMax - sMin);
+    const auto fromAngle = bipolar ? (rotaryStartAngle + (float) slider.valueToProportionOfLength (0.0) * sweep) : rotaryStartAngle;
+
+    torq::Path groove;
+    groove.addCentredArc (c.x, c.y, trackR, trackR, 0.0f, rotaryStartAngle, rotaryEndAngle, true);
+    g.setColour ((light ? line.withAlpha (0.9f) : inset).withMultipliedAlpha (alpha));
+    g.strokePath (groove, torq::PathStrokeType (trackW, torq::PathStrokeType::curved, torq::PathStrokeType::rounded));
+
+    if (std::abs (angle - fromAngle) > 0.002f)
+    {
+        torq::Path valArc;
+        valArc.addCentredArc (c.x, c.y, trackR, trackR, 0.0f, torq::jmin (fromAngle, angle), torq::jmax (fromAngle, angle), true);
+        g.setColour (fillCol.withAlpha ((active ? 0.34f : 0.22f) * alpha));
+        g.strokePath (valArc, torq::PathStrokeType (trackW + 2.8f, torq::PathStrokeType::curved, torq::PathStrokeType::rounded));
+        g.setColour (fillCol.withMultipliedAlpha (alpha));
+        g.strokePath (valArc, torq::PathStrokeType (trackW, torq::PathStrokeType::curved, torq::PathStrokeType::rounded));
+    }
+
+    const auto body = torq::Rectangle<float> (bodyR * 2.0f, bodyR * 2.0f).withCentre (c);
+    g.setColour (torq::Colours::black.withAlpha ((light ? 0.14f : 0.45f) * alpha));
+    g.fillEllipse (body.translated (0.0f, 1.5f).expanded (0.4f));
+
+    const auto top = light ? torq::Colours::white : (active ? hover.brighter (0.18f) : hover.brighter (0.08f));
+    const auto bot = light ? raised.darker (0.12f) : raised.darker (0.34f);
+    g.setGradientFill (torq::ColourGradient (top.withMultipliedAlpha (alpha), c.x, body.getY(),
+                                             bot.withMultipliedAlpha (alpha), c.x, body.getBottom(), false));
+    g.fillEllipse (body);
+    g.setColour (torq::Colours::white.withAlpha ((light ? 0.7f : 0.09f) * alpha));
+    g.drawEllipse (body.reduced (0.75f), 1.0f);
+    g.setColour ((slider.isBeingDragged() ? fillCol : lineStrong.withAlpha (0.7f)).withMultipliedAlpha (alpha));
+    g.drawEllipse (body, 0.85f);
+
+    const auto inner = c.getPointOnCircumference (bodyR * 0.32f, angle);
+    const auto tip = c.getPointOnCircumference (bodyR - 1.8f, angle);
+    g.setColour ((active ? accentLight : textStrong).withMultipliedAlpha (alpha));
+    g.drawLine ({ inner, tip }, 1.8f);
+}
+
+void LookAndFeel::drawSliderTextBox (torq::Graphics& g, torq::Rectangle<int> bounds, torq::Slider& slider)
+{
+    const auto r = bounds.toFloat().reduced (0.5f);
+
+    if (r.isEmpty())
+        return;
+
+    const auto light = inUse.light;
+    const auto alpha = slider.isEnabled() ? 1.0f : 0.45f;
+    const auto active = slider.isEnabled() && (slider.isBeingDragged() || slider.isMouseOver (true));
+
+    g.setColour (inset.withMultipliedAlpha (alpha));
+    g.fillRoundedRectangle (r, radius);
+
+    g.setGradientFill (torq::ColourGradient (torq::Colours::black.withAlpha ((light ? 0.07f : 0.36f) * alpha), 0.0f, r.getY(),
+                                             torq::Colours::transparentBlack, 0.0f, r.getY() + 4.0f, false));
+    g.fillRoundedRectangle (r.withHeight (torq::jmin (4.0f, r.getHeight())), radius);
+
+    g.setColour ((active ? accent : line).withMultipliedAlpha (alpha));
+    g.drawRoundedRectangle (r, radius, 1.0f);
 }
 
 void LookAndFeel::drawComboBox (torq::Graphics& g, int width, int height, bool, int, int, int, int, torq::ComboBox& box)

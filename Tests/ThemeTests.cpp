@@ -6,6 +6,8 @@
 #include "../Source/TransportBar.h"
 #include "../Source/OpenFiles.h"
 #include "../Source/Dock.h"
+#include "../Source/EffectDialog.h"
+#include "../Source/SoundControls.h"
 #include "TestUtils.h"
 #include "ThemeTests.h"
 
@@ -173,6 +175,101 @@ namespace
                "theme: a tooltip sits beside the mouse, its lines kept to a readable width");
 
         for (auto* c : std::initializer_list<torq::Component*> { &button, &box, &field, &bar })
+            c->setLookAndFeel (nullptr);
+
+        // Hardware console sliders (horizontal, bipolar, vertical, bar, rotary), primary button, LED pill toggle, and EffectDialog.
+        const auto distinctPixels = [] (const torq::Image& img)
+        {
+            std::set<torq::uint32> colours;
+            for (int y = 0; y < img.getHeight(); ++y)
+                for (int x = 0; x < img.getWidth(); ++x)
+                {
+                    const auto c = img.getPixelAt (x, y);
+                    colours.insert (((torq::uint32) c.getAlpha() << 24) | ((torq::uint32) c.getRed() << 16)
+                                    | ((torq::uint32) c.getGreen() << 8) | (torq::uint32) c.getBlue());
+                }
+            return (int) colours.size();
+        };
+
+        torq::Slider horiz (torq::Slider::LinearHorizontal, torq::Slider::TextBoxRight);
+        horiz.setLookAndFeel (&look);
+        horiz.setRange (0.0, 60.0, 0.5);
+        horiz.setValue (18.0, torq::dontSendNotification);
+        horiz.setDoubleClickReturnValue (true, 12.0);
+        horiz.setTextBoxStyle (torq::Slider::TextBoxRight, false, 80, 24);
+        horiz.setSize (320, 28);
+
+        torq::Slider bip (torq::Slider::LinearHorizontal, torq::Slider::TextBoxRight);
+        bip.setLookAndFeel (&look);
+        bip.setRange (-12.0, 12.0, 0.5);
+        bip.setValue (6.0, torq::dontSendNotification);
+        bip.setDoubleClickReturnValue (true, 0.0);
+        bip.setTextBoxStyle (torq::Slider::TextBoxRight, false, 70, 24);
+        bip.setSize (300, 28);
+
+        torq::Slider vert (torq::Slider::LinearVertical, torq::Slider::NoTextBox);
+        vert.setLookAndFeel (&look);
+        vert.setRange (-60.0, 12.0, 0.1);
+        vert.setValue (0.0, torq::dontSendNotification);
+        vert.setDoubleClickReturnValue (true, 0.0);
+        vert.setSize (32, 140);
+
+        torq::Slider volBar (torq::Slider::LinearBar, torq::Slider::NoTextBox);
+        volBar.setLookAndFeel (&look);
+        volBar.setRange (-60.0, 12.0, 0.1);
+        volBar.setValue (0.0, torq::dontSendNotification);
+        volBar.setSize (140, 22);
+
+        torq::Slider rot (torq::Slider::RotaryVerticalDrag, torq::Slider::NoTextBox);
+        rot.setLookAndFeel (&look);
+        rot.setRange (-100.0, 100.0, 1.0);
+        rot.setValue (40.0, torq::dontSendNotification);
+        rot.setSize (48, 48);
+
+        torq::TextButton primary ("Reduce");
+        primary.setLookAndFeel (&look);
+        Theme::markPrimary (primary);
+        primary.setSize (104, 28);
+
+        torq::ToggleButton pill ("Preview");
+        pill.setLookAndFeel (&look);
+        Theme::markPill (pill);
+        pill.setSize (90, 26);
+        const auto pillOffSnap = pill.createComponentSnapshot (pill.getLocalBounds());
+        pill.setToggleState (true, torq::dontSendNotification);
+        const auto pillOnSnap = pill.createComponentSnapshot (pill.getLocalBounds());
+
+        const auto volSnap = volBar.createComponentSnapshot (volBar.getLocalBounds());
+        const auto volLeftFill = volSnap.getPixelAt (16, 11);
+        const auto primaryPx = primary.createComponentSnapshot (primary.getLocalBounds()).getPixelAt (52, 14);
+
+        EffectDialog::Options dlgOpts;
+        dlgOpts.message = "Test helper copy.";
+        dlgOpts.fields = { { "reduction", "Reduction (dB)", 12.0, 1, {}, 0.0, 60.0, 0.5 },
+                           { "threshold", "Threshold (dB)", 3.0, 1, {}, -10.0, 20.0, 0.5 } };
+        dlgOpts.applyText = "Reduce";
+        dlgOpts.drawPreview = [] (torq::Graphics& g, torq::Rectangle<float> well, const EffectDialog::Values&, bool)
+        {
+            torq::Path p;
+            p.startNewSubPath (well.getX() + 6.0f, well.getCentreY());
+            p.lineTo (well.getRight() - 6.0f, well.getCentreY() - 8.0f);
+            SoundControls::drawGlowingCurve (g, p, Theme::accent, well, true);
+        };
+        EffectDialog dlg (dlgOpts);
+        dlg.setLookAndFeel (&look);
+        const auto dlgSnap = dlg.createComponentSnapshot (dlg.getLocalBounds());
+
+        check (distinctPixels (horiz.createComponentSnapshot (horiz.getLocalBounds())) >= 10
+                   && distinctPixels (bip.createComponentSnapshot (bip.getLocalBounds())) >= 10
+                   && distinctPixels (vert.createComponentSnapshot (vert.getLocalBounds())) >= 10
+                   && distinctPixels (rot.createComponentSnapshot (rot.getLocalBounds())) >= 10
+                   && volLeftFill != Theme::inset
+                   && primaryPx != Theme::raised
+                   && distinctPixels (pillOffSnap) >= 5 && distinctPixels (pillOnSnap) >= 6
+                   && distinctPixels (dlgSnap) >= 12,
+               "theme: hardware console sliders, asymmetric volume bar fill, primary CTA, LED pill toggle and EffectDialog render cleanly");
+
+        for (auto* c : std::initializer_list<torq::Component*> { &horiz, &bip, &vert, &volBar, &rot, &primary, &pill, &dlg })
             c->setLookAndFeel (nullptr);
     }
 

@@ -44,6 +44,8 @@ public:
         bool canPreview = true;
         torq::String applyText = "Apply";
         torq::String extraText {};           // a button at the left of Apply and Cancel ("Instrument Window..."); empty for none
+        // Optional live visualizer (noise print, compressor knee, EQ curve) painted in a display well above the parameters.
+        std::function<void (torq::Graphics&, torq::Rectangle<float>, const Values&, bool bypassed)> drawPreview {};
     };
 
     explicit EffectDialog (Options);
@@ -116,6 +118,10 @@ private:
     torq::ToggleButton preview { "Preview" }, bypass { "Bypass" };
     torq::Label status;
     torq::TextButton applyButton, cancelButton { "Cancel" }, extraButton;
+    torq::Rectangle<int> helperBarBounds, previewWellBounds, paramCardBounds, spaceBadgeBounds;
+    int footerDividerY = -1;
+    std::vector<int> rowDividerYs;
+    bool hasSliders = false;
     bool closing = false;
 
     TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EffectDialog)

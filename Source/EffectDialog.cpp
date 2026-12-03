@@ -1,8 +1,12 @@
 #include "EffectDialog.h"
+#include "SoundControls.h"
+#include "Theme.h"
 
 namespace
 {
-    constexpr int width = 560, margin = 16, rowHeight = 30, labelWidth = 200, gap = 8;
+    constexpr int width = 560, margin = 16, rowHeight = 30, rowGap = 7, labelWidth = 194, gap = 10;
+    constexpr int cardHeaderHeight = 24, cardPadX = 12, cardPadY = 7, previewWellHeight = 64;
+    constexpr int helperBarWidth = 3, helperBarGap = 8;
 
     double stepOf (const EffectDialog::Field& f)
     {
@@ -182,8 +186,10 @@ EffectDialog::EffectDialog (Options o) : options (std::move (o))
 {
     message.setText (options.message, torq::dontSendNotification);
     message.setJustificationType (torq::Justification::topLeft);
+    message.setFont (torq::Font (torq::FontOptions (12.5f)));
     message.setMinimumHorizontalScale (1.0f);
     message.setBorderSize ({});   // drawn at the width its height is measured for
+    Theme::follow (message, torq::Label::textColourId, Theme::dimText);
     addAndMakeVisible (message);
 
     for (auto& f : options.fields)
@@ -201,6 +207,7 @@ EffectDialog::EffectDialog (Options o) : options (std::move (o))
         }
         else if (f.choices.isEmpty())
         {
+            hasSliders = true;
             row->number = std::make_unique<Number> (f);
             row->number->onValueChange = [this] { changed(); };
         }
@@ -225,6 +232,10 @@ EffectDialog::EffectDialog (Options o) : options (std::move (o))
     preview.setTooltip ("Play the selection through the effect (Space)");
     bypass.setTooltip ("Play the selection as it is, to compare");
     bypass.setEnabled (false);
+    Theme::markPill (preview);
+    Theme::markPill (bypass);
+    Theme::follow (preview, torq::ToggleButton::tickColourId, Theme::good);
+    Theme::follow (bypass, torq::ToggleButton::tickColourId, Theme::warn);
 
     for (auto* b : { &preview, &bypass })
     {
@@ -240,22 +251,30 @@ EffectDialog::EffectDialog (Options o) : options (std::move (o))
         if (! preview.getToggleState())
             bypass.setToggleState (false, torq::dontSendNotification);
 
+        if (options.drawPreview != nullptr)
+            repaint (previewWellBounds);
+
         if (onPreview != nullptr)
             onPreview (preview.getToggleState());
     };
     bypass.onClick = [this]
     {
+        if (options.drawPreview != nullptr)
+            repaint (previewWellBounds);
+
         if (onBypass != nullptr)
             onBypass (bypass.getToggleState());
     };
 
-    status.setColour (torq::Label::textColourId, findColour (torq::Label::textColourId).withAlpha (0.7f));
+    Theme::follow (status, torq::Label::textColourId, Theme::dimText);
     status.setFont (torq::FontOptions (12.0f));   // small enough for two lines in its row (a finding can be long)
     status.setMinimumHorizontalScale (1.0f);
-    addAndMakeVisible (status);
+    status.setVisible (options.canPreview);
+    addChildComponent (status);
 
     applyButton.setButtonText (options.applyText);
     applyButton.onClick = [this] { apply(); };
+    Theme::markPrimary (applyButton);
     cancelButton.onClick = [this] { close(); };
 
     for (auto* b : { &applyButton, &cancelButton })
@@ -270,16 +289,38 @@ EffectDialog::EffectDialog (Options o) : options (std::move (o))
     extraButton.setVisible (options.extraText.isNotEmpty());
     addChildComponent (extraButton);
 
-    // The message's height at the dialog's width.
+    // Measure the helper message at its actual wrapped width (beside the vertical accent bar).
+    const auto msgWidth = (float) (width - 2 * margin - helperBarWidth - helperBarGap);
     torq::AttributedString text;
     text.append (options.message, message.getFont());
     torq::TextLayout layout;
-    layout.createLayout (text, (float) (width - 2 * margin));
+    layout.createLayout (text, msgWidth);
     const auto messageHeight = options.message.isEmpty() ? 0 : (int) std::ceil (layout.getHeight()) + 4;
 
+    const auto cardHeight = rows.empty() ? 0
+        : cardHeaderHeight + cardPadY * 2 + (int) rows.size() * rowHeight + torq::jmax (0, (int) rows.size() - 1) * rowGap;
+
+    int totalHeight = margin;
+
+    if (presets != nullptr)
+        totalHeight += 28 + gap;
+
+    if (messageHeight > 0)
+        totalHeight += messageHeight + gap;
+
+    if (options.drawPreview != nullptr)
+        totalHeight += previewWellHeight + gap;
+
+    if (cardHeight > 0)
+        totalHeight += cardHeight + gap;
+
+    if (options.canPreview)
+        totalHeight += 28 + gap;
+
+    totalHeight += 1 + gap + 28 + margin;   // footer divider + gap + action buttons + bottom margin
+
     setWantsKeyboardFocus (true);
-    setSize (width, margin + messageHeight + (messageHeight > 0 ? gap : 0) + (int) rows.size() * (rowHeight + 4)
-                        + (presets != nullptr ? gap + 28 : 0) + gap + 28 + gap + 28 + margin);
+    setSize (width, totalHeight);
 }
 
 EffectDialog::~EffectDialog()
@@ -363,6 +404,9 @@ void EffectDialog::setPreviewOn (bool on, torq::NotificationType n)
     if (! on)
         bypass.setToggleState (false, torq::dontSendNotification);
 
+    if (options.drawPreview != nullptr)
+        repaint (previewWellBounds);
+
     if (n != torq::dontSendNotification && onPreview != nullptr)
         onPreview (on);
 }
@@ -373,6 +417,9 @@ void EffectDialog::setBypassed (bool on, torq::NotificationType n)
         return;
 
     bypass.setToggleState (on, torq::dontSendNotification);
+
+    if (options.drawPreview != nullptr)
+        repaint (previewWellBounds);
 
     if (n != torq::dontSendNotification && onBypass != nullptr)
         onBypass (on);
@@ -401,6 +448,9 @@ torq::ComboBox* EffectDialog::getMenu (const torq::String& id) const
 
 void EffectDialog::changed()
 {
+    if (options.drawPreview != nullptr)
+        repaint (previewWellBounds);
+
     if (onChange != nullptr)
         onChange (getValues());
 
@@ -461,51 +511,174 @@ bool EffectDialog::keyPressed (const torq::KeyPress& key)
 void EffectDialog::paint (torq::Graphics& g)
 {
     g.fillAll (findColour (torq::ResizableWindow::backgroundColourId));
+
+    const auto light = Theme::current().light;
+
+    // Accent bar beside the helper description.
+    if (! helperBarBounds.isEmpty())
+    {
+        g.setColour (Theme::accent);
+        g.fillRoundedRectangle (helperBarBounds.toFloat(), 1.5f);
+    }
+
+    // Optional live visualizer display well.
+    if (options.drawPreview != nullptr && ! previewWellBounds.isEmpty())
+    {
+        const auto well = previewWellBounds.toFloat();
+        SoundControls::drawDisplayWell (g, well, 6, 2);
+        torq::Graphics::ScopedSaveState clip (g);
+        g.reduceClipRegion (previewWellBounds.reduced (1));
+        options.drawPreview (g, well.reduced (1.0f), getValues(), isPreviewOn() && isBypassed());
+    }
+
+    // Raised hardware-console card around the parameter rows (matches SoundControls::Panel).
+    if (! paramCardBounds.isEmpty())
+    {
+        const auto r = paramCardBounds.toFloat().reduced (0.5f);
+        constexpr auto corner = 7.0f;
+
+        g.setColour (torq::Colours::black.withAlpha (light ? 0.06f : 0.30f));
+        g.fillRoundedRectangle (r.translated (0.0f, 1.5f), corner);
+        g.setGradientFill (torq::ColourGradient (Theme::surface.brighter (light ? 0.0f : 0.04f), 0.0f, r.getY(),
+                                                 Theme::surface.darker (light ? 0.03f : 0.10f), 0.0f, r.getBottom(), false));
+        g.fillRoundedRectangle (r, corner);
+        g.setColour (Theme::line);
+        g.drawRoundedRectangle (r, corner, 1.0f);
+
+        auto strip = r.withHeight ((float) cardHeaderHeight);
+        g.setColour (Theme::line.withAlpha (0.65f));
+        g.fillRect (strip.getX() + 10.0f, strip.getBottom() - 1.0f, strip.getWidth() - 20.0f, 1.0f);
+
+        g.setColour (Theme::accent);
+        g.fillRoundedRectangle (strip.getX() + 10.0f, strip.getCentreY() - 5.0f, 3.0f, 10.0f, 1.5f);
+
+        g.setColour (Theme::text);
+        torq::GlyphArrangement glyphs;
+        const auto headerFont = torq::Font (torq::FontOptions (10.5f, torq::Font::bold)).withExtraKerningFactor (0.12f);
+        glyphs.addLineOfText (headerFont, "PARAMETERS", strip.getX() + 18.0f, strip.getCentreY() + headerFont.getAscent() * 0.5f - 1.0f);
+        glyphs.draw (g);
+
+        if (hasSliders)
+        {
+            g.setColour (Theme::faintText);
+            g.setFont (torq::Font (torq::FontOptions (10.5f)));
+            g.drawText ("Double-click slider to reset",
+                        strip.withTrimmedLeft (130.0f).withTrimmedRight (10.0f).toNearestInt(),
+                        torq::Justification::centredRight, true);
+        }
+
+        // Hairline dividers between parameter rows.
+        g.setColour (Theme::line.withAlpha (0.45f));
+
+        for (int divY : rowDividerYs)
+            g.fillRect ((float) (paramCardBounds.getX() + cardPadX), (float) divY,
+                        (float) (paramCardBounds.getWidth() - 2 * cardPadX), 1.0f);
+    }
+
+    // Subtle Spacebar keycap badge beside Preview / Bypass.
+    if (! spaceBadgeBounds.isEmpty())
+    {
+        const auto sb = spaceBadgeBounds.toFloat().reduced (0.5f);
+        g.setColour (Theme::inset);
+        g.fillRoundedRectangle (sb, 3.5f);
+        g.setColour (Theme::line);
+        g.drawRoundedRectangle (sb, 3.5f, 1.0f);
+        g.setColour (Theme::dimText);
+        g.setFont (torq::Font (torq::FontOptions (torq::Font::getDefaultMonospacedFontName(), 10.0f, torq::Font::plain)));
+        g.drawText ("Space", spaceBadgeBounds, torq::Justification::centred, false);
+    }
+
+    // Footer separator above action buttons.
+    if (footerDividerY >= 0)
+    {
+        g.setColour (Theme::line.withAlpha (0.75f));
+        g.fillRect ((float) margin, (float) footerDividerY, (float) (getWidth() - 2 * margin), 1.0f);
+    }
 }
 
 void EffectDialog::resized()
 {
     auto r = getLocalBounds().reduced (margin);
-
-    if (options.message.isNotEmpty())
-    {
-        torq::AttributedString text;
-        text.append (options.message, message.getFont());
-        torq::TextLayout layout;
-        layout.createLayout (text, (float) r.getWidth());
-        message.setBounds (r.removeFromTop ((int) std::ceil (layout.getHeight()) + 4));
-        r.removeFromTop (gap);
-    }
-
-    for (auto& row : rows)
-    {
-        auto line = r.removeFromTop (rowHeight);
-        r.removeFromTop (4);
-        row->label.setBounds (line.removeFromLeft (labelWidth - gap));
-        line.removeFromLeft (gap);
-        row->control().setBounds (row->number == nullptr ? line.withWidth (torq::jmin (line.getWidth(), 300)) : line);
-    }
+    helperBarBounds = {};
+    previewWellBounds = {};
+    paramCardBounds = {};
+    spaceBadgeBounds = {};
+    rowDividerYs.clear();
+    footerDividerY = -1;
 
     if (presets != nullptr)
     {
-        r.removeFromTop (gap);
         presets->setBounds (r.removeFromTop (28));
+        r.removeFromTop (gap);
     }
 
-    r.removeFromTop (gap);
-    auto switches = r.removeFromTop (28);
-    preview.setBounds (switches.removeFromLeft (90));
-    bypass.setBounds (switches.removeFromLeft (90));
-    status.setBounds (switches);
+    if (options.message.isNotEmpty())
+    {
+        const auto msgWidth = (float) (r.getWidth() - helperBarWidth - helperBarGap);
+        torq::AttributedString text;
+        text.append (options.message, message.getFont());
+        torq::TextLayout layout;
+        layout.createLayout (text, msgWidth);
+        auto msgRow = r.removeFromTop ((int) std::ceil (layout.getHeight()) + 4);
+        helperBarBounds = msgRow.removeFromLeft (helperBarWidth).reduced (0, 2);
+        msgRow.removeFromLeft (helperBarGap);
+        message.setBounds (msgRow);
+        r.removeFromTop (gap);
+    }
 
-    r.removeFromTop (gap);
+    if (options.drawPreview != nullptr)
+    {
+        previewWellBounds = r.removeFromTop (previewWellHeight);
+        r.removeFromTop (gap);
+    }
+
+    if (! rows.empty())
+    {
+        const auto cardHeight = cardHeaderHeight + cardPadY * 2 + (int) rows.size() * rowHeight
+                                + torq::jmax (0, (int) rows.size() - 1) * rowGap;
+        paramCardBounds = r.removeFromTop (cardHeight);
+        auto inner = paramCardBounds.withTrimmedTop (cardHeaderHeight).reduced (cardPadX, cardPadY);
+
+        for (size_t i = 0; i < rows.size(); ++i)
+        {
+            auto line = inner.removeFromTop (rowHeight);
+            rows[i]->label.setBounds (line.removeFromLeft (labelWidth - 8));
+            line.removeFromLeft (8);
+            rows[i]->control().setBounds (rows[i]->number == nullptr ? line.withWidth (torq::jmin (line.getWidth(), 300)) : line);
+
+            if (i + 1 < rows.size())
+            {
+                rowDividerYs.push_back (inner.getY() + rowGap / 2);
+                inner.removeFromTop (rowGap);
+            }
+        }
+
+        r.removeFromTop (gap);
+    }
+
+    if (options.canPreview)
+    {
+        auto switches = r.removeFromTop (28);
+        preview.setBounds (switches.removeFromLeft (90).withSizeKeepingCentre (90, 26));
+        switches.removeFromLeft (6);
+        bypass.setBounds (switches.removeFromLeft (84).withSizeKeepingCentre (84, 26));
+        switches.removeFromLeft (8);
+        spaceBadgeBounds = switches.removeFromLeft (44).withSizeKeepingCentre (44, 20);
+        switches.removeFromLeft (8);
+        status.setBounds (switches);
+        r.removeFromTop (gap);
+    }
+
+    footerDividerY = r.getY();
+    r.removeFromTop (1 + gap);
+
     auto buttons = r.removeFromTop (28);
-    applyButton.setBounds (buttons.removeFromRight (100));
-    buttons.removeFromRight (gap);
-    cancelButton.setBounds (buttons.removeFromRight (100));
+    applyButton.setBounds (buttons.removeFromRight (104));
+    buttons.removeFromRight (8);
+    cancelButton.setBounds (buttons.removeFromRight (96));
 
     if (options.extraText.isNotEmpty())
-        extraButton.setBounds (buttons.removeFromLeft (torq::jmin (180, torq::jmax (0, buttons.getWidth() - gap))));
+        extraButton.setBounds (buttons.removeFromLeft (torq::jmin (180, torq::jmax (0, buttons.getWidth() - 8))));
 }
 
 void EffectDialog::nudge()

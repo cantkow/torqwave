@@ -943,7 +943,8 @@ private:
                       std::function<void (const EffectValues&)> apply,
                       std::function<std::optional<EffectPreview::Request> (const EffectValues&)> rendered = nullptr,
                       const torq::String& applyText = "Apply",
-                      const torq::String& extraText = {}, std::function<void (const EffectValues&)> onExtra = nullptr);
+                      const torq::String& extraText = {}, std::function<void (const EffectValues&)> onExtra = nullptr,
+                      std::function<void (torq::Graphics&, torq::Rectangle<float>, const EffectValues&, bool bypassed)> drawPreview = nullptr);
 
     /** A step's request for the document's rate (nothing when the step can't run with these settings). */
     std::optional<EffectPreview::Request> previewOf (const Sequences::Step&, bool wholeRange = false) const;

@@ -28,6 +28,7 @@
 #include "PluginMenu.h"
 #include "LossyFiles.h"
 #include "Ffmpeg.h"
+#include "SoundControls.h"
 #include "Theme.h"
 #include "BuiltInEffects.h"
 #include "AudioToMidi.h"
@@ -13464,7 +13465,54 @@ void MainComponent::showEqBand()
                           eqBandQ = band.q;
                           runStep ({ "eqBand", v, nullptr });
                       },
-                      [this] (const EffectValues& v) { return previewOf ({ "eqBand", v, nullptr }); });
+                      [this] (const EffectValues& v) { return previewOf ({ "eqBand", v, nullptr }); },
+                      "Apply", {}, nullptr,
+                      [rate = engine.document.getSampleRate(), toBand] (torq::Graphics& g, torq::Rectangle<float> well, const EffectValues& v, bool bypassed)
+                      {
+                          const auto band = toBand (v);
+                          const auto plot = well.reduced (8.0f, 6.0f);
+                          const auto midY = plot.getCentreY();
+                          const float dashes[] { 3.0f, 3.0f };
+                          g.setColour (Theme::dimText.withAlpha (0.40f));
+                          g.drawDashedLine ({ plot.getX(), midY, plot.getRight(), midY }, dashes, 2, 1.0f);
+
+                          const auto logMin = std::log (20.0), logMax = std::log (20000.0);
+                          const auto xForHz = [&] (double hz)
+                          {
+                              const auto t = (std::log (torq::jlimit (20.0, 20000.0, hz)) - logMin) / (logMax - logMin);
+                              return plot.getX() + (float) t * plot.getWidth();
+                          };
+
+                          const auto fx = xForHz (band.frequency);
+                          g.setColour (Theme::warn.withAlpha (0.55f));
+                          g.drawDashedLine ({ fx, plot.getY(), fx, plot.getBottom() }, dashes, 2, 1.0f);
+
+                          torq::Path curve;
+                          constexpr int pts = 96;
+                          for (int i = 0; i <= pts; ++i)
+                          {
+                              const auto t = (double) i / (double) pts;
+                              const auto hz = std::exp (logMin + t * (logMax - logMin));
+                              const auto db = bypassed ? 0.0 : Equalizer::responseDb (band, rate, hz);
+                              const auto normY = (float) torq::jlimit (-1.0, 1.0, db / 24.0);
+                              const auto px = plot.getX() + (float) t * plot.getWidth();
+                              const auto py = midY - normY * (plot.getHeight() * 0.46f);
+                              if (i == 0) curve.startNewSubPath (px, py);
+                              else        curve.lineTo (px, py);
+                          }
+
+                          const auto col = bypassed ? Theme::dimText : Theme::accent;
+                          SoundControls::drawGlowingCurve (g, curve, col, plot, true);
+
+                          const auto mono = torq::Font (torq::FontOptions (torq::Font::getDefaultMonospacedFontName(), 10.0f, torq::Font::bold));
+                          g.setFont (mono);
+                          g.setColour (Theme::dimText);
+                          g.drawText (bypassed ? "BYPASSED" : SoundControls::formatValue ((float) band.frequency, "Hz") + "  Q " + torq::String (band.q, 2),
+                                      plot.toNearestInt(), torq::Justification::topLeft, false);
+                          g.setColour (Theme::accentLight.withAlpha (bypassed ? 0.45f : 0.90f));
+                          g.drawText ((band.gainDb > 0.0 ? "+" : "") + torq::String (band.gainDb, 1) + " dB",
+                                      plot.toNearestInt(), torq::Justification::topRight, false);
+                      });
 }
 
 void MainComponent::toggleParametricEq()
@@ -13597,6 +13645,44 @@ void MainComponent::showCompressor()
                       {
                           compressorSettings = toSettings (v);
                           runStep ({ "compressor", v, nullptr });
+                      },
+                      nullptr, "Apply", {}, nullptr,
+                      [toSettings] (torq::Graphics& g, torq::Rectangle<float> well, const EffectValues& v, bool bypassed)
+                      {
+                          const auto c = toSettings (v);
+                          const auto plot = well.reduced (8.0f, 6.0f);
+                          const auto xForDb = [&] (double db) { return plot.getX() + (float) torq::jlimit (0.0, 1.0, (db + 80.0) / 80.0) * plot.getWidth(); };
+                          const auto yForDb = [&] (double db) { return plot.getBottom() - (float) torq::jlimit (0.0, 1.0, (db + 80.0) / 80.0) * plot.getHeight(); };
+                          const float dashes[] { 3.0f, 3.0f };
+
+                          g.setColour (Theme::dimText.withAlpha (0.40f));
+                          g.drawDashedLine ({ plot.getX(), plot.getBottom(), plot.getRight(), plot.getY() }, dashes, 2, 1.0f);
+
+                          const auto tx = xForDb (c.thresholdDb);
+                          g.setColour (Theme::warn.withAlpha (0.60f));
+                          g.drawDashedLine ({ tx, plot.getY(), tx, plot.getBottom() }, dashes, 2, 1.0f);
+
+                          torq::Path curve;
+                          constexpr int pts = 80;
+                          for (int i = 0; i <= pts; ++i)
+                          {
+                              const auto inDb = -80.0 + 80.0 * ((double) i / (double) pts);
+                              const auto outDb = bypassed ? inDb : (inDb + Dynamics::staticGainDb (c, inDb) + c.makeupDb);
+                              const auto px = xForDb (inDb), py = yForDb (outDb);
+                              if (i == 0) curve.startNewSubPath (px, py);
+                              else        curve.lineTo (px, py);
+                          }
+
+                          SoundControls::drawGlowingCurve (g, curve, bypassed ? Theme::dimText : Theme::accent, plot, true);
+
+                          const auto mono = torq::Font (torq::FontOptions (torq::Font::getDefaultMonospacedFontName(), 10.0f, torq::Font::bold));
+                          g.setFont (mono);
+                          g.setColour (Theme::dimText);
+                          g.drawText (bypassed ? "BYPASSED" : "THR " + torq::String (c.thresholdDb, 1) + " dB   " + torq::String (c.ratio, 1) + ":1",
+                                      plot.toNearestInt(), torq::Justification::topLeft, false);
+                          g.setColour (Theme::warn.withAlpha (0.85f));
+                          g.drawText ("KNEE " + torq::String (c.kneeDb, 1) + " dB",
+                                      plot.toNearestInt(), torq::Justification::topRight, false);
                       });
 }
 
@@ -14977,6 +15063,44 @@ void MainComponent::showLimiter()
                       {
                           limiterSettings = toSettings (v);
                           runStep ({ "limiter", v, nullptr });
+                      },
+                      nullptr, "Apply", {}, nullptr,
+                      [toSettings] (torq::Graphics& g, torq::Rectangle<float> well, const EffectValues& v, bool bypassed)
+                      {
+                          const auto lim = toSettings (v);
+                          const auto plot = well.reduced (8.0f, 6.0f);
+                          const auto xForDb = [&] (double db) { return plot.getX() + (float) torq::jlimit (0.0, 1.0, (db + 48.0) / 48.0) * plot.getWidth(); };
+                          const auto yForDb = [&] (double db) { return plot.getBottom() - (float) torq::jlimit (0.0, 1.0, (db + 48.0) / 48.0) * plot.getHeight(); };
+                          const float dashes[] { 3.0f, 3.0f };
+
+                          g.setColour (Theme::dimText.withAlpha (0.40f));
+                          g.drawDashedLine ({ plot.getX(), plot.getBottom(), plot.getRight(), plot.getY() }, dashes, 2, 1.0f);
+
+                          const auto cy = yForDb (lim.ceilingDb);
+                          g.setColour (Theme::warn.withAlpha (0.65f));
+                          g.drawDashedLine ({ plot.getX(), cy, plot.getRight(), cy }, dashes, 2, 1.0f);
+
+                          torq::Path curve;
+                          constexpr int pts = 80;
+                          for (int i = 0; i <= pts; ++i)
+                          {
+                              const auto inDb = -48.0 + 48.0 * ((double) i / (double) pts);
+                              const auto outDb = bypassed ? inDb : torq::jmin (lim.ceilingDb, inDb + lim.inputGainDb);
+                              const auto px = xForDb (inDb), py = yForDb (outDb);
+                              if (i == 0) curve.startNewSubPath (px, py);
+                              else        curve.lineTo (px, py);
+                          }
+
+                          SoundControls::drawGlowingCurve (g, curve, bypassed ? Theme::dimText : Theme::accent, plot, true);
+
+                          const auto mono = torq::Font (torq::FontOptions (torq::Font::getDefaultMonospacedFontName(), 10.0f, torq::Font::bold));
+                          g.setFont (mono);
+                          g.setColour (Theme::dimText);
+                          g.drawText (bypassed ? "BYPASSED" : "DRIVE " + torq::String (lim.inputGainDb >= 0.0 ? "+" : "") + torq::String (lim.inputGainDb, 1) + " dB",
+                                      plot.toNearestInt(), torq::Justification::topLeft, false);
+                          g.setColour (Theme::warn.withAlpha (0.90f));
+                          g.drawText ("CEIL " + torq::String (lim.ceilingDb, 1) + " dBFS",
+                                      plot.toNearestInt(), torq::Justification::topRight, false);
                       });
 }
 
@@ -14994,10 +15118,11 @@ MainComponent::showEffectDialog (const torq::String& title, const torq::String& 
                                  std::function<void (const EffectValues&)> apply,
                                  std::function<std::optional<EffectPreview::Request> (const EffectValues&)> rendered,
                                  const torq::String& applyText,
-                                 const torq::String& extraText, std::function<void (const EffectValues&)> onExtra)
+                                 const torq::String& extraText, std::function<void (const EffectValues&)> onExtra,
+                                 std::function<void (torq::Graphics&, torq::Rectangle<float>, const EffectValues&, bool bypassed)> drawPreview)
 {
     const auto live = make != nullptr && owner != PreviewOwner::none;
-    auto dialog = std::make_unique<EffectDialog> (EffectDialog::Options { message, fields, presetKey, live || rendered != nullptr, applyText, extraText });
+    auto dialog = std::make_unique<EffectDialog> (EffectDialog::Options { message, fields, presetKey, live || rendered != nullptr, applyText, extraText, std::move (drawPreview) });
     torq::Component::SafePointer<EffectDialog> safe (dialog.get());
     dialog->onExtra = std::move (onExtra);
 
@@ -16231,7 +16356,72 @@ void MainComponent::askForNoiseReduction()
                                   return EffectPreview::Rendered { NoiseReduction::reduce (*audio, start, end, sampleRate, print, s, progress), start, end, {} };
                               } });
                       },
-                      "Reduce");
+                      "Reduce", {}, nullptr,
+                      [print = *noisePrint, toSettings] (torq::Graphics& g, torq::Rectangle<float> well, const EffectValues& v, bool bypassed)
+                      {
+                          const auto s = toSettings (v);
+                          const auto plot = well.reduced (8.0f, 6.0f);
+                          const auto sr = print.sampleRate > 0.0 ? print.sampleRate : 48000.0;
+                          const auto bins = print.power.empty() ? 0 : (int) print.power.front().size();
+                          const auto logMin = std::log (40.0), logMax = std::log (torq::jmax (1000.0, sr * 0.5));
+                          const auto yForDb = [&] (double db)
+                          {
+                              return plot.getBottom() - (float) torq::jlimit (0.0, 1.0, (db + 96.0) / 96.0) * plot.getHeight();
+                          };
+
+                          torq::Path printCurve, thrCurve, reducedCurve;
+                          constexpr int pts = 84;
+                          for (int i = 0; i <= pts; ++i)
+                          {
+                              const auto t = (double) i / (double) pts;
+                              const auto hz = std::exp (logMin + t * (logMax - logMin));
+                              double power = 1.0e-10;
+
+                              if (bins > 1)
+                              {
+                                  const auto bin = torq::jlimit (0, bins - 1, torq::roundToInt (hz * (double) NoiseReduction::frameSize / sr));
+                                  double sum = 0.0;
+                                  for (const auto& ch : print.power)
+                                      if (bin < (int) ch.size())
+                                          sum += ch[(size_t) bin];
+                                  power = torq::jmax (1.0e-10, sum / (double) print.power.size());
+                              }
+
+                              const auto printDb = 10.0 * std::log10 (power);
+                              const auto px = plot.getX() + (float) t * plot.getWidth();
+                              const auto pyPrint = yForDb (printDb);
+                              const auto pyThr = yForDb (printDb + (double) s.thresholdDb);
+                              const auto pyRed = yForDb (bypassed ? printDb : printDb - (double) s.reductionDb);
+
+                              if (i == 0)
+                              {
+                                  printCurve.startNewSubPath (px, pyPrint);
+                                  thrCurve.startNewSubPath (px, pyThr);
+                                  reducedCurve.startNewSubPath (px, pyRed);
+                              }
+                              else
+                              {
+                                  printCurve.lineTo (px, pyPrint);
+                                  thrCurve.lineTo (px, pyThr);
+                                  reducedCurve.lineTo (px, pyRed);
+                              }
+                          }
+
+                          g.setColour (Theme::dimText.withAlpha (0.55f));
+                          g.strokePath (printCurve, torq::PathStrokeType (1.1f, torq::PathStrokeType::curved, torq::PathStrokeType::rounded));
+                          g.setColour (Theme::warn.withAlpha (0.65f));
+                          g.strokePath (thrCurve, torq::PathStrokeType (1.0f, torq::PathStrokeType::curved, torq::PathStrokeType::rounded));
+                          SoundControls::drawGlowingCurve (g, reducedCurve, bypassed ? Theme::dimText : Theme::accent, plot, true);
+
+                          const auto mono = torq::Font (torq::FontOptions (torq::Font::getDefaultMonospacedFontName(), 10.0f, torq::Font::bold));
+                          g.setFont (mono);
+                          g.setColour (Theme::dimText);
+                          g.drawText (bypassed ? "BYPASSED" : "NOISE PRINT  -" + torq::String (s.reductionDb, 1) + " dB",
+                                      plot.toNearestInt(), torq::Justification::topLeft, false);
+                          g.setColour (Theme::warn.withAlpha (0.88f));
+                          g.drawText ("THR " + torq::String (s.thresholdDb >= 0.0f ? "+" : "") + torq::String (s.thresholdDb, 1) + " dB",
+                                      plot.toNearestInt(), torq::Justification::topRight, false);
+                      });
 }
 
 void MainComponent::reduceNoise (NoiseReduction::Settings s)
