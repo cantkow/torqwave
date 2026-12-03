@@ -33,8 +33,9 @@ public:
     torq::ToggleButton& getMute()                   { return mute; }
     torq::ToggleButton& getSolo()                   { return solo; }
     torq::ComboBox& getOutput()                     { return output; }
-    int getNumInserts() const noexcept              { return inserts.size(); }
-    torq::TextButton& getInsert (int i)             { return *inserts[i]; }
+    int getNumInserts() const noexcept              { return (int) inserts.size(); }
+    torq::TextButton& getInsert (int i);
+    torq::TextButton& getAddEffectButton()          { return addFxButton; }
     torq::TextButton& getInstrumentButton()         { return instrument; }
     int getNumSends() const noexcept                { return (int) sends.size(); }
     torq::Slider& getSendLevel (int i)              { return sends[(size_t) i]->level; }
@@ -47,6 +48,9 @@ public:
     void resized() override;
 
 private:
+    struct InsertRow;
+    struct ContentArea;
+
     struct Send
     {
         torq::uint32 busId = 0;
@@ -60,6 +64,12 @@ private:
 
     /** Shows the selected track; rebuilds the insert and send rows when they have changed. */
     void refresh();
+    void showAddEffectMenu (torq::Component& anchor);
+    void showSwapEffectMenu (torq::uint32 fxOwnerId, int slotIdx, const torq::String& currentName, torq::Component& anchor);
+    torq::uint32 resolveFxTrackId (bool createPatternBusIfNeeded);
+    int computeInsertDropGap (int contentY) const;
+    void updateInsertDrag (int rowIdx, int contentY);
+    void finishInsertDrag (torq::uint32 fxOwnerId);
 
     /** Changes the shown track (and its group) as one undo step; merged with the last for a drag. */
     void edit (const torq::String& description, bool merge, const std::function<void (SessionTrack&)>& change);
@@ -71,8 +81,10 @@ private:
     std::function<torq::uint32()> trackToShow;
     torq::uint32 shownTrack = 0;
     torq::String shownLayout;
+    int dragFromRow = -1;
+    int dropGap = -1;
 
-    torq::Component content;
+    std::unique_ptr<ContentArea> content;
     torq::Label empty { {}, "No track selected" }, kind;
     torq::TextEditor name;
     torq::Label volumeLabel { {}, "Volume" }, panLabel { {}, "Pan" }, outputLabel { {}, "Output" };
@@ -80,10 +92,11 @@ private:
     torq::ToggleButton mute { "Mute" }, solo { "Solo" };
     torq::ComboBox output;
     std::vector<torq::uint32> outputIds;   // the bus each output item plays into (0: the master)
-    torq::Label instrumentLabel { {}, "Instrument" }, insertsLabel { {}, "Inserts" }, sendsLabel { {}, "Sends" };
+    torq::Label instrumentLabel { {}, "Instrument" }, insertsLabel { {}, "Effects (FX)" }, sendsLabel { {}, "Sends" };
     torq::TextButton instrument, instrumentMenu { torq::String (torq::CharPointer_UTF8 ("\xe2\x96\xbe")) };
-    torq::OwnedArray<torq::TextButton> inserts;
-    torq::Label noInserts { {}, "None (add them with the track's FX button)" }, noSends { {}, "None" };
+    torq::TextButton addFxButton { "+ Add" }, emptyAddFxButton { "+ Add Effect..." };
+    std::vector<std::unique_ptr<InsertRow>> inserts;
+    torq::Label noSends { {}, "None" };
     std::vector<std::unique_ptr<Send>> sends;
     torq::Viewport viewport;
 

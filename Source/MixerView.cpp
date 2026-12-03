@@ -298,6 +298,15 @@ public:
         instrumentButton.addMouseListener (this, false);
         addChildComponent (instrumentButton);
 
+        fxButton.setTooltip ("Open track effects rack (add, swap, bypass, reorder, remove)");
+        Theme::follow (fxButton, torq::TextButton::buttonOnColourId, Theme::accentDeep);
+        fxButton.onClick = [this]
+        {
+            if (view.onFxMenu != nullptr && trackId != 0)
+                view.onFxMenu (trackId, fxButton);
+        };
+        addChildComponent (fxButton);
+
         for (auto* c : std::initializer_list<torq::Component*> { &fader, &pan, &mute, &polarity, &solo })
             addAndMakeVisible (c);
     }
@@ -332,6 +341,26 @@ public:
                                              : "Choose an instrument for this track");
         }
         if (instChanged)
+            resized();
+
+        const auto showFx = ! isFolder && ! t.isMaster && trackId != 0;
+        const auto fxChanged = fxButton.isVisible() != showFx;
+        fxButton.setVisible (showFx);
+        if (showFx)
+        {
+            auto& te = view.engine.getTrackEffects();
+            const auto* inst = te.getInstrument (trackId);
+            int fxCount = 0;
+            for (int i = 0; i < te.getNumSlots (trackId); ++i)
+                if (auto* p = te.getPlugin (trackId, i); p != nullptr && p != inst)
+                    ++fxCount;
+            const auto label = fxCount > 0 ? ("FX " + torq::String (fxCount)) : torq::String ("FX");
+            if (fxButton.getButtonText() != label)
+                fxButton.setButtonText (label);
+            if (fxButton.getToggleState() != (fxCount > 0))
+                fxButton.setToggleState (fxCount > 0, torq::dontSendNotification);
+        }
+        if (fxChanged)
             resized();
 
         colour = TrackColours::of (t, index);
@@ -494,6 +523,11 @@ public:
             instrumentButton.setBounds (r.removeFromTop (20));
             r.removeFromTop (4);
         }
+        if (fxButton.isVisible())
+        {
+            fxButton.setBounds (r.removeFromTop (20));
+            r.removeFromTop (4);
+        }
         const auto surround = surroundPad.isVisible();
 
         if (! surround)
@@ -547,7 +581,7 @@ public:
     torq::Slider fader, pan;
     SurroundPad surroundPad;
     torq::Slider width, lfe;
-    torq::TextButton instrumentButton { "+ Inst" }, mute { "M" }, solo { "S" }, polarity { torq::String (torq::CharPointer_UTF8 ("\xc3\x98")) };
+    torq::TextButton instrumentButton { "+ Inst" }, fxButton { "FX" }, mute { "M" }, solo { "S" }, polarity { torq::String (torq::CharPointer_UTF8 ("\xc3\x98")) };
     torq::Label readout;
 
 private:

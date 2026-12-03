@@ -162,6 +162,7 @@ public:
         for its window through onEditPlugin, so a new effect is in front without a click on Edit.
         A failure to load is shown. */
     void addTrackEffect (torq::uint32 trackId, const torq::PluginDescription&);
+    void replaceTrackEffect (torq::uint32 trackId, int slot, const torq::PluginDescription&);
 
     /** Gives a track this instrument (in place of the one it had), first in its chain, its window
         opened as a new effect's is. */

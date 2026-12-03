@@ -583,6 +583,7 @@ public:
 
     using AddCallback = std::function<void (const torq::String& error)>;
     void addPlugin (const torq::PluginDescription& description, AddCallback onDone);
+    void replaceRackPlugin (int index, const torq::PluginDescription& description, AddCallback onDone);
 
     /** Makes a plug-in instance for use outside the rack (an instrument on the bench), its buses
         enabled, calling back on the message thread with it or an error. Asynchronous, as AUv3 needs. */
@@ -626,6 +627,9 @@ public:
 
     /** Creates the plug-in at the session's rate and adds it to the end of the track's chain. */
     void addTrackPlugin (torq::uint32 trackId, const torq::PluginDescription&, AddCallback onDone);
+
+    /** Creates the plug-in at the session's rate and replaces the effect at `slot` in place. */
+    void replaceTrackPlugin (torq::uint32 trackId, int slot, const torq::PluginDescription&, AddCallback onDone);
 
     /** Gives the track's instrument a saved state (an instrument preset); false when it has none. */
     bool setInstrumentState (torq::uint32 trackId, const torq::MemoryBlock& state);

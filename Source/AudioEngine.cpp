@@ -2276,6 +2276,50 @@ void AudioEngine::addPlugin (const torq::PluginDescription& description, AddCall
                   });
 }
 
+void AudioEngine::replaceRackPlugin (int index, const torq::PluginDescription& description, AddCallback onDone)
+{
+    const auto oldNode = torq::isPositiveAndBelow (index, (int) rack.size()) ? rack[(size_t) index] : torq::AudioProcessorGraph::Node::Ptr();
+
+    createPlugin (description, currentSampleRate(),
+                  [this, index, oldNode, done = std::move (onDone)] (std::unique_ptr<torq::AudioPluginInstance> instance, const torq::String& error)
+                  {
+                      if (instance != nullptr)
+                      {
+                          int targetIdx = -1;
+                          if (oldNode != nullptr)
+                          {
+                              for (int i = 0; i < (int) rack.size(); ++i)
+                                  if (rack[(size_t) i] == oldNode) { targetIdx = i; break; }
+                          }
+                          if (targetIdx < 0 && torq::isPositiveAndBelow (index, (int) rack.size()))
+                              targetIdx = index;
+
+                          auto newNode = graph.addNode (std::move (instance));
+
+                          if (targetIdx >= 0)
+                          {
+                              auto replaced = rack[(size_t) targetIdx];
+                              if (onPluginAboutToBeRemoved != nullptr && replaced != nullptr)
+                                  onPluginAboutToBeRemoved (replaced->getProcessor());
+                              rack[(size_t) targetIdx] = newNode;
+                              if (replaced != nullptr)
+                                  graph.removeNode (replaced.get());
+                          }
+                          else
+                          {
+                              rack.push_back (newNode);
+                          }
+
+                          rebuildConnections();
+                          updateInsertChannels();
+                          sendChangeMessage();
+                      }
+
+                      if (done != nullptr)
+                          done (error);
+                  });
+}
+
 void AudioEngine::removeRackSlot (int index)
 {
     if (! torq::isPositiveAndBelow (index, (int) rack.size()))
@@ -2416,6 +2460,52 @@ void AudioEngine::addTrackPlugin (torq::uint32 trackId, const torq::PluginDescri
                           if (const auto wide = wideTracks.find (trackId); wide != wideTracks.end() && onEffectsNotCopied != nullptr)
                               for (int i = 0; i < trackEffects.getNumSlots (trackId); ++i)
                                   if (trackEffects.getSlotId (trackId, i) == slotId && trackEffects.getNumCopies (trackId, i) < wide->second / 2 - 1)
+                                      onEffectsNotCopied ({ description.name });
+                      }
+
+                      if (done != nullptr)
+                          done (error);
+                  });
+}
+
+void AudioEngine::replaceTrackPlugin (torq::uint32 trackId, int slot, const torq::PluginDescription& description, AddCallback onDone)
+{
+    const auto targetSlotId = trackEffects.getSlotId (trackId, slot);
+
+    createPlugin (description, session.getSampleRate(),
+                  [this, trackId, slot, targetSlotId, description, done = std::move (onDone)] (std::unique_ptr<torq::AudioPluginInstance> instance,
+                                                                                                const torq::String& error)
+                  {
+                      if (instance != nullptr)
+                      {
+                          int targetIdx = -1;
+                          if (targetSlotId != 0)
+                          {
+                              const int n = trackEffects.getNumSlots (trackId);
+                              for (int i = 0; i < n; ++i)
+                                  if (trackEffects.getSlotId (trackId, i) == targetSlotId) { targetIdx = i; break; }
+                          }
+                          if (targetIdx < 0 && torq::isPositiveAndBelow (slot, trackEffects.getNumSlots (trackId)))
+                              targetIdx = slot;
+
+                          if (targetIdx >= 0)
+                          {
+                              if (auto* oldPlugin = trackEffects.getPlugin (trackId, targetIdx); oldPlugin != nullptr && onPluginAboutToBeRemoved != nullptr)
+                                  onPluginAboutToBeRemoved (oldPlugin);
+                          }
+
+                          torq::uint32 newSlotId = 0;
+                          if (targetIdx >= 0)
+                              trackEffects.replace (trackId, targetIdx, std::move (instance), &newSlotId);
+                          else
+                              newSlotId = trackEffects.add (trackId, std::move (instance));
+
+                          session.markEffectsChanged();
+                          updateInsertChannels();
+
+                          if (const auto wide = wideTracks.find (trackId); wide != wideTracks.end() && onEffectsNotCopied != nullptr)
+                              for (int i = 0; i < trackEffects.getNumSlots (trackId); ++i)
+                                  if (trackEffects.getSlotId (trackId, i) == newSlotId && trackEffects.getNumCopies (trackId, i) < wide->second / 2 - 1)
                                       onEffectsNotCopied ({ description.name });
                       }
 

@@ -144,6 +144,13 @@ public:
 
     /** Takes the plug-in out of the chain and hands it back (to be closed and deleted). */
     std::unique_ptr<torq::AudioPluginInstance> remove (torq::uint32 trackId, int slot);
+
+    /** Prepares the new plug-in and swaps it into slot index in place (keeping exact chain order).
+        Returns the replaced plug-in (or null if index was out of range and the new plug-in was appended). */
+    std::unique_ptr<torq::AudioPluginInstance> replace (torq::uint32 trackId, int slot,
+                                                        std::unique_ptr<torq::AudioPluginInstance>,
+                                                        torq::uint32* newSlotIdOut = nullptr);
+
     void setBypassed (torq::uint32 trackId, int slot, bool);
     void move (torq::uint32 trackId, int from, int to);
 

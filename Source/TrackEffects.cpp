@@ -579,6 +579,63 @@ std::unique_ptr<torq::AudioPluginInstance> TrackEffects::remove (torq::uint32 tr
     return std::move (slot->plugin);
 }
 
+std::unique_ptr<torq::AudioPluginInstance> TrackEffects::replace (torq::uint32 trackId, int index,
+                                                                  std::unique_ptr<torq::AudioPluginInstance> plugin,
+                                                                  torq::uint32* newSlotIdOut)
+{
+    auto slot = std::make_unique<Slot>();
+    slot->plugin = std::move (plugin);
+    slot->thirdPartyEffect = ! isInstrument (*slot->plugin) && ! isMidiFx (*slot->plugin)
+                             && slot->plugin->getPluginDescription().pluginFormatName != BuiltInEffects::formatName;
+    slot->parameters = parametersById (*slot->plugin);
+
+    prepareSlot (*slot);
+    int count = 0;
+
+    {
+        const torq::ScopedLock sl (readers);
+        count = copiesFor (trackId);
+    }
+
+    const auto instrument = isInstrument (*slot->plugin);
+    const auto midiFx = isMidiFx (*slot->plugin);
+
+    if (count > 0 && ! instrument && ! midiFx)
+        slot->copies = copiesOf (*slot, count);
+
+    std::unique_ptr<Slot> oldSlot;
+
+    {
+        const torq::ScopedLock sl (lock);
+        const torq::ScopedLock sr (readers);
+        slot->id = nextSlotId++;
+        slot->watcher = std::make_unique<Watcher> (*this, *slot->plugin, trackId, slot->id, slot->parameters);
+        if (newSlotIdOut != nullptr)
+            *newSlotIdOut = slot->id;
+
+        auto& chain = chains[trackId];
+        if (torq::isPositiveAndBelow (index, (int) chain.size())
+            && ! isInstrument (*chain[(size_t) index]->plugin))
+        {
+            oldSlot = std::move (chain[(size_t) index]);
+            chain[(size_t) index] = std::move (slot);
+        }
+        else
+        {
+            chain.push_back (std::move (slot));
+        }
+    }
+
+    if (oldSlot != nullptr)
+    {
+        oldSlot->plugin->releaseResources();
+        release (oldSlot->copies);
+        return std::move (oldSlot->plugin);
+    }
+
+    return {};
+}
+
 void TrackEffects::setBypassed (torq::uint32 trackId, int index, bool bypassed)
 {
     const torq::ScopedLock sl (lock);

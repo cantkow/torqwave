@@ -40,10 +40,16 @@ public:
 
 private:
     class SlotRow;
+    struct RowsContent;
 
     void changeListenerCallback (torq::ChangeBroadcaster*) override;
     void rebuildRows();
     void showAddMenu();
+    void showSwapMenu (int slotIndex, const torq::String& currentName, torq::Component& anchor);
+    void replaceEffect (int slotIndex, const torq::PluginDescription&);
+    int computeDropGap (int contentY) const;
+    void updateDrag (int rowIdx, int contentY);
+    void finishDrag();
 
     // The chain shown: the session's master track's in a session that has one, else the rack.
     torq::uint32 masterId() const;
@@ -59,10 +65,12 @@ private:
     torq::Label title { {}, "Effects Rack" };
     torq::TextButton addButton { "+ Add Effect" };
     torq::TextButton applyButton { "Apply" };
-    torq::Component rowsContent;
+    std::unique_ptr<RowsContent> rowsContent;
     torq::OwnedArray<SlotRow> rows;
     torq::Viewport rowsViewport;
     std::vector<std::pair<const void*, bool>> shown;
+    int dragFromRow = -1;
+    int dropGap = -1;
     bool masterBus = false;   // each row's plug-in and whether it is on
 
     TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (RackView)

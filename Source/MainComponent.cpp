@@ -18850,6 +18850,7 @@ torq::Component* MainComponent::getPanel (const torq::String& id)
         mixer->addMidiLearnMenu = [this] (torq::PopupMenu& menu, torq::uint32 trackId) { addMidiLearnMenu (menu, trackId); };
         mixer->onOpenInstrument = [this] (torq::uint32 trackId) { multitrack.selectTrackWithId (trackId); multitrack.showInstrumentWindow (trackId); };
         mixer->onInstrumentMenu = [this] (torq::uint32 trackId, torq::Component& target) { multitrack.selectTrackWithId (trackId); multitrack.showInstrumentMenu (trackId, target); };
+        mixer->onFxMenu = [this] (torq::uint32 trackId, torq::Component& target) { multitrack.selectTrackWithId (trackId); multitrack.showEffectsMenu (trackId, target); };
         made = std::move (mixer);
     }
     else if (id == Panels::clipProperties)

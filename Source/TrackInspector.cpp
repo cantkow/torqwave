@@ -1,4 +1,5 @@
 #include "TrackInspector.h"
+#include "PluginMenu.h"
 #include "Theme.h"
 
 namespace
@@ -18,13 +19,204 @@ namespace
     }
 }
 
+//==============================================================================
+struct TrackInspector::ContentArea final : public torq::Component
+{
+    explicit ContentArea (TrackInspector& o) : owner (o) {}
+
+    void paintOverChildren (torq::Graphics& g) override;
+
+    TrackInspector& owner;
+};
+
+struct TrackInspector::InsertRow final : public torq::Component
+{
+    InsertRow (TrackInspector& owner, torq::uint32 fxOwnerId, int slotIndex, int rIndex, int firstEffectSlot, int totalSlots,
+               const torq::String& pluginName, const torq::String& formatName, bool bypassed)
+        : inspector (owner), fxId (fxOwnerId), slot (slotIndex), rowIndex (rIndex),
+          firstSlot (firstEffectSlot), numSlots (totalSlots), name (pluginName), isBypassed (bypassed)
+    {
+        const torq::Component::SafePointer<TrackInspector> safe (&inspector);
+        const auto fid = fxId;
+        const auto idx = slot;
+
+        bypass.setToggleState (! bypassed, torq::dontSendNotification);
+        bypass.setTooltip (bypassed ? "Bypassed: click to enable" : "Active: click to bypass");
+        bypass.onClick = [safe, fid, idx, b = &bypass]
+        {
+            if (safe != nullptr)
+                safe->engine.setTrackPluginBypassed (fid, idx, ! b->getToggleState());
+        };
+
+        openButton.setButtonText (pluginName);
+        openButton.setConnectedEdges (torq::Button::ConnectedOnRight);
+        openButton.setTooltip ("Click to open " + pluginName + " (" + formatName + "); drag up/down to reorder");
+        if (bypassed)
+            openButton.setAlpha (0.52f);
+        openButton.onClick = [this, safe, fid, idx]
+        {
+            if (dragConsumed)
+            {
+                dragConsumed = false;
+                return;
+            }
+            if (safe != nullptr && safe->showEditor != nullptr)
+                if (auto* p = safe->engine.getTrackEffects().getPlugin (fid, idx))
+                    safe->showEditor (*p);
+        };
+        openButton.addMouseListener (this, false);
+
+        swapButton.setConnectedEdges (torq::Button::ConnectedOnLeft);
+        swapButton.setTooltip ("Swap, reorder, or remove " + pluginName);
+        swapButton.onClick = [safe, fid, idx, cur = pluginName, btn = &swapButton]
+        {
+            if (safe != nullptr)
+                safe->showSwapEffectMenu (fid, idx, cur, *btn);
+        };
+
+        removeButton.setTooltip ("Remove " + pluginName);
+        removeButton.onClick = [safe, fid, idx]
+        {
+            if (safe != nullptr)
+                safe->engine.removeTrackPlugin (fid, idx);
+        };
+
+        for (auto* c : std::initializer_list<torq::Component*> { &bypass, &openButton, &swapButton, &removeButton })
+            addAndMakeVisible (c);
+
+        setMouseCursor (torq::MouseCursor::DraggingHandCursor);
+    }
+
+    ~InsertRow() override
+    {
+        openButton.removeMouseListener (this);
+    }
+
+    void paint (torq::Graphics& g) override
+    {
+        const bool draggingMe = inspector.dragFromRow == rowIndex;
+        if (draggingMe)
+        {
+            g.setColour (Theme::accentDeep.withAlpha (0.45f));
+            g.fillRoundedRectangle (getLocalBounds().toFloat(), 4.0f);
+        }
+
+        // Compact 2x3 drag grip on left edge
+        const float gx = 2.0f;
+        const float cy = (float) getHeight() * 0.5f;
+        g.setColour (draggingMe ? Theme::brandOrange() : (hovered ? Theme::text : Theme::dimText.withAlpha (0.75f)));
+        for (int r = -1; r <= 1; ++r)
+        {
+            g.fillEllipse (gx, cy + (float) r * 4.5f - 1.1f, 2.2f, 2.2f);
+            g.fillEllipse (gx + 4.5f, cy + (float) r * 4.5f - 1.1f, 2.2f, 2.2f);
+        }
+    }
+
+    void mouseEnter (const torq::MouseEvent&) override { hovered = true; repaint(); }
+    void mouseExit (const torq::MouseEvent&) override { hovered = false; repaint(); }
+
+    void mouseDown (const torq::MouseEvent& e) override
+    {
+        if (e.mods.isPopupMenu())
+        {
+            inspector.showSwapEffectMenu (fxId, slot, name, *this);
+            return;
+        }
+        dragging = false;
+        dragConsumed = false;
+        downContentY = e.getEventRelativeTo (inspector.content.get()).y;
+    }
+
+    void mouseDrag (const torq::MouseEvent& e) override
+    {
+        if (e.mods.isPopupMenu())
+            return;
+        const int cy = e.getEventRelativeTo (inspector.content.get()).y;
+        const int thresh = (e.originalComponent == &openButton) ? 6 : 4;
+        if (! dragging && std::abs (cy - downContentY) >= thresh)
+        {
+            dragging = true;
+            dragConsumed = true;
+        }
+        if (dragging)
+            inspector.updateInsertDrag (rowIndex, cy);
+    }
+
+    void mouseUp (const torq::MouseEvent& e) override
+    {
+        if (dragging)
+        {
+            dragging = false;
+            inspector.finishInsertDrag (fxId);
+        }
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds();
+        r.removeFromLeft (12); // drag grip
+        bypass.setBounds (r.removeFromLeft (22));
+        r.removeFromLeft (2);
+        removeButton.setBounds (r.removeFromRight (20));
+        r.removeFromRight (2);
+        swapButton.setBounds (r.removeFromRight (20));
+        openButton.setBounds (r);
+    }
+
+    TrackInspector& inspector;
+    torq::uint32 fxId = 0;
+    int slot = 0;
+    int rowIndex = 0;
+    int firstSlot = 0;
+    int numSlots = 0;
+    torq::String name;
+    bool isBypassed = false;
+    bool hovered = false;
+    bool dragging = false;
+    bool dragConsumed = false;
+    int downContentY = 0;
+    torq::ToggleButton bypass;
+    torq::TextButton openButton;
+    torq::TextButton swapButton { torq::String::fromUTF8 ("\xe2\x96\xbc") };
+    torq::TextButton removeButton { "x" };
+};
+
+void TrackInspector::ContentArea::paintOverChildren (torq::Graphics& g)
+{
+    if (owner.dragFromRow < 0 || owner.dropGap < 0 || owner.inserts.empty())
+        return;
+    if (owner.dropGap == owner.dragFromRow || owner.dropGap == owner.dragFromRow + 1)
+        return;
+
+    float lineY = 0.0f;
+    if (owner.dropGap == 0)
+        lineY = (float) owner.inserts.front()->getY() - 2.0f;
+    else if (owner.dropGap >= (int) owner.inserts.size())
+        lineY = (float) owner.inserts.back()->getBottom() + 2.0f;
+    else
+        lineY = 0.5f * (float) (owner.inserts[(size_t) owner.dropGap - 1]->getBottom()
+                                + owner.inserts[(size_t) owner.dropGap]->getY());
+
+    const float x1 = 8.0f;
+    const float x2 = (float) getWidth() - 8.0f;
+    g.setColour (Theme::brandOrange());
+    g.fillRoundedRectangle (x1 + 3.0f, lineY - 1.5f, x2 - x1 - 6.0f, 3.0f, 1.5f);
+    g.fillEllipse (x1, lineY - 3.5f, 7.0f, 7.0f);
+    g.fillEllipse (x2 - 7.0f, lineY - 3.5f, 7.0f, 7.0f);
+}
+
+//==============================================================================
+torq::TextButton& TrackInspector::getInsert (int i)
+{
+    return inserts[(size_t) i]->openButton;
+}
+
 TrackInspector::TrackInspector (AudioEngine& e, std::function<torq::uint32()> toShow)
-    : engine (e), trackToShow (std::move (toShow))
+    : engine (e), trackToShow (std::move (toShow)), content (std::make_unique<ContentArea> (*this))
 {
     empty.setJustificationType (torq::Justification::centred);
     Theme::follow (empty, torq::Label::textColourId, Theme::dimText);
     Theme::follow (kind, torq::Label::textColourId, Theme::dimText);
-    Theme::follow (noInserts, torq::Label::textColourId, Theme::dimText);
     Theme::follow (noSends, torq::Label::textColourId, Theme::dimText);
     addAndMakeVisible (empty);
 
@@ -134,14 +326,22 @@ TrackInspector::TrackInspector (AudioEngine& e, std::function<torq::uint32()> to
             showInstrumentMenu (shownTrack, instrumentMenu);
     };
 
-    viewport.setViewedComponent (&content, false);
+    addFxButton.setTooltip ("Add a built-in or third-party effect to this track");
+    addFxButton.onClick = [this] { showAddEffectMenu (addFxButton); };
+
+    emptyAddFxButton.setTooltip ("Add a built-in or third-party effect to this track");
+    emptyAddFxButton.onClick = [this] { showAddEffectMenu (emptyAddFxButton); };
+
+    viewport.setViewedComponent (content.get(), false);
     viewport.setScrollBarsShown (true, false);
     addAndMakeVisible (viewport);
 
     for (auto* c : std::initializer_list<torq::Component*> { &kind, &name, &volumeLabel, &volume, &panLabel, &pan, &mute, &solo, &outputLabel, &output,
-                                                             &instrumentLabel, &instrument, &instrumentMenu, &insertsLabel, &noInserts, &sendsLabel, &noSends })
-        content.addChildComponent (c);
+                                                             &instrumentLabel, &instrument, &instrumentMenu,
+                                                             &insertsLabel, &addFxButton, &emptyAddFxButton, &sendsLabel, &noSends })
+        content->addChildComponent (c);
 
+    engine.addChangeListener (this);
     engine.session.addChangeListener (this);
     refresh();
     startTimerHz (6);
@@ -151,6 +351,220 @@ TrackInspector::~TrackInspector()
 {
     viewport.setViewedComponent (nullptr, false);
     engine.session.removeChangeListener (this);
+    engine.removeChangeListener (this);
+}
+
+torq::uint32 TrackInspector::resolveFxTrackId (bool createPatternBusIfNeeded)
+{
+    const auto state = engine.session.getState();
+    const auto* track = findTrack (*state, shownTrack);
+    if (track == nullptr)
+        return 0;
+    if (! track->isPattern)
+        return track->id;
+    if (track->patternBusId != 0 && findTrack (*state, track->patternBusId) != nullptr)
+        return track->patternBusId;
+    if (! createPatternBusIfNeeded)
+        return 0;
+
+    auto next = *state;
+    const auto busId = SessionEdits::ensurePatternTrackBus (next, track->id);
+    if (busId != 0)
+        engine.session.apply (std::move (next), "Pattern Track Bus");
+    return busId;
+}
+
+void TrackInspector::showAddEffectMenu (torq::Component& anchor)
+{
+    torq::Array<torq::PluginDescription> types;
+    for (auto& type : engine.knownPlugins.getTypes())
+        if (! type.isInstrument)
+            types.add (type);
+
+    torq::PopupMenu menu;
+    if (types.isEmpty())
+        menu.addItem ("No effects found (scan in Plug-ins...)", false, false, nullptr);
+    else
+        PluginMenu::add (menu, types, 1);
+
+    const torq::Component::SafePointer<TrackInspector> safe (this);
+    menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (anchor), [safe, types] (int choice)
+    {
+        if (safe == nullptr)
+            return;
+        const int ti = PluginMenu::chosen (types, choice);
+        if (ti < 0)
+            return;
+
+        const auto fxId = safe->resolveFxTrackId (true);
+        if (fxId == 0)
+            return;
+
+        const auto desc = types[ti];
+        const auto name = desc.name;
+        safe->engine.addTrackPlugin (fxId, desc, [safe, fxId, name] (const torq::String& error)
+        {
+            if (error.isNotEmpty())
+            {
+                torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Could not load " + name, error);
+                return;
+            }
+            if (safe == nullptr)
+                return;
+            const auto& effects = safe->engine.getTrackEffects();
+            const int n = effects.getNumSlots (fxId);
+            if (safe->showEditor != nullptr && n > 0)
+                if (auto* p = effects.getPlugin (fxId, n - 1))
+                    safe->showEditor (*p);
+        });
+    });
+}
+
+void TrackInspector::showSwapEffectMenu (torq::uint32 fxOwnerId, int slotIdx, const torq::String& currentName, torq::Component& anchor)
+{
+    auto& effects = engine.getTrackEffects();
+    const bool bypassed = effects.isBypassed (fxOwnerId, slotIdx);
+    const auto* inst = effects.getInstrument (fxOwnerId);
+    const int totalSlots = effects.getNumSlots (fxOwnerId);
+    const int firstEffectSlot = (inst != nullptr && totalSlots > 0 && effects.getPlugin (fxOwnerId, 0) == inst) ? 1 : 0;
+
+    torq::Array<torq::PluginDescription> types;
+    for (auto& type : engine.knownPlugins.getTypes())
+        if (! type.isInstrument)
+            types.add (type);
+
+    torq::PopupMenu menu;
+    const torq::Component::SafePointer<TrackInspector> safe (this);
+
+    menu.addItem ("Open Editor", true, false, [safe, fxOwnerId, slotIdx]
+    {
+        if (safe != nullptr && safe->showEditor != nullptr)
+            if (auto* p = safe->engine.getTrackEffects().getPlugin (fxOwnerId, slotIdx))
+                safe->showEditor (*p);
+    });
+
+    if (! types.isEmpty())
+    {
+        torq::PopupMenu swapSub;
+        PluginMenu::add (swapSub, types, 100);
+        menu.addSubMenu ("Swap " + currentName + " with", swapSub);
+    }
+
+    const auto st = engine.session.getState();
+    const auto* fxTrack = st->findTrack (fxOwnerId);
+    if (fxTrack != nullptr && effects.hasSidechain (fxOwnerId, slotIdx))
+    {
+        const auto slotId = effects.getSlotId (fxOwnerId, slotIdx);
+        const auto chosen = fxTrack->sidechainKey (slotId);
+        torq::PopupMenu scSub;
+        scSub.addItem ("None", true, chosen == 0, [safe, fxOwnerId, slotId]
+        {
+            if (safe == nullptr) return;
+            auto next = *safe->engine.session.getState();
+            if (SessionEdits::setSidechain (next, fxOwnerId, slotId, 0u))
+                safe->engine.session.apply (std::move (next), "Sidechain");
+        });
+        for (const auto& t : st->tracks)
+        {
+            if (! t.isBus && ! t.isControl() && ! t.isPattern && t.id != fxOwnerId)
+            {
+                const auto kid = t.id;
+                scSub.addItem (t.name, ! st->listensTo (t, fxOwnerId), chosen == kid, [safe, fxOwnerId, slotId, kid]
+                {
+                    if (safe == nullptr) return;
+                    auto next = *safe->engine.session.getState();
+                    if (SessionEdits::setSidechain (next, fxOwnerId, slotId, kid))
+                        safe->engine.session.apply (std::move (next), "Sidechain");
+                });
+            }
+        }
+        menu.addSubMenu ("Sidechain Key", scSub);
+    }
+
+    menu.addSeparator();
+    menu.addItem (bypassed ? "Enable Effect" : "Bypass Effect", true, false, [safe, fxOwnerId, slotIdx, bypassed]
+    {
+        if (safe != nullptr)
+            safe->engine.setTrackPluginBypassed (fxOwnerId, slotIdx, ! bypassed);
+    });
+    menu.addItem ("Move Up", slotIdx > firstEffectSlot, false, [safe, fxOwnerId, slotIdx]
+    {
+        if (safe != nullptr)
+            safe->engine.moveTrackPlugin (fxOwnerId, slotIdx, slotIdx - 1);
+    });
+    menu.addItem ("Move Down", slotIdx + 1 < totalSlots, false, [safe, fxOwnerId, slotIdx]
+    {
+        if (safe != nullptr)
+            safe->engine.moveTrackPlugin (fxOwnerId, slotIdx, slotIdx + 1);
+    });
+    menu.addSeparator();
+    menu.addItem ("Remove Effect", true, false, [safe, fxOwnerId, slotIdx]
+    {
+        if (safe != nullptr)
+            safe->engine.removeTrackPlugin (fxOwnerId, slotIdx);
+    });
+
+    menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (anchor), [safe, fxOwnerId, slotIdx, types] (int choice)
+    {
+        if (safe == nullptr)
+            return;
+        const int ti = PluginMenu::chosen (types, choice - 99);
+        if (ti < 0)
+            return;
+
+        const auto desc = types[ti];
+        const auto name = desc.name;
+        safe->engine.replaceTrackPlugin (fxOwnerId, slotIdx, desc, [safe, fxOwnerId, slotIdx, name] (const torq::String& error)
+        {
+            if (error.isNotEmpty())
+            {
+                torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Could not load " + name, error);
+                return;
+            }
+            if (safe != nullptr && safe->showEditor != nullptr)
+                if (auto* p = safe->engine.getTrackEffects().getPlugin (fxOwnerId, slotIdx))
+                    safe->showEditor (*p);
+        });
+    });
+}
+
+int TrackInspector::computeInsertDropGap (int contentY) const
+{
+    int gap = 0;
+    for (int i = 0; i < (int) inserts.size(); ++i)
+        if (contentY > inserts[(size_t) i]->getBounds().getCentreY())
+            gap = i + 1;
+    return gap;
+}
+
+void TrackInspector::updateInsertDrag (int rowIdx, int contentY)
+{
+    dragFromRow = rowIdx;
+    dropGap = computeInsertDropGap (contentY);
+    content->repaint();
+}
+
+void TrackInspector::finishInsertDrag (torq::uint32 fxOwnerId)
+{
+    const int fromRow = dragFromRow;
+    const int gap = dropGap;
+    dragFromRow = -1;
+    dropGap = -1;
+    content->repaint();
+
+    if (fromRow < 0 || fromRow >= (int) inserts.size() || gap < 0)
+        return;
+    if (gap == fromRow || gap == fromRow + 1)
+        return;
+
+    const int targetRow = (gap > fromRow) ? (gap - 1) : gap;
+    if (targetRow < 0 || targetRow >= (int) inserts.size() || targetRow == fromRow)
+        return;
+
+    const int fromSlot = inserts[(size_t) fromRow]->slot;
+    const int toSlot = inserts[(size_t) targetRow]->slot;
+    if (fromSlot != toSlot)
+        engine.moveTrackPlugin (fxOwnerId, fromSlot, toSlot);
 }
 
 void TrackInspector::edit (const torq::String& description, bool merge, const std::function<void (SessionTrack&)>& change)
@@ -187,7 +601,7 @@ torq::String TrackInspector::layoutKey (const SessionState& s) const
 
     for (int i = 0; i < effects.getNumSlots (fxId); ++i)
         if (auto* p = effects.getPlugin (fxId, i))
-            key << p->getName() << (effects.isBypassed (fxId, i) ? "~" : "") << "|";
+            key << (int) effects.getSlotId (fxId, i) << ":" << p->getName() << (effects.isBypassed (fxId, i) ? "~" : "") << "|";
 
     key << "#" << (int) fxId << "#";
 
@@ -219,8 +633,12 @@ void TrackInspector::refresh()
     {
         instrumentLabel.setVisible (false);
         instrument.setVisible (false);
-        noInserts.setVisible (false);
+        instrumentMenu.setVisible (false);
+        addFxButton.setVisible (false);
+        emptyAddFxButton.setVisible (false);
         noSends.setVisible (false);
+        dragFromRow = -1;
+        dropGap = -1;
         inserts.clear();
         sends.clear();
         shownLayout.clear();
@@ -246,11 +664,11 @@ void TrackInspector::refresh()
     solo.setToggleState (track->solo, torq::dontSendNotification);
 
     // A folder has no mix of its own to show; a VCA fader only its volume.
-    // A Pattern Track mirrors its linked Pattern Bus so Volume, Pan, Output, Inserts, and Sends match every other track.
+    // A Pattern Track mirrors its linked Pattern Bus so Volume, Pan, Output, Effects, and Sends match every other track.
     for (auto* c : std::initializer_list<torq::Component*> { &volumeLabel, &volume })
         c->setVisible (! track->isFolder);
 
-    for (auto* c : std::initializer_list<torq::Component*> { &panLabel, &pan, &outputLabel, &output, &insertsLabel, &sendsLabel })
+    for (auto* c : std::initializer_list<torq::Component*> { &panLabel, &pan, &outputLabel, &output, &insertsLabel, &addFxButton, &sendsLabel })
         c->setVisible (! track->isControl());
 
     const auto fxTrackId = patBus != nullptr ? patBus->id : track->id;
@@ -269,6 +687,8 @@ void TrackInspector::refresh()
     if (const auto key = layoutKey (*state); key != shownLayout)
     {
         shownLayout = key;
+        dragFromRow = -1;
+        dropGap = -1;
 
         // The output's choices: the master, then each bus but this one.
         output.clear (torq::dontSendNotification);
@@ -285,24 +705,27 @@ void TrackInspector::refresh()
             }
         }
 
-        // The inserts: every slot but the instrument, a click opening its window.
+        // Effects: every slot except the instrument, with bypass, click-to-edit, swap dropdown, drag-reorder, and remove.
         inserts.clear();
+        const int totalSlots = effects.getNumSlots (fxTrackId);
+        const auto* fxInst = effects.getInstrument (fxTrackId);
+        const int firstEffectSlot = (fxInst != nullptr && totalSlots > 0 && effects.getPlugin (fxTrackId, 0) == fxInst) ? 1 : 0;
 
-        for (int i = 0; i < effects.getNumSlots (fxTrackId); ++i)
+        for (int i = 0; i < totalSlots; ++i)
         {
             auto* plugin = effects.getPlugin (fxTrackId, i);
 
-            if (plugin == nullptr || plugin == plays)
+            if (plugin == nullptr || plugin == plays || plugin == fxInst)
                 continue;
 
-            auto* b = inserts.add (new torq::TextButton (plugin->getName() + (effects.isBypassed (fxTrackId, i) ? "  (bypassed)" : "")));
-            b->setTooltip ("Open " + plugin->getName() + "'s window");
-            b->onClick = [this, fxTrackId, slot = effects.getSlotId (fxTrackId, i)]
-            {
-                if (auto* p = engine.getTrackEffects().findSlot (fxTrackId, slot); p != nullptr && showEditor)
-                    showEditor (*p);
-            };
-            content.addAndMakeVisible (b);
+            const auto desc = plugin->getPluginDescription();
+            const int rIdx = (int) inserts.size();
+            auto row = std::make_unique<InsertRow> (*this, fxTrackId, i, rIdx, firstEffectSlot, totalSlots,
+                                                    desc.name.isNotEmpty() ? desc.name : plugin->getName(),
+                                                    desc.pluginFormatName,
+                                                    effects.isBypassed (fxTrackId, i));
+            content->addAndMakeVisible (row.get());
+            inserts.push_back (std::move (row));
         }
 
         // The sends: the bus, its level and whether it is taken before the volume.
@@ -343,7 +766,7 @@ void TrackInspector::refresh()
             row->pre.onClick = [change] { change (false); };
 
             for (auto* c : std::initializer_list<torq::Component*> { &row->name, &row->level, &row->pre })
-                content.addAndMakeVisible (c);
+                content->addAndMakeVisible (c);
 
             sends.push_back (std::move (row));
         }
@@ -367,7 +790,7 @@ void TrackInspector::refresh()
         }
     }
 
-    noInserts.setVisible (! track->isControl() && inserts.isEmpty());
+    emptyAddFxButton.setVisible (! track->isControl() && inserts.empty());
     noSends.setVisible (! track->isControl() && sends.empty());
     resized();
 }
@@ -386,13 +809,13 @@ void TrackInspector::resized()
 
     if (shownTrack == 0)
     {
-        content.setSize (torq::jmax (1, bounds.getWidth()), torq::jmax (1, bounds.getHeight()));
+        content->setSize (torq::jmax (1, bounds.getWidth()), torq::jmax (1, bounds.getHeight()));
         return;
     }
 
     auto layoutIn = [this] (int contentWidth) -> int
     {
-        constexpr int row = 24, gap = 4, labelWidth = 62, pad = 8;
+        constexpr int row = 24, fxRow = 28, gap = 4, labelWidth = 62, pad = 8;
         int y = pad;
         const int x = pad;
         const int w = torq::jmax (1, contentWidth - pad * 2);
@@ -440,13 +863,20 @@ void TrackInspector::resized()
             instrument.setBounds (line);
         }
 
-        heading (insertsLabel);
+        if (insertsLabel.isVisible())
+        {
+            y += gap;
+            auto fxHdr = take (22);
+            if (addFxButton.isVisible())
+                addFxButton.setBounds (fxHdr.removeFromRight (56));
+            insertsLabel.setBounds (fxHdr);
+        }
 
-        for (auto* b : inserts)
-            b->setBounds (take (row));
+        for (auto& r : inserts)
+            r->setBounds (take (fxRow));
 
-        if (noInserts.isVisible())
-            noInserts.setBounds (take (row));
+        if (emptyAddFxButton.isVisible())
+            emptyAddFxButton.setBounds (take (row));
 
         heading (sendsLabel);
 
@@ -470,5 +900,5 @@ void TrackInspector::resized()
     if (needV)
         totalH = layoutIn (contentW);
 
-    content.setSize (contentW, torq::jmax (bounds.getHeight(), totalH));
+    content->setSize (contentW, torq::jmax (bounds.getHeight(), totalH));
 }

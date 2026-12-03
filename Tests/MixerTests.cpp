@@ -16,7 +16,9 @@
 #include "../Source/RecentFiles.h"
 #include "../Source/FileChecks.h"
 #include "../Source/LoadingScreen.h"
+#include "../Source/BuiltInEffects.h"
 #include "../Source/MultitrackView.h"
+#include "../Source/RackView.h"
 #include "../Source/SessionCollect.h"
 #include "../Source/SessionNotes.h"
 #include "../Source/SessionRecovery.h"
@@ -682,6 +684,112 @@ namespace
                          && inspector.getOutput().getNumItems() == 1;
         check (none && shown && edited && followsUndo && bus,
                "track inspector: the selected track's name, kind, volume, pan, mute, output and sends, each edited as an undo step; follows undo and the selection");
+
+        // In-place plug-in slot replacement (TrackEffects + Rack) & TrackInspector FX section
+        {
+            selected = vocalId;
+            settle();
+            auto findBuiltIn = [] (const char* target) -> std::optional<torq::PluginDescription>
+            {
+                for (auto& d : BuiltInEffects::getDescriptions())
+                    if (d.name == target)
+                        return d;
+                return {};
+            };
+            const auto chorus = findBuiltIn ("Chorus");
+            const auto comp = findBuiltIn ("Compressor");
+            const auto reverb = findBuiltIn ("Reverb");
+            const auto delay = findBuiltIn ("Delay");
+            if (chorus && comp && reverb && delay)
+            {
+                auto addSync = [&] (torq::uint32 tid, const torq::PluginDescription& d)
+                {
+                    bool done = false;
+                    engine.addTrackPlugin (tid, d, [&done] (const torq::String&) { done = true; });
+                    for (int k = 0; k < 40 && ! done; ++k)
+                        torq::MessageManager::getInstance()->runDispatchLoopUntil (20);
+                };
+                addSync (vocalId, *chorus);
+                addSync (vocalId, *comp);
+                addSync (vocalId, *reverb);
+                settle();
+
+                const bool listedThree = inspector.getNumInserts() == 3
+                                      && inspector.getAddEffectButton().isVisible()
+                                      && inspector.getInsert (0).getButtonText() == "Chorus"
+                                      && inspector.getInsert (1).getButtonText() == "Compressor"
+                                      && inspector.getInsert (2).getButtonText() == "Reverb";
+
+                // Swap slot 1 (Compressor) in place with Delay -> order must remain [Chorus, Delay, Reverb]
+                torq::String removedName;
+                auto prevCb = engine.onPluginAboutToBeRemoved;
+                engine.onPluginAboutToBeRemoved = [&] (torq::AudioProcessor* p) { if (p != nullptr) removedName = p->getName(); };
+                bool swapped = false;
+                engine.replaceTrackPlugin (vocalId, 1, *delay, [&swapped] (const torq::String&) { swapped = true; });
+                for (int k = 0; k < 40 && ! swapped; ++k)
+                    torq::MessageManager::getInstance()->runDispatchLoopUntil (20);
+                engine.onPluginAboutToBeRemoved = prevCb;
+                settle();
+
+                const bool trackSwappedInPlace = swapped && removedName == "Compressor"
+                                              && inspector.getNumInserts() == 3
+                                              && inspector.getInsert (0).getButtonText() == "Chorus"
+                                              && inspector.getInsert (1).getButtonText() == "Delay"
+                                              && inspector.getInsert (2).getButtonText() == "Reverb";
+
+                // Editor Effects Rack in-place swap
+                auto addRackSync = [&] (const torq::PluginDescription& d)
+                {
+                    bool done = false;
+                    engine.addPlugin (d, [&done] (const torq::String&) { done = true; });
+                    for (int k = 0; k < 40 && ! done; ++k)
+                        torq::MessageManager::getInstance()->runDispatchLoopUntil (20);
+                };
+                engine.clearRack();
+                addRackSync (*chorus);
+                addRackSync (*comp);
+                addRackSync (*reverb);
+                bool rackSwapped = false;
+                engine.replaceRackPlugin (1, *delay, [&rackSwapped] (const torq::String&) { rackSwapped = true; });
+                for (int k = 0; k < 40 && ! rackSwapped; ++k)
+                    torq::MessageManager::getInstance()->runDispatchLoopUntil (20);
+
+                const bool rackSwappedInPlace = rackSwapped && engine.getNumRackSlots() == 3
+                                             && engine.getRackPlugin (0)->getName() == "Chorus"
+                                             && engine.getRackPlugin (1)->getName() == "Delay"
+                                             && engine.getRackPlugin (2)->getName() == "Reverb";
+
+                check (listedThree && trackSwappedInPlace && rackSwappedInPlace,
+                       "plugin FX UX: TrackInspector shows + Add and all inserts; replaceTrackPlugin and replaceRackPlugin swap slots in place preserving chain order");
+
+                if (std::getenv ("TQ_SAVE_FX_QA") != nullptr)
+                {
+                    auto saveSnap = [] (torq::Component& c, const torq::String& path)
+                    {
+                        auto img = c.createComponentSnapshot (c.getLocalBounds(), true, 2.0f);
+                        torq::File f (path);
+                        f.getParentDirectory().createDirectory();
+                        if (auto out = f.createOutputStream())
+                            torq::PNGImageFormat().writeImageToStream (img, *out);
+                    };
+
+                    inspector.setSize (300, 520);
+                    saveSnap (inspector, torq::File::getCurrentWorkingDirectory().getChildFile ("tmp/inspector-fx-qa.png").getFullPathName());
+
+                    MultitrackView mt (engine);
+                    mt.setSize (800, 400);
+                    if (auto pop = mt.createEffectsPanel (vocalId))
+                        saveSnap (*pop, torq::File::getCurrentWorkingDirectory().getChildFile ("tmp/fx-popover-qa.png").getFullPathName());
+
+                    RackView rv (engine);
+                    rv.setSize (420, 260);
+                    saveSnap (rv, torq::File::getCurrentWorkingDirectory().getChildFile ("tmp/rack-fx-qa.png").getFullPathName());
+                }
+
+                engine.clearRack();
+                engine.clearTrackEffects();
+            }
+        }
 
         engine.session.reset ({}, {});
     }
