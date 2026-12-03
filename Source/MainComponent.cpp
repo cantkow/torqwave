@@ -7256,18 +7256,34 @@ void MainComponent::importSequenceAsPattern (const torq::File& file, int placeOn
 
     for (auto& part : parts)
     {
-        // Place onto a temporary track to convert beat-ticks cleanly to session frames, then move notes into the pattern channel.
-        auto& tr = next.addInstrumentTrack();
-        const auto trId = tr.id;
-        tr.name = part.name.isNotEmpty() ? part.name : patName;
-        tr.drumGrid = part.role.equalsIgnoreCase ("Drums");
-        const auto placed = SequenceFile::place (next, part, (int) next.tracks.size() - 1, 0, true);
+        // Let SequenceFile::place build the new instrument track from part.voice (preserving its
+        // instrument plug-in, preset state, FX chain, and drum map), convert beat-ticks to session
+        // frames, and move the temporary clip's notes and lanes into the new pattern channel.
+        const auto placed = SequenceFile::place (next, part, (int) next.tracks.size(), 0, false);
+        const auto trId = placed.trackId;
+        if (trId == 0)
+            continue;
+
+        for (auto& t : next.tracks)
+        {
+            if (t.id == trId)
+            {
+                if (t.name.isEmpty())
+                    t.name = part.name.isNotEmpty() ? part.name : patName;
+                if (part.role.equalsIgnoreCase ("Drums") || part.channel == 10)
+                    t.drumGrid = true;
+                break;
+            }
+        }
 
         if (const auto where = next.findNoteClip (placed.clipId); where.has_value())
         {
             auto nc = next.tracks[(size_t) where->first].noteClips[(size_t) where->second];
             next.tracks[(size_t) where->first].noteClips.erase (next.tracks[(size_t) where->first].noteClips.begin() + where->second);
             SessionEdits::setPatternChannelNotes (next, patId, trId, std::move (nc.notes), std::move (nc.lanes));
+            if (auto* pat = next.findPattern (patId))
+                if (auto* patCh = pat->findChannel (trId))
+                    patCh->channel = nc.channel;
         }
 
         if (placed.effects != nullptr)
@@ -7293,7 +7309,12 @@ void MainComponent::importSequenceAsPattern (const torq::File& file, int placeOn
     if (! voicesToLoad.empty())
     {
         engine.session.markEffectsChanged();
-        engine.loadTrackEffects (voicesToLoad, [this] (const torq::String&) { engine.session.sendChangeMessage(); });
+        engine.loadTrackEffects (voicesToLoad, [this, patName] (const torq::String& errors)
+        {
+            engine.session.sendChangeMessage();
+            if (errors.isNotEmpty())
+                showError ("Import Pattern", "Some of " + patName + "'s instrument and effects could not be loaded:\n\n" + errors);
+        });
     }
 
     if (auto* picker = dynamic_cast<PatternPickerView*> (getPanel (Panels::patternPicker)))

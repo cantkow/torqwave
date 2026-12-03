@@ -111,6 +111,7 @@ private:
     };
 
     SelectedTarget resolveSelectedTrack (const SessionState&) const;
+    SelectedTarget effectiveSelectedTrack (const SessionState&, bool drumSeq) const;
     static torq::String describeLiveTarget (const SelectedTarget&);
 
     void handleAsyncUpdate() override;
@@ -130,6 +131,7 @@ private:
     const torq::AudioPluginInstance* liveInstrument = nullptr;
     bool liveFrozen = false;
     bool activeIsKit = false;
+    bool activeIsDrum = false;
     double activeTempo = 0.0;
     int activeBeatsPerBar = 4;
     torq::String activeKey;
