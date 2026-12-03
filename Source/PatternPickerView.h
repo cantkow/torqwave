@@ -90,6 +90,7 @@ public:
     void paint (torq::Graphics&) override;
     void resized() override;
     void lookAndFeelChanged() override;
+    bool keyPressed (const torq::KeyPress&) override;
     void mouseDown (const torq::MouseEvent&) override;
     void mouseDrag (const torq::MouseEvent&) override;
     void mouseUp (const torq::MouseEvent&) override;

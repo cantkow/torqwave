@@ -294,8 +294,16 @@ void Bar::update (bool playing, bool recording, bool looping, const torq::String
             patternButton->setButtonText (patternModeOn ? "PAT" : "SONG");
         }
 
-        patternButton->setColour (torq::TextButton::buttonColourId, patternModeOn ? Theme::brandOrange() : Theme::line);
-        patternButton->setColour (torq::TextButton::textColourOffId, patternModeOn ? torq::Colours::white : Theme::text);
+        const auto wantBg = patternModeOn ? Theme::brandOrange() : Theme::line;
+        const auto wantFg = patternModeOn ? torq::Colours::white : Theme::text;
+
+        if (! patternButton->isColourSpecified (torq::TextButton::buttonColourId)
+            || patternButton->findColour (torq::TextButton::buttonColourId) != wantBg)
+            patternButton->setColour (torq::TextButton::buttonColourId, wantBg);
+
+        if (! patternButton->isColourSpecified (torq::TextButton::textColourOffId)
+            || patternButton->findColour (torq::TextButton::textColourOffId) != wantFg)
+            patternButton->setColour (torq::TextButton::textColourOffId, wantFg);
     }
 
     if (time != timeText || recording != showingRecording)

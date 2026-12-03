@@ -2434,7 +2434,8 @@ void MainComponent::describeCommand (torq::CommandID id, torq::ApplicationComman
                             info.addDefaultKeypress ('r', cmd); info.setActive (hasAudio && engine.getNumRackSlots() > 0); break;
 
         case cmdPlayPause:  info.setInfo ("Play/Pause", "Play the selection (with a box, lasso or brush selection in the spectrogram, only what is inside it), or from the cursor", "Transport", 0);
-                            info.addDefaultKeypress (torq::KeyPress::spaceKey, 0); info.setActive (hasAudio); break;
+                            info.addDefaultKeypress (torq::KeyPress::spaceKey, 0);
+                            info.setActive (hasAudio || (sequencePreview != nullptr && sequencePreview->getState() != SequencePreview::State::stopped)); break;
         case cmdLoopPlayback: info.setInfo ("Loop Playback", "Play the loop (in a session that has one), the selection or time range over and over, or the whole file or session with nothing selected", "Transport", 0);
                             info.addDefaultKeypress ('l', cmd); info.setTicked (loopPlayback); break;
         case cmdNextRegion: case cmdPreviousRegion:
@@ -2487,7 +2488,8 @@ void MainComponent::describeCommand (torq::CommandID id, torq::ApplicationComman
                             break;
                         }
         case cmdStop:       info.setInfo ("Stop", "Stop playing or recording", "Transport", 0);
-                            info.setActive (engine.getPlayer().isPlaying() || isRecording()); break;
+                            info.setActive (engine.getPlayer().isPlaying() || isRecording()
+                                            || (sequencePreview != nullptr && sequencePreview->getState() != SequencePreview::State::stopped)); break;
         case cmdGoToStart:  info.setInfo ("Go to Start", "Move the cursor to the start", "Transport", 0);
                             info.addDefaultKeypress (torq::KeyPress::homeKey, 0); info.setActive (hasAudio); break;
         case cmdGoToEnd:    info.setInfo ("Go to End", "Move the cursor to the end", "Transport", 0);
@@ -4594,6 +4596,9 @@ void MainComponent::timerCallback()
 
 void MainComponent::stopTransport()
 {
+    if (sequencePreview != nullptr && sequencePreview->getState() != SequencePreview::State::stopped)
+        sequencePreview->stop();
+
     if (isRecording())
         stopRecording();
     else
@@ -16573,6 +16578,18 @@ void MainComponent::applyRackToSelection()
 //==============================================================================
 void MainComponent::togglePlay()
 {
+    if (sequencePreview != nullptr && sequencePreview->getState() != SequencePreview::State::stopped)
+    {
+        sequencePreview->stop();
+        if (engine.getPlayer().isPlaying())
+        {
+            engine.getPlayer().pause();
+            stopPlayingInside();
+        }
+        commands.commandStatusChanged();
+        return;
+    }
+
     if (! engine.isDeviceOpen())
         return;
 

@@ -913,6 +913,20 @@ void PatternPickerView::lookAndFeelChanged()
         listContent->repaint();
 }
 
+bool PatternPickerView::keyPressed (const torq::KeyPress& key)
+{
+    if (preview != nullptr && preview->getState() != SequencePreview::State::stopped
+        && ! searchBox.hasKeyboardFocus (true)
+        && ! key.getModifiers().isAnyModifierKeyDown()
+        && (key.isKeyCode (torq::KeyPress::spaceKey) || key.isKeyCode (torq::KeyPress::escapeKey)))
+    {
+        preview->stop();
+        libraryTree.repaint();
+        return true;
+    }
+    return false;
+}
+
 PatternPickerView::~PatternPickerView()
 {
     stopTimer();
