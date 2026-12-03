@@ -315,6 +315,12 @@ void EditorBar::mouseMove (const torq::MouseEvent& e)
     setTooltip ({});
 }
 
+void EditorBar::mouseExit (const torq::MouseEvent&)
+{
+    setMouseCursor (torq::MouseCursor::NormalCursor);
+    setTooltip ({});
+}
+
 void EditorBar::paint (torq::Graphics& g)
 {
     g.fillAll (Theme::surface);

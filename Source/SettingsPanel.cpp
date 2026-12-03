@@ -91,7 +91,7 @@ namespace Settings
                 case Item::Kind::number:
                     makeLabel();
                     slider = std::make_unique<torq::Slider> (torq::Slider::LinearHorizontal, torq::Slider::TextBoxRight);
-                    slider->setScrollWheelEnabled (false);
+                    slider->setScrollWheelEnabled (true);
                     slider->setRange (item.lowest, item.highest, item.step);
                     slider->setNumDecimalPlacesToDisplay (item.decimals);
                     slider->setTextValueSuffix (item.unit.isEmpty() ? torq::String() : " " + item.unit);

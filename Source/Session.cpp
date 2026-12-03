@@ -2980,7 +2980,116 @@ void followGroup (SessionState& s, const SessionTrack& before)
     }
 }
 
-bool setTrackSolo (SessionState& s, torq::uint32 trackId, bool solo, bool additive)
+bool setTrackMute (SessionState& s, torq::uint32 trackId, bool mute)
+{
+    SessionTrack* target = nullptr;
+    for (auto& t : s.tracks)
+        if (t.id == trackId)
+        {
+            target = &t;
+            break;
+        }
+
+    if (target == nullptr)
+        return false;
+
+    std::vector<std::pair<bool, bool>> before;
+    before.reserve (s.tracks.size());
+    for (const auto& t : s.tracks)
+        before.emplace_back (t.mute, t.solo);
+
+    const auto group = target->group;
+
+    if (mute)
+    {
+        // Legacy sessions may have had folder/VCA solo set without child solo flags. Materialize
+        // sibling solos first so muting one member inside a soloed folder keeps siblings playing.
+        for (size_t ci = 0; ci < s.tracks.size(); ++ci)
+        {
+            const auto& c = s.tracks[ci];
+            if (! before[ci].second || (! c.isFolder && ! c.isVca))
+                continue;
+
+            bool anyChildSoloed = false;
+            for (size_t mi = 0; mi < s.tracks.size(); ++mi)
+                if ((c.isFolder && s.tracks[mi].folderId == c.id) || (c.isVca && s.tracks[mi].vcaId == c.id))
+                    if (before[mi].second)
+                        anyChildSoloed = true;
+
+            if (! anyChildSoloed)
+                for (auto& m : s.tracks)
+                    if (((c.isFolder && m.folderId == c.id) || (c.isVca && m.vcaId == c.id)) && ! m.isMaster)
+                        m.solo = true;
+        }
+
+        auto muteOne = [&] (SessionTrack& t)
+        {
+            t.mute = true;
+            t.solo = false;
+
+            if (t.isFolder)
+                for (auto& m : s.tracks)
+                    if (m.folderId == t.id)
+                        m.solo = false;
+
+            if (t.isVca)
+                for (auto& m : s.tracks)
+                    if (m.vcaId == t.id)
+                        m.solo = false;
+        };
+
+        muteOne (*target);
+
+        if (group != 0)
+            for (auto& t : s.tracks)
+                if (t.group == group && t.id != trackId)
+                    muteOne (t);
+
+        // If any member of a soloed folder/VCA was muted (and thus unsoloed), clear the container's
+        // full-solo flag so the muted track never inherits solo.
+        for (auto& c : s.tracks)
+        {
+            if (! c.solo)
+                continue;
+
+            if (c.isFolder)
+            {
+                for (const auto& m : s.tracks)
+                    if (m.folderId == c.id && ! m.isMaster && ! m.solo)
+                    {
+                        c.solo = false;
+                        break;
+                    }
+            }
+            else if (c.isVca)
+            {
+                for (const auto& m : s.tracks)
+                    if (m.vcaId == c.id && ! m.isMaster && ! m.solo)
+                    {
+                        c.solo = false;
+                        break;
+                    }
+            }
+        }
+    }
+    else
+    {
+        target->mute = false;
+
+        if (group != 0)
+            for (auto& t : s.tracks)
+                if (t.group == group && t.id != trackId)
+                    t.mute = false;
+    }
+
+    for (size_t i = 0; i < s.tracks.size(); ++i)
+        if (s.tracks[i].mute != before[i].first || s.tracks[i].solo != before[i].second)
+            return true;
+
+    return false;
+}
+
+bool setTrackSolo (SessionState& s, torq::uint32 trackId, bool solo, bool exclusive)
 {
     SessionTrack* target = nullptr;
     for (auto& t : s.tracks)
@@ -2993,10 +3102,44 @@ bool setTrackSolo (SessionState& s, torq::uint32 trackId, bool solo, bool additi
     if (target == nullptr || target->isMaster)
         return false;
 
-    std::vector<bool> beforeSolos;
-    beforeSolos.reserve (s.tracks.size());
+    std::vector<std::pair<bool, bool>> before;
+    before.reserve (s.tracks.size());
     for (const auto& t : s.tracks)
-        beforeSolos.push_back (t.solo);
+        before.emplace_back (t.mute, t.solo);
+
+    auto clearParentMute = [&] (const SessionTrack& t)
+    {
+        if (t.folderId != 0)
+            for (auto& f : s.tracks)
+                if (f.id == t.folderId && f.isFolder)
+                    f.mute = false;
+
+        if (t.vcaId != 0)
+            for (auto& v : s.tracks)
+                if (v.id == t.vcaId && v.isVca)
+                    v.mute = false;
+    };
+
+    auto applyToContainer = [&] (torq::uint32 containerId, bool isFolder, bool isVca, bool value)
+    {
+        if (isFolder)
+            for (auto& m : s.tracks)
+                if (m.folderId == containerId && ! m.isMaster)
+                {
+                    m.solo = value;
+                    if (value)
+                        m.mute = false;
+                }
+
+        if (isVca)
+            for (auto& m : s.tracks)
+                if (m.vcaId == containerId && ! m.isMaster)
+                {
+                    m.solo = value;
+                    if (value)
+                        m.mute = false;
+                }
+    };
 
     const auto group = target->group;
     const auto isFolder = target->isFolder;
@@ -3004,53 +3147,123 @@ bool setTrackSolo (SessionState& s, torq::uint32 trackId, bool solo, bool additi
 
     if (solo)
     {
-        if (! additive)
-        {
+        if (exclusive)
             for (auto& t : s.tracks)
                 t.solo = false;
-        }
-        else if (isFolder)
-        {
-            for (auto& t : s.tracks)
-                if (t.folderId == trackId)
-                    t.solo = false;
-        }
 
         target->solo = true;
+        target->mute = false;
+        clearParentMute (*target);
+        applyToContainer (trackId, isFolder, isVca, true);
 
         if (group != 0)
             for (auto& t : s.tracks)
                 if (t.group == group && ! t.isMaster)
+                {
                     t.solo = true;
+                    t.mute = false;
+                    clearParentMute (t);
+                    applyToContainer (t.id, t.isFolder, t.isVca, true);
+                }
+
+        // If every member of a folder or VCA is now soloed, reflect full solo on the container too.
+        for (auto& c : s.tracks)
+        {
+            if (c.isFolder)
+            {
+                bool hasMember = false, allSoloed = true;
+                for (const auto& m : s.tracks)
+                    if (m.folderId == c.id && ! m.isMaster)
+                    {
+                        hasMember = true;
+                        if (! m.solo)
+                            allSoloed = false;
+                    }
+                if (hasMember && allSoloed)
+                {
+                    c.solo = true;
+                    c.mute = false;
+                }
+            }
+            else if (c.isVca)
+            {
+                bool hasMember = false, allSoloed = true;
+                for (const auto& m : s.tracks)
+                    if (m.vcaId == c.id && ! m.isMaster)
+                    {
+                        hasMember = true;
+                        if (! m.solo)
+                            allSoloed = false;
+                    }
+                if (hasMember && allSoloed)
+                {
+                    c.solo = true;
+                    c.mute = false;
+                }
+            }
+        }
     }
     else
     {
+        // Legacy sessions may have had folder/VCA solo set without child solo flags. Materialize
+        // sibling solos first so explicitly unsoloing one member keeps its siblings playing.
+        for (size_t ci = 0; ci < s.tracks.size(); ++ci)
+        {
+            const auto& c = s.tracks[ci];
+            if (! before[ci].second || (! c.isFolder && ! c.isVca))
+                continue;
+
+            bool anyChildSoloed = false;
+            for (size_t mi = 0; mi < s.tracks.size(); ++mi)
+                if ((c.isFolder && s.tracks[mi].folderId == c.id) || (c.isVca && s.tracks[mi].vcaId == c.id))
+                    if (before[mi].second)
+                        anyChildSoloed = true;
+
+            if (! anyChildSoloed)
+                applyToContainer (c.id, c.isFolder, c.isVca, true);
+        }
+
         target->solo = false;
-
-        if (isFolder)
-            for (auto& t : s.tracks)
-                if (t.folderId == trackId)
-                    t.solo = false;
-
-        if (isVca)
-            for (auto& t : s.tracks)
-                if (t.vcaId == trackId)
-                    t.solo = false;
+        applyToContainer (trackId, isFolder, isVca, false);
 
         if (group != 0)
             for (auto& t : s.tracks)
-                if (t.group == group)
+                if (t.group == group && ! t.isMaster)
                 {
                     t.solo = false;
-                    if (t.isFolder)
-                        for (auto& m : s.tracks)
-                            if (m.folderId == t.id)
-                                m.solo = false;
+                    applyToContainer (t.id, t.isFolder, t.isVca, false);
                 }
+
+        // Clear a folder/VCA's full-solo flag whenever any of its members is unsoloed, so that
+        // explicitly unsoloing a child immediately silences it instead of inheriting container solo.
+        for (auto& c : s.tracks)
+        {
+            if (! c.solo)
+                continue;
+
+            if (c.isFolder)
+            {
+                for (const auto& m : s.tracks)
+                    if (m.folderId == c.id && ! m.isMaster && ! m.solo)
+                    {
+                        c.solo = false;
+                        break;
+                    }
+            }
+            else if (c.isVca)
+            {
+                for (const auto& m : s.tracks)
+                    if (m.vcaId == c.id && ! m.isMaster && ! m.solo)
+                    {
+                        c.solo = false;
+                        break;
+                    }
+            }
+        }
     }
 
     for (size_t i = 0; i < s.tracks.size(); ++i)
-        if (s.tracks[i].solo != beforeSolos[i])
+        if (s.tracks[i].mute != before[i].first || s.tracks[i].solo != before[i].second)
             return true;
 
     return false;
@@ -4475,6 +4688,15 @@ bool setTrackFolder (SessionState& s, torq::uint32 trackId, torq::uint32 folderI
         return false;
 
     track->folderId = folderId;
+    if (folder != nullptr && folder->solo)
+    {
+        track->solo = true;
+        track->mute = false;
+    }
+    else if (folder != nullptr && folder->mute)
+    {
+        track->solo = false;
+    }
     return true;
 }
 

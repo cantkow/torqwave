@@ -1907,6 +1907,11 @@ void NoteEditor::mouseMove (const torq::MouseEvent& e)
     setMouseCursor (cursor);
 }
 
+void NoteEditor::mouseExit (const torq::MouseEvent&)
+{
+    setMouseCursor (torq::MouseCursor::NormalCursor);
+}
+
 void NoteEditor::drumMouseDown (const torq::MouseEvent& e)
 {
     const auto roll = rollArea();

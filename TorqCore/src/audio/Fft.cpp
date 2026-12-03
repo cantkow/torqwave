@@ -6,10 +6,53 @@
 
 #if defined(__APPLE__)
  #include <Accelerate/Accelerate.h>
+ #include <cstdlib>
 #endif
 
 namespace tq
 {
+#if defined(__APPLE__)
+namespace
+{
+struct AlignedSplitScratch
+{
+    float* realp = nullptr;
+    float* imagp = nullptr;
+    size_t capacity = 0;
+
+    ~AlignedSplitScratch()
+    {
+        std::free (realp);
+        std::free (imagp);
+    }
+
+    DSPSplitComplex ensure (size_t half)
+    {
+        if (capacity < half)
+        {
+            const size_t newCap = (half + 15u) & ~size_t (15u);
+            void* r = nullptr;
+            void* im = nullptr;
+            if (posix_memalign (&r, 64, newCap * sizeof (float)) == 0
+                && posix_memalign (&im, 64, newCap * sizeof (float)) == 0)
+            {
+                std::free (realp);
+                std::free (imagp);
+                realp = static_cast<float*> (r);
+                imagp = static_cast<float*> (im);
+                capacity = newCap;
+            }
+            else
+            {
+                std::free (r);
+                std::free (im);
+            }
+        }
+        return { realp, imagp };
+    }
+};
+} // namespace
+#endif
 struct Fft::Impl
 {
     int order = 0;
@@ -155,9 +198,8 @@ void Fft::performRealOnlyForwardTransform (float* inout, bool onlyNonNegativeFre
 
    #if defined(__APPLE__)
     const size_t half = static_cast<size_t> (fftSize >> 1);
-    thread_local std::vector<float> realBuf, imagBuf;
-    if (realBuf.size() < half) { realBuf.resize (half); imagBuf.resize (half); }
-    DSPSplitComplex split { realBuf.data(), imagBuf.data() };
+    thread_local AlignedSplitScratch scratch;
+    DSPSplitComplex split = scratch.ensure (half);
 
     vDSP_ctoz (reinterpret_cast<const DSPComplex*> (inout), 2, &split, 1, static_cast<vDSP_Length> (half));
     vDSP_fft_zrip (impl->vdspSetup, &split, 1, static_cast<vDSP_Length> (fftOrder), kFFTDirection_Forward);
@@ -212,9 +254,8 @@ void Fft::performRealOnlyInverseTransform (float* inout) const
 
    #if defined(__APPLE__)
     const size_t half = static_cast<size_t> (fftSize >> 1);
-    thread_local std::vector<float> realBuf, imagBuf;
-    if (realBuf.size() < half) { realBuf.resize (half); imagBuf.resize (half); }
-    DSPSplitComplex split { realBuf.data(), imagBuf.data() };
+    thread_local AlignedSplitScratch scratch;
+    DSPSplitComplex split = scratch.ensure (half);
 
     split.realp[0] = inout[0];
     split.imagp[0] = inout[fftSize];
@@ -265,9 +306,8 @@ void Fft::performFrequencyOnlyForwardTransform (float* inout, bool onlyNonNegati
 
    #if defined(__APPLE__)
     const size_t half = static_cast<size_t> (fftSize >> 1);
-    thread_local std::vector<float> realBuf, imagBuf;
-    if (realBuf.size() < half) { realBuf.resize (half); imagBuf.resize (half); }
-    DSPSplitComplex split { realBuf.data(), imagBuf.data() };
+    thread_local AlignedSplitScratch scratch;
+    DSPSplitComplex split = scratch.ensure (half);
 
     vDSP_ctoz (reinterpret_cast<const DSPComplex*> (inout), 2, &split, 1, static_cast<vDSP_Length> (half));
     vDSP_fft_zrip (impl->vdspSetup, &split, 1, static_cast<vDSP_Length> (fftOrder), kFFTDirection_Forward);

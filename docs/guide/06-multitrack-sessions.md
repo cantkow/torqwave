@@ -33,8 +33,8 @@ The track list on the left holds a header for each track. Drag its right edge to
 | Name | Double-click to rename it; right-click for the track's menu |
 | **FX** | The track's effects, the same way as the [effects rack](04-effects-and-the-rack.md#the-effects-rack) |
 | **R** | Arms the track for recording |
-| **M**, **S** | Mute, and Exclusive Solo (plain-clicking **S** solos that track, folder, or group and mutes all others, including hidden tracks in collapsed folders; hold **Shift** or **Cmd** to add tracks to solo; silenced tracks dim and tint **M**, and collapsed folders with soloed children highlight **S** in amber) |
-| Volume, pan | Drag them; they show a value and follow an envelope when one is drawn |
+| **M**, **S** | Mute, and Additive Multi-Solo (plain-clicking **S** solos tracks, folders, or VCAs additively without touching **M** on other tracks; **Alt+Click** solos exclusively; soloing a folder or VCA cascades **S** onto its members while letting you unsolo any child individually; Mute and Solo are mutually exclusive on the same track) |
+| Volume, pan | Drag or scroll the mouse wheel over any slider (hold **Shift + Scroll** for exact 0.1 dB / 1% fine steps); they show a value and follow an envelope when one is drawn |
 | **In** | The input the track records from |
 | **Sends** | Sends to buses, the output and ducking (see below) |
 | **A** | The track's automation mode and envelopes: volume, pan, and the parameters of its effects. It reads **A** in Read, **Off**, **T**, **L** or **W** in the other modes (see [Automation](#automation)), and is lit when the track has automation or writes it |

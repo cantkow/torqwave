@@ -1575,6 +1575,71 @@ void runSequenceTests (AudioEngine& engine)
             const auto asClip = SequenceFile::toClip (stacked, sessionAt (120.0), 0);
             check (asClip.notes.size() == 4,
                    "sequences: a note saved five times over at one start plays once (" + torq::String ((int) asClip.notes.size()) + " notes of 8)");
+
+            // Repeated saves to the Pattern/Sequence Library get distinct filenames AND synced
+            // display names (no 6 duplicate "Pattern 1 - Cartridge Comp" entries in My Library),
+            // and saving again from "Foo 2" increments cleanly to "Foo 3" instead of "Foo 2 2".
+            {
+                const auto uniqDir = folder.getChildFile ("UniqueNames");
+                SequenceLibrary uniqLib (uniqDir);
+                uniqLib.makeFolders();
+                const auto inbox = uniqLib.folderAt ({ "Inbox" });
+                torq::StringArray savedNames;
+                torq::String seed = "Pattern 1 - Cartridge Comp";
+                for (int i = 0; i < 6; ++i)
+                {
+                    auto seq = stacked;
+                    const auto f = SequenceLibrary::newFileIn (inbox, seed);
+                    seq.name = SequenceLibrary::syncedDisplayName (seed, f);
+                    seq.role = "Inbox";
+                    SequenceFile::save (seq, f);
+                    savedNames.add (seq.name);
+                    seed = f.getFileNameWithoutExtension();
+                }
+
+                const auto slashFirst = SequenceLibrary::newFileIn (inbox, "Acid / Lead");
+                const auto slashName1 = SequenceLibrary::syncedDisplayName ("Acid / Lead", slashFirst);
+                {
+                    auto seq = stacked;
+                    seq.name = slashName1;
+                    SequenceFile::save (seq, slashFirst);
+                }
+                const auto slashSecond = SequenceLibrary::newFileIn (inbox, "Acid / Lead");
+                const auto slashName2 = SequenceLibrary::syncedDisplayName ("Acid / Lead", slashSecond);
+
+                // Standalone trailing number with no unnumbered base file ("Pattern 2" without "Pattern")
+                // must NOT strip " 2" into "Pattern 3".
+                const auto standaloneFirst = SequenceLibrary::newFileIn (inbox, "Pattern 2");
+                {
+                    auto seq = stacked;
+                    seq.name = "Pattern 2";
+                    SequenceFile::save (seq, standaloneFirst);
+                }
+                const auto standaloneSecond = SequenceLibrary::newFileIn (inbox, "Pattern 2");
+
+                // Kit saves also sync kit.name when auto-numbered.
+                torq::String kitErr;
+                const auto kit1 = uniqLib.saveKit ("My Kit", { inbox.getChildFile ("Pattern 1 - Cartridge Comp.tqseq") }, kitErr);
+                const auto kit2 = uniqLib.saveKit ("My Kit", { inbox.getChildFile ("Pattern 1 - Cartridge Comp.tqseq") }, kitErr);
+                const auto scanned = uniqLib.scan();
+                auto hasEntry = [&scanned] (const torq::String& n)
+                {
+                    return std::any_of (scanned.begin(), scanned.end(), [&] (auto& e) { return e.name == n; });
+                };
+                bool sixDistinct = savedNames.size() == 6
+                    && savedNames[0] == "Pattern 1 - Cartridge Comp"
+                    && savedNames[1] == "Pattern 1 - Cartridge Comp 2"
+                    && savedNames[2] == "Pattern 1 - Cartridge Comp 3"
+                    && savedNames[5] == "Pattern 1 - Cartridge Comp 6";
+                for (auto& n : savedNames)
+                    sixDistinct = sixDistinct && hasEntry (n);
+
+                check (sixDistinct && slashName1 == "Acid / Lead" && slashName2 == "Acid / Lead 2"
+                           && standaloneSecond.getFileNameWithoutExtension() == "Pattern 2 2"
+                           && kit1.existsAsFile() && kit2.existsAsFile()
+                           && hasEntry ("My Kit") && hasEntry ("My Kit 2"),
+                       "sequence library: repeated saves sync distinct XML display names (1..6), continue from N to N+1 without '2 2', preserve legal chars, and number kits too");
+            }
             torq::MessageManager::getInstance()->runDispatchLoopUntil (50);
             folder.deleteRecursively();
         }

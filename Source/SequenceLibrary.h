@@ -61,6 +61,11 @@ public:
     torq::File newFileFor (const torq::String& role, const torq::String& subRole, const torq::String& name) const;
     static torq::File newFileIn (const torq::File& dir, const torq::String& name, const char* extension = SequenceFile::extension);
 
+    /** Returns the display name for a newly chosen file: keeps `requestedName` when no numeric
+        suffix was needed, or appends/updates the suffix from `chosenFile` so repeated saves show
+        distinct names in the library UI ("Name 2", "Name 3", ...). */
+    static torq::String syncedDisplayName (const torq::String& requestedName, const torq::File& chosenFile);
+
     /** Every folder, as the folders from the library down to it: each role, then its sub-roles in
         their order, then the user's folders on disk (by name) below them, each after its parent.
         Folders not under a role are left out. */

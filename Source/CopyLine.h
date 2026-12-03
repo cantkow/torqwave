@@ -37,6 +37,11 @@ public:
         setMouseCursor (getValueArea().contains (e.getPosition()) ? torq::MouseCursor::PointingHandCursor : torq::MouseCursor::NormalCursor);
     }
 
+    void mouseExit (const torq::MouseEvent&) override
+    {
+        setMouseCursor (torq::MouseCursor::NormalCursor);
+    }
+
     void mouseUp (const torq::MouseEvent& e) override
     {
         if (e.mouseWasDraggedSinceMouseDown() || ! getValueArea().contains (e.getPosition()))

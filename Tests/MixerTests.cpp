@@ -1413,53 +1413,155 @@ namespace
         check (newTrack && released, "folders: a clip for a folder goes on a new track, and removing a folder frees its tracks");
         check (error.isEmpty() && loaded.error.isEmpty() && kept, "folders: kept in a session file, collapsed or not, with their tracks");
 
-        // Exclusive solo (plain click), collapsed-folder hidden child solos, mix groups, additive solo,
-        // and isSilencedBySolo / hasSoloedMember visual state helpers.
+        // Additive multi-solo (default), folder cascade to children, explicit child unsolo inside a
+        // soloed folder, multiple soloed folders/groups playing together without muting others,
+        // moving a track into a soloed folder, and optional Alt-click exclusive solo.
         {
-            auto ex = s;
-            // Reproduce collapsed folder holding a soloed child while another track outside is soloed.
-            ex.tracks[0].solo = true;   // track `a` inside folder `folderId`
-            ex.tracks[3].collapsed = true;
-            const auto detectedChildSolo = ex.hasSoloedMember (ex.tracks[3]) && ! ex.tracks[3].solo;
-            const auto bSilencedInitially = ex.isSilencedBySolo (ex.tracks[1]) && ! ex.isSilencedBySolo (ex.tracks[0])
-                                            && ! ex.isSilencedBySolo (ex.tracks[3]);
+            // Clean 2-folder session (Drums folder: a + e; Bass folder: c; standalone: b, d)
+            // with no cross-sends so audio render assertions verify each track cleanly.
+            SessionState ms;
+            ms.addTrack();   // a (index 0)
+            ms.addTrack();   // b (index 1)
+            ms.addTrack();   // e (index 2)
+            ms.addTrack();   // c (index 3)
+            ms.addTrack();   // d (index 4)
+            const auto ma = ms.tracks[0].id, mb = ms.tracks[1].id, me = ms.tracks[2].id,
+                       mc = ms.tracks[3].id, md = ms.tracks[4].id;
+            SessionEdits::addClip (ms, 0, torq::File ("/takes/a.wav"), constant (1, 4800, 0.25f), 0);
+            SessionEdits::addClip (ms, 1, torq::File ("/takes/b.wav"), constant (1, 4800, 0.50f), 0);
+            SessionEdits::addClip (ms, 2, torq::File ("/takes/e.wav"), constant (1, 4800, 0.125f), 0);
+            SessionEdits::addClip (ms, 3, torq::File ("/takes/c.wav"), constant (1, 4800, 0.0625f), 0);
+            SessionEdits::addClip (ms, 4, torq::File ("/takes/d.wav"), constant (1, 4800, 0.03125f), 0);
+            const auto f1Id = ms.addFolder().id;
+            const auto f2Id = ms.addFolder().id;
+            SessionEdits::setTrackFolder (ms, ma, f1Id);
+            SessionEdits::setTrackFolder (ms, me, f1Id);
+            SessionEdits::setTrackFolder (ms, mc, f2Id);
 
-            // Plain-clicking Solo on `b` exclusively solos `b`, clearing hidden child solo inside collapsed folder!
-            const auto changedB = SessionEdits::setTrackSolo (ex, b, true, false);
-            const auto onlyB = changedB && ex.tracks[1].solo && ! ex.tracks[0].solo && ! ex.tracks[3].solo
-                               && ! ex.hasSoloedMember (ex.tracks[3])
-                               && ex.isSilencedBySolo (ex.tracks[0]) && ex.isSilencedBySolo (ex.tracks[3])
-                               && ! ex.isSilencedBySolo (ex.tracks[1])
-                               && same (render (ex), only ({ b }));
+            const auto onlyMs = [&] (std::initializer_list<torq::uint32> playing)
+            {
+                auto copy = ms;
+                for (auto& t : copy.tracks)
+                {
+                    t.solo = false;
+                    t.mute = ! t.isFolder && std::find (playing.begin(), playing.end(), t.id) == playing.end();
+                }
+                return render (copy);
+            };
 
-            // Plain-clicking Solo on the folder exclusively solos the folder (muting `b`!).
-            const auto changedFolder = SessionEdits::setTrackSolo (ex, folderId, true, false);
-            const auto onlyFolder = changedFolder && ex.tracks[3].solo && ! ex.tracks[1].solo
-                                    && ex.isSilencedBySolo (ex.tracks[1]) && ! ex.isSilencedBySolo (ex.tracks[0])
-                                    && ! ex.isSilencedBySolo (ex.tracks[3])
-                                    && same (render (ex), only ({ a, busId }));
+            // 1. Clicking S on Folder 1 lights up S on Folder 1 AND all tracks inside Folder 1 (`ma`, `me`),
+            // plays only Folder 1, and NEVER mutes tracks outside Folder 1 (`mb`, `mc`, `md`).
+            const auto soloF1 = SessionEdits::setTrackSolo (ms, f1Id, true, false);
+            const auto f1Cascaded = soloF1 && ms.findTrack (f1Id)->solo && ms.findTrack (ma)->solo && ms.findTrack (me)->solo
+                                    && ! ms.findTrack (mb)->solo && ! ms.findTrack (mb)->mute
+                                    && ! ms.findTrack (mc)->solo && ! ms.findTrack (mc)->mute
+                                    && ! ms.findTrack (md)->solo && ! ms.findTrack (md)->mute
+                                    && same (render (ms), onlyMs ({ ma, me }));
 
-            // Additive solo (Shift/Cmd-click) adds `b` alongside the soloed folder.
-            const auto addedB = SessionEdits::setTrackSolo (ex, b, true, true);
-            const auto bothSoloed = addedB && ex.tracks[3].solo && ex.tracks[1].solo
-                                    && ! ex.isSilencedBySolo (ex.tracks[0]) && ! ex.isSilencedBySolo (ex.tracks[1]);
+            // 2. Clicking S on Folder 2 is additive: BOTH Folder 1 and Folder 2 (and their children) stay
+            // soloed and play together, while `mb` and `md` are unheard and remain unmuted.
+            const auto soloF2 = SessionEdits::setTrackSolo (ms, f2Id, true, false);
+            const auto bothFolders = soloF2 && ms.findTrack (f1Id)->solo && ms.findTrack (ma)->solo && ms.findTrack (me)->solo
+                                     && ms.findTrack (f2Id)->solo && ms.findTrack (mc)->solo
+                                     && ! ms.findTrack (mb)->solo && ! ms.findTrack (md)->solo
+                                     && ! ms.findTrack (mb)->mute && ! ms.findTrack (md)->mute
+                                     && same (render (ms), onlyMs ({ ma, me, mc }));
 
-            // Turning folder solo off clears both folder and any child solos.
-            ex.tracks[0].solo = true;
-            const auto unsoloedFolder = SessionEdits::setTrackSolo (ex, folderId, false, false);
-            const auto folderCleared = unsoloedFolder && ! ex.tracks[3].solo && ! ex.tracks[0].solo && ex.tracks[1].solo;
+            // 3. Explicitly unsoloing track `ma` inside soloed Folder 1 turns off `ma`'s S and Folder 1's full-solo
+            // flag so `ma` stops playing immediately, while `me` (its sibling in Folder 1) and Folder 2 keep playing,
+            // and Folder 1 reports `hasSoloedMember`.
+            const auto unsoloA = SessionEdits::setTrackSolo (ms, ma, false, false);
+            const auto childExcluded = unsoloA && ! ms.findTrack (ma)->solo && ! ms.findTrack (f1Id)->solo
+                                       && ms.findTrack (me)->solo && ms.hasSoloedMember (*ms.findTrack (f1Id))
+                                       && ms.findTrack (f2Id)->solo && ms.findTrack (mc)->solo
+                                       && same (render (ms), onlyMs ({ me, mc }));
 
-            // Mix group exclusive solo: soloing a track in Group 1 solos all Group 1 members and mutes non-group tracks.
+            // 4. Re-soloing `ma` inside Folder 1 re-syncs Folder 1's full solo to true.
+            const auto resoloA = SessionEdits::setTrackSolo (ms, ma, true, false);
+            const auto parentResynced = resoloA && ms.findTrack (ma)->solo && ms.findTrack (f1Id)->solo
+                                        && same (render (ms), onlyMs ({ ma, me, mc }));
+
+            // 5. Unsoloing Folder 1 clears S on Folder 1 and all its children, leaving Folder 2 playing alone.
+            const auto unsoloF1 = SessionEdits::setTrackSolo (ms, f1Id, false, false);
+            const auto f1OffF2On = unsoloF1 && ! ms.findTrack (f1Id)->solo && ! ms.findTrack (ma)->solo && ! ms.findTrack (me)->solo
+                                   && ms.findTrack (f2Id)->solo && ms.findTrack (mc)->solo
+                                   && same (render (ms), onlyMs ({ mc }));
+
+            // 6. Moving track `md` into soloed Folder 2 also lights up `md`'s S.
+            const auto movedIntoSoloed = SessionEdits::setTrackFolder (ms, md, f2Id) && ms.findTrack (md)->solo
+                                         && same (render (ms), onlyMs ({ mc, md }));
+
+            // 7. Optional Alt-click exclusive solo (`exclusive = true`) solos only `mb`.
+            const auto exclB = SessionEdits::setTrackSolo (ms, mb, true, true)
+                               && ms.findTrack (mb)->solo && ! ms.findTrack (f2Id)->solo
+                               && ! ms.findTrack (mc)->solo && ! ms.findTrack (md)->solo
+                               && same (render (ms), onlyMs ({ mb }));
+
+            // 8. Multiple Mix Groups can be soloed additively together without muting others.
             auto grp = s;
             grp.tracks[0].group = 1;
             grp.tracks[2].group = 1;
-            grp.tracks[1].solo = true;
-            const auto grpSolo = SessionEdits::setTrackSolo (grp, a, true, false)
-                                 && grp.tracks[0].solo && grp.tracks[2].solo && ! grp.tracks[1].solo
-                                 && grp.isSilencedBySolo (grp.tracks[1]) && ! grp.isSilencedBySolo (grp.tracks[0]);
+            grp.tracks[1].group = 2;
+            const auto grp1 = SessionEdits::setTrackSolo (grp, a, true, false) && grp.tracks[0].solo && grp.tracks[2].solo && ! grp.tracks[1].solo;
+            const auto grpBoth = SessionEdits::setTrackSolo (grp, b, true, false) && grp.tracks[0].solo && grp.tracks[2].solo && grp.tracks[1].solo
+                                 && ! grp.tracks[0].mute && ! grp.tracks[1].mute;
 
-            check (detectedChildSolo && bSilencedInitially && onlyB && onlyFolder && bothSoloed && folderCleared && grpSolo,
-                   "exclusive solo: soloing a track, folder, or group mutes all other tracks (including hidden solos in collapsed folders); Shift/Cmd adds; unsoloing a folder clears children");
+            // 9. Mute and Solo are mutually exclusive on the same track (and folder/children).
+            auto xorState = ms;
+            SessionEdits::setTrackSolo (xorState, f1Id, true, false);
+            const auto muteClearsSolo = SessionEdits::setTrackMute (xorState, ma, true)
+                                        && xorState.findTrack (ma)->mute && ! xorState.findTrack (ma)->solo
+                                        && ! xorState.findTrack (f1Id)->solo && xorState.findTrack (me)->solo;
+            const auto soloClearsMute = SessionEdits::setTrackSolo (xorState, ma, true, false)
+                                        && ! xorState.findTrack (ma)->mute && xorState.findTrack (ma)->solo
+                                        && xorState.findTrack (f1Id)->solo;
+            const auto folderMuteClearsChildSolos = SessionEdits::setTrackMute (xorState, f1Id, true)
+                                                    && xorState.findTrack (f1Id)->mute && ! xorState.findTrack (f1Id)->solo
+                                                    && ! xorState.findTrack (ma)->solo && ! xorState.findTrack (me)->solo;
+            const auto childSoloClearsFolderMute = SessionEdits::setTrackSolo (xorState, ma, true, false)
+                                                   && ! xorState.findTrack (f1Id)->mute && xorState.findTrack (ma)->solo
+                                                   && ! xorState.findTrack (ma)->mute;
+
+            check (f1Cascaded && bothFolders && childExcluded && parentResynced && f1OffF2On && movedIntoSoloed && exclB
+                   && grp1 && grpBoth && muteClearsSolo && soloClearsMute && folderMuteClearsChildSolos && childSoloClearsFolderMute,
+                   "solo: additive multi-solo across folders and groups without muting others; folder S cascades to children; explicit child unsolo excludes it; mute and solo are mutually exclusive");
+
+            // Scroll wheel over sliders adjusts value up/down, respects Shift fine precision and Natural Scrolling, and ignores inertial coast.
+            {
+                torq::Slider vol;
+                vol.setRange (-60.0, 12.0, 0.1);
+                vol.setSkewFactorFromMidPoint (-12.0);
+                vol.setValue (0.0, torq::dontSendNotification);
+                const torq::MouseEvent me;
+                torq::MouseWheelDetails up { 0.0f, 0.25f, false, false, false };
+                vol.mouseWheelMove (me, up);
+                const auto afterUp = vol.getValue();
+                torq::MouseWheelDetails down { 0.0f, -0.25f, false, false, false };
+                vol.mouseWheelMove (me, down);
+                const auto afterDown = vol.getValue();
+                torq::MouseWheelDetails reversedUp { 0.0f, -0.25f, true, false, false };
+                vol.mouseWheelMove (me, reversedUp);
+                const auto afterRevUp = vol.getValue();
+                torq::MouseWheelDetails inertial { 0.0f, 0.25f, false, true, true };
+                vol.mouseWheelMove (me, inertial);
+                const auto afterInertial = vol.getValue();
+
+                // Shift + Scroll steps by exact 0.1 dB per discrete notch (including macOS Shift -> deltaX swap).
+                vol.setValue (0.0, torq::dontSendNotification);
+                torq::MouseEvent shiftMe;
+                shiftMe.mods = torq::ModifierKeys (torq::ModifierKeys::shiftModifier);
+                torq::MouseWheelDetails shiftWheelX { 1.0f, 0.0f, false, false, false };
+                vol.mouseWheelMove (shiftMe, shiftWheelX);
+                const auto afterShiftUp = vol.getValue();
+                torq::MouseWheelDetails shiftWheelDown { -1.0f, 0.0f, false, false, false };
+                vol.mouseWheelMove (shiftMe, shiftWheelDown);
+                const auto afterShiftBack = vol.getValue();
+
+                check (afterUp > 0.0 && afterDown < afterUp && afterRevUp > afterDown
+                       && torq::exactlyEqual (afterInertial, afterRevUp)
+                       && std::abs (afterShiftUp - 0.1) < 1.0e-6 && std::abs (afterShiftBack) < 1.0e-6,
+                       "sliders: mouse scroll wheel adjusts volume/pan/slider values cleanly and Shift+Scroll steps by exact 0.1 dB");
+            }
         }
     }
 

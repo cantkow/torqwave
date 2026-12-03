@@ -1663,144 +1663,156 @@ int main (int argc, char* argv[])
         }
     }
 
+    const auto suiteFilterArg = valueOf ("--suite");
+    const bool listSuites = args.contains ("--list-suites");
+    torq::StringArray suiteFilters;
+    if (suiteFilterArg.isNotEmpty())
+        suiteFilters.addTokens (suiteFilterArg, ",", "");
+
     std::cout << "Scan worker: " << TestUtils::appExecutable.getFullPathName() << std::endl;
 
     {
         AudioEngine engine;
         const bool headless = args.contains ("--headless");
 
-        std::vector<std::function<void()>> suites;
+        struct NamedSuite
+        {
+            const char* name;
+            std::function<void()> fn;
+        };
+
+        std::vector<NamedSuite> suites;
         suites.reserve (128);
-        suites.emplace_back ([&] { runDocumentTests (engine); });
-        suites.emplace_back ([] { runRecorderTests(); });
-        suites.emplace_back ([&] { runMarkerTests (engine); });
-        suites.emplace_back ([] { runConverterTests(); });
-        suites.emplace_back ([] { runCommandAuditTests(); });
-        suites.emplace_back ([] { runPlayheadTests(); });
-        suites.emplace_back ([] { runSpectralTests(); });
-        suites.emplace_back ([] { runLoudnessTests(); });
-        suites.emplace_back ([] { runSoundLibraryTests(); });
-        suites.emplace_back ([] { runEqTests(); });
-        suites.emplace_back ([] { runGraphicEqTests(); });
-        suites.emplace_back ([] { runMultibandTests(); });
-        suites.emplace_back ([] { runDynamicEqTests(); });
-        suites.emplace_back ([] { runExciterTests(); });
-        suites.emplace_back ([] { runMaximizerTests(); });
-        suites.emplace_back ([] { runTransientShaperTests(); });
-        suites.emplace_back ([] { runMatchEqTests(); });
-        suites.emplace_back ([] { runTonalBalanceTests(); });
-        suites.emplace_back ([] { runStatisticsTests(); });
-        suites.emplace_back ([] { runExtremeStretchTests(); });
-        suites.emplace_back ([] { runTimeFormatTests(); });
-        suites.emplace_back ([] { runDitherTests(); });
-        suites.emplace_back ([] { runDialogueIsolationTests(); });
-        suites.emplace_back ([] { runAdaptiveDenoiseTests(); });
-        suites.emplace_back ([] { runPlosiveTests(); });
-        suites.emplace_back ([] { runBreathTests(); });
-        suites.emplace_back ([] { runSpillTests(); });
-        suites.emplace_back ([] { runWowFlutterTests(); });
-        suites.emplace_back ([] { runSpectralRecoveryTests(); });
-        suites.emplace_back ([] { runRebalanceTests(); });
-        suites.emplace_back ([] { runAmbienceTests(); });
-        suites.emplace_back ([] { runDialogueContourTests(); });
-        suites.emplace_back ([] { runAzimuthTests(); });
-        suites.emplace_back ([] { runGuideTests(); });
-        suites.emplace_back ([] { runHomeTests(); });
-        suites.emplace_back ([] { runResumeTests(); });
-        suites.emplace_back ([] { runAiTests(); });
-        suites.emplace_back ([] { runCodecPreviewTests(); });
-        suites.emplace_back ([] { runDynamicsTests(); });
-        suites.emplace_back ([] { runModulationTests(); });
-        suites.emplace_back ([] { runReverbTests(); });
-        suites.emplace_back ([] { runConvolverTests(); });
-        suites.emplace_back ([] { runEffectPresetsTests(); });
-        suites.emplace_back ([&] { runBuiltInEffectsTests (engine); });
-        suites.emplace_back ([] { runNoiseTests(); });
-        suites.emplace_back ([] { runDereverbTests(); });
-        suites.emplace_back ([] { runLevellerTests(); });
-        suites.emplace_back ([] { runScrubberTests(); });
-        suites.emplace_back ([] { runCentreChannelTests(); });
-        suites.emplace_back ([] { runPhaseCorrectionTests(); });
-        suites.emplace_back ([] { runPitchCorrectionTests(); });
-        suites.emplace_back ([] { runClickTests(); });
-        suites.emplace_back ([&] { runSessionTests (engine.formatManager); });
-        suites.emplace_back ([] { runTrackEffectsTests(); });
-        suites.emplace_back ([] { runBusTests(); });
-        suites.emplace_back ([] { runSidechainTests(); });
-        suites.emplace_back ([&] { runBatchTests (engine); });
-        suites.emplace_back ([&] { runSequencesTests (engine); });
-        suites.emplace_back ([&] { runEffectPreviewTests (engine); });
-        suites.emplace_back ([&] { runSurroundTests (engine); });
-        suites.emplace_back ([&] { runSurroundSessionTests (engine); });
-        suites.emplace_back ([&] { runSurroundEffectsTests (engine); });
-        suites.emplace_back ([&] { runSpatialAdmTests (engine); });
-        suites.emplace_back ([&] { runAdmComplianceTests (engine); });
-        suites.emplace_back ([&] { runSpatialBaselineTests (engine); });
-        suites.emplace_back ([&] { runSpatialRenderComplianceTests (engine); });
-        suites.emplace_back ([&] { runSessionScrubTests (engine); });
-        suites.emplace_back ([] { runVideoTests(); });
-        suites.emplace_back ([] { runProjectTests(); });
-        suites.emplace_back ([&] { runAutomationTests (engine.formatManager); });
-        suites.emplace_back ([&] { runMultitrackViewTests (engine); });
-        suites.emplace_back ([&] { runMixDownTests (engine); });
-        suites.emplace_back ([&] { runEffectAutomationTests (engine.formatManager); });
-        suites.emplace_back ([&] { runTrackRecordingTests (engine.formatManager); });
-        suites.emplace_back ([&] { runCompTests (engine.formatManager); });
-        suites.emplace_back ([&] { runArrangerTests (engine.formatManager); });
-        suites.emplace_back ([&] { runAutomationModeTests (engine); });
-        suites.emplace_back ([&] { runDrumGridTests (engine.formatManager); });
-        suites.emplace_back ([] { runMidiOutTests(); });
-        suites.emplace_back ([&] { runControlSurfaceTests (engine); });
-        suites.emplace_back ([] { runTempoFollowTests(); });
-        suites.emplace_back ([&] { runSoundDesignTests (engine); });
-        suites.emplace_back ([&] { runPictureTests (engine); });
-        suites.emplace_back ([&] { runSmallPiecesTests (engine); });
-        suites.emplace_back ([&] { runSequenceTests (engine); });
-        suites.emplace_back ([&] { runCrossfadeTests (engine); });
-        suites.emplace_back ([&] { runMetronomeTests (engine.formatManager); });
-        suites.emplace_back ([&] { runMixerTests (engine); });
-        suites.emplace_back ([] { runBounceTests(); });
-        suites.emplace_back ([&] { runAuditionTests (engine); });
-        suites.emplace_back ([] { runDockTests(); });
-        suites.emplace_back ([] { runOpenFilesTests(); });
-        suites.emplace_back ([] { runSettingsPanelTests(); });
-        suites.emplace_back ([] { runPanelTests(); });
-        suites.emplace_back ([] { runThemeTests(); });
-        suites.emplace_back ([] { runEditorBarTests(); });
-        suites.emplace_back ([] { runNavigationTests(); });
-        suites.emplace_back ([] { runRestorationTests(); });
-        suites.emplace_back ([] { runGeneratorTests(); });
-        suites.emplace_back ([&] { runInstrumentTests (engine, false); });
-        suites.emplace_back ([] { runInstrumentKeysTests(); });
-        suites.emplace_back ([&] { runWaveSynthTests (engine); });
-        suites.emplace_back ([] { runSignalConsoleTests(); });
-        suites.emplace_back ([&] { runSynthClickTests (engine); });
-        suites.emplace_back ([] { runWaveSynthBankTests(); });
-        suites.emplace_back ([&] { runSwarmGuitarTests (engine); });
-        suites.emplace_back ([&] { runPatternEditorTests (engine); });
-        suites.emplace_back ([&] { runVst2HostTests (engine); });
-        suites.emplace_back ([&] { runSamplerTests (engine); });
-        suites.emplace_back ([&] { runDrumMachineTests (engine); });
-        suites.emplace_back ([] { runSoundControlsTests(); });
-        suites.emplace_back ([&] { runInstrumentTrackTests (engine); });
-        suites.emplace_back ([] { runNoteEditorTests(); });
-        suites.emplace_back ([&] { runDesktopGuiInteractionTests (engine); });
-        suites.emplace_back ([] { runMidiInputTests(); });
-        suites.emplace_back ([] { runLossyFilesTests(); });
-        suites.emplace_back ([] { runFfmpegTests(); });
-        suites.emplace_back ([] { runFileInfoTests(); });
-        suites.emplace_back ([] { runSpectralShapeTests(); });
-        suites.emplace_back ([] { runDuckingTests(); });
-        suites.emplace_back ([] { runFadeHandleTests(); });
-        suites.emplace_back ([] { runTimeViewStripTests(); });
-        suites.emplace_back ([] { runRelease023Tests(); });
-        suites.emplace_back ([] { runMaschineKitTests(); });
-        suites.emplace_back ([&] { runFlpImportTests (engine); });
-        suites.emplace_back ([&] { runDawProjectTests (engine); });
-        suites.emplace_back ([] { runRelease024Tests(); });
+        suites.push_back ({ "Document", [&] { runDocumentTests (engine); } });
+        suites.push_back ({ "Recorder", [] { runRecorderTests(); } });
+        suites.push_back ({ "Marker", [&] { runMarkerTests (engine); } });
+        suites.push_back ({ "Converter", [] { runConverterTests(); } });
+        suites.push_back ({ "CommandAudit", [] { runCommandAuditTests(); } });
+        suites.push_back ({ "Playhead", [] { runPlayheadTests(); } });
+        suites.push_back ({ "Spectral", [] { runSpectralTests(); } });
+        suites.push_back ({ "Loudness", [] { runLoudnessTests(); } });
+        suites.push_back ({ "SoundLibrary", [] { runSoundLibraryTests(); } });
+        suites.push_back ({ "Eq", [] { runEqTests(); } });
+        suites.push_back ({ "GraphicEq", [] { runGraphicEqTests(); } });
+        suites.push_back ({ "Multiband", [] { runMultibandTests(); } });
+        suites.push_back ({ "DynamicEq", [] { runDynamicEqTests(); } });
+        suites.push_back ({ "Exciter", [] { runExciterTests(); } });
+        suites.push_back ({ "Maximizer", [] { runMaximizerTests(); } });
+        suites.push_back ({ "TransientShaper", [] { runTransientShaperTests(); } });
+        suites.push_back ({ "MatchEq", [] { runMatchEqTests(); } });
+        suites.push_back ({ "TonalBalance", [] { runTonalBalanceTests(); } });
+        suites.push_back ({ "Statistics", [] { runStatisticsTests(); } });
+        suites.push_back ({ "ExtremeStretch", [] { runExtremeStretchTests(); } });
+        suites.push_back ({ "TimeFormat", [] { runTimeFormatTests(); } });
+        suites.push_back ({ "Dither", [] { runDitherTests(); } });
+        suites.push_back ({ "DialogueIsolation", [] { runDialogueIsolationTests(); } });
+        suites.push_back ({ "AdaptiveDenoise", [] { runAdaptiveDenoiseTests(); } });
+        suites.push_back ({ "Plosive", [] { runPlosiveTests(); } });
+        suites.push_back ({ "Breath", [] { runBreathTests(); } });
+        suites.push_back ({ "Spill", [] { runSpillTests(); } });
+        suites.push_back ({ "WowFlutter", [] { runWowFlutterTests(); } });
+        suites.push_back ({ "SpectralRecovery", [] { runSpectralRecoveryTests(); } });
+        suites.push_back ({ "Rebalance", [] { runRebalanceTests(); } });
+        suites.push_back ({ "Ambience", [] { runAmbienceTests(); } });
+        suites.push_back ({ "DialogueContour", [] { runDialogueContourTests(); } });
+        suites.push_back ({ "Azimuth", [] { runAzimuthTests(); } });
+        suites.push_back ({ "Guide", [] { runGuideTests(); } });
+        suites.push_back ({ "Home", [] { runHomeTests(); } });
+        suites.push_back ({ "Resume", [] { runResumeTests(); } });
+        suites.push_back ({ "Ai", [] { runAiTests(); } });
+        suites.push_back ({ "CodecPreview", [] { runCodecPreviewTests(); } });
+        suites.push_back ({ "Dynamics", [] { runDynamicsTests(); } });
+        suites.push_back ({ "Modulation", [] { runModulationTests(); } });
+        suites.push_back ({ "Reverb", [] { runReverbTests(); } });
+        suites.push_back ({ "Convolver", [] { runConvolverTests(); } });
+        suites.push_back ({ "EffectPresets", [] { runEffectPresetsTests(); } });
+        suites.push_back ({ "BuiltInEffects", [&] { runBuiltInEffectsTests (engine); } });
+        suites.push_back ({ "Noise", [] { runNoiseTests(); } });
+        suites.push_back ({ "Dereverb", [] { runDereverbTests(); } });
+        suites.push_back ({ "Leveller", [] { runLevellerTests(); } });
+        suites.push_back ({ "Scrubber", [] { runScrubberTests(); } });
+        suites.push_back ({ "CentreChannel", [] { runCentreChannelTests(); } });
+        suites.push_back ({ "PhaseCorrection", [] { runPhaseCorrectionTests(); } });
+        suites.push_back ({ "PitchCorrection", [] { runPitchCorrectionTests(); } });
+        suites.push_back ({ "Click", [] { runClickTests(); } });
+        suites.push_back ({ "Session", [&] { runSessionTests (engine.formatManager); } });
+        suites.push_back ({ "TrackEffects", [] { runTrackEffectsTests(); } });
+        suites.push_back ({ "Bus", [] { runBusTests(); } });
+        suites.push_back ({ "Sidechain", [] { runSidechainTests(); } });
+        suites.push_back ({ "Batch", [&] { runBatchTests (engine); } });
+        suites.push_back ({ "Sequences", [&] { runSequencesTests (engine); } });
+        suites.push_back ({ "EffectPreview", [&] { runEffectPreviewTests (engine); } });
+        suites.push_back ({ "Surround", [&] { runSurroundTests (engine); } });
+        suites.push_back ({ "SurroundSession", [&] { runSurroundSessionTests (engine); } });
+        suites.push_back ({ "SurroundEffects", [&] { runSurroundEffectsTests (engine); } });
+        suites.push_back ({ "SpatialAdm", [&] { runSpatialAdmTests (engine); } });
+        suites.push_back ({ "AdmCompliance", [&] { runAdmComplianceTests (engine); } });
+        suites.push_back ({ "SpatialBaseline", [&] { runSpatialBaselineTests (engine); } });
+        suites.push_back ({ "SpatialRenderCompliance", [&] { runSpatialRenderComplianceTests (engine); } });
+        suites.push_back ({ "SessionScrub", [&] { runSessionScrubTests (engine); } });
+        suites.push_back ({ "Video", [] { runVideoTests(); } });
+        suites.push_back ({ "Project", [] { runProjectTests(); } });
+        suites.push_back ({ "Automation", [&] { runAutomationTests (engine.formatManager); } });
+        suites.push_back ({ "MultitrackView", [&] { runMultitrackViewTests (engine); } });
+        suites.push_back ({ "MixDown", [&] { runMixDownTests (engine); } });
+        suites.push_back ({ "EffectAutomation", [&] { runEffectAutomationTests (engine.formatManager); } });
+        suites.push_back ({ "TrackRecording", [&] { runTrackRecordingTests (engine.formatManager); } });
+        suites.push_back ({ "Comp", [&] { runCompTests (engine.formatManager); } });
+        suites.push_back ({ "Arranger", [&] { runArrangerTests (engine.formatManager); } });
+        suites.push_back ({ "AutomationMode", [&] { runAutomationModeTests (engine); } });
+        suites.push_back ({ "DrumGrid", [&] { runDrumGridTests (engine.formatManager); } });
+        suites.push_back ({ "MidiOut", [] { runMidiOutTests(); } });
+        suites.push_back ({ "ControlSurface", [&] { runControlSurfaceTests (engine); } });
+        suites.push_back ({ "TempoFollow", [] { runTempoFollowTests(); } });
+        suites.push_back ({ "SoundDesign", [&] { runSoundDesignTests (engine); } });
+        suites.push_back ({ "Picture", [&] { runPictureTests (engine); } });
+        suites.push_back ({ "SmallPieces", [&] { runSmallPiecesTests (engine); } });
+        suites.push_back ({ "Sequence", [&] { runSequenceTests (engine); } });
+        suites.push_back ({ "Crossfade", [&] { runCrossfadeTests (engine); } });
+        suites.push_back ({ "Metronome", [&] { runMetronomeTests (engine.formatManager); } });
+        suites.push_back ({ "Mixer", [&] { runMixerTests (engine); } });
+        suites.push_back ({ "Bounce", [] { runBounceTests(); } });
+        suites.push_back ({ "Audition", [&] { runAuditionTests (engine); } });
+        suites.push_back ({ "Dock", [] { runDockTests(); } });
+        suites.push_back ({ "OpenFiles", [] { runOpenFilesTests(); } });
+        suites.push_back ({ "SettingsPanel", [] { runSettingsPanelTests(); } });
+        suites.push_back ({ "Panel", [] { runPanelTests(); } });
+        suites.push_back ({ "Theme", [] { runThemeTests(); } });
+        suites.push_back ({ "EditorBar", [] { runEditorBarTests(); } });
+        suites.push_back ({ "Navigation", [] { runNavigationTests(); } });
+        suites.push_back ({ "Restoration", [] { runRestorationTests(); } });
+        suites.push_back ({ "Generator", [] { runGeneratorTests(); } });
+        suites.push_back ({ "Instrument", [&] { runInstrumentTests (engine, false); } });
+        suites.push_back ({ "InstrumentKeys", [] { runInstrumentKeysTests(); } });
+        suites.push_back ({ "WaveSynth", [&] { runWaveSynthTests (engine); } });
+        suites.push_back ({ "SignalConsole", [] { runSignalConsoleTests(); } });
+        suites.push_back ({ "SynthClick", [&] { runSynthClickTests (engine); } });
+        suites.push_back ({ "WaveSynthBank", [] { runWaveSynthBankTests(); } });
+        suites.push_back ({ "SwarmGuitar", [&] { runSwarmGuitarTests (engine); } });
+        suites.push_back ({ "PatternEditor", [&] { runPatternEditorTests (engine); } });
+        suites.push_back ({ "Vst2Host", [&] { runVst2HostTests (engine); } });
+        suites.push_back ({ "Sampler", [&] { runSamplerTests (engine); } });
+        suites.push_back ({ "DrumMachine", [&] { runDrumMachineTests (engine); } });
+        suites.push_back ({ "SoundControls", [] { runSoundControlsTests(); } });
+        suites.push_back ({ "InstrumentTrack", [&] { runInstrumentTrackTests (engine); } });
+        suites.push_back ({ "NoteEditor", [] { runNoteEditorTests(); } });
+        suites.push_back ({ "DesktopGuiInteraction", [&] { runDesktopGuiInteractionTests (engine); } });
+        suites.push_back ({ "MidiInput", [] { runMidiInputTests(); } });
+        suites.push_back ({ "LossyFiles", [] { runLossyFilesTests(); } });
+        suites.push_back ({ "Ffmpeg", [] { runFfmpegTests(); } });
+        suites.push_back ({ "FileInfo", [] { runFileInfoTests(); } });
+        suites.push_back ({ "SpectralShape", [] { runSpectralShapeTests(); } });
+        suites.push_back ({ "Ducking", [] { runDuckingTests(); } });
+        suites.push_back ({ "FadeHandle", [] { runFadeHandleTests(); } });
+        suites.push_back ({ "TimeViewStrip", [] { runTimeViewStripTests(); } });
+        suites.push_back ({ "Release023", [] { runRelease023Tests(); } });
+        suites.push_back ({ "MaschineKit", [] { runMaschineKitTests(); } });
+        suites.push_back ({ "FlpImport", [&] { runFlpImportTests (engine); } });
+        suites.push_back ({ "DawProject", [&] { runDawProjectTests (engine); } });
+        suites.push_back ({ "Release024", [] { runRelease024Tests(); } });
         if (headless)
         {
-            suites.emplace_back ([&]
+            suites.push_back ({ "Plugin", [&]
             {
                 if (found.isEmpty())
                     for (auto& d : BuiltInEffects::getDescriptions())
@@ -1809,23 +1821,53 @@ int main (int argc, char* argv[])
 
                 runPluginTests (engine);
                 testPluginMenu (found);
-            });
+            } });
         }
+
+        if (listSuites)
+        {
+            for (const auto& suite : suites)
+                std::cout << suite.name << std::endl;
+            return 0;
+        }
+
+        auto matchesFilter = [&] (const char* name)
+        {
+            if (suiteFilters.isEmpty())
+                return true;
+            const torq::String n (name);
+            for (const auto& f : suiteFilters)
+                if (f.trim().isNotEmpty() && n.containsIgnoreCase (f.trim()))
+                    return true;
+            return false;
+        };
 
         size_t ran = 0;
         for (size_t i = 0; i < suites.size(); ++i)
         {
+            if (! matchesFilter (suites[i].name))
+                continue;
+
             if (shardIndex == 0 || static_cast<int> (i % static_cast<size_t> (shardTotal)) == (shardIndex - 1))
             {
-                suites[i]();
+                suites[i].fn();
                 ++ran;
             }
         }
 
-        if (shardIndex > 0)
+        if (! suiteFilters.isEmpty())
+        {
+            std::cout << "Filter --suite " << suiteFilterArg << ": ran " << ran << "/" << suites.size() << " suites" << std::endl;
+            if (ran == 0)
+            {
+                std::cerr << "No test suites matched --suite " << suiteFilterArg << " (use --list-suites to see names)" << std::endl;
+                return 2;
+            }
+        }
+        else if (shardIndex > 0)
             std::cout << "Shard " << shardIndex << "/" << shardTotal << ": ran " << ran << "/" << suites.size() << " suites" << std::endl;
 
-        if (! headless)
+        if (! headless && suiteFilters.isEmpty())
         {
             if (shardIndex == 0 || shardIndex == 1)
             {

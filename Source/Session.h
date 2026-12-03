@@ -1372,11 +1372,22 @@ namespace SessionEdits
         volume on an envelope), and mute and solo take its state. */
     void followGroup (SessionState&, const SessionTrack& before);
 
-    /** Sets solo on a track, bus, folder, VCA, or pattern track. When solo is turned on without
-        `additive`, clears solo on every other track/folder/group (including hidden members inside
-        collapsed folders) so only this track (and its group/folder members) plays. Turning solo
-        off on a folder or VCA also clears solo on its members. Returns true if any track changed. */
-    bool setTrackSolo (SessionState&, torq::uint32 trackId, bool solo, bool additive = false);
+    /** Sets mute on a track, bus, folder, VCA, or pattern track (and its mix group). Mute and
+        solo are mutually exclusive on the same track: muting clears solo on the target (and on
+        any members of a muted folder/VCA, plus clears a parent folder/VCA's full-solo flag).
+        Returns true if any track changed. */
+    bool setTrackMute (SessionState&, torq::uint32 trackId, bool mute);
+
+    /** Sets solo on a track, bus, folder, VCA, or pattern track. Plain clicks are additive so
+        multiple tracks, folders, or groups can be soloed together (pass `exclusive = true` for
+        Alt-click exclusive solo). Mute and solo are mutually exclusive on the same track: soloing
+        clears mute on the target (and its folder/VCA/group members, plus clears mute on an
+        enclosing muted folder/VCA). Soloing a folder or VCA also solos all tracks inside it;
+        unsoloing a folder or VCA unsolos all its members; explicitly unsoloing a member inside a
+        soloed folder or VCA unsolos that member and clears the parent container's full-solo flag
+        so the member stops playing while its siblings remain soloed. Never modifies `mute` on
+        other tracks. Returns true if any track changed. */
+    bool setTrackSolo (SessionState&, torq::uint32 trackId, bool solo, bool exclusive = false);
 
     /** Moves a track or bus from one place in the list to another, the others closing up behind
         it. False when either place is out of range or they are the same. */

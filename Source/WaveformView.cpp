@@ -1304,6 +1304,21 @@ void WaveformView::mouseMove (const torq::MouseEvent& e)
                                                      : torq::MouseCursor::NormalCursor);
 }
 
+void WaveformView::mouseExit (const torq::MouseEvent&)
+{
+    if (brushHover.x >= 0.0f)
+    {
+        brushHover = { -1.0f, -1.0f };
+        repaint();
+    }
+    if (hoveredRecent >= 0 || hoveredButton >= 0)
+    {
+        hoveredRecent = hoveredButton = -1;
+        repaint();
+    }
+    setMouseCursor (torq::MouseCursor::NormalCursor);
+}
+
 void WaveformView::mouseDoubleClick (const torq::MouseEvent& e)
 {
     if (const auto handle = fadeHandleAt (e.position); handle >= 0)

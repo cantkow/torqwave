@@ -26,14 +26,14 @@
 <text x="62.0" y="43.0" font-size="16" fill="#f8fafc" text-anchor="start" font-weight="800" letter-spacing="0.14em">TORQ</text>
 <text x="117.0" y="43.0" font-size="16" fill="#ff5c1f" text-anchor="start" font-weight="800" letter-spacing="0.14em">WAVE</text>
 <rect x="188.0" y="24.0" width="74.1" height="24.0" rx="12.0" fill="url(#pillBg)" stroke="#ff5c1f" stroke-width="1.1"/>
-<text x="225.0" y="40.2" font-size="12" fill="#ff8a4d" text-anchor="middle" font-weight="bold" letter-spacing="0.06em">v0.27.2</text>
+<text x="225.0" y="40.2" font-size="12" fill="#ff8a4d" text-anchor="middle" font-weight="bold" letter-spacing="0.06em">v0.27.3</text>
 <text x="1550.0" y="42.0" font-size="13" fill="#929eb3" text-anchor="end" font-weight="600" letter-spacing="0.09em">FREE · OPEN SOURCE · ZERO TELEMETRY · macOS / WIN / LINUX</text>
-<text x="50.0" y="92.0" font-size="40" fill="#f8fafc" text-anchor="start" font-weight="800" letter-spacing="-0.02em">Torqwave 0.27.2 against the alternatives: full matrix</text>
+<text x="50.0" y="92.0" font-size="40" fill="#f8fafc" text-anchor="start" font-weight="800" letter-spacing="-0.02em">Torqwave 0.27.3 against the alternatives: full matrix</text>
 <text x="50.0" y="124.0" font-size="20" fill="#929eb3" text-anchor="start" font-weight="400">53 rows across 11 areas, 15 products, each from its own documentation</text>
 <rect x="50.0" y="138.0" width="1500.0" height="1.5" rx="0" fill="url(#accentFade)"/>
 <rect x="420.0" y="158.0" width="70.6" height="2350.0" rx="10" fill="url(#tqColGrad)" stroke="#5c3322" stroke-width="1.2"/>
 <rect x="428.0" y="158.0" width="54.6" height="3.5" rx="2" fill="url(#accentH)"/>
-<text x="461.3" y="400.0" font-size="18" fill="#ff8a3d" text-anchor="start" font-weight="700" transform="rotate(-90 461.3 400.0)">Torqwave 0.27.2</text>
+<text x="461.3" y="400.0" font-size="18" fill="#ff8a3d" text-anchor="start" font-weight="700" transform="rotate(-90 461.3 400.0)">Torqwave 0.27.3</text>
 <text x="531.9" y="400.0" font-size="18" fill="#dce3ee" text-anchor="start" font-weight="600" transform="rotate(-90 531.9 400.0)">Adobe Audition</text>
 <text x="602.6" y="400.0" font-size="18" fill="#dce3ee" text-anchor="start" font-weight="600" transform="rotate(-90 602.6 400.0)">Audacity</text>
 <text x="673.2" y="400.0" font-size="18" fill="#dce3ee" text-anchor="start" font-weight="600" transform="rotate(-90 673.2 400.0)">iZotope RX</text>
@@ -1567,7 +1567,7 @@
 <text x="667.2" y="182.0" font-size="14" fill="#929eb3" text-anchor="middle" font-weight="700" letter-spacing="0.12em">EDITORS</text>
 <text x="1196.9" y="182.0" font-size="14" fill="#929eb3" text-anchor="middle" font-weight="700" letter-spacing="0.12em">DAWS</text>
 <line x1="50.0" y1="2528.0" x2="1550.0" y2="2528.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
-<text x="1550.0" y="2556.0" font-size="14" fill="#68758c" text-anchor="end" font-weight="normal">As of 2026-12-03 · Torqwave 0.27.2 (released) · Sources &amp; method: docs/compare</text>
+<text x="1550.0" y="2556.0" font-size="14" fill="#68758c" text-anchor="end" font-weight="normal">As of 2026-12-03 · Torqwave 0.27.3 (released) · Sources &amp; method: docs/compare</text>
 <circle cx="60.0" cy="2551.0" r="9.0" fill="url(#barYes)"/>
 <path d="M 56.5 2551.3 L 59.0 2553.8 L 63.8 2548.3" fill="none" stroke="#071512" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="77.0" y="2556.0" font-size="15" fill="#929eb3" text-anchor="start" font-weight="500">Yes</text>

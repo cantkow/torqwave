@@ -549,6 +549,7 @@ void Panel::mouseMove (const torq::MouseEvent& e)
 
 void Panel::mouseExit (const torq::MouseEvent&)
 {
+    setMouseCursor (torq::MouseCursor::NormalCursor);
     if (hovered >= 0)
     {
         hovered = -1;

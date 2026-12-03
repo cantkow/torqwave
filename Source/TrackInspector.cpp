@@ -232,7 +232,7 @@ TrackInspector::TrackInspector (AudioEngine& e, std::function<torq::uint32()> to
     name.onFocusLost = [this] { name.onReturnKey(); };
 
     volume.setSliderStyle (torq::Slider::LinearBar);
-    volume.setScrollWheelEnabled (false);
+    volume.setScrollWheelEnabled (true);
     volume.setRange (-60.0, 12.0, 0.1);
     volume.setSkewFactorFromMidPoint (-12.0);
     volume.setDoubleClickReturnValue (true, 0.0);
@@ -258,7 +258,7 @@ TrackInspector::TrackInspector (AudioEngine& e, std::function<torq::uint32()> to
     };
 
     pan.setSliderStyle (torq::Slider::LinearBar);
-    pan.setScrollWheelEnabled (false);
+    pan.setScrollWheelEnabled (true);
     pan.setRange (-100.0, 100.0, 1.0);
     pan.setDoubleClickReturnValue (true, 0.0);
     pan.onValueChange = [this]
@@ -284,13 +284,19 @@ TrackInspector::TrackInspector (AudioEngine& e, std::function<torq::uint32()> to
     for (auto* s : { &volume, &pan })
         Theme::follow (*s, torq::Slider::trackColourId, Theme::lineStrong);
 
-    mute.onClick = [this] { edit ("Mute Track", false, [on = mute.getToggleState()] (SessionTrack& t) { t.mute = on; }); };
+    mute.onClick = [this]
+    {
+        const auto on = mute.getToggleState();
+        auto next = *engine.session.getState();
+        if (SessionEdits::setTrackMute (next, shownTrack, on))
+            engine.session.apply (std::move (next), on ? "Mute Track" : "Unmute Track", false);
+    };
     solo.onClick = [this]
     {
         const auto on = solo.getToggleState();
         const auto mods = torq::ModifierKeys::getCurrentModifiers();
         auto next = *engine.session.getState();
-        if (SessionEdits::setTrackSolo (next, shownTrack, on, mods.isShiftDown() || mods.isCommandDown()))
+        if (SessionEdits::setTrackSolo (next, shownTrack, on, mods.isAltDown()))
             engine.session.apply (std::move (next), on ? "Solo" : "Unsolo", false);
     };
 
@@ -745,7 +751,7 @@ void TrackInspector::refresh()
             const auto* bus = findTrack (*state, send.busId);
             row->name.setText (bus != nullptr ? bus->name : torq::String ("Bus"), torq::dontSendNotification);
             row->level.setSliderStyle (torq::Slider::LinearBar);
-            row->level.setScrollWheelEnabled (false);
+            row->level.setScrollWheelEnabled (true);
             row->level.setRange (-60.0, 12.0, 0.1);
             row->level.setSkewFactorFromMidPoint (-12.0);
             row->level.setDoubleClickReturnValue (true, 0.0);

@@ -303,6 +303,7 @@ void ParametricEq::mouseMove (const torq::MouseEvent& e)
 
 void ParametricEq::mouseExit (const torq::MouseEvent&)
 {
+    setMouseCursor (torq::MouseCursor::NormalCursor);
     if (hovered >= 0 || hoverPos.has_value())
     {
         hovered = -1;

@@ -14,7 +14,7 @@ A running comparison of Torqwave with the editors and DAWs that are real alterna
 - **[data/snapshots/](data/snapshots/):** one file per Torqwave release with every cell: its value, a note, the page it was read on, a short quotation or what was checked, the version assessed and the date looked up. The files together are the history the trend is drawn from.
 - **[generate.py](generate.py):** makes MATRIX.md and the graphics from the data. Python's standard library only.
 
-The announcement and social graphics for each release live in `docs/releases/<version>/`, for example [releases/0.27.2/ANNOUNCEMENT.md](../releases/0.27.2/ANNOUNCEMENT.md).
+The announcement and social graphics for each release live in `docs/releases/<version>/`, for example [releases/0.27.3/ANNOUNCEMENT.md](../releases/0.27.3/ANNOUNCEMENT.md).
 
 ## Regenerating
 
@@ -159,4 +159,8 @@ The cells marked `not confirmed` are listed in MATRIX.md under "Cells not confir
 ## 0.27.2
 
 - 0.27.2 is set against 0.27.1 (matrix coverage stays at **49 of 53** scored rows; only ARA 2 remains `no`, plus 3 `partial`) as we continue daily studio dogfooding toward a **1.0.0** release: exclusive track/folder/group solo (`Shift`/`Cmd`-click for multi-solo) with collapsed-folder solo indicators, child unsolo, and muted-by-solo visual dimming; Pattern Library double-click clip assignment directly onto the newly created instrument track; and auto-clearing meter clip lights on track mix edits, live FX edits, and playback start plus immediate live `Limiter` lookahead clamping, keeping Zero Telemetry & Zero Tracking and 0 open ASan+UBSan fuzz crashes.
+
+## 0.27.3
+
+- 0.27.3 is set against 0.27.2 (matrix coverage stays at **49 of 53** scored rows; only ARA 2 remains `no`, plus 3 `partial`) as we continue daily studio dogfooding toward a **1.0.0** release: additive multi-solo by default (`Alt+Click` exclusive) with folder/VCA solo cascade, individual child unsolo override, and strict Mute/Solo mutual exclusivity; mouse scroll-wheel adjustment on every slider with exact `0.1 dB` / `1%` `Shift + Scroll` fine precision; repo-wide stuck cursor fix across all 12 dynamic-cursor views and macOS/Windows/Linux peers; Pattern Library top-of-menu Save with Save-as-New / Overwrite synced naming; and 64-byte-aligned macOS vDSP FFT determinism, keeping Zero Telemetry & Zero Tracking and 0 open ASan+UBSan fuzz crashes.
 - The other products' cells were not read again for it: they are as read on 2026-11-23.

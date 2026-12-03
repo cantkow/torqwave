@@ -80,6 +80,11 @@ void TimeViewStrip::mouseMove (const torq::MouseEvent& e)
     }
 }
 
+void TimeViewStrip::mouseExit (const torq::MouseEvent&)
+{
+    setMouseCursor (torq::MouseCursor::NormalCursor);
+}
+
 void TimeViewStrip::mouseDown (const torq::MouseEvent& e)
 {
     totalAtGrab = getTotalFrames();

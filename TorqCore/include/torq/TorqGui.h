@@ -1818,18 +1818,66 @@ namespace torq
                 Component::mouseWheelMove (e, w);
                 return;
             }
-            const double delta = std::abs (w.deltaY) >= std::abs (w.deltaX) ? static_cast<double> (w.deltaY) : static_cast<double> (w.deltaX);
+            if (w.isInertial)
+                return;
+            const bool useY = std::abs (w.deltaY) >= std::abs (w.deltaX);
+            // macOS converts Shift + vertical wheel into deltaX with the same sign as deltaY.
+            const double rawDelta = useY ? static_cast<double> (w.deltaY)
+                                         : (e.mods.isShiftDown() ? static_cast<double> (w.deltaX)
+                                                                 : static_cast<double> (-w.deltaX));
+            const double delta = rawDelta * (w.isReversed ? -1.0 : 1.0);
             if (std::abs (delta) <= 1.0e-6) return;
-            const double fine = e.mods.isShiftDown() ? 0.2 : 1.0;
-            if (range.interval > 0.0)
+
+            const double prev = value;
+            double next = prev;
+
+            if (e.mods.isShiftDown())
             {
-                const double steps = (delta > 0.0 ? 1.0 : -1.0) * jmax (1.0, std::round (std::abs (delta) * 4.0));
-                setValue (value + steps * range.interval * fine, sendNotificationSync);
+                // Fine precision: 1 exact interval (e.g. 0.1 dB on volume, 1% on pan) per discrete
+                // wheel notch, or ultra-fine accumulated stepping on smooth trackpads.
+                if (range.interval > 0.0 && ! w.isSmooth)
+                {
+                    wheelAccum = 0.0;
+                    next = range.snapToLegalValue (prev + (delta > 0.0 ? range.interval : -range.interval));
+                }
+                else
+                {
+                    if (wheelAccum * delta < 0.0)
+                        wheelAccum = 0.0;
+                    wheelAccum += delta * 0.012;
+                    const double prop = jlimit (0.0, 1.0, valueToProportionOfLength (prev) + wheelAccum);
+                    next = proportionOfLengthToValue (prop);
+                    if (range.interval > 0.0)
+                        next = range.snapToLegalValue (next);
+                    if (std::abs (next - prev) > 1.0e-9 || prop <= 0.0 || prop >= 1.0)
+                        wheelAccum = 0.0;
+                }
             }
             else
             {
-                const double prop = valueToProportionOfLength (value) + delta * 0.12 * fine;
-                setValue (proportionOfLengthToValue (jlimit (0.0, 1.0, prop)), sendNotificationSync);
+                if (wheelAccum * delta < 0.0)
+                    wheelAccum = 0.0;
+                const double stepScale = w.isSmooth ? 0.10 : 0.08;
+                double stepProp = delta * stepScale;
+                if (! w.isSmooth)
+                    stepProp = jlimit (-0.045, 0.045, stepProp);
+                wheelAccum += stepProp;
+                const double prop = jlimit (0.0, 1.0, valueToProportionOfLength (prev) + wheelAccum);
+                next = proportionOfLengthToValue (prop);
+                if (range.interval > 0.0)
+                {
+                    next = range.snapToLegalValue (next);
+                    if (! w.isSmooth && std::abs (next - prev) < range.interval * 0.5)
+                        next = range.snapToLegalValue (prev + (delta > 0.0 ? range.interval : -range.interval));
+                }
+                if (std::abs (next - prev) > 1.0e-9 || prop <= 0.0 || prop >= 1.0)
+                    wheelAccum = 0.0;
+            }
+
+            if (std::abs (next - prev) > 1.0e-9)
+            {
+                setValue (next, sendNotificationSync);
+                if (onDragEnd) onDragEnd();
             }
         }
 
@@ -1870,7 +1918,7 @@ namespace torq
         SliderStyle style = LinearHorizontal;
         TextEntryBoxPosition textPos = NoTextBox;
         NormalisableRange<double> range { 0.0, 10.0 };
-        double value = 0.0, defaultVal = 0.0, dragStartProp = 0.0;
+        double value = 0.0, defaultVal = 0.0, dragStartProp = 0.0, wheelAccum = 0.0;
         Point<float> dragStartPos;
         int textBoxW = 64, textBoxH = 20, numDecimals = -1;
         bool hasDefault = false, wheelEnabled = true, isDragging = false;
@@ -6598,7 +6646,7 @@ namespace torq
                 else
                 {
                     row->slider = std::make_unique<Slider> (Slider::LinearHorizontal, Slider::NoTextBox);
-                    row->slider->setScrollWheelEnabled (false);
+                    row->slider->setScrollWheelEnabled (true);
                     row->slider->setRange (0.0, 1.0, 0.0);
                     row->slider->setDoubleClickReturnValue (true, static_cast<double> (param->getDefaultValue()));
                     row->slider->setValue (static_cast<double> (param->getValue()), dontSendNotification);

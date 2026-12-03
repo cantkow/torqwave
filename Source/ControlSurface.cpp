@@ -148,18 +148,15 @@ namespace ExternalControl
     {
         auto next = *engine.session.getState();
 
-        for (auto& t : next.tracks)
-            if (t.id == trackId)
-            {
-                if ((solo ? t.solo : t.mute) == on)
-                    return;
+        if (solo)
+        {
+            if (SessionEdits::setTrackSolo (next, trackId, on, false))
+                engine.session.apply (std::move (next), on ? "Solo" : "Unsolo");
+            return;
+        }
 
-                const auto before = t;
-                (solo ? t.solo : t.mute) = on;
-                SessionEdits::followGroup (next, before);
-                engine.session.apply (std::move (next), solo ? (on ? "Solo" : "Unsolo") : (on ? "Mute" : "Unmute"));
-                return;
-            }
+        if (SessionEdits::setTrackMute (next, trackId, on))
+            engine.session.apply (std::move (next), on ? "Mute" : "Unmute");
     }
 }
 

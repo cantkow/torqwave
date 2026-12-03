@@ -445,6 +445,11 @@ void SamplerEditor::Wave::mouseMove (const torq::MouseEvent& e)
     setMouseCursor (handleAt (e.position, cut) != Handle::none ? torq::MouseCursor::LeftRightResizeCursor : torq::MouseCursor::NormalCursor);
 }
 
+void SamplerEditor::Wave::mouseExit (const torq::MouseEvent&)
+{
+    setMouseCursor (torq::MouseCursor::NormalCursor);
+}
+
 void SamplerEditor::Wave::mouseDown (const torq::MouseEvent& e)
 {
     dragging = handleAt (e.position, draggingCut);

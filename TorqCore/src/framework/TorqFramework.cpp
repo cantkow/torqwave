@@ -1131,6 +1131,27 @@ namespace
 {
     bool& nonMacDesktopActive() noexcept { static bool active = false; return active; }
 
+    MouseCursor effectiveCursorFor (Component* c) noexcept
+    {
+        if (c == nullptr)
+            return MouseCursor::NormalCursor;
+
+        if (dynamic_cast<Slider*> (c) != nullptr || dynamic_cast<Button*> (c) != nullptr
+            || dynamic_cast<ComboBox*> (c) != nullptr || dynamic_cast<TextEditor*> (c) != nullptr
+            || dynamic_cast<ScrollBar*> (c) != nullptr)
+        {
+            return c->getMouseCursor();
+        }
+
+        for (auto* p = c; p != nullptr; p = p->getParentComponent())
+        {
+            const auto cur = p->getMouseCursor();
+            if (cur.custom || cur.type != MouseCursor::NormalCursor)
+                return cur;
+        }
+        return MouseCursor::NormalCursor;
+    }
+
    #if defined(_WIN32)
     std::wstring utf8ToWide (const String& s)
     {
@@ -1437,14 +1458,35 @@ namespace
                     }
                     else
                     {
-                        auto* hit = self->owner->getComponentAt (static_cast<int> (rx), static_cast<int> (ry));
-                        Component::hoveredComponent() = hit;
-                        if (hit)
+                        Component::SafePointer<Component> safeHit (self->owner->getComponentAt (static_cast<int> (rx), static_cast<int> (ry)));
+                        Component::SafePointer<Component> safePrev (self->hovered.getComponent());
+                        if (safePrev.getComponent() != safeHit.getComponent())
                         {
-                            auto me = self->makeMouse (hit, rx, ry, winMods(), 0);
-                            hit->mouseMove (me);
-                            Component::notifyMouseListeners (hit, Component::MouseListenerOp::move, me);
+                            Component::hoveredComponent() = safeHit.getComponent();
+                            if (safePrev.getComponent())
+                            {
+                                auto mePrev = self->makeMouse (safePrev.getComponent(), rx, ry, winMods(), 0);
+                                safePrev->mouseExit (mePrev);
+                                if (safePrev.getComponent())
+                                    Component::notifyMouseListeners (safePrev.getComponent(), Component::MouseListenerOp::exit, mePrev);
+                            }
+                            self->hovered = safeHit.getComponent();
+                            if (safeHit.getComponent())
+                            {
+                                auto meHit = self->makeMouse (safeHit.getComponent(), rx, ry, winMods(), 0);
+                                safeHit->mouseEnter (meHit);
+                                if (safeHit.getComponent())
+                                    Component::notifyMouseListeners (safeHit.getComponent(), Component::MouseListenerOp::enter, meHit);
+                            }
                         }
+                        if (safeHit.getComponent())
+                        {
+                            auto me = self->makeMouse (safeHit.getComponent(), rx, ry, winMods(), 0);
+                            safeHit->mouseMove (me);
+                            if (safeHit.getComponent())
+                                Component::notifyMouseListeners (safeHit.getComponent(), Component::MouseListenerOp::move, me);
+                        }
+                        self->setMouseCursor (effectiveCursorFor (safeHit.getComponent()));
                     }
                     return 0;
                 }
@@ -1475,9 +1517,14 @@ namespace
                     MouseWheelDetails wd;
                     const float step = static_cast<float> (GET_WHEEL_DELTA_WPARAM (wp)) / 120.0f * 0.25f;
                     if (msg == WM_MOUSEWHEEL) wd.deltaY = step; else wd.deltaX = -step;
+                    TooltipWindow::hideAllTooltips();
                     auto me = self->makeMouse (hit, static_cast<float> (pt.x), static_cast<float> (pt.y), winMods(), 0);
+                    Component::SafePointer<Component> safeHit (hit);
                     hit->mouseWheelMove (me, wd);
-                    Component::notifyMouseListeners (hit, Component::MouseListenerOp::wheel, me, &wd);
+                    if (safeHit.getComponent())
+                        Component::notifyMouseListeners (safeHit.getComponent(), Component::MouseListenerOp::wheel, me, &wd);
+                    if (safeHit.getComponent())
+                        self->setMouseCursor (effectiveCursorFor (safeHit.getComponent()));
                     return 0;
                 }
                 case WM_KEYDOWN: case WM_SYSKEYDOWN:
@@ -1502,6 +1549,7 @@ namespace
         HWND hwnd = nullptr;
         bool inNativeMove = false, dragged = false;
         Component::SafePointer<Component> mouseGrab;
+        Component::SafePointer<Component> hovered;
         Point<float> downPos;
         Time downTime;
         Image fb;
@@ -1744,9 +1792,14 @@ namespace
                         else if (ev.xbutton.button == 5) wd.deltaY = -0.25f;
                         else if (ev.xbutton.button == 6) wd.deltaX = 0.25f;
                         else if (ev.xbutton.button == 7) wd.deltaX = -0.25f;
+                        TooltipWindow::hideAllTooltips();
                         auto me = mkMouse (hit, rx, ry, x11Mods (ev.xbutton.state), 0);
+                        Component::SafePointer<Component> safeHit (hit);
                         hit->mouseWheelMove (me, wd);
-                        Component::notifyMouseListeners (hit, Component::MouseListenerOp::wheel, me, &wd);
+                        if (safeHit.getComponent())
+                            Component::notifyMouseListeners (safeHit.getComponent(), Component::MouseListenerOp::wheel, me, &wd);
+                        if (safeHit.getComponent())
+                            setMouseCursor (effectiveCursorFor (safeHit.getComponent()));
                         break;
                     }
                     auto* hit = owner->getComponentAt (ev.xbutton.x, ev.xbutton.y);
@@ -1785,14 +1838,35 @@ namespace
                     }
                     else
                     {
-                        auto* hit = owner->getComponentAt (ev.xmotion.x, ev.xmotion.y);
-                        Component::hoveredComponent() = hit;
-                        if (hit)
+                        Component::SafePointer<Component> safeHit (owner->getComponentAt (ev.xmotion.x, ev.xmotion.y));
+                        Component::SafePointer<Component> safePrev (hovered.getComponent());
+                        if (safePrev.getComponent() != safeHit.getComponent())
                         {
-                            auto me = mkMouse (hit, rx, ry, x11Mods (ev.xmotion.state), 0);
-                            hit->mouseMove (me);
-                            Component::notifyMouseListeners (hit, Component::MouseListenerOp::move, me);
+                            Component::hoveredComponent() = safeHit.getComponent();
+                            if (safePrev.getComponent())
+                            {
+                                auto mePrev = mkMouse (safePrev.getComponent(), rx, ry, x11Mods (ev.xmotion.state), 0);
+                                safePrev->mouseExit (mePrev);
+                                if (safePrev.getComponent())
+                                    Component::notifyMouseListeners (safePrev.getComponent(), Component::MouseListenerOp::exit, mePrev);
+                            }
+                            hovered = safeHit.getComponent();
+                            if (safeHit.getComponent())
+                            {
+                                auto meHit = mkMouse (safeHit.getComponent(), rx, ry, x11Mods (ev.xmotion.state), 0);
+                                safeHit->mouseEnter (meHit);
+                                if (safeHit.getComponent())
+                                    Component::notifyMouseListeners (safeHit.getComponent(), Component::MouseListenerOp::enter, meHit);
+                            }
                         }
+                        if (safeHit.getComponent())
+                        {
+                            auto me = mkMouse (safeHit.getComponent(), rx, ry, x11Mods (ev.xmotion.state), 0);
+                            safeHit->mouseMove (me);
+                            if (safeHit.getComponent())
+                                Component::notifyMouseListeners (safeHit.getComponent(), Component::MouseListenerOp::move, me);
+                        }
+                        setMouseCursor (effectiveCursorFor (safeHit.getComponent()));
                     }
                     break;
                 }
@@ -1839,6 +1913,7 @@ namespace
         int w = 800, h = 600;
         bool needsPaint = true, inNativeMove = false, dragged = false;
         Component::SafePointer<Component> mouseGrab;
+        Component::SafePointer<Component> hovered;
         Point<float> downPos;
         Time downTime;
         Image fb;

@@ -590,7 +590,8 @@ public:
         "Unmute All"). False when none was set. */
     bool clearAllSolos();
     bool clearAllMutes();
-    void setTrackSolo (torq::uint32 trackId, bool solo, bool additive = false);
+    void setTrackMute (torq::uint32 trackId, bool mute);
+    void setTrackSolo (torq::uint32 trackId, bool solo, bool exclusive = false);
     void setTrackPolarityInverted (torq::uint32 trackId, bool inverted);
 
     /** Makes a track a 5.1 track or a stereo one, as an undo step ("5.1 Track" or "Stereo Track");
@@ -809,6 +810,7 @@ public:
     void mouseDrag (const torq::MouseEvent&) override;
     void mouseUp (const torq::MouseEvent&) override;
     void mouseMove (const torq::MouseEvent&) override;
+    void mouseExit (const torq::MouseEvent&) override;
     void modifierKeysChanged (const torq::ModifierKeys&) override;
 
     /** The pointer over an envelope or clip gain point while Option is held (a click deletes it). */

@@ -25,7 +25,13 @@ function(torqcore_add_binary_data target_name)
     endforeach()
 
     file(MAKE_DIRECTORY "${out_dir}")
-    file(WRITE "${manifest_file}" "${manifest_lines}")
+    set(_existing_manifest "")
+    if(EXISTS "${manifest_file}")
+        file(READ "${manifest_file}" _existing_manifest)
+    endif()
+    if(NOT _existing_manifest STREQUAL "${manifest_lines}")
+        file(WRITE "${manifest_file}" "${manifest_lines}")
+    endif()
 
     add_custom_command(
         OUTPUT "${out_header}" "${out_cpp}"

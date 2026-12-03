@@ -486,7 +486,7 @@ namespace
             setMouseCursor (h >= 0 ? torq::MouseCursor::DraggingHandCursor : torq::MouseCursor::NormalCursor);
         }
 
-        void mouseExit (const torq::MouseEvent&) override { hovering = -1; repaint(); }
+        void mouseExit (const torq::MouseEvent&) override { setMouseCursor (torq::MouseCursor::NormalCursor); hovering = -1; repaint(); }
 
         void mouseDown (const torq::MouseEvent& e) override
         {

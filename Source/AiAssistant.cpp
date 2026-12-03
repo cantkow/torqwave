@@ -114,7 +114,7 @@ torq::String Turn::after() const
 
 torq::String releaseNotesFor()
 {
-    return "0.27.2";
+    return "0.27.3";
 }
 
 bool asksAboutRelease (const torq::String& request)
@@ -137,10 +137,13 @@ torq::String aboutThisRelease (bool withNotes)
 
     return line + " The user may be asking about the program, not for a change: then answer from these notes in a few lines, make no changes, and "
            "say the full list is the changelog at https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md. "
-           "New in 0.27.2: Continuing daily studio dogfooding toward a 1.0.0 release. "
-           "Exclusive track, folder, VCA, and mix-group solo on plain click (Shift/Cmd-click for additive multi-solo, unsoloing a folder clears member solos, collapsed folders with soloed children highlight their S button, and non-soloed tracks show muted-by-solo M tint plus dimmed track names and clips across Arranger and Mixer); "
-           "Pattern Library double-click now places the pattern clip directly onto the newly created instrument track (or selected Pattern Track) with full instrument and FX loading and stops audition preview; "
-           "auto-clearing meter clip indicators across Track Headers, Mixer strips/master, and transport output meter whenever track mix settings or live FX parameters change or playback restarts, plus immediate lookahead clamping when lowering Limiter ceiling live. "
+           "New in 0.27.3: Continuing daily studio dogfooding toward a 1.0.0 release. "
+           "Additive multi-solo by default (Alt-click for optional exclusive solo) that leaves non-soloed M buttons and clips untinted, cascades S onto all tracks inside a soloed folder/VCA (allowing individual children to be unsoloed immediately while siblings keep playing), and enforces strict Mute/Solo mutual exclusivity on the same track; "
+           "mouse scroll-wheel adjustment on every slider across Track Headers, Mixer, Sends, Track Inspector, Settings, and plug-in UIs with exact 0.1 dB / 1% Shift+Scroll fine precision and macOS Natural Scrolling support; "
+           "repo-wide stuck mouse cursor fix across all 12 dynamic-cursor views and macOS/Windows/Linux platform peers (mouseExit cursor resets and leaf control cursor isolation); "
+           "Pattern Library save workflow overhaul moving Save to Pattern Library near the top of right-click menus, syncing XML display names with auto-numbered filenames (no duplicate Pattern 1 - Cartridge Comp entries), and adding a Save-as-New / Overwrite Existing dialog with folder selection; "
+           "and 64-byte-aligned macOS vDSP FFT scratch buffers for 100% bit-identical spectral processing. "
+           "0.27.2: Exclusive track/folder/group solo groundwork, Pattern Library double-click clip assignment onto newly created tracks, auto-clearing meter clip indicators across Track Headers/Mixer/transport output meter, and immediate live Limiter ceiling clamping. "
            "0.27.1: Plug-in FX Slot Usability Overhaul across every effects surface (Track FX popover, Track Inspector, Master Bus Effects, File Effects Rack, and Mixer channel strips): "
            "atomic in-place plug-in slot swapping via an attached dropdown menu on every slot (keeping exact chain order without deleting and re-arranging), "
            "mouse drag-and-drop reordering with a tactile drag grip and live Torqwave Hot Orange insertion bar, "

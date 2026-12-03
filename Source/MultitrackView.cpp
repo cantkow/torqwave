@@ -119,13 +119,13 @@ public:
         };
 
         mute.setTooltip ("Mute");
-        solo.setTooltip ("Solo: mute all other tracks (Shift/Cmd-click to add to existing solo)");
-        mute.onClick = [this] { const auto on = mute.getToggleState(); view.editTrack (trackId, on ? "Mute" : "Unmute", false, [on] (SessionTrack& t) { t.mute = on; }); };
+        solo.setTooltip ("Solo: play only soloed tracks (click multiple tracks or folders to solo together; Alt-click for exclusive solo)");
+        mute.onClick = [this] { view.setTrackMute (trackId, mute.getToggleState()); };
         solo.onClick = [this]
         {
             const auto on = solo.getToggleState();
             const auto mods = torq::ModifierKeys::getCurrentModifiers();
-            view.setTrackSolo (trackId, on, mods.isShiftDown() || mods.isCommandDown());
+            view.setTrackSolo (trackId, on, mods.isAltDown());
         };
 
         gain.setRange (-60.0, 12.0, 0.1);
@@ -170,7 +170,7 @@ public:
         for (auto* s : { &gain, &pan })
         {
             s->setSliderStyle (torq::Slider::LinearBar);
-            s->setScrollWheelEnabled (false);
+            s->setScrollWheelEnabled (true);
             Theme::follow (*s, torq::Slider::trackColourId, Theme::lineStrong);
             s->onDragEnd = [this, p = s == &gain ? AutomationParameter::volume : AutomationParameter::pan]
             {
@@ -291,7 +291,6 @@ public:
 
         mute.setToggleState (t.mute, torq::dontSendNotification);
         solo.setToggleState (t.solo, torq::dontSendNotification);
-        const bool silencedBySolo = s.isSilencedBySolo (t);
         const bool inheritedMute = ! t.mute && s.isMuted (t);
         const bool hasChildSolo = ! t.solo && s.hasSoloedMember (t);
 
@@ -299,11 +298,6 @@ public:
         {
             mute.setColour (torq::TextButton::buttonColourId, Theme::danger.withAlpha (0.55f));
             mute.setTooltip ("Muted by folder or VCA (click to mute this track directly)");
-        }
-        else if (silencedBySolo)
-        {
-            mute.setColour (torq::TextButton::buttonColourId, Theme::danger.withAlpha (0.42f));
-            mute.setTooltip ("Muted by solo (another track is soloed). Click to mute directly.");
         }
         else
         {
@@ -316,13 +310,13 @@ public:
         else
             solo.setColour (torq::TextButton::buttonColourId, getLookAndFeel().findColour (torq::TextButton::buttonColourId));
 
-        name.setColour (torq::Label::textColourId, (s.isMuted (t) || silencedBySolo) ? Theme::dimText : Theme::text);
+        name.setColour (torq::Label::textColourId, s.isMuted (t) ? Theme::dimText : Theme::text);
 
         solo.setTooltip (isPattern
-                             ? torq::String ("Solo Pattern Track: mute all other tracks (Shift/Cmd-click to add to existing solo)")
-                             : hasChildSolo ? torq::String ("Contains soloed track(s). Click to solo this folder exclusively, or click twice to clear.")
-                             : (t.soloSafe ? "Solo: mute all other tracks (this one is solo safe: it plays anyway)"
-                                           : "Solo: mute all other tracks (Shift/Cmd-click to add to existing solo)"));
+                             ? torq::String ("Solo Pattern Track: play only soloed Pattern tracks")
+                             : hasChildSolo ? torq::String ("Some tracks in this folder are soloed. Click to solo all tracks in this folder.")
+                             : (t.soloSafe ? "Solo: play only soloed tracks (this track is solo safe and always plays)"
+                                           : "Solo: play only soloed tracks (click multiple tracks or folders to solo together; Alt-click for exclusive solo)"));
 
         if (std::exchange (soloSafe, t.soloSafe) != t.soloSafe)
             repaint();
@@ -769,8 +763,17 @@ public:
     void mouseExit (const torq::MouseEvent&) override
     {
         setTooltip ({});
+        setMouseCursor (torq::MouseCursor::NormalCursor);
         if (std::exchange (hoveringBottomEdge, false))
             repaint();
+    }
+
+    void mouseWheelMove (const torq::MouseEvent& e, const torq::MouseWheelDetails& wheel) override
+    {
+        if ((e.eventComponent == &gain && gain.isEnabled()) || (e.eventComponent == &pan && pan.isEnabled()))
+            return;
+
+        Component::mouseWheelMove (e, wheel);
     }
 
     void mouseDown (const torq::MouseEvent& e) override
@@ -4029,8 +4032,8 @@ void MultitrackView::drawNoteClip (torq::Graphics& g, int track, const NoteClip&
     const auto& t = shown().tracks[(size_t) track];
     const auto own = torq::isPositiveAndBelow (c.colour, (int) TrackColours::palette.size()) ? torq::Colour (TrackColours::palette[(size_t) c.colour].argb)
                                                                                               : TrackColours::of (t, track);
-    const auto trackSilenced = shown().isMuted (t) || shown().isSilencedBySolo (t);
-    const auto colour = c.muted ? Theme::faintText : (trackSilenced ? own.interpolatedWith (Theme::faintText, 0.72f) : own);
+    const auto trackMuted = shown().isMuted (t);
+    const auto colour = c.muted ? Theme::faintText : (trackMuted ? own.interpolatedWith (Theme::faintText, 0.72f) : own);
     const auto selected = isNoteClipSelected (c.id);
     const auto* linkedPattern = c.isPattern() ? shown().findPattern (c.patternId) : nullptr;
     const auto playable = linkedPattern != nullptr || engine.getTrackEffects().getInstrument (t.id) != nullptr;
@@ -5025,8 +5028,8 @@ void MultitrackView::drawClip (torq::Graphics& g, int track, const SessionClip& 
     const auto r = clipBounds (track, c);
     const auto& tr = shown().tracks[(size_t) track];
     const auto own = TrackColours::of (c, tr, track);
-    const auto trackSilenced = shown().isMuted (tr) || shown().isSilencedBySolo (tr);
-    const auto colour = c.muted ? Theme::faintText : (trackSilenced ? own.interpolatedWith (Theme::faintText, 0.72f) : own);
+    const auto trackMuted = shown().isMuted (tr);
+    const auto colour = c.muted ? Theme::faintText : (trackMuted ? own.interpolatedWith (Theme::faintText, 0.72f) : own);
     const auto selected = isClipSelected (c.id);
 
     g.setColour (colour.withAlpha (0.18f));
@@ -6401,11 +6404,19 @@ void MultitrackView::selectTrackWithId (torq::uint32 trackId)
             selectTrack ((int) i);
 }
 
-void MultitrackView::setTrackSolo (torq::uint32 trackId, bool solo, bool additive)
+void MultitrackView::setTrackMute (torq::uint32 trackId, bool mute)
 {
     auto next = *engine.session.getState();
 
-    if (SessionEdits::setTrackSolo (next, trackId, solo, additive))
+    if (SessionEdits::setTrackMute (next, trackId, mute))
+        engine.session.apply (std::move (next), mute ? "Mute" : "Unmute", false);
+}
+
+void MultitrackView::setTrackSolo (torq::uint32 trackId, bool solo, bool exclusive)
+{
+    auto next = *engine.session.getState();
+
+    if (SessionEdits::setTrackSolo (next, trackId, solo, exclusive))
         engine.session.apply (std::move (next), solo ? "Solo" : "Unsolo", false);
 }
 
@@ -6525,6 +6536,8 @@ void MultitrackView::showNoteClipMenu (torq::uint32 clipId)
         const auto patId = clip.patternId;
         menu.addItem ("Open in Pattern Editor", onOpenPattern != nullptr, false,
                       [safe, patId] { if (safe != nullptr && safe->onOpenPattern != nullptr) safe->onOpenPattern (patId); });
+        menu.addItem ("Save Pattern to Pattern Library...", onSavePatternToLibrary != nullptr, false,
+                      [safe, patId] { if (safe != nullptr && safe->onSavePatternToLibrary != nullptr) safe->onSavePatternToLibrary (patId); });
         menu.addItem ("Loop This Pattern", true, false, [safe, pos = clip.position, end = clip.getEnd()]
         {
             if (safe != nullptr)
@@ -6619,8 +6632,6 @@ void MultitrackView::showNoteClipMenu (torq::uint32 clipId)
         });
         menu.addItem ("Quick Render as Audio Clip", onQuickRenderPatternClip != nullptr, false,
                       [safe, clipId] { if (safe != nullptr && safe->onQuickRenderPatternClip != nullptr) safe->onQuickRenderPatternClip (clipId); });
-        menu.addItem ("Save Pattern to Sequence Library...", onSavePatternToLibrary != nullptr, false,
-                      [safe, patId] { if (safe != nullptr && safe->onSavePatternToLibrary != nullptr) safe->onSavePatternToLibrary (patId); });
         menu.addSeparator();
     }
     else
@@ -7840,7 +7851,7 @@ void MultitrackView::drawPatternChannelPreview (torq::Graphics& g, int track, co
         return;
 
     const auto baseCol = TrackColours::of (t, track);
-    const bool muted = patClip.muted || ch.muted || shown().isMuted (t) || shown().isSilencedBySolo (t);
+    const bool muted = patClip.muted || ch.muted || shown().isMuted (t);
     const auto col = muted ? Theme::faintText : baseCol;
 
     g.setColour (col.withAlpha (0.10f));
@@ -10135,6 +10146,16 @@ void MultitrackView::mouseMove (const torq::MouseEvent& e)
         cursorShape = torq::MouseCursor::CrosshairCursor;
 
     setMouseCursor (cursorShape);
+}
+
+void MultitrackView::mouseExit (const torq::MouseEvent&)
+{
+    if (loopHoverRange.has_value())
+    {
+        loopHoverRange.reset();
+        repaint (listWidth, 0, getWidth() - listWidth, loopStripHeight);
+    }
+    setMouseCursor (torq::MouseCursor::NormalCursor);
 }
 
 void MultitrackView::setTool (Tool t)

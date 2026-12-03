@@ -533,6 +533,18 @@ namespace
 
     MouseCursor effectiveCursorFor (Component* c) noexcept
     {
+        if (c == nullptr)
+            return MouseCursor::NormalCursor;
+
+        // Interactive leaf controls own their own cursor and must never inherit a parent
+        // container's transient canvas cursor (e.g. MultitrackView's DraggingHandCursor).
+        if (dynamic_cast<Slider*> (c) != nullptr || dynamic_cast<Button*> (c) != nullptr
+            || dynamic_cast<ComboBox*> (c) != nullptr || dynamic_cast<TextEditor*> (c) != nullptr
+            || dynamic_cast<ScrollBar*> (c) != nullptr)
+        {
+            return c->getMouseCursor();
+        }
+
         for (auto* p = c; p != nullptr; p = p->getParentComponent())
         {
             const auto cur = p->getMouseCursor();
@@ -1002,6 +1014,13 @@ namespace
                 torq::Component::notifyMouseListeners (safeHit.getComponent(), torq::Component::MouseListenerOp::enter, meHit);
             if (safeHit.getComponent())
             {
+                auto meMove = [self buildEvent:ev forComp:safeHit.getComponent() rootPt:rp left:NO right:NO middle:NO];
+                safeHit->mouseMove (meMove);
+                if (safeHit.getComponent())
+                    torq::Component::notifyMouseListeners (safeHit.getComponent(), torq::Component::MouseListenerOp::move, meMove);
+            }
+            if (safeHit.getComponent())
+            {
                 safeHit->repaint();
                 [torq::macCursorFor (torq::effectiveCursorFor (safeHit.getComponent())) set];
             }
@@ -1083,11 +1102,14 @@ namespace
     wd.isSmooth = ev.hasPreciseScrollingDeltas;
     wd.isInertial = (ev.momentumPhase != NSEventPhaseNone);
 
+    torq::TooltipWindow::hideAllTooltips();
     auto meHit = [self buildEvent:ev forComp:hit rootPt:rp left:NO right:NO middle:NO];
     torq::Component::SafePointer<torq::Component> safeHit (hit);
     hit->mouseWheelMove (meHit, wd);
     if (safeHit.getComponent())
         torq::Component::notifyMouseListeners (safeHit.getComponent(), torq::Component::MouseListenerOp::wheel, meHit, &wd);
+    if (safeHit.getComponent())
+        [torq::macCursorFor (torq::effectiveCursorFor (safeHit.getComponent())) set];
 }
 
 - (void) magnifyWithEvent:(NSEvent*)ev
@@ -1287,6 +1309,8 @@ namespace
 - (void) windowDidBecomeKey:(NSNotification*)note
 {
     (void) note;
+    torq::clearAllMacMouseGrabs();
+    [[NSCursor arrowCursor] set];
     if (! peerState || ! peerState->root) return;
     if (auto* rw = dynamic_cast<torq::ResizableWindow*> (peerState->root))
         rw->activeWindowStatusChanged();

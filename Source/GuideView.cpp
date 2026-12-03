@@ -192,6 +192,11 @@ public:
         setMouseCursor (linkAt (e.position).isNotEmpty() ? torq::MouseCursor::PointingHandCursor : torq::MouseCursor::NormalCursor);
     }
 
+    void mouseExit (const torq::MouseEvent&) override
+    {
+        setMouseCursor (torq::MouseCursor::NormalCursor);
+    }
+
     void mouseUp (const torq::MouseEvent& e) override
     {
         if (e.mouseWasDraggedSinceMouseDown())

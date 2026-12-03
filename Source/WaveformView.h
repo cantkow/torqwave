@@ -135,6 +135,7 @@ public:
     void mouseDrag (const torq::MouseEvent&) override;
     void mouseUp (const torq::MouseEvent&) override;
     void mouseMove (const torq::MouseEvent&) override;
+    void mouseExit (const torq::MouseEvent&) override;
     void mouseDoubleClick (const torq::MouseEvent&) override;
     void mouseWheelMove (const torq::MouseEvent&, const torq::MouseWheelDetails&) override;
     void mouseMagnify (const torq::MouseEvent&, float scaleFactor) override;

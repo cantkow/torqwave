@@ -944,6 +944,8 @@ public:
                         menu.addItem (1, "Open Piano Roll");
                         menu.addItem (2, "Open Instrument Editor");
                         menu.addItem (16, "Channel Effects (FX)...", owner.onOpenTrackEffects != nullptr);
+                        menu.addItem (15, "Save Channel to Pattern Library...", hasContent && owner.onSaveChannelToLibrary != nullptr);
+                        menu.addSeparator();
                         menu.addItem (17, "Toggle Step Pads / Mini-Roll");
                         menu.addItem (10, "Solo Channel (Option+Click LED)", usePatId != 0);
                         menu.addSeparator();
@@ -956,7 +958,6 @@ public:
                         menu.addItem (4, "Fill Each 4 Steps");
                         menu.addItem (5, "Fill Each 8 Steps");
                         menu.addSeparator();
-                        menu.addItem (15, "Save Channel to Sequence Library...", hasContent && owner.onSaveChannelToLibrary != nullptr);
                         menu.addItem (6, "Clear Channel", hasContent);
                         menu.showMenuAsync (torq::PopupMenu::Options(), [this, trackId, usePatId] (int id)
                         {
@@ -1929,6 +1930,8 @@ void PatternEditorView::showMoreMenu()
 {
     torq::PopupMenu menu;
     const bool hasPat = activePatternId != 0;
+    menu.addItem (4, "Save Pattern to Pattern Library...", hasPat);
+    menu.addSeparator();
     menu.addItem (6, "Rename Active Pattern...", hasPat);
     menu.addItem (1, "Clone Active Pattern", hasPat);
     menu.addItem (8, "Next Empty Pattern (F4)", true);
@@ -1937,7 +1940,6 @@ void PatternEditorView::showMoreMenu()
     menu.addSeparator();
     menu.addItem (7, "Quick Render Pattern as Audio Clip", hasPat && onQuickRenderPattern != nullptr);
     menu.addItem (9, "Export Pattern as MIDI (.mid)...", hasPat && onExportPatternMidi != nullptr);
-    menu.addItem (4, "Save Pattern to Sequence Library...", hasPat);
     menu.addSeparator();
     menu.addItem (5, "Delete Active Pattern", hasPat);
 

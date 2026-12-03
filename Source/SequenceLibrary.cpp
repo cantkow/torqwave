@@ -256,10 +256,49 @@ torq::File SequenceLibrary::newFileIn (const torq::File& dir, const torq::String
     const auto base = torq::File::createLegalFileName (name.trim().isNotEmpty() ? name.trim() : torq::String ("Sequence"));
     auto file = dir.getChildFile (base + extension);
 
-    for (int n = 2; file.exists(); ++n)
-        file = dir.getChildFile (base + " " + torq::String (n) + extension);
+    if (! file.exists())
+        return file;
+
+    // If `base` itself already ends with a revision number ("Foo 2") and the base stem ("Foo")
+    // exists in the same folder, continue numbering from that stem ("Foo 3", "Foo 4", ...) rather
+    // than producing "Foo 2 2".
+    torq::String stem = base;
+    int nextNumber = 2;
+    const int lastSpace = base.lastIndexOfChar (' ');
+    if (lastSpace > 0)
+    {
+        const auto suffix = base.substring (lastSpace + 1);
+        const int parsed = suffix.getIntValue();
+        if (parsed >= 2 && torq::String (parsed) == suffix)
+        {
+            const auto candidateStem = base.substring (0, lastSpace).trimEnd();
+            if (candidateStem.isNotEmpty() && dir.getChildFile (candidateStem + extension).exists())
+            {
+                stem = candidateStem;
+                nextNumber = parsed + 1;
+            }
+        }
+    }
+
+    for (int n = nextNumber; file.exists(); ++n)
+        file = dir.getChildFile (stem + " " + torq::String (n) + extension);
 
     return file;
+}
+
+torq::String SequenceLibrary::syncedDisplayName (const torq::String& requestedName, const torq::File& chosenFile)
+{
+    const auto trimmed = requestedName.trim().isNotEmpty() ? requestedName.trim() : torq::String ("Sequence");
+    const auto legal = torq::File::createLegalFileName (trimmed);
+    const auto fileStem = chosenFile.getFileNameWithoutExtension();
+
+    if (fileStem == legal)
+        return trimmed;
+
+    if (fileStem.startsWith (legal + " "))
+        return trimmed + fileStem.substring (legal.length());
+
+    return fileStem.isNotEmpty() ? fileStem : trimmed;
 }
 
 std::vector<torq::StringArray> SequenceLibrary::folders() const
@@ -947,12 +986,13 @@ torq::File SequenceLibrary::rename (const torq::File& file, const torq::String& 
 
 torq::File SequenceLibrary::saveKit (const torq::String& name, const torq::Array<torq::File>& sequences, torq::String& error) const
 {
-    const auto kit = SequenceKit::fromFiles (name, sequences, error);
+    auto kit = SequenceKit::fromFiles (name, sequences, error);
 
     if (! kit.has_value())
         return {};
 
     const auto file = newFileIn (folderFor ("Kits", {}), kit->name, SequenceKit::extension);
+    kit->name = syncedDisplayName (kit->name, file);
 
     if (error = SequenceKit::save (*kit, file); error.isNotEmpty())
         return {};
@@ -997,6 +1037,7 @@ torq::Array<torq::File> SequenceLibrary::importMidi (const torq::Array<torq::Fil
             q.voice = voice;
             setRoleFrom (q, path);
             const auto target = newFileIn (dir, q.name);
+            q.name = syncedDisplayName (q.name, target);
 
             if (const auto error = SequenceFile::save (q, target); error.isNotEmpty())
                 errors.add (error);

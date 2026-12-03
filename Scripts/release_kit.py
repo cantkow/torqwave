@@ -140,10 +140,10 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
 <section class="slide" style="--a:#ff5c1f;--a2:#ff9c59;--g1:rgba(255,92,31,.28);--g2:rgba(255,138,61,.18);--glow:rgba(255,92,31,.28)">
  <div class="grid"></div>
  <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">v{escape(ver)} · ROAD TO 1.0.0</div></div>
- <h1 style="top:154px;--hs:90px">Dogfooding to 1.0.<br>Cleaner Mixing.<br><em>Zero Telemetry.</em></h1>
- <div class="sub" style="top:500px">Exclusive <b>track &amp; folder solo</b>, <b>Pattern Library double-click</b> clips &amp; <b>auto-clearing meter clip lights</b> on the road to 1.0.0.</div>
+ <h1 style="top:154px;--hs:90px">Dogfooding to 1.0.<br>Smoother Mixing.<br><em>Zero Telemetry.</em></h1>
+ <div class="sub" style="top:500px">Additive <b>multi-solo &amp; folder cascade</b>, <b>0.1 dB scroll-wheel sliders</b>, <b>stuck cursor fixes</b> &amp; <b>Pattern Library Save-as-New</b>.</div>
  <div class="chips" style="top:654px">
-  <div class="chip"><b>164</b> Studio Fixes</div>
+  <div class="chip"><b>168</b> Studio Fixes</div>
   <div class="chip"><b>14.33B+</b> Fuzz Runs (0 Open)</div>
   <div class="chip"><b>0</b> Telemetry / JUCE</div>
  </div>
@@ -156,15 +156,15 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
 <section class="slide" style="--a:#f4ca53;--a2:#ff5c1f;--g1:rgba(244,202,83,.24);--g2:rgba(255,92,31,.20);--glow:rgba(255,92,31,.22)">
  <div class="grid"></div>
  <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">DOGFOODING TOWARD 1.0.0</div></div>
- <h1 style="top:150px;--hs:84px">Real studio use.<br><em>Zero guesswork.</em></h1>
- <div class="sub" style="top:364px">Exclusive track &amp; folder solo with visual dimming, Pattern Library double-click clips &amp; auto-clearing meter clip lights.</div>
+ <h1 style="top:150px;--hs:84px">Real studio use.<br><em>Zero friction.</em></h1>
+ <div class="sub" style="top:364px">Additive multi-solo, 0.1 dB scroll-wheel sliders, stuck cursor resets &amp; Pattern Library Save-as-New.</div>
  <div class="cards" style="top:502px">
   <div class="card"><h3>{escape(c0_t)}</h3><p>{escape(c0_b)}</p></div>
   <div class="card"><h3>{escape(c1_t)}</h3><p>{escape(c1_b)}</p></div>
  </div>
  <img class="shot" src="{rel_shots}/multitrack.png" style="left:68px;top:790px;width:1360px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
  <div class="fade" style="height:180px"></div>
- <div class="foot"><span>SOLO · PATTERN LIBRARY · METERS</span><div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div></div>
+ <div class="foot"><span>SOLO · WHEEL SLIDERS · CURSORS · PATTERNS</span><div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div></div>
 </section>
 
 <!-- Slide 3: Cross-Project Pattern Library & Smart Audition -->

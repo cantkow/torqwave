@@ -26,38 +26,38 @@
 <text x="62.0" y="43.0" font-size="16" fill="#f8fafc" text-anchor="start" font-weight="800" letter-spacing="0.14em">TORQ</text>
 <text x="117.0" y="43.0" font-size="16" fill="#ff5c1f" text-anchor="start" font-weight="800" letter-spacing="0.14em">WAVE</text>
 <rect x="188.0" y="24.0" width="74.1" height="24.0" rx="12.0" fill="url(#pillBg)" stroke="#ff5c1f" stroke-width="1.1"/>
-<text x="225.0" y="40.2" font-size="12" fill="#ff8a4d" text-anchor="middle" font-weight="bold" letter-spacing="0.06em">v0.27.2</text>
+<text x="225.0" y="40.2" font-size="12" fill="#ff8a4d" text-anchor="middle" font-weight="bold" letter-spacing="0.06em">v0.27.3</text>
 <text x="1550.0" y="42.0" font-size="13" fill="#929eb3" text-anchor="end" font-weight="600" letter-spacing="0.09em">FREE · OPEN SOURCE · ZERO TELEMETRY · macOS / WIN / LINUX</text>
-<text x="50.0" y="92.0" font-size="40" fill="#f8fafc" text-anchor="start" font-weight="800" letter-spacing="-0.02em">Torqwave 0.27.2: what it adds over 0.27.1</text>
+<text x="50.0" y="92.0" font-size="40" fill="#f8fafc" text-anchor="start" font-weight="800" letter-spacing="-0.02em">Torqwave 0.27.3: what it adds over 0.27.2</text>
 <text x="50.0" y="124.0" font-size="20" fill="#929eb3" text-anchor="start" font-weight="400">By the numbers, counted directly from the release&#x27;s build, tests and documentation</text>
 <rect x="50.0" y="138.0" width="1500.0" height="1.5" rx="0" fill="url(#accentFade)"/>
 <rect x="50.0" y="166.0" width="312.0" height="310.0" rx="14" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="66.0" y="166.0" width="280.0" height="3.5" rx="2" fill="url(#accentH)"/>
 <rect x="290.0" y="186.0" width="54.0" height="28.0" rx="14" fill="url(#deltaBg)" stroke="#279e78" stroke-width="1"/>
-<text x="317.0" y="205.0" font-size="15" fill="#34e8a8" text-anchor="middle" font-weight="700">+4</text>
-<text x="74.0" y="280.0" font-size="68" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">3,373</text>
+<text x="317.0" y="205.0" font-size="15" fill="#34e8a8" text-anchor="middle" font-weight="700">+3</text>
+<text x="74.0" y="280.0" font-size="68" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">3,376</text>
 <text x="74.0" y="324.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Automated checks</text>
-<text x="74.0" y="356.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.27.1: 3,369</text>
+<text x="74.0" y="356.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.27.2: 3,373</text>
 <line x1="74.0" y1="374.0" x2="338.0" y2="374.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
-<text x="74.0" y="402.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">Exclusive solo, Pattern Library</text>
-<text x="74.0" y="425.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">double-click, meter clip</text>
-<text x="74.0" y="448.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">auto-clear &amp; Limiter tests</text>
+<text x="74.0" y="402.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">Multi-solo, wheel sliders,</text>
+<text x="74.0" y="425.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">Pattern Library naming &amp; FFT</text>
+<text x="74.0" y="448.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">checks</text>
 <rect x="382.0" y="166.0" width="312.0" height="310.0" rx="14" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="398.0" y="166.0" width="280.0" height="3.5" rx="2" fill="url(#accentH)"/>
 <rect x="622.0" y="186.0" width="54.0" height="28.0" rx="14" fill="url(#deltaBg)" stroke="#279e78" stroke-width="1"/>
-<text x="649.0" y="205.0" font-size="15" fill="#34e8a8" text-anchor="middle" font-weight="700">+3</text>
-<text x="406.0" y="280.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">164</text>
+<text x="649.0" y="205.0" font-size="15" fill="#34e8a8" text-anchor="middle" font-weight="700">+4</text>
+<text x="406.0" y="280.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">168</text>
 <text x="406.0" y="324.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Studio fixes</text>
-<text x="406.0" y="356.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.27.1: 161</text>
+<text x="406.0" y="356.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.27.2: 164</text>
 <line x1="406.0" y1="374.0" x2="670.0" y2="374.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
-<text x="406.0" y="402.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">Dogfooding #162-#164 as we</text>
+<text x="406.0" y="402.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">Dogfooding #165-#168 as we</text>
 <text x="406.0" y="425.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">continue daily studio</text>
 <text x="406.0" y="448.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">dogfooding toward 1.0.0</text>
 <rect x="714.0" y="166.0" width="312.0" height="310.0" rx="14" fill="url(#cardGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="730.0" y="166.0" width="280.0" height="3.5" rx="2" fill="url(#accentH)"/>
 <text x="738.0" y="280.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">49</text>
 <text x="738.0" y="324.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Matrix rows</text>
-<text x="738.0" y="356.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.27.1: 49</text>
+<text x="738.0" y="356.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.27.2: 49</text>
 <line x1="738.0" y1="374.0" x2="1002.0" y2="374.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
 <text x="738.0" y="402.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">49 of 53 scored rows (5 plug-in</text>
 <text x="738.0" y="425.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">formats); only ARA 2 remains No</text>
@@ -65,7 +65,7 @@
 <rect x="66.0" y="496.0" width="280.0" height="3.5" rx="2" fill="url(#accentH)"/>
 <text x="74.0" y="610.0" font-size="68" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">14.33</text>
 <text x="74.0" y="654.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Fuzz runs (B)</text>
-<text x="74.0" y="686.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.27.1: 14.33</text>
+<text x="74.0" y="686.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.27.2: 14.33</text>
 <line x1="74.0" y1="704.0" x2="338.0" y2="704.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
 <text x="74.0" y="732.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">10 ASan+UBSan fuzzers running</text>
 <text x="74.0" y="755.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">continuously on macOS &amp; Linux</text>
@@ -74,7 +74,7 @@
 <rect x="398.0" y="496.0" width="280.0" height="3.5" rx="2" fill="url(#accentH)"/>
 <text x="406.0" y="610.0" font-size="58" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">51,388</text>
 <text x="406.0" y="654.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Zero-JUCE LOC</text>
-<text x="406.0" y="686.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.27.1: 51,388</text>
+<text x="406.0" y="686.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.27.2: 51,388</text>
 <line x1="406.0" y1="704.0" x2="670.0" y2="704.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
 <text x="406.0" y="732.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">100% clean-room TorqCore C++20</text>
 <text x="406.0" y="755.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">runtime across macOS, Windows &amp;</text>
@@ -83,32 +83,32 @@
 <rect x="730.0" y="496.0" width="280.0" height="3.5" rx="2" fill="url(#accentH)"/>
 <text x="738.0" y="610.0" font-size="78" fill="url(#kpiText)" text-anchor="start" font-weight="800" letter-spacing="-0.03em">0</text>
 <text x="738.0" y="654.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Telemetry calls</text>
-<text x="738.0" y="686.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.27.1: 0</text>
+<text x="738.0" y="686.0" font-size="18" fill="#929eb3" text-anchor="start" font-weight="500">0.27.2: 0</text>
 <line x1="738.0" y1="704.0" x2="1002.0" y2="704.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
 <text x="738.0" y="732.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">100% offline-first, AGPL-3.0,</text>
 <text x="738.0" y="755.0" font-size="16" fill="#68758c" text-anchor="start" font-weight="normal">no account, no subscription</text>
 <rect x="1054.0" y="166.0" width="496.0" height="640.0" rx="14" fill="url(#panelGrad)" stroke="#232d40" stroke-width="1.2"/>
 <rect x="1074.0" y="166.0" width="120.0" height="3.5" rx="2" fill="url(#accentH)"/>
-<text x="1082.0" y="216.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Highlights since 0.27.1</text>
+<text x="1082.0" y="216.0" font-size="25" fill="#f8fafc" text-anchor="start" font-weight="700">Highlights since 0.27.2</text>
 <line x1="1082.0" y1="234.0" x2="1522.0" y2="234.0" stroke="#232d40" stroke-width="1" opacity="0.8"/>
 <polygon points="1088,256 1093,261 1088,266 1083,261" fill="url(#accentH)"/>
-<text x="1106.0" y="268.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Exclusive track, folder &amp; group solo</text>
-<text x="1106.0" y="296.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">(Shift/Cmd-click for multi-solo)</text>
+<text x="1106.0" y="268.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Additive multi-solo with folder</text>
+<text x="1106.0" y="296.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">cascade &amp; Mute/Solo exclusivity</text>
 <polygon points="1088,334 1093,339 1088,344 1083,339" fill="url(#accentH)"/>
-<text x="1106.0" y="346.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Muted-by-solo M tint, dimmed clips &amp;</text>
-<text x="1106.0" y="374.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">collapsed-folder solo badge</text>
+<text x="1106.0" y="346.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Scroll-wheel on all sliders with exact</text>
+<text x="1106.0" y="374.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">0.1 dB Shift+Scroll</text>
 <polygon points="1088,412 1093,417 1088,422 1083,417" fill="url(#accentH)"/>
-<text x="1106.0" y="424.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Pattern Library double-click places</text>
-<text x="1106.0" y="452.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">clip straight onto the new track</text>
+<text x="1106.0" y="424.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Repo-wide stuck mouse cursor fix</text>
+<text x="1106.0" y="452.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">across macOS, Windows &amp; Linux</text>
 <polygon points="1088,490 1093,495 1088,500 1083,495" fill="url(#accentH)"/>
-<text x="1106.0" y="502.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Auto-clearing meter clip lights on mix</text>
-<text x="1106.0" y="530.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">edits, live FX tweaks &amp; Play</text>
+<text x="1106.0" y="502.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Pattern Library Save moved up with</text>
+<text x="1106.0" y="530.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Save-as-New &amp; Overwrite</text>
 <polygon points="1088,568 1093,573 1088,578 1083,573" fill="url(#accentH)"/>
-<text x="1106.0" y="580.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Immediate lookahead ceiling clamping</text>
-<text x="1106.0" y="608.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">when lowering Limiter live</text>
+<text x="1106.0" y="580.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">64-byte-aligned macOS vDSP FFT for</text>
+<text x="1106.0" y="608.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">100% deterministic spectral DSP</text>
 <polygon points="1088,646 1093,651 1088,656 1083,651" fill="url(#accentH)"/>
 <text x="1106.0" y="658.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">Continuing daily studio dogfooding</text>
 <text x="1106.0" y="686.0" font-size="20" fill="#dce3ee" text-anchor="start" font-weight="normal">toward 1.0.0 · Zero Telemetry</text>
 <line x1="50.0" y1="848.0" x2="1550.0" y2="848.0" stroke="#232d40" stroke-width="1" opacity="0.7"/>
-<text x="1550.0" y="876.0" font-size="14" fill="#68758c" text-anchor="end" font-weight="normal">As of 2026-12-03 · Torqwave 0.27.2 (released) · Sources &amp; method: docs/compare</text>
+<text x="1550.0" y="876.0" font-size="14" fill="#68758c" text-anchor="end" font-weight="normal">As of 2026-12-03 · Torqwave 0.27.3 (released) · Sources &amp; method: docs/compare</text>
 </svg>

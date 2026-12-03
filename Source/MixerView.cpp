@@ -148,7 +148,7 @@ public:
         meter.setTooltip ("Track output meter (post-fader). Click to clear clip light.");
 
         fader.setSliderStyle (torq::Slider::LinearVertical);
-        fader.setScrollWheelEnabled (false);
+        fader.setScrollWheelEnabled (true);
         fader.setTextBoxStyle (torq::Slider::NoTextBox, true, 0, 0);
         fader.setRange (-60.0, 12.0, 0.1);
         fader.setSkewFactorFromMidPoint (-12.0);
@@ -189,7 +189,7 @@ public:
         fader.onDragEnd = [this] { finishRecording (AutomationParameter::volume); };
 
         pan.setSliderStyle (torq::Slider::LinearBar);
-        pan.setScrollWheelEnabled (false);
+        pan.setScrollWheelEnabled (true);
         pan.setRange (-100.0, 100.0, 1.0);
         pan.setDoubleClickReturnValue (true, 0.0);
         Theme::follow (pan, torq::Slider::trackColourId, Theme::lineStrong);
@@ -235,7 +235,7 @@ public:
         for (auto* s : { &width, &lfe })
         {
             s->setSliderStyle (torq::Slider::LinearBar);
-            s->setScrollWheelEnabled (false);
+            s->setScrollWheelEnabled (true);
             Theme::follow (*s, torq::Slider::trackColourId, Theme::lineStrong);
         }
 
@@ -292,14 +292,20 @@ public:
         };
 
         mute.setTooltip ("Mute");
-        solo.setTooltip ("Solo: mute all other tracks (Shift/Cmd-click to add to existing solo)");
-        mute.onClick = [this] { const auto on = mute.getToggleState(); edit (on ? "Mute" : "Unmute", false, [on] (SessionTrack& t) { t.mute = on; }); };
+        solo.setTooltip ("Solo: play only soloed tracks (click multiple tracks or folders to solo together; Alt-click for exclusive solo)");
+        mute.onClick = [this]
+        {
+            const auto on = mute.getToggleState();
+            auto next = *view.engine.session.getState();
+            if (SessionEdits::setTrackMute (next, trackId, on))
+                view.engine.session.apply (std::move (next), on ? "Mute" : "Unmute", false);
+        };
         solo.onClick = [this]
         {
             const auto on = solo.getToggleState();
             const auto mods = torq::ModifierKeys::getCurrentModifiers();
             auto next = *view.engine.session.getState();
-            if (SessionEdits::setTrackSolo (next, trackId, on, mods.isShiftDown() || mods.isCommandDown()))
+            if (SessionEdits::setTrackSolo (next, trackId, on, mods.isAltDown()))
                 view.engine.session.apply (std::move (next), on ? "Solo" : "Unsolo", false);
         };
 
@@ -387,7 +393,6 @@ public:
         solo.setToggleState (t.solo, torq::dontSendNotification);
         polarity.setToggleState (t.invertPolarity, torq::dontSendNotification);
 
-        const bool silencedBySolo = curState->isSilencedBySolo (t);
         const bool inheritedMute = ! t.mute && curState->isMuted (t);
         const bool hasChildSolo = ! t.solo && curState->hasSoloedMember (t);
 
@@ -395,11 +400,6 @@ public:
         {
             mute.setColour (torq::TextButton::buttonColourId, Theme::danger.withAlpha (0.55f));
             mute.setTooltip ("Muted by folder or VCA (click to mute this track directly)");
-        }
-        else if (silencedBySolo)
-        {
-            mute.setColour (torq::TextButton::buttonColourId, Theme::danger.withAlpha (0.42f));
-            mute.setTooltip ("Muted by solo (another track is soloed). Click to mute directly.");
         }
         else
         {
@@ -412,10 +412,10 @@ public:
         else
             solo.setColour (torq::TextButton::buttonColourId, getLookAndFeel().findColour (torq::TextButton::buttonColourId));
 
-        name.setColour (torq::Label::textColourId, (curState->isMuted (t) || silencedBySolo) ? Theme::dimText : Theme::text);
-        solo.setTooltip (hasChildSolo ? "Contains soloed track(s). Click to solo this folder exclusively, or click twice to clear."
-                                      : (t.soloSafe ? "Solo: mute all other tracks (this one is solo safe: it plays anyway)"
-                                                    : "Solo: mute all other tracks (Shift/Cmd-click to add to existing solo)"));
+        name.setColour (torq::Label::textColourId, curState->isMuted (t) ? Theme::dimText : Theme::text);
+        solo.setTooltip (hasChildSolo ? "Some tracks in this folder are soloed. Click to solo all tracks in this folder."
+                                      : (t.soloSafe ? "Solo: play only soloed tracks (this track is solo safe and always plays)"
+                                                    : "Solo: play only soloed tracks (click multiple tracks or folders to solo together; Alt-click for exclusive solo)"));
         soloSafe = t.soloSafe;
 
         // An automated control follows its envelope, unless the track writes automation.

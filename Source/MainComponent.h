@@ -290,6 +290,16 @@ private:
     void exportSessionMidi();
     void exportPatternMidi (torq::uint32 patternId);
     void savePatternChannelToSequenceLibrary (torq::uint32 patternId, torq::uint32 trackId);
+    void promptSaveToPatternLibrary (const torq::String& dialogTitle,
+                                     const torq::String& defaultBaseName,
+                                     const torq::StringArray& defaultFolderPath,
+                                     bool explicitFolder,
+                                     const torq::File& linkedFile,
+                                     const char* extension,
+                                     std::function<torq::String (const torq::String& finalName,
+                                                                 const torq::StringArray& chosenPath,
+                                                                 const torq::File& targetFile)> writeFn,
+                                     std::function<void (const torq::File& savedFile)> onSavedLink);
     void importSequenceAsPattern (const torq::File& file, int placeOnPatternTrack = -1, torq::int64 placeFrame = -1);
     void importProjectPattern (const torq::File& sessionFile, int patternIndex, int placeOnPatternTrack = -1, torq::int64 placeFrame = -1);
     void saveProjectPatternToLibrary (const torq::File& sessionFile, int patternIndex);
@@ -678,6 +688,8 @@ private:
         SequenceLibrary::Properties properties;   // style, key, description and the rest, as given
     };
     std::map<torq::uint32, SequenceLink> sequenceLinks;
+    std::map<torq::uint32, torq::File> patternLibraryLinks;
+    std::map<std::pair<torq::uint32, torq::uint32>, torq::File> patternChannelLibraryLinks;
     torq::File libraryIndexFile() const;
     bool isEditingClip() const;                     // the file in the editor is linked to a clip
 

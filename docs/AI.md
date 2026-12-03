@@ -142,7 +142,7 @@ Ask Torq now receives a live snapshot of Torqwave's entire UI (`MainComponent::b
 
 ### Ask Torq Upgrade: offline direct commands, full DAW coverage, selective apply & audition
 
-Ask Torq now works out of the box with zero LLM setup and covers Torqwave's full 0.23.0-0.27.2 DAW feature set across five upgrades, plus styled multi-run transcripts (`Thinking:` rendered in muted italic separated from the bold orange `Torq:` reply in crisp high-contrast text):
+Ask Torq now works out of the box with zero LLM setup and covers Torqwave's full 0.23.0-0.27.3 DAW feature set across five upgrades, plus styled multi-run transcripts (`Thinking:` rendered in muted italic separated from the bold orange `Torq:` reply in crisp high-contrast text):
 
 1. **Zero-LLM Built-In Offline Command Mode (`Source/AiDirectPlanner.*`):**
    - Ask Torq opens directly even when no server is configured in **Settings > AI**.

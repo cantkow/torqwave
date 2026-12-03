@@ -27,6 +27,7 @@ public:
 
     void paint (torq::Graphics&) override;
     void mouseMove (const torq::MouseEvent&) override;
+    void mouseExit (const torq::MouseEvent&) override;
     void mouseDown (const torq::MouseEvent&) override;
     void mouseDrag (const torq::MouseEvent&) override;
     void mouseUp (const torq::MouseEvent&) override;

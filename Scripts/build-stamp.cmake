@@ -27,7 +27,11 @@ elseif (NOT changes STREQUAL "" AND NOT commit STREQUAL "")
     string (APPEND commit "+changes")
 endif ()
 
-string (TIMESTAMP built "%b %d %H:%M")
+if ("$ENV{TORQWAVE_FAST_DEV}" STREQUAL "1" AND release EQUAL 0)
+    set (built "dev")
+else ()
+    string (TIMESTAMP built "%b %d %H:%M")
+endif ()
 
 set (text "// Written by Scripts/build-stamp.cmake at every build: do not edit.\n#pragma once\n\n")
 string (APPEND text "#define TORQWAVE_BUILD_RELEASE ${release}\n")

@@ -394,17 +394,11 @@ private:
         torq::PopupMenu menu;
         menu.addItem (1, "Open in Pattern Editor");
         menu.addItem (2, "Place at Cursor");
-        menu.addSeparator();
-        menu.addItem (3, "Rename...");
-        menu.addItem (4, "Clone Pattern");
-        menu.addItem (5, "Split by Channel");
-        menu.addItem (8, "Quick Render as Audio Clip", owner.onQuickRenderPattern != nullptr);
-        menu.addItem (9, "Export as MIDI (.mid)...", owner.onExportPatternMidi != nullptr);
 
         if (owner.onSavePatternToLibraryFolder != nullptr)
         {
             torq::PopupMenu saveMenu;
-            saveMenu.addItem (6, "Auto (Kits / Role)");
+            saveMenu.addItem (6, "Auto (Kits / Role)...");
             saveMenu.addSeparator();
             const auto& roles = SequenceLibrary::roles();
             for (int ri = 0; ri < (int) roles.size(); ++ri)
@@ -415,6 +409,13 @@ private:
         {
             menu.addItem (6, "Save to Pattern Library...");
         }
+
+        menu.addSeparator();
+        menu.addItem (3, "Rename...");
+        menu.addItem (4, "Clone Pattern");
+        menu.addItem (5, "Split by Channel");
+        menu.addItem (8, "Quick Render as Audio Clip", owner.onQuickRenderPattern != nullptr);
+        menu.addItem (9, "Export as MIDI (.mid)...", owner.onExportPatternMidi != nullptr);
 
         torq::PopupMenu colours;
         for (int i = 0; i < (int) TrackColours::palette.size(); ++i)
@@ -1598,6 +1599,11 @@ void PatternPickerView::mouseMove (const torq::MouseEvent& e)
         setMouseCursor (torq::MouseCursor::PointingHandCursor);
     else
         setMouseCursor (torq::MouseCursor::NormalCursor);
+}
+
+void PatternPickerView::mouseExit (const torq::MouseEvent&)
+{
+    setMouseCursor (torq::MouseCursor::NormalCursor);
 }
 
 bool PatternPickerView::isInterestedInDragSource (const SourceDetails& details)

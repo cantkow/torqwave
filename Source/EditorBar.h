@@ -53,6 +53,7 @@ public:
 
     void mouseUp (const torq::MouseEvent&) override;
     void mouseMove (const torq::MouseEvent&) override;
+    void mouseExit (const torq::MouseEvent&) override;
 
     /** The tooltips again, after a key change. */
     void refreshTooltips();

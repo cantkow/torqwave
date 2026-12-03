@@ -97,6 +97,7 @@ public:
     void mouseDrag (const torq::MouseEvent&) override;
     void mouseUp (const torq::MouseEvent&) override;
     void mouseMove (const torq::MouseEvent&) override;
+    void mouseExit (const torq::MouseEvent&) override;
 
     // Accepts .tqseq / .tqkit drops from SequenceLibraryView and project pattern drops
     bool isInterestedInDragSource (const SourceDetails&) override;

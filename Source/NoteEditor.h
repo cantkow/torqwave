@@ -227,6 +227,7 @@ public:
     void mouseDrag (const torq::MouseEvent&) override;
     void mouseUp (const torq::MouseEvent&) override;
     void mouseMove (const torq::MouseEvent&) override;   // the resize cursor over a note's end
+    void mouseExit (const torq::MouseEvent&) override;
     void mouseWheelMove (const torq::MouseEvent&, const torq::MouseWheelDetails&) override;
     void mouseMagnify (const torq::MouseEvent&, float scaleFactor) override;
     bool keyPressed (const torq::KeyPress&) override;

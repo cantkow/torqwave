@@ -4853,6 +4853,8 @@ void MainComponent::newSession()
                                              ? engine.deviceManager.getCurrentAudioDevice()->getCurrentSampleRate()
                                              : engine.session.getSampleRate());
     engine.clearTrackEffects();
+    patternLibraryLinks.clear();
+    patternChannelLibraryLinks.clear();
     engine.session.reset (std::move (empty), {});
     engine.session.ensureMaster();   // every session has a master track
     multitrack.setCursor (0);
@@ -4880,6 +4882,9 @@ void MainComponent::openSession (const torq::File& file, std::optional<torq::Fil
         showError ("Can't open session", loaded.error);
         return;
     }
+
+    patternLibraryLinks.clear();
+    patternChannelLibraryLinks.clear();
 
     // A session from before master tracks: its master gets the rack's effects, which played on
     // its whole mix until now, and 0 dB.
@@ -7057,6 +7062,168 @@ void MainComponent::addInstrumentTrackWithDescription (const torq::PluginDescrip
     });
 }
 
+void MainComponent::promptSaveToPatternLibrary (const torq::String& dialogTitle,
+                                                const torq::String& defaultBaseName,
+                                                const torq::StringArray& defaultFolderPath,
+                                                bool explicitFolder,
+                                                const torq::File& linkedFile,
+                                                const char* extension,
+                                                std::function<torq::String (const torq::String&,
+                                                                            const torq::StringArray&,
+                                                                            const torq::File&)> writeFn,
+                                                std::function<void (const torq::File&)> onSavedLink)
+{
+    SequenceLibrary library;
+    library.makeFolders();
+
+    auto pathOfFile = [&library, &defaultFolderPath] (const torq::File& f) -> torq::StringArray
+    {
+        if (f.isAChildOf (library.getFolder()))
+        {
+            torq::StringArray rel;
+            rel.addTokens (f.getParentDirectory().getRelativePathFrom (library.getFolder()),
+                           torq::File::getSeparatorString(), {});
+            rel.removeString (".");
+            rel.removeEmptyStrings();
+            if (! rel.isEmpty())
+                return rel;
+        }
+        return defaultFolderPath;
+    };
+
+    torq::File existingFile;
+    if (linkedFile.existsAsFile() && ! SequenceLibrary::isFactory (linkedFile) && linkedFile.hasFileExtension (extension))
+    {
+        if (! explicitFolder || linkedFile.getParentDirectory() == library.folderAt (defaultFolderPath))
+            existingFile = linkedFile;
+    }
+
+    if (existingFile == torq::File())
+    {
+        const auto targetDir = library.folderAt (defaultFolderPath);
+        const auto legal = torq::File::createLegalFileName (defaultBaseName.trim().isNotEmpty()
+                                                            ? defaultBaseName.trim()
+                                                            : torq::String ("Sequence"));
+        const auto candidate = targetDir.getChildFile (legal + extension);
+        if (candidate.existsAsFile() && ! SequenceLibrary::isFactory (candidate))
+            existingFile = candidate;
+    }
+
+    const auto initialFolderPath = (existingFile.existsAsFile() && ! explicitFolder)
+        ? pathOfFile (existingFile)
+        : defaultFolderPath;
+    const auto initialDir = library.folderAt (initialFolderPath);
+
+    const auto seedName = existingFile.existsAsFile() ? existingFile.getFileNameWithoutExtension() : defaultBaseName;
+    const auto nextFile = SequenceLibrary::newFileIn (initialDir, seedName, extension);
+    const auto suggestedName = SequenceLibrary::syncedDisplayName (seedName, nextFile);
+
+    torq::String existingDisplayName;
+    if (existingFile.existsAsFile())
+    {
+        if (const auto xml = torq::XmlDocument::parse (existingFile))
+            existingDisplayName = xml->getStringAttribute ("name").trim();
+        if (existingDisplayName.isEmpty())
+            existingDisplayName = existingFile.getFileNameWithoutExtension();
+    }
+
+    const auto folderNames = library.folderNames();
+    const auto initialFolderName = SequenceLibrary::nameOf (initialFolderPath);
+
+    const auto message = existingFile.existsAsFile()
+        ? ("Save as a new pattern in your Pattern Library, or overwrite \"" + existingDisplayName + "\":")
+        : torq::String ("Enter a name and folder for your Pattern Library:");
+
+    auto* box = new torq::AlertWindow (dialogTitle, message, torq::MessageBoxIconType::NoIcon, this);
+    box->addTextEditor ("name", suggestedName, "Name:");
+    box->addComboBox ("folder", folderNames, "Folder:");
+    if (auto* cb = box->getComboBoxComponent ("folder"))
+    {
+        const int idx = folderNames.indexOf (initialFolderName);
+        if (idx >= 0)
+            cb->setSelectedItemIndex (idx, torq::dontSendNotification);
+    }
+
+    if (existingFile.existsAsFile())
+    {
+        box->addButton ("Save as New", 1, torq::KeyPress (torq::KeyPress::returnKey));
+        box->addButton ("Overwrite Existing", 2);
+        box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+    }
+    else
+    {
+        box->addButton ("Save", 1, torq::KeyPress (torq::KeyPress::returnKey));
+        box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+    }
+
+    torq::Component::SafePointer<MainComponent> safe (this);
+    const auto extStr = torq::String (extension);
+    box->enterModalState (true, torq::ModalCallbackFunction::create (
+        [safe, box, dialogTitle, suggestedName, existingFile, existingDisplayName, initialFolderPath, extStr,
+         writeFn = std::move (writeFn), onSavedLink = std::move (onSavedLink)] (int result)
+    {
+        const auto typedName = box->getTextEditorContents ("name").trim();
+        const auto chosenFolderName = box->getComboBoxComponent ("folder") != nullptr
+            ? box->getComboBoxComponent ("folder")->getText()
+            : SequenceLibrary::nameOf (initialFolderPath);
+        delete box;
+
+        if (result == 0 || safe == nullptr)
+            return;
+
+        SequenceLibrary lib;
+        lib.makeFolders();
+
+        torq::File savedFile;
+        torq::String finalName;
+        torq::StringArray chosenPath = SequenceLibrary::pathOf (chosenFolderName);
+
+        if (result == 2 && existingFile.existsAsFile())
+        {
+            savedFile = existingFile;
+            finalName = existingDisplayName.isNotEmpty() ? existingDisplayName : existingFile.getFileNameWithoutExtension();
+            if (existingFile.isAChildOf (lib.getFolder()))
+            {
+                torq::StringArray rel;
+                rel.addTokens (existingFile.getParentDirectory().getRelativePathFrom (lib.getFolder()),
+                               torq::File::getSeparatorString(), {});
+                rel.removeString (".");
+                rel.removeEmptyStrings();
+                if (! rel.isEmpty())
+                    chosenPath = rel;
+            }
+        }
+        else
+        {
+            const auto requested = typedName.isNotEmpty() ? typedName : suggestedName;
+            const auto dir = lib.folderAt (chosenPath);
+            dir.createDirectory();
+            savedFile = SequenceLibrary::newFileIn (dir, requested, extStr.toRawUTF8());
+            finalName = SequenceLibrary::syncedDisplayName (requested, savedFile);
+        }
+
+        const auto error = writeFn (finalName, chosenPath, savedFile);
+        if (error.isNotEmpty())
+        {
+            showError (dialogTitle, error);
+            return;
+        }
+
+        if (onSavedLink != nullptr)
+            onSavedLink (savedFile);
+
+        if (auto* libView = dynamic_cast<SequenceLibraryView*> (safe->getPanel (Panels::sequenceLibrary)))
+            libView->refresh();
+        if (auto* picker = dynamic_cast<PatternPickerView*> (safe->getPanel (Panels::patternPicker)))
+            picker->refreshLibrary();
+
+        const bool libraryVisible = safe->dock != nullptr
+            && (safe->dock->isShown (Panels::patternPicker) || safe->dock->isShown (Panels::sequenceLibrary));
+        if (! libraryVisible)
+            showNote (dialogTitle, "Saved \"" + finalName + "\" to your Pattern Library.");
+    }), false);
+}
+
 void MainComponent::savePatternToSequenceLibrary (torq::uint32 patternId, const torq::StringArray& folderPath)
 {
     const auto state = engine.session.getState();
@@ -7068,8 +7235,6 @@ void MainComponent::savePatternToSequenceLibrary (torq::uint32 patternId, const 
         return;
     }
 
-    SequenceLibrary library;
-    library.makeFolders();
     const auto patLen = pat->lengthFrames (state->tempoMap());
     std::vector<SequenceFile::Sequence> parts;
     bool firstChannelIsDrum = false;
@@ -7117,44 +7282,52 @@ void MainComponent::savePatternToSequenceLibrary (torq::uint32 patternId, const 
     if (parts.empty())
         return;
 
-    torq::String error;
-    torq::File savedFile;
+    const auto linkIt = patternLibraryLinks.find (patternId);
+    const auto linkedFile = linkIt != patternLibraryLinks.end() ? linkIt->second : torq::File();
+    const auto patKey = state->musicalKey;
+    const auto patName = pat->name;
+    torq::Component::SafePointer<MainComponent> safe (this);
 
     if (parts.size() == 1)
     {
         const torq::StringArray targetPath = ! folderPath.isEmpty()
             ? folderPath
             : (firstChannelIsDrum ? torq::StringArray { "Drums" } : torq::StringArray { "Inbox" });
-        const auto targetDir = library.folderAt (targetPath);
-        targetDir.createDirectory();
-        savedFile = SequenceLibrary::newFileIn (targetDir, parts.front().name);
-        error = SequenceFile::save (parts.front(), savedFile);
+        auto seq = std::make_shared<SequenceFile::Sequence> (std::move (parts.front()));
+        promptSaveToPatternLibrary ("Save Pattern to Pattern Library", seq->name, targetPath, ! folderPath.isEmpty(),
+                                    linkedFile, SequenceFile::extension,
+                                    [seq] (const torq::String& finalName, const torq::StringArray& chosenPath, const torq::File& targetFile)
+                                    {
+                                        seq->name = finalName;
+                                        SequenceLibrary::setRoleFrom (*seq, chosenPath);
+                                        return SequenceFile::save (*seq, targetFile);
+                                    },
+                                    [safe, patternId] (const torq::File& savedFile)
+                                    {
+                                        if (safe != nullptr)
+                                            safe->patternLibraryLinks[patternId] = savedFile;
+                                    });
     }
     else
     {
-        SequenceKit::Kit kit;
-        kit.name = pat->name;
-        kit.key = state->musicalKey;
-        kit.parts = std::move (parts);
         const torq::StringArray targetPath = ! folderPath.isEmpty() ? folderPath : torq::StringArray { "Kits" };
-        const auto targetDir = library.folderAt (targetPath);
-        targetDir.createDirectory();
-        savedFile = SequenceLibrary::newFileIn (targetDir, kit.name, SequenceKit::extension);
-        error = SequenceKit::save (kit, savedFile);
+        auto sharedParts = std::make_shared<std::vector<SequenceFile::Sequence>> (std::move (parts));
+        promptSaveToPatternLibrary ("Save Pattern to Pattern Library", patName, targetPath, ! folderPath.isEmpty(),
+                                    linkedFile, SequenceKit::extension,
+                                    [sharedParts, patKey] (const torq::String& finalName, const torq::StringArray&, const torq::File& targetFile)
+                                    {
+                                        SequenceKit::Kit kit;
+                                        kit.name = finalName;
+                                        kit.key = patKey;
+                                        kit.parts = *sharedParts;
+                                        return SequenceKit::save (kit, targetFile);
+                                    },
+                                    [safe, patternId] (const torq::File& savedFile)
+                                    {
+                                        if (safe != nullptr)
+                                            safe->patternLibraryLinks[patternId] = savedFile;
+                                    });
     }
-
-    if (error.isNotEmpty())
-    {
-        showError ("Save Pattern to Pattern Library", error);
-        return;
-    }
-
-    if (auto* libView = dynamic_cast<SequenceLibraryView*> (getPanel (Panels::sequenceLibrary)))
-        libView->refresh();
-    if (auto* picker = dynamic_cast<PatternPickerView*> (getPanel (Panels::patternPicker)))
-        picker->refreshLibrary();
-
-    showNote ("Save Pattern to Pattern Library", "Saved \"" + savedFile.getFileName() + "\" to your Pattern Library.");
 }
 
 void MainComponent::savePatternChannelToSequenceLibrary (torq::uint32 patternId, torq::uint32 trackId)
@@ -7166,7 +7339,7 @@ void MainComponent::savePatternChannelToSequenceLibrary (torq::uint32 patternId,
 
     if (pat == nullptr || track == nullptr || ch == nullptr || (ch->notes.empty() && ch->lanes.empty()))
     {
-        showError ("Save Channel to Sequence Library", "This pattern channel has no notes yet.");
+        showError ("Save Channel to Pattern Library", "This pattern channel has no notes yet.");
         return;
     }
 
@@ -7193,7 +7366,7 @@ void MainComponent::savePatternChannelToSequenceLibrary (torq::uint32 patternId,
     auto q = SequenceFile::fromClip (temp, nc.id, engine.getTrackEffects().createXml (trackId));
     if (! q.has_value())
     {
-        showError ("Save Channel to Sequence Library", "Could not serialize this channel.");
+        showError ("Save Channel to Pattern Library", "Could not serialize this channel.");
         return;
     }
 
@@ -7201,24 +7374,25 @@ void MainComponent::savePatternChannelToSequenceLibrary (torq::uint32 patternId,
     q->role = track->drumGrid ? "Drums" : "Inbox";
     q->key = state->musicalKey;
 
-    SequenceLibrary library;
     const torq::StringArray folderPath = track->drumGrid ? torq::StringArray { "Drums" } : torq::StringArray { "Inbox" };
-    library.folderAt (folderPath).createDirectory();
-    const auto savedFile = SequenceLibrary::newFileIn (library.folderAt (folderPath), q->name);
-    const auto error = SequenceFile::save (*q, savedFile);
+    const auto linkIt = patternChannelLibraryLinks.find ({ patternId, trackId });
+    const auto linkedFile = linkIt != patternChannelLibraryLinks.end() ? linkIt->second : torq::File();
+    auto seq = std::make_shared<SequenceFile::Sequence> (std::move (*q));
+    torq::Component::SafePointer<MainComponent> safe (this);
 
-    if (error.isNotEmpty())
-    {
-        showError ("Save Channel to Sequence Library", error);
-        return;
-    }
-
-    if (auto* libView = dynamic_cast<SequenceLibraryView*> (getPanel (Panels::sequenceLibrary)))
-        libView->refresh();
-    if (auto* picker = dynamic_cast<PatternPickerView*> (getPanel (Panels::patternPicker)))
-        picker->refreshLibrary();
-
-    showNote ("Save Channel to Sequence Library", "Saved \"" + savedFile.getFileName() + "\" to your Sequence Library.");
+    promptSaveToPatternLibrary ("Save Channel to Pattern Library", seq->name, folderPath, false,
+                                linkedFile, SequenceFile::extension,
+                                [seq] (const torq::String& finalName, const torq::StringArray& chosenPath, const torq::File& targetFile)
+                                {
+                                    seq->name = finalName;
+                                    SequenceLibrary::setRoleFrom (*seq, chosenPath);
+                                    return SequenceFile::save (*seq, targetFile);
+                                },
+                                [safe, patternId, trackId] (const torq::File& savedFile)
+                                {
+                                    if (safe != nullptr)
+                                        safe->patternChannelLibraryLinks[{ patternId, trackId }] = savedFile;
+                                });
 }
 
 void MainComponent::importSequenceAsPattern (const torq::File& file, int placeOnPatternTrack, torq::int64 placeFrame)
@@ -7269,6 +7443,7 @@ void MainComponent::importSequenceAsPattern (const torq::File& file, int placeOn
     const int bars = torq::jlimit (1, 16, (int) std::ceil (maxBars));
     const auto patId = SessionEdits::addPattern (next, patName, bars, 16);
     std::map<torq::uint32, std::shared_ptr<torq::XmlElement>> voicesToLoad;
+    torq::uint32 singleImportedTrackId = 0;
 
     for (auto& part : parts)
     {
@@ -7279,6 +7454,8 @@ void MainComponent::importSequenceAsPattern (const torq::File& file, int placeOn
         const auto trId = placed.trackId;
         if (trId == 0)
             continue;
+        if (parts.size() == 1)
+            singleImportedTrackId = trId;
 
         for (auto& t : next.tracks)
         {
@@ -7311,6 +7488,13 @@ void MainComponent::importSequenceAsPattern (const torq::File& file, int placeOn
     const auto placedClipId = SessionEdits::placePattern (next, patId, placeOnPatternTrack, atFrame, 1);
 
     engine.session.apply (std::move (next), placeOnPatternTrack >= 0 ? "Drop Sequence onto Pattern Track" : "Import Sequence as Pattern");
+
+    if (! SequenceLibrary::isFactory (file) && file.existsAsFile())
+    {
+        patternLibraryLinks[patId] = file;
+        if (singleImportedTrackId != 0 && file.hasFileExtension (SequenceFile::extension))
+            patternChannelLibraryLinks[{ patId, singleImportedTrackId }] = file;
+    }
 
     if (placedClipId != 0)
     {
@@ -7564,6 +7748,7 @@ void MainComponent::saveProjectPatternToLibrary (const torq::File& sessionFile, 
         const auto dir = library.folderAt (firstChannelIsDrum ? torq::StringArray { "Drums" } : torq::StringArray { "Inbox" });
         dir.createDirectory();
         savedFile = SequenceLibrary::newFileIn (dir, parts.front().name);
+        parts.front().name = SequenceLibrary::syncedDisplayName (parts.front().name, savedFile);
         error = SequenceFile::save (parts.front(), savedFile);
     }
     else
@@ -7575,6 +7760,7 @@ void MainComponent::saveProjectPatternToLibrary (const torq::File& sessionFile, 
         const auto dir = library.folderAt ({ "Kits" });
         dir.createDirectory();
         savedFile = SequenceLibrary::newFileIn (dir, kit.name, SequenceKit::extension);
+        kit.name = SequenceLibrary::syncedDisplayName (kit.name, savedFile);
         error = SequenceKit::save (kit, savedFile);
     }
 
@@ -7707,6 +7893,8 @@ void MainComponent::loadSequenceIntoPatternChannel (const torq::File& file, torq
     if (SessionEdits::setPatternChannelNotes (next, patternId, trackId, std::move (converted.notes), std::move (converted.lanes)))
     {
         engine.session.apply (std::move (next), "Load Sequence into Pattern Channel");
+        if (! SequenceLibrary::isFactory (file) && file.existsAsFile() && file.hasFileExtension (SequenceFile::extension))
+            patternChannelLibraryLinks[{ patternId, trackId }] = file;
         if (auto* pe = dynamic_cast<PatternEditorView*> (getPanel (Panels::patternEditor)))
         {
             pe->setActivePattern (patternId);
@@ -7842,6 +8030,8 @@ void MainComponent::askToAddToSequenceLibrary (torq::uint32 noteClipId)
         const auto same = linked.has_value() && linked->file != torq::File() && linked->name == q->name && linked->folder == folder;
         library.folderAt (path).createDirectory();
         const auto file = same ? linked->file : SequenceLibrary::newFileIn (library.folderAt (path), q->name);
+        if (! same)
+            q->name = SequenceLibrary::syncedDisplayName (q->name, file);
 
         if (const auto error = SequenceFile::save (*q, file); error.isNotEmpty())
         {
