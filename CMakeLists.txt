@@ -247,6 +247,9 @@ add_library(TorqwaveLib OBJECT
     Source/DrumKitImport.cpp
     Source/FlpImport.cpp
     Source/FlpEffectMap.cpp
+    Source/PluginImportHelper.cpp
+    Source/DawProjectImport.cpp
+    Source/DawProjectExport.cpp
     Source/EffectPresets.cpp
     Source/FactoryPresets.cpp
     Source/ParametricEq.cpp
@@ -629,6 +632,7 @@ target_sources(TorqwaveTests PRIVATE
     Tests/BatteryKitTests.cpp
     Tests/MaschineKitTests.cpp
     Tests/FlpImportTests.cpp
+    Tests/DawProjectTests.cpp
     Tests/Release024Tests.cpp
     Tests/SoundControlsTests.cpp
     Tests/WaveSynthTests.cpp

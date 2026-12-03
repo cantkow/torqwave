@@ -743,6 +743,25 @@ int main (int argc, char** argv)
     generateAdmBwfSeeds   (root / "fuzz_adm_bwf");
     generateFlpSeeds      (root / "fuzz_flp_import");
     {
+        const auto ddir = root / "fuzz_dawproject";
+        std::error_code ec;
+        fs::create_directories (ddir, ec);
+        static const char kProjXml[] =
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+            "<Project version=\"1.0\"><Application name=\"Torqwave\" version=\"0.26.1\"/>"
+            "<Transport><Tempo id=\"t1\" unit=\"bpm\" value=\"120\"/><TimeSignature id=\"ts1\" numerator=\"4\" denominator=\"4\"/></Transport>"
+            "<Structure><Track id=\"tr1\" name=\"Lead\" contentType=\"notes\"><Channel id=\"ch1\" role=\"regular\">"
+            "<Devices><Equalizer deviceName=\"EQ\" deviceRole=\"audioFX\"><Band type=\"bell\"><Freq unit=\"hertz\" value=\"1000\"/><Gain unit=\"decibel\" value=\"3\"/><Q unit=\"linear\" value=\"1\"/></Band></Equalizer></Devices>"
+            "<Mute value=\"false\"/><Pan id=\"p1\" unit=\"normalized\" value=\"0.5\"/><Volume id=\"v1\" unit=\"linear\" value=\"1\"/></Channel></Track></Structure>"
+            "<Arrangement><Lanes timeUnit=\"beats\"><Lanes track=\"tr1\"><Clips><Clip name=\"C1\" time=\"0\" duration=\"4\">"
+            "<Notes><Note time=\"0\" duration=\"1\" channel=\"0\" key=\"60\" vel=\"0.8\"/></Notes></Clip></Clips></Lanes></Lanes></Arrangement></Project>";
+        writeFile (ddir / "valid_project.xml.seed", kProjXml, sizeof (kProjXml) - 1);
+        tq::ZipArchive::Builder zb;
+        zb.addEntry ("project.xml", std::span<const uint8_t> (reinterpret_cast<const uint8_t*> (kProjXml), sizeof (kProjXml) - 1), true);
+        const auto zipBytes = zb.build();
+        writeFile (ddir / "valid_archive.dawproject.seed", zipBytes.data(), zipBytes.size());
+    }
+    {
         const auto sdir = root / "fuzz_session_patterns";
         std::error_code ec;
         fs::create_directories (sdir, ec);
