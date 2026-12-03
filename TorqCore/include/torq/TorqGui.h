@@ -2031,6 +2031,13 @@ namespace torq
     {
     public:
         enum ColourIds { backgroundColourId = 0x1000200, textColourId, highlightColourId, highlightedTextColourId, outlineColourId, focusedOutlineColourId, shadowColourId };
+        struct StyleRun
+        {
+            int start = 0;
+            int length = 0;
+            Colour colour;
+            Font font;
+        };
         class Listener
         {
         public:
@@ -2049,6 +2056,7 @@ namespace torq
         void setText (const String& t, bool notify = true)
         {
             text = t;
+            styleRuns.clear();
             caretPos = text.length();
             selStart = selEnd = caretPos;
             scrollY = 0;
@@ -2059,6 +2067,7 @@ namespace torq
         }
         [[nodiscard]] const String& getText() const noexcept { return text; }
         [[nodiscard]] bool isEmpty() const noexcept { return text.isEmpty(); }
+        [[nodiscard]] const std::vector<StyleRun>& getStyleRuns() const noexcept { return styleRuns; }
         void clear() { setText ({}, true); }
         void deleteSelectionIfAny()
         {
@@ -2067,40 +2076,27 @@ namespace torq
             if (hi > lo)
             {
                 text = text.substring (0, lo) + text.substring (hi);
+                if (! styleRuns.empty())
+                    spliceStyleRuns (lo, hi - lo, 0, currentTextColour(), font);
                 caretPos = selStart = selEnd = lo;
             }
         }
         void insertTextAtCaret (const String& t)
         {
-            String filtered = allowedChars.isEmpty() ? t : t.retainCharacters (allowedChars);
-            const int lo = jmin (selStart, selEnd);
-            const int hi = jmax (selStart, selEnd);
-            const int currentLen = text.length() - (hi - lo);
-            if (maxChars > 0)
-            {
-                const int room = jmax (0, maxChars - currentLen);
-                if (filtered.length() > room)
-                    filtered = filtered.substring (0, room);
-            }
-            if (filtered.isEmpty() && hi == lo) return;
-            pushUndoState();
-            const int pos = (hi > lo) ? lo : caretPos;
-            const String next = text.substring (0, pos) + filtered + text.substring ((hi > lo) ? hi : caretPos);
-            text = next;
-            caretPos = pos + filtered.length();
-            selStart = selEnd = caretPos;
-            ensureCaretVisible();
-            repaint();
-            if (onTextChange) onTextChange();
-            for (auto* l : listeners) l->textEditorTextChanged (*this);
+            insertInternal (t, false, currentTextColour(), font);
+        }
+        void insertStyledText (const String& t, Colour colour, const Font& spanFont)
+        {
+            insertInternal (t, true, colour, spanFont);
         }
         bool undo()
         {
             if (readOnly || undoStack.empty()) return false;
-            redoStack.push_back ({ text, caretPos });
+            redoStack.push_back ({ text, caretPos, styleRuns });
             const auto snap = undoStack.back();
             undoStack.pop_back();
             text = snap.text;
+            styleRuns = snap.styleRuns;
             caretPos = selStart = selEnd = jlimit (0, text.length(), snap.caret);
             ensureCaretVisible();
             repaint();
@@ -2111,10 +2107,11 @@ namespace torq
         bool redo()
         {
             if (readOnly || redoStack.empty()) return false;
-            undoStack.push_back ({ text, caretPos });
+            undoStack.push_back ({ text, caretPos, styleRuns });
             const auto snap = redoStack.back();
             redoStack.pop_back();
             text = snap.text;
+            styleRuns = snap.styleRuns;
             caretPos = selStart = selEnd = jlimit (0, text.length(), snap.caret);
             ensureCaretVisible();
             repaint();
@@ -2145,8 +2142,8 @@ namespace torq
         void setPopupMenuEnabled (bool) {}
         void setInputRestrictions (int maxLen, const String& allowed = {}) { maxChars = maxLen; allowedChars = allowed; }
         void setFont (const Font& f) { font = f; repaint(); }
-        void applyFontToAllText (const Font& f, bool = true) { setFont (f); }
-        void applyColourToAllText (Colour c, bool = true) { setColour (textColourId, c); }
+        void applyFontToAllText (const Font& f, bool = true) { font = f; for (auto& r : styleRuns) r.font = f; repaint(); }
+        void applyColourToAllText (Colour c, bool = true) { setColour (textColourId, c); for (auto& r : styleRuns) r.colour = c; repaint(); }
         void setTextToShowWhenEmpty (const String& s, Colour c) { placeholder = s; emptyTextColour = c; hasEmptyTextColour = true; repaint(); }
         void setJustification (Justification j) { just = j; }
         void setIndents (int, int) {}
@@ -2354,6 +2351,8 @@ namespace torq
                     pushUndoState();
                     const int pos = caretPos - 1;
                     text = text.substring (0, pos) + text.substring (caretPos);
+                    if (! styleRuns.empty())
+                        spliceStyleRuns (pos, 1, 0, currentTextColour(), font);
                     caretPos = selStart = selEnd = pos;
                     ensureCaretVisible();
                     repaint();
@@ -2372,6 +2371,8 @@ namespace torq
                 {
                     pushUndoState();
                     text = text.substring (0, caretPos) + text.substring (caretPos + 1);
+                    if (! styleRuns.empty())
+                        spliceStyleRuns (caretPos, 1, 0, currentTextColour(), font);
                     ensureCaretVisible();
                     repaint();
                     if (onTextChange) onTextChange();
@@ -2431,21 +2432,19 @@ namespace torq
                         if (ly + lineH < static_cast<float> (textArea.getY()) || ly > static_cast<float> (textArea.getBottom()))
                             continue;
                         const auto [start, len] = lines[static_cast<size_t> (i)];
-                        const String lineStr = shown.substring (start, start + len);
                         if (focused && hi > lo && lo < start + len && hi > start)
                         {
                             const int s0 = jmax (0, lo - start);
                             const int s1 = jmin (len, hi - start);
-                            const float x0 = static_cast<float> (textArea.getX()) + font.getStringWidthFloat (lineStr.substring (0, s0));
-                            const float x1 = static_cast<float> (textArea.getX()) + font.getStringWidthFloat (lineStr.substring (0, s1));
+                            const float x0 = static_cast<float> (textArea.getX()) + measureRangeWidth (shown, start, start + s0);
+                            const float x1 = static_cast<float> (textArea.getX()) + measureRangeWidth (shown, start, start + s1);
                             g.setColour (hlCol);
                             g.fillRect (Rectangle<float> (x0, ly, jmax (3.0f, x1 - x0), lineH));
                         }
-                        g.setColour (tc);
-                        g.drawText (lineStr, Rectangle<float> (static_cast<float> (textArea.getX()), ly, static_cast<float> (jmax (textArea.getWidth(), roundToInt (font.getStringWidthFloat (lineStr)) + 4)), lineH), Justification::centredLeft, false);
+                        drawStyledRange (g, shown, start, start + len, static_cast<float> (textArea.getX()), ly, lineH, tc, static_cast<float> (textArea.getWidth()));
                         if (focused && caretVis && ! readOnly && caretPos >= start && caretPos <= start + len)
                         {
-                            const float cx = static_cast<float> (textArea.getX()) + font.getStringWidthFloat (lineStr.substring (0, caretPos - start));
+                            const float cx = static_cast<float> (textArea.getX()) + measureRangeWidth (shown, start, caretPos);
                             g.setColour (caretCol);
                             g.fillRect (Rectangle<float> (cx, ly + 1.0f, 1.5f, jmax (4.0f, lineH - 2.0f)));
                         }
@@ -2550,12 +2549,11 @@ namespace torq
                 {
                     const int clampedLine = jlimit (0, static_cast<int> (lines.size()) - 1, targetLine);
                     const auto [start, len] = lines[static_cast<size_t> (clampedLine)];
-                    const String sub = shown.substring (start, start + len);
                     int best = len;
                     float bestDist = 1.0e9f;
                     for (int i = 0; i <= len; ++i)
                     {
-                        const float d = std::abs (font.getStringWidthFloat (sub.substring (0, i)) - clickX);
+                        const float d = std::abs (measureRangeWidth (shown, start, start + i) - clickX);
                         if (d < bestDist) { bestDist = d; best = i; }
                     }
                     return jlimit (0, text.length(), start + best);
@@ -2583,7 +2581,7 @@ namespace torq
             auto emitWrapped = [&] (int paraStart, int paraEnd)
             {
                 if (paraEnd <= paraStart) { out.emplace_back (paraStart, 0); return; }
-                if (maxW > 1.0e8f || font.getStringWidthFloat (s.substring (paraStart, paraEnd)) <= maxW)
+                if (maxW > 1.0e8f || measureRangeWidth (s, paraStart, paraEnd) <= maxW)
                 {
                     out.emplace_back (paraStart, paraEnd - paraStart);
                     return;
@@ -2596,7 +2594,7 @@ namespace torq
                     while (end < paraEnd)
                     {
                         if (s[end] == ' ' || s[end] == '\t') lastSpace = end;
-                        if (end > pos && font.getStringWidthFloat (s.substring (pos, end + 1)) > maxW)
+                        if (end > pos && measureRangeWidth (s, pos, end + 1) > maxW)
                             break;
                         ++end;
                     }
@@ -2673,13 +2671,164 @@ namespace torq
             for (int i = 0; i < text.length(); ++i) masked += String::charToString (passChar);
             return masked;
         }
-        struct UndoSnapshot { String text; int caret = 0; };
+        struct UndoSnapshot { String text; int caret = 0; std::vector<StyleRun> styleRuns; };
         void pushUndoState()
         {
             if (undoStack.size() >= 64)
                 undoStack.erase (undoStack.begin());
-            undoStack.push_back ({ text, caretPos });
+            undoStack.push_back ({ text, caretPos, styleRuns });
             redoStack.clear();
+        }
+        [[nodiscard]] Colour currentTextColour() const
+        {
+            return isColourSpecified (textColourId) || getLookAndFeel().isColourSpecified (textColourId)
+                       ? findColour (textColourId) : Colour (0xffe6e9efu);
+        }
+        [[nodiscard]] static bool sameStyle (const StyleRun& a, Colour col, const Font& f) noexcept
+        {
+            return a.colour == col
+                && a.font.isBold() == f.isBold()
+                && a.font.isItalic() == f.isItalic()
+                && a.font.isUnderlined() == f.isUnderlined()
+                && std::abs (a.font.getHeight() - f.getHeight()) < 0.05f
+                && a.font.getTypefaceName() == f.getTypefaceName();
+        }
+        void insertInternal (const String& t, bool styled, Colour colour, const Font& spanFont)
+        {
+            String filtered = allowedChars.isEmpty() ? t : t.retainCharacters (allowedChars);
+            const int lo = jmin (selStart, selEnd);
+            const int hi = jmax (selStart, selEnd);
+            const int currentLen = text.length() - (hi - lo);
+            if (maxChars > 0)
+            {
+                const int room = jmax (0, maxChars - currentLen);
+                if (filtered.length() > room)
+                    filtered = filtered.substring (0, room);
+            }
+            if (filtered.isEmpty() && hi == lo) return;
+            pushUndoState();
+            const int pos = (hi > lo) ? lo : caretPos;
+            const int removeLen = (hi > lo) ? (hi - lo) : 0;
+            if (styled && styleRuns.empty() && ! text.isEmpty())
+                styleRuns.push_back ({ 0, text.length(), currentTextColour(), font });
+            const String next = text.substring (0, pos) + filtered + text.substring ((hi > lo) ? hi : caretPos);
+            text = next;
+            if (styled || ! styleRuns.empty())
+                spliceStyleRuns (pos, removeLen, filtered.length(), colour, spanFont);
+            caretPos = pos + filtered.length();
+            selStart = selEnd = caretPos;
+            ensureCaretVisible();
+            repaint();
+            if (onTextChange) onTextChange();
+            for (auto* l : listeners) l->textEditorTextChanged (*this);
+        }
+        void spliceStyleRuns (int pos, int removeLen, int insertLen, Colour insertColour, const Font& insertFont)
+        {
+            std::vector<StyleRun> next;
+            next.reserve (styleRuns.size() + 3);
+            const auto pushRun = [&next] (int len, Colour col, const Font& f)
+            {
+                if (len <= 0) return;
+                if (! next.empty() && sameStyle (next.back(), col, f))
+                    next.back().length += len;
+                else
+                {
+                    const int s = next.empty() ? 0 : (next.back().start + next.back().length);
+                    next.push_back ({ s, len, col, f });
+                }
+            };
+            bool inserted = false;
+            const int removeEnd = pos + removeLen;
+            for (const auto& r : styleRuns)
+            {
+                const int rStart = r.start;
+                const int rEnd = r.start + r.length;
+                if (rEnd <= pos)
+                {
+                    pushRun (r.length, r.colour, r.font);
+                }
+                else if (rStart >= removeEnd)
+                {
+                    if (! inserted) { pushRun (insertLen, insertColour, insertFont); inserted = true; }
+                    pushRun (r.length, r.colour, r.font);
+                }
+                else
+                {
+                    if (rStart < pos)
+                        pushRun (pos - rStart, r.colour, r.font);
+                    if (! inserted) { pushRun (insertLen, insertColour, insertFont); inserted = true; }
+                    if (rEnd > removeEnd)
+                        pushRun (rEnd - removeEnd, r.colour, r.font);
+                }
+            }
+            if (! inserted)
+                pushRun (insertLen, insertColour, insertFont);
+            styleRuns = std::move (next);
+        }
+        [[nodiscard]] float measureRangeWidth (const String& s, int from, int to) const
+        {
+            if (to <= from) return 0.0f;
+            if (styleRuns.empty())
+                return font.getStringWidthFloat (s.substring (from, to));
+            float total = 0.0f;
+            int cursor = from;
+            for (const auto& r : styleRuns)
+            {
+                const int rEnd = r.start + r.length;
+                if (rEnd <= cursor) continue;
+                if (r.start >= to) break;
+                const int segStart = jmax (cursor, r.start);
+                const int segEnd = jmin (to, rEnd);
+                if (segEnd > segStart)
+                {
+                    total += r.font.getStringWidthFloat (s.substring (segStart, segEnd));
+                    cursor = segEnd;
+                }
+            }
+            if (cursor < to)
+                total += font.getStringWidthFloat (s.substring (cursor, to));
+            return total;
+        }
+        void drawStyledRange (Graphics& g, const String& s, int from, int to, float x, float y, float lineH, Colour defaultColour, float minWidth) const
+        {
+            if (to <= from) return;
+            if (styleRuns.empty())
+            {
+                const String lineStr = s.substring (from, to);
+                g.setFont (font);
+                g.setColour (defaultColour);
+                const float drawW = jmax (minWidth, font.getStringWidthFloat (lineStr) + 4.0f);
+                g.drawText (lineStr, Rectangle<float> (x, y, drawW, lineH), Justification::centredLeft, false);
+                return;
+            }
+            float curX = x;
+            int cursor = from;
+            for (const auto& r : styleRuns)
+            {
+                const int rEnd = r.start + r.length;
+                if (rEnd <= cursor) continue;
+                if (r.start >= to) break;
+                const int segStart = jmax (cursor, r.start);
+                const int segEnd = jmin (to, rEnd);
+                if (segEnd > segStart)
+                {
+                    const String piece = s.substring (segStart, segEnd);
+                    g.setFont (r.font);
+                    g.setColour (r.colour);
+                    const float w = r.font.getStringWidthFloat (piece);
+                    g.drawText (piece, Rectangle<float> (curX, y, w + 4.0f, lineH), Justification::centredLeft, false);
+                    curX += w;
+                    cursor = segEnd;
+                }
+            }
+            if (cursor < to)
+            {
+                const String piece = s.substring (cursor, to);
+                g.setFont (font);
+                g.setColour (defaultColour);
+                const float w = font.getStringWidthFloat (piece);
+                g.drawText (piece, Rectangle<float> (curX, y, w + 4.0f, lineH), Justification::centredLeft, false);
+            }
         }
         [[nodiscard]] static bool isWordBreak (torq_wchar c) noexcept
         {
@@ -2696,6 +2845,7 @@ namespace torq
         Font font { 13.0f };
         Justification just = Justification::centredLeft;
         std::vector<Listener*> listeners;
+        std::vector<StyleRun> styleRuns;
         std::vector<UndoSnapshot> undoStack, redoStack;
     };
 

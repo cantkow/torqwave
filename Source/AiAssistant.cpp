@@ -938,11 +938,10 @@ void AskPanel::updateButtons()
     applyAllButton.setEnabled (! working && anyLeft);
 }
 
-void AskPanel::addLog (const torq::String& text, torq::Colour colour)
+void AskPanel::addLog (const torq::String& text, torq::Colour colour, int fontStyle, float fontHeight)
 {
     log.moveCaretToEnd();
-    log.setColour (torq::TextEditor::textColourId, colour);
-    log.insertTextAtCaret (text);
+    log.insertStyledText (text, colour, torq::Font (torq::FontOptions (fontHeight, fontStyle)));
 }
 
 void AskPanel::discard()
@@ -986,13 +985,15 @@ void AskPanel::ask()
     showSuggestions();
     showPlanSteps();
     reasoningShown = false;
+    answerShown = false;
     lastRequest = text;
 
     // The log is the conversation: a request follows the ones before it, and the box is ready for the next.
     if (! log.isEmpty())
         addLog ("\n\n", Theme::text);
 
-    addLog ("You: " + text + "\n\n", Theme::textStrong);
+    addLog ("You: ", Theme::accentLight, torq::Font::bold, 13.5f);
+    addLog (text + "\n\n", Theme::textStrong, torq::Font::bold, 13.5f);
     requestBox.setText ({}, false);   // not clear(): that leaves the box's value behind, which can put the text back
 
     // Kept for the arrows (the newest last, each once), up to fifty.
@@ -1018,35 +1019,65 @@ void AskPanel::ask()
     agent = std::make_unique<Agent> (settings, savedKey (settings), std::move (*start), text, std::move (earlier));
     agent->onText = [this] (const torq::String& t, bool reasoning)
     {
-        if (reasoning && ! reasoningShown)
+        if (reasoning)
         {
-            addLog ("Thinking: ", Theme::faintText);
-            reasoningShown = true;
+            if (! reasoningShown)
+            {
+                if (answerShown)
+                {
+                    addLog ("\n\n", Theme::dimText, torq::Font::plain, 12.5f);
+                    answerShown = false;
+                }
+
+                addLog ("Thinking: ", Theme::faintText, torq::Font::italic, 12.5f);
+                reasoningShown = true;
+            }
+
+            addLog (t, Theme::faintText, torq::Font::italic, 12.5f);
+            return;
         }
-        else if (! reasoning && reasoningShown)
+
+        if (reasoningShown)
         {
-            addLog ("\n", Theme::faintText);
+            addLog ("\n\n", Theme::faintText, torq::Font::italic, 12.5f);
             reasoningShown = false;
         }
 
-        addLog (t, reasoning ? Theme::faintText : Theme::text);
+        auto piece = t;
+
+        if (! answerShown)
+        {
+            piece = piece.trimStart();
+
+            if (piece.isEmpty())
+                return;
+
+            if (! log.isEmpty() && ! log.getText().endsWith ("\n\n"))
+                addLog (log.getText().endsWith ("\n") ? "\n" : "\n\n", Theme::dimText, torq::Font::plain, 12.5f);
+
+            addLog ("Torq: ", Theme::brandOrange(), torq::Font::bold, 13.5f);
+            answerShown = true;
+        }
+
+        addLog (piece, Theme::textStrong, torq::Font::plain, 13.5f);
     };
     agent->onTool = [this] (const torq::String& tool, const torq::String& arguments, const torq::String& result)
     {
         if (reasoningShown)
         {
-            addLog ("\n", Theme::faintText);
+            addLog ("\n", Theme::faintText, torq::Font::italic, 12.5f);
             reasoningShown = false;
         }
 
+        answerShown = false;
         torq::var r;
         torq::JSON::parse (result, r);
-        addLog ("\n> " + callText (tool, arguments) + "\n", Theme::dimText);
+        addLog ("\n> " + callText (tool, arguments) + "\n", Theme::dimText, torq::Font::plain, 12.5f);
 
         if (! (bool) r["ok"])
-            addLog ("  refused: " + r["error"].toString() + "\n", Theme::warn);
+            addLog ("  refused: " + r["error"].toString() + "\n", Theme::warn, torq::Font::plain, 12.5f);
         else if (const auto step = r["step"].toString(); step.isNotEmpty())
-            addLog ("  plan: " + step + "\n", Theme::accentLight);
+            addLog ("  plan: " + step + "\n", Theme::accentLight, torq::Font::plain, 12.5f);
     };
     agent->onDone = [this] (const torq::String& answer, const torq::String& error) { finish (answer, error); };
     agent->onUsage = [this] (const Usage& u) { showStats (&u); };
@@ -1188,18 +1219,18 @@ void AskPanel::finish (const torq::String& answer, const torq::String& error)
     if (! planReady)
     {
         if (suggestionButtons.isEmpty())
-            addLog ("\n\nNo changes were planned.\n", Theme::dimText);
+            addLog ("\n\nNo changes were planned.\n", Theme::dimText, torq::Font::italic, 12.5f);
     }
     else
     {
-        addLog (allInOneStep (w) ? "\n\nThe plan, applied as one undo step:\n" : "\n\nThe plan:\n", Theme::textStrong);
+        addLog (allInOneStep (w) ? "\n\nThe plan, applied as one undo step:\n" : "\n\nThe plan:\n", Theme::accentLight, torq::Font::bold, 13.5f);
 
         for (int i = 0; i < steps.size(); ++i)
         {
-            addLog (torq::String (i + 1) + ". " + steps[i] + "\n", Theme::text);
+            addLog (torq::String (i + 1) + ". " + steps[i] + "\n", Theme::textStrong, torq::Font::plain, 13.0f);
 
             if ((size_t) i < planSteps.size() && planSteps[(size_t) i].diff.isNotEmpty())
-                addLog ("   " + planSteps[(size_t) i].diff + "\n", Theme::dimText);
+                addLog ("   " + planSteps[(size_t) i].diff + "\n", Theme::dimText, torq::Font::plain, 12.5f);
         }
 
         if (w.rackChanged())
