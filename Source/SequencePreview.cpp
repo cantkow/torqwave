@@ -1,8 +1,68 @@
 #include "SequencePreview.h"
 #include "AudioEngine.h"
+#include "BuiltInEffects.h"
 #include "OfflineRender.h"
 #include "SequenceLibrary.h"
 #include "TrackEffects.h"
+
+namespace
+{
+    bool isDrumSequence (const SequenceFile::Sequence& q) noexcept
+    {
+        return q.role.equalsIgnoreCase ("Drums") || q.channel == 10;
+    }
+
+    bool isDrumTrackTarget (const SessionTrack* track, const torq::AudioPluginInstance* instrument)
+    {
+        if (track == nullptr || instrument == nullptr)
+            return false;
+        if (track->drumGrid)
+            return true;
+        const auto desc = instrument->getPluginDescription();
+        return desc.fileOrIdentifier == BuiltInEffects::basicDrumsId
+            || desc.name.containsIgnoreCase ("Drum")
+            || instrument->getName().containsIgnoreCase ("Drum");
+    }
+
+    bool trackHasActiveSongNotes (const SessionState& session, torq::uint32 trackId, torq::uint32 soloPatternId)
+    {
+        const auto* track = session.findTrack (trackId);
+        if (track == nullptr || session.isMuted (*track))
+            return false;
+
+        if (soloPatternId != 0)
+        {
+            if (const auto* pat = session.findPattern (soloPatternId))
+                if (const auto* ch = pat->findChannel (trackId); ch != nullptr && ! ch->muted)
+                    return ! ch->notes.empty() || ! ch->lanes.empty();
+            return false;
+        }
+
+        const bool patternSolo = session.anyPatternSolo();
+        if (! patternSolo)
+        {
+            for (const auto& clip : track->noteClips)
+                if (! clip.muted && ! clip.isPattern() && (! clip.notes.empty() || ! clip.lanes.empty()))
+                    return true;
+        }
+
+        for (const auto& hostTrack : session.tracks)
+        {
+            if (session.isMuted (hostTrack))
+                continue;
+            if (patternSolo && (! hostTrack.isPattern || ! session.isSoloed (hostTrack)))
+                continue;
+            for (const auto& clip : hostTrack.noteClips)
+                if (! clip.muted && clip.isPattern())
+                    if (const auto* pat = session.findPattern (clip.patternId))
+                        if (const auto* ch = pat->findChannel (trackId); ch != nullptr && ! ch->muted)
+                            if (! ch->notes.empty() || ! ch->lanes.empty())
+                                return true;
+        }
+
+        return false;
+    }
+}
 
 //==============================================================================
 /** The rendered pass, looped, after a wait of `delay` frames. Set and cleared on the message thread;
@@ -258,6 +318,28 @@ SequencePreview::SelectedTarget SequencePreview::resolveSelectedTrack (const Ses
     return target;
 }
 
+SequencePreview::SelectedTarget SequencePreview::effectiveSelectedTrack (const SessionState& session, bool drumSeq) const
+{
+    const auto target = resolveSelectedTrack (session);
+
+    if (target.track == nullptr || target.instrument == nullptr)
+        return {};
+
+    // Never route GM drum MIDI into a non-drum instrument track.
+    if (drumSeq && ! isDrumTrackTarget (target.track, target.instrument))
+        return {};
+
+    // While a song is already playing, never collide preview MIDI onto a track that is muted,
+    // un-soloed, or already playing notes in the song; audition the pattern's own preset voice
+    // in bar-sync parallel instead.
+    if (engine.getPlayer().isPlaying()
+        && (target.muted || target.notSoloed
+            || trackHasActiveSongNotes (session, target.trackId, engine.getPlayer().getSoloPattern())))
+        return {};
+
+    return target;
+}
+
 torq::String SequencePreview::describeLiveTarget (const SelectedTarget& target)
 {
     if (target.track == nullptr || target.instrument == nullptr)
@@ -306,6 +388,7 @@ void SequencePreview::play (const torq::File& file)
         liveInstrument = nullptr;
         liveFrozen = false;
         activeIsKit = false;
+        activeIsDrum = false;
         error = loadError;
         state = State::stopped;
 
@@ -332,16 +415,17 @@ void SequencePreview::play (const torq::File& file)
     activeBeatsPerBar = beatsPerBar;
     activeKey = transposedKey;
     activeIsKit = isKit;
+    activeIsDrum = ! isKit && isDrumSequence (parts.front());
 
     // Live selected-track audition: play the sequence's MIDI straight through the currently selected
     // instrument track so the user hears their live instrument, patch, and track effects immediately.
-    // Falls back to the sequence's preset sound when no instrument track is selected, or offline
-    // rendering when the selected track is frozen.
+    // Falls back to the sequence's preset sound when no compatible instrument track is selected,
+    // when a playing song is already using or silencing that track, or offline rendering when frozen.
     std::unique_ptr<torq::XmlElement> selectedVoice;
 
     if (playOn.kind == PlayOn::Kind::selectedTrack && ! isKit)
     {
-        const auto target = resolveSelectedTrack (*session);
+        const auto target = effectiveSelectedTrack (*session, activeIsDrum);
 
         if (target.track != nullptr && target.instrument != nullptr && ! target.frozen)
         {
@@ -389,7 +473,7 @@ void SequencePreview::play (const torq::File& file)
             liveFrozen = false;
 
             // Backwards compatibility for callers/tests that only wire getSelectedTrackVoice.
-            if (getSelectedTrackId == nullptr && getSelectedTrackVoice != nullptr)
+            if (! activeIsDrum && ! engine.getPlayer().isPlaying() && getSelectedTrackId == nullptr && getSelectedTrackVoice != nullptr)
                 selectedVoice = getSelectedTrackVoice();
         }
     }
@@ -440,7 +524,7 @@ void SequencePreview::refreshTarget()
 
     if (playOn.kind == PlayOn::Kind::selectedTrack && ! activeIsKit)
     {
-        const auto target = resolveSelectedTrack (*session);
+        const auto target = effectiveSelectedTrack (*session, activeIsDrum);
 
         if (target.trackId != liveTrackId || target.instrument != liveInstrument || target.frozen != liveFrozen
             || ! torq::exactlyEqual (tempo, activeTempo) || beatsPerBar != activeBeatsPerBar || transposedKey != activeKey)
@@ -526,6 +610,8 @@ void SequencePreview::stop()
     liveTrackId = 0;
     liveInstrument = nullptr;
     liveFrozen = false;
+    activeIsKit = false;
+    activeIsDrum = false;
     const auto changed = state != State::stopped;
     state = State::stopped;
 

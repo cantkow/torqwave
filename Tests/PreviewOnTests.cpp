@@ -277,6 +277,80 @@ void runPreviewOnTests (AudioEngine& engine)
         const auto afterStop = renderBlocks (80);
         const auto silentTail = afterStop.getRMSLevel (0, afterStop.getNumSamples() - 512, 512) < 0.01f;
 
+        // 8. A Drums sequence must NOT route GM drum MIDI into a non-drum Synth track: it falls
+        //    back to its own Basic Drums preset voice instead.
+        auto drumSeq = bassLine (drums);
+        drumSeq.name = "Club Beat";
+        drumSeq.role = "Drums";
+        drumSeq.channel = 10;
+        const auto drumFile = folder.getChildFile (torq::String ("ClubBeat") + SequenceFile::extension);
+        SequenceFile::save (drumSeq, drumFile);
+
+        selectedTrack = synthTrackId;
+        preview.play (drumFile);
+        const auto drumSkippedSynthLive = ! engine.getPreviewMidi().isActive();
+        TestUtils::runUntil ([&] { return preview.getState() == SequencePreview::State::playing; }, 20000);
+        const auto drumFallbackLabel = preview.describe();
+        int mismatchRefreshChanges = 0;
+        preview.onChange = [&] { ++mismatchRefreshChanges; };
+        preview.refreshTarget();
+        preview.refreshTarget();
+        preview.onChange = nullptr;
+        const auto mismatchRefreshStable = mismatchRefreshChanges == 0 && preview.getState() == SequencePreview::State::playing;
+        preview.stop();
+
+        // 9. When a Drums track IS selected (and not busy in a playing song), a Drums sequence
+        //    still auditions live through that drum track.
+        selectedTrack = drumTrackId;
+        preview.play (drumFile);
+        const auto drumPlayedOnDrumTrack = preview.getState() == SequencePreview::State::playing
+                                        && engine.getPreviewMidi().isActive()
+                                        && engine.getPreviewMidi().getTrack() == drumTrackId;
+        preview.stop();
+
+        // 10. While a song is already playing and the selected drum track has active song notes,
+        //     auditioning a drum pattern falls back to its own preset voice instead of colliding
+        //     into the busy track, and refreshTarget() stays stable without re-triggering.
+        {
+            auto playingState = *engine.session.getState();
+            NoteClip songDrumClip;
+            songDrumClip.position = 0;
+            songDrumClip.length = (torq::int64) (rate * 2.0);
+            songDrumClip.notes = { { 36, 0, 2400, 0.9f } };
+            SessionEdits::addNoteClip (playingState, drumTrackId, std::move (songDrumClip));
+            engine.session.reset (playingState, {});
+        }
+        engine.getPlayer().setMode (DocumentPlayerProcessor::Mode::session);
+        engine.getPlayer().play (0, -1);
+        selectedTrack = drumTrackId;
+        preview.play (drumFile);
+        const auto busySongSkippedLive = engine.getPlayer().isPlaying() && ! engine.getPreviewMidi().isActive();
+        TestUtils::runUntil ([&] { return preview.getState() == SequencePreview::State::playing; }, 20000);
+        const auto busySongFallbackLabel = preview.describe();
+        int busyRefreshChanges = 0;
+        preview.onChange = [&] { ++busyRefreshChanges; };
+        preview.refreshTarget();
+        preview.refreshTarget();
+        preview.onChange = nullptr;
+        const auto busyRefreshStable = busyRefreshChanges == 0 && preview.getState() == SequencePreview::State::playing;
+        preview.stop();
+
+        // 11. While a song is playing and the selected drum track is muted (e.g. muted to audition
+        //     replacement drum beats), auditioning falls back to the pattern's own preset voice.
+        {
+            auto mutedState = *engine.session.getState();
+            for (auto& tr : mutedState.tracks)
+                if (tr.id == drumTrackId)
+                    tr.mute = true;
+            engine.session.reset (mutedState, {});
+        }
+        preview.play (drumFile);
+        const auto mutedSongSkippedLive = ! engine.getPreviewMidi().isActive();
+        TestUtils::runUntil ([&] { return preview.getState() == SequencePreview::State::playing; }, 20000);
+        const auto mutedSongFallbackLabel = preview.describe();
+        preview.stop();
+        engine.getPlayer().pause();
+
         folder.deleteRecursively();
         engine.clearTrackEffects();
         engine.session.reset (savedSession, {});
@@ -286,9 +360,14 @@ void runPreviewOnTests (AudioEngine& engine)
                    && movedToDrums && labelOnDrums.contains ("Drum Kit") && drumsSounded
                    && liveStoppedForAudioTrack && labelOnAudioFallback == "LeadLine at 120 BPM"
                    && liveStoppedForNoTrack && labelOnNoTrackFallback == "LeadLine at 120 BPM"
-                   && liveStoppedForOwnMode && silentTail,
+                   && liveStoppedForOwnMode && silentTail
+                   && drumSkippedSynthLive && drumFallbackLabel == "ClubBeat at 120 BPM" && mismatchRefreshStable
+                   && drumPlayedOnDrumTrack
+                   && busySongSkippedLive && busySongFallbackLabel == "ClubBeat at 120 BPM" && busyRefreshStable
+                   && mutedSongSkippedLive && mutedSongFallbackLabel == "ClubBeat at 120 BPM",
                "Preview On (live selected track): plays immediately through selected track's live instrument and current patch, "
                "reflects live patch changes and track switches without leaking into live MIDI capture, falls back to presets when "
-               "an audio track or no track is selected, and releases cleanly on stop");
+               "an audio track, no track, non-drum track (for Drums sequences), or busy/muted track in a playing song is selected, "
+               "stays stable across refreshTarget(), and releases cleanly on stop");
     }
 }
