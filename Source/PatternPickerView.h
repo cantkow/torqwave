@@ -72,6 +72,7 @@ public:
 
     /** For tests: every visible branch/leaf path in the organized Pattern Library tree. */
     torq::StringArray shownLibraryPaths() const;
+    torq::TreeViewItem* getLibraryTreeRootForTest() const noexcept { return libraryTree.getRootItem(); }
 
     /** Callbacks wired by MainComponent. */
     std::function<void (torq::uint32 patternId)> onPatternSelected;
@@ -81,6 +82,7 @@ public:
     std::function<void (torq::uint32 patternId, const torq::StringArray& folderPath)> onSavePatternToLibraryFolder;
     std::function<void (torq::uint32 patternId)> onQuickRenderPattern;
     std::function<void (torq::uint32 patternId)> onExportPatternMidi;
+    std::function<void (const torq::File& sequenceFile)> onAddSequenceToNewTrack;
     std::function<void (const torq::File& sequenceFile)> onImportSequenceAsPattern;
     std::function<void (const torq::File& sessionFile, int patternIndex)> onImportProjectPattern;
     std::function<void (const torq::File& sessionFile, int patternIndex)> onSaveProjectPatternToLibrary;

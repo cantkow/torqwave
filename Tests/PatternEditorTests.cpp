@@ -1753,6 +1753,54 @@ void runPatternEditorTests (AudioEngine& engine)
                    && ! searchPaths.contains ("Factory Kits > Floor > Dark Floor > Dark Floor Kit"),
                "PatternPickerView tree: search narrows tree across projects and libraries");
         picker.setSearch ({});
+
+        // Double-clicking a Pattern Library item invokes onAddSequenceToNewTrack and places the
+        // sequence's NoteClip directly onto the newly created instrument track.
+        torq::File doubleClickedFile;
+        picker.onAddSequenceToNewTrack = [&doubleClickedFile] (const torq::File& f) { doubleClickedFile = f; };
+        picker.setSearch ("Metal Hat Loop");
+        if (auto* root = picker.getLibraryTreeRootForTest())
+        {
+            std::function<void (torq::TreeViewItem*)> clickLeaf = [&] (torq::TreeViewItem* item)
+            {
+                if (item == nullptr || doubleClickedFile != torq::File())
+                    return;
+                if (item->getNumSubItems() == 0 && item->getUniqueName().contains ("Metal Hat Loop"))
+                {
+                    const auto now = torq::Time::getCurrentTime();
+                    torq::MouseEvent dummy (torq::Desktop::getInstance().getMainMouseSource(), { 4.0f, 4.0f },
+                                            torq::ModifierKeys (torq::ModifierKeys::leftButtonModifier),
+                                            torq::MouseInputSource::defaultPressure, torq::MouseInputSource::defaultOrientation,
+                                            torq::MouseInputSource::defaultRotation, torq::MouseInputSource::defaultTiltX,
+                                            torq::MouseInputSource::defaultTiltY, &picker, &picker, now, { 4.0f, 4.0f }, now, 2, false);
+                    item->itemDoubleClicked (dummy);
+                    return;
+                }
+                for (int i = 0; i < item->getNumSubItems(); ++i)
+                    clickLeaf (item->getSubItem (i));
+            };
+            clickLeaf (root);
+        }
+        picker.setSearch ({});
+
+        bool placedOnNewTrack = false;
+        if (doubleClickedFile != torq::File())
+        {
+            torq::String err;
+            if (auto loaded = SequenceFile::load (doubleClickedFile, err); loaded.has_value())
+            {
+                SessionState placedState = SessionState::newEmpty (48000.0);
+                const auto beforeCount = placedState.tracks.size();
+                const auto placed = SequenceFile::place (placedState, *loaded, (int) placedState.tracks.size(), 0, false);
+                if (placed.trackId != 0 && placed.clipId != 0 && placedState.tracks.size() == beforeCount + 1)
+                {
+                    if (const auto* newTr = placedState.findTrack (placed.trackId))
+                        placedOnNewTrack = ! newTr->noteClips.empty() && ! newTr->noteClips.front().notes.empty();
+                }
+            }
+        }
+        check (doubleClickedFile.getFileNameWithoutExtension() == "Metal Hat Loop" && placedOnNewTrack,
+               "PatternPickerView double-click: routes to onAddSequenceToNewTrack and assigns the clip to the new instrument track");
     }
 }
 

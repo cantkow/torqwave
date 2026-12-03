@@ -215,7 +215,7 @@ public:
         {
             g.setColour (Theme::dimText);
             g.setFont (torq::FontOptions (11.0f));
-            g.drawText ("No patterns in this project yet. Click + New or double-click any pattern below.",
+            g.drawText ("No linked patterns yet. Click + New or drag a pattern here (double-click adds a new track).",
                         getLocalBounds().reduced (10, 4), torq::Justification::centred, true);
             return;
         }
@@ -556,7 +556,8 @@ public:
         }
 
         torq::PopupMenu menu;
-        menu.addItem (1, "Import into This Project", owner.onImportSequenceAsPattern != nullptr);
+        menu.addItem (1, "Add to New Track", owner.onAddSequenceToNewTrack != nullptr || owner.onImportSequenceAsPattern != nullptr);
+        menu.addItem (5, "Import as Linked Pattern", owner.onImportSequenceAsPattern != nullptr);
         menu.addItem (2, owner.isAuditioning (entry.file) ? "Stop Audition" : "Audition", owner.preview != nullptr);
         menu.addSeparator();
         menu.addItem (3, "Show in Finder");
@@ -568,8 +569,21 @@ public:
         {
             if (safe == nullptr)
                 return;
-            if (choice == 1 && safe->onImportSequenceAsPattern != nullptr)
+            if (choice == 1)
+            {
+                if (safe->preview != nullptr)
+                    safe->preview->stop();
+                if (safe->onAddSequenceToNewTrack != nullptr)
+                    safe->onAddSequenceToNewTrack (file);
+                else if (safe->onImportSequenceAsPattern != nullptr)
+                    safe->onImportSequenceAsPattern (file);
+            }
+            else if (choice == 5 && safe->onImportSequenceAsPattern != nullptr)
+            {
+                if (safe->preview != nullptr)
+                    safe->preview->stop();
                 safe->onImportSequenceAsPattern (file);
+            }
             else if (choice == 2)
                 safe->toggleAudition (file);
             else if (choice == 3)
@@ -581,7 +595,11 @@ public:
 
     void itemDoubleClicked (const torq::MouseEvent&) override
     {
-        if (owner.onImportSequenceAsPattern != nullptr)
+        if (owner.preview != nullptr)
+            owner.preview->stop();
+        if (owner.onAddSequenceToNewTrack != nullptr)
+            owner.onAddSequenceToNewTrack (entry.file);
+        else if (owner.onImportSequenceAsPattern != nullptr)
             owner.onImportSequenceAsPattern (entry.file);
     }
 
@@ -662,6 +680,8 @@ public:
 
     void itemDoubleClicked (const torq::MouseEvent&) override
     {
+        if (owner.preview != nullptr)
+            owner.preview->stop();
         if (owner.onImportProjectPattern != nullptr)
             owner.onImportProjectPattern (sessionFile, summary.index);
     }
