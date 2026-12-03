@@ -2446,6 +2446,7 @@ void AlertWindow::showAsync (const MessageBoxOptions& opts, std::function<void (
 
 int TorqApplication::runMain (int argc, char** argv, std::function<std::unique_ptr<TorqApplication>()> factory)
 {
+    MessageManager::getInstance()->setCurrentThreadAsMessageThread();
     String cmd;
     for (int i = 1; i < argc; ++i)
     {

@@ -11,6 +11,9 @@
 #include <mutex>
 #include <set>
 #include <vector>
+#if defined(__APPLE__)
+ #include <pthread.h>
+#endif
 
 namespace torq
 {
@@ -42,7 +45,14 @@ namespace torq
         void runDispatchLoop() { while (! hasStopMessageBeenSent()) runDispatchLoopUntil (16); }
         void stopDispatchLoop() { tq::MessageLoop::instance().requestQuit(); }
         [[nodiscard]] bool hasStopMessageBeenSent() const noexcept { return tq::MessageLoop::instance().quitRequested(); }
-        [[nodiscard]] bool isThisTheMessageThread() const noexcept { return std::this_thread::get_id() == messageThreadId; }
+        [[nodiscard]] bool isThisTheMessageThread() const noexcept
+        {
+           #if defined(__APPLE__)
+            return pthread_main_np() != 0;
+           #else
+            return std::this_thread::get_id() == messageThreadId;
+           #endif
+        }
         [[nodiscard]] static bool existsAndIsCurrentThread() noexcept { return getInstance()->isThisTheMessageThread(); }
         void setCurrentThreadAsMessageThread() noexcept { messageThreadId = std::this_thread::get_id(); }
         void registerBroadcastListener (ChangeListener*) {}
