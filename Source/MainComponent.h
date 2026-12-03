@@ -76,6 +76,7 @@ namespace Resume { class Keeper; struct Loaded; struct Waiting; }
 namespace Guide { class Window; }
 
 namespace FlpImport { struct Options; struct Report; }
+namespace DawProjectImport { struct Report; }
 
 class ClipProperties;
 class MainComponent final : public torq::Component,
@@ -575,6 +576,10 @@ private:
     void importFlpProject (const torq::File& file);
     void importFlpProjectWithOptions (const torq::File& file, const FlpImport::Options& opts);
     void showFlpImportReport (FlpImport::Report report, const torq::File& sourceFile, const torq::String& statusBanner = {});
+    void chooseDawProject();
+    void importDawProject (const torq::File& file);
+    void showDawProjectImportReport (DawProjectImport::Report report, const torq::File& sourceFile, const torq::String& statusBanner = {});
+    void exportDawProject();
 
     /** Writes a recovery copy of the session when it has changes made since the last copy, at
         most every SessionRecovery::intervalSeconds; removes it as soon as there is nothing

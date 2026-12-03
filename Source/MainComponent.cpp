@@ -60,6 +60,8 @@
 #include "Surround.h"
 #include "AdmBwf.h"
 #include "FlpImport.h"
+#include "DawProjectImport.h"
+#include "DawProjectExport.h"
 #include "SpatialMonitorView.h"
 #include "Video.h"
 #include "Picture.h"
@@ -232,6 +234,7 @@ namespace
         cmdSpatialMaster, cmdShowSpatialMonitor, cmdReverseSpatialOrbit, cmdExportAdmBwf, cmdExportAdmBwfItu, cmdImportAdmBwf,
         cmdShowPatternEditor, cmdShowPatternPicker, cmdTogglePatternPlayMode, cmdAddPatternTrack,
         cmdImportFlp,
+        cmdImportDawProject, cmdExportDawProject,
         cmdCount   // one past the last command: every id before it is registered
     };
 
@@ -293,6 +296,13 @@ namespace
         return file.existsAsFile()
             && file.hasFileExtension ("flp;zip")
             && FlpImport::isFlpOrZipProject (file);
+    }
+
+    bool isDawProjectFile (const torq::File& file)
+    {
+        return file.existsAsFile()
+            && file.hasFileExtension ("dawproject")
+            && DawProjectImport::isDawProjectFile (file);
     }
 
     /** What Adaptive Noise Reduction says when sound stood clear of the tracked noise in under a
@@ -2727,6 +2737,12 @@ void MainComponent::describeCommand (torq::CommandID id, torq::ApplicationComman
         case cmdImportFlp:  info.setInfo ("Import FL Studio Project...",
                                           "Import an FL Studio project (.flp) or zipped loop package (.zip) as a new session", "File", 0);
                             info.setActive (backgroundJob == nullptr && ! isRecording()); break;
+        case cmdImportDawProject: info.setInfo ("Import DAWproject...",
+                                                "Import an open-standard DAWproject (.dawproject) file from Cubase, Bitwig, or Studio One as a new session", "File", 0);
+                            info.setActive (backgroundJob == nullptr && ! isRecording()); break;
+        case cmdExportDawProject: info.setInfo ("Export DAWproject...",
+                                                "Export the current session (tracks, audio, MIDI, routing, automation, plug-ins) to an open-standard .dawproject file", "Multitrack", 0);
+                            info.setActive (multitrackMode && backgroundJob == nullptr && ! isRecording()); break;
         case cmdImportToSession: info.setInfo ("Import Audio...", "Add audio files to the session, each on a new track, at the cursor", "Multitrack", 0);
                             info.addDefaultKeypress ('i', cmd); info.setActive (multitrackMode); break;
         case cmdAddInstrumentTrack: info.setInfo ("Add Instrument Track...", "Add a track with an instrument plug-in (chosen from a menu), named after it, for note clips and live MIDI to play", "Multitrack", 0);
@@ -3727,6 +3743,8 @@ bool MainComponent::perform (const InvocationInfo& info)
         case cmdNewSession: confirmDiscardSession ([this] { newSession(); }); break;
         case cmdOpenSession: confirmDiscardSession ([this] { chooseSession(); }); break;
         case cmdImportFlp:  chooseFlpProject(); break;
+        case cmdImportDawProject: chooseDawProject(); break;
+        case cmdExportDawProject: exportDawProject(); break;
         case cmdImportToSession: chooseFilesForSession(); break;
         case cmdTrackToolSelect: case cmdTrackToolDraw: case cmdTrackToolSplit: case cmdTrackToolStretch: case cmdTrackToolGlue: case cmdTrackToolRange: case cmdTrackToolMute:
             multitrack.setTool ((MultitrackView::Tool) (info.commandID - cmdTrackToolSelect));
@@ -4174,7 +4192,7 @@ torq::PopupMenu MainComponent::getMenuForIndex (int index, const torq::String&)
         case 0:
             add ({ cmdNewFile, cmdNewFromClipboard, cmdOpen });
             menu.addSubMenu ("Open Recent", RecentFiles::createMenu (recentFiles, recentBaseId, [this] (const torq::File& f) { return isThere (f); }), recentFiles.getNumFiles() > 0 && ! isRecording());
-            add ({ cmdContinueLeftOff, cmdCloseFile, cmdBackToClip, cmdNextFile, cmdPreviousFile, 0, cmdSave, cmdSaveAs, cmdSaveSelection, cmdSaveRegions, cmdSavePieces, cmdSaveChannels, cmdSamplerFromSelection, cmdExportLossy, cmdExportFfmpeg, 0, cmdAttachVideo, cmdVideoStart, cmdDetachVideo, cmdSaveIntoVideo, 0, cmdBatchProcess, cmdNewFromChannels, 0, cmdFileInfo, cmdSettings, 0, cmdOpenProject, cmdSaveProject, cmdSaveProjectAs, cmdKeepProjectHistory, 0, cmdNewSession, cmdOpenSession, cmdImportFlp, cmdSaveCopyWithAudio, 0, cmdExportMarkers, cmdImportMarkers, cmdExportClips }); break;
+            add ({ cmdContinueLeftOff, cmdCloseFile, cmdBackToClip, cmdNextFile, cmdPreviousFile, 0, cmdSave, cmdSaveAs, cmdSaveSelection, cmdSaveRegions, cmdSavePieces, cmdSaveChannels, cmdSamplerFromSelection, cmdExportLossy, cmdExportFfmpeg, 0, cmdAttachVideo, cmdVideoStart, cmdDetachVideo, cmdSaveIntoVideo, 0, cmdBatchProcess, cmdNewFromChannels, 0, cmdFileInfo, cmdSettings, 0, cmdOpenProject, cmdSaveProject, cmdSaveProjectAs, cmdKeepProjectHistory, 0, cmdNewSession, cmdOpenSession, cmdImportDawProject, cmdImportFlp, cmdSaveCopyWithAudio, 0, cmdExportMarkers, cmdImportMarkers, cmdExportClips }); break;
         case 1: add ({ cmdUndo, cmdRedo, cmdUndoHistory, cmdRepeatLast, 0, cmdCut, cmdCopy, cmdPaste, cmdPasteMix, cmdPasteFill, cmdDelete, cmdRepeatSelection, 0, cmdSelectAll, cmdSelectAudible, cmdSetSelection, cmdStepSelectionEarlier, cmdStepSelectionLater, cmdDoubleSelection, cmdHalveSelection, cmdNudgeStartEarlier, cmdNudgeStartLater, cmdNudgeEndEarlier, cmdNudgeEndLater, cmdSelectionToZero, cmdSelectZeroCrossings, cmdCopySelectionTime, cmdFindClipping, cmdFindSilence, cmdNextSound, cmdPreviousSound, cmdSelectTrackClips, cmdSelectClipsAfter, cmdSelectClipsInRange, cmdSelectClipsInRegion, cmdNextClip, cmdPreviousClip, cmdCrop, cmdCropMargins, 0, cmdTimeTool, cmdBoxTool, cmdLassoTool, cmdBrushTool, cmdHandTool, cmdBrushLarger, cmdBrushSmaller, cmdBrushLighter, cmdBrushHeavier, 0, cmdConvertRate, 0, cmdAskTorqwave }); break;
         case 2:
         {
@@ -4240,7 +4258,7 @@ torq::PopupMenu MainComponent::getMenuForIndex (int index, const torq::String&)
         }
         case 4:
             // The panels and Import at the top; the rest in groups by what they do.
-            add ({ cmdMixer, cmdTrackInspector, cmdClipProperties, cmdClipList, cmdMarkerList, cmdSessionNotes, 0, cmdImportToSession, cmdImportMidi, cmdImportAdmBwf, cmdImportFlp, 0 });
+            add ({ cmdMixer, cmdTrackInspector, cmdClipProperties, cmdClipList, cmdMarkerList, cmdSessionNotes, 0, cmdImportToSession, cmdImportMidi, cmdImportAdmBwf, cmdImportDawProject, cmdImportFlp, 0 });
             group ("Tracks", { cmdAddTrack, cmdAddInstrumentTrack, cmdAddPatternTrack, cmdOpenTrackInstrument, cmdAddBus, cmdAddFolder, cmdTakeOutOfFolder, cmdAddVca, cmdAddFromTemplate, cmdSaveTrackTemplate, cmdSaveInstrumentPreset, 0, cmdDuplicateTrack, cmdDeleteTrack, cmdMoveTrackUp, cmdMoveTrackDown, cmdHideTrack,
                                0, cmdTrackAbove, cmdTrackBelow, 0, cmdUnsoloAll, cmdUnmuteAll });
             group ("Tools", { cmdTrackToolSelect, cmdTrackToolDraw, cmdTrackToolSplit, cmdTrackToolStretch, cmdTrackToolGlue, cmdTrackToolRange, cmdTrackToolMute });
@@ -4293,7 +4311,7 @@ torq::PopupMenu MainComponent::getMenuForIndex (int index, const torq::String&)
                 menu.addSubMenu ("MIDI Clock Out", clock);
             }
             group ("Surround", { cmdSurroundMaster, cmdSevenOneMaster, cmdSpatialMaster, 0, cmdReverseSpatialOrbit });
-            group ("Render and Export", { cmdBounceTrack, cmdFreezeTrack, 0, cmdMixDown, cmdExportAdmBwf, cmdExportAdmBwfItu, cmdExportStems, cmdExportFolderStems, cmdExportRegions, 0, cmdExportMidi });
+            group ("Render and Export", { cmdBounceTrack, cmdFreezeTrack, 0, cmdMixDown, cmdExportAdmBwf, cmdExportAdmBwfItu, cmdExportStems, cmdExportFolderStems, cmdExportRegions, 0, cmdExportMidi, cmdExportDawProject });
             break;
         case 5: add ({ cmdPlayPause, cmdStop, cmdTogglePatternPlayMode, cmdLoopPlayback, cmdLoopRegion, cmdLoopToSelection, cmdClearLoop, cmdRecord, cmdRecordingOptions, 0, cmdSilenceInstruments, 0, cmdGoToStart, cmdGoToEnd, cmdPreviousEdge, cmdNextEdge, cmdGoToTime, 0, cmdSurroundFoldDown, cmdSurroundOutputs }); break;
         case 6: add ({ cmdAddMarker, cmdRegionFromClips, cmdRegionsOverClips, cmdMarkersAtIntervals, cmdMarkersAtSilences, cmdRegionsOverSounds, cmdMarkClipping, cmdRegionsFromMarkers, cmdFitRegions, cmdRenameMarkers, 0, cmdPreviousMarker, cmdNextMarker, cmdSelectBetweenMarkers, cmdSelectRegion, cmdPreviousRegion, cmdNextRegion, cmdMarkersToZero, 0, cmdMoveMarkersInSelection, cmdDeleteMarkersInSelection, cmdDeleteAllMarkers }); break;
@@ -5151,14 +5169,215 @@ void MainComponent::showFlpImportReport (FlpImport::Report report, const torq::F
         }), true);
 }
 
+void MainComponent::chooseDawProject()
+{
+    if (isRecording())
+        return;
+
+    const auto start = engine.session.getFile() != torq::File()
+                           ? engine.session.getFile().getParentDirectory()
+                           : torq::File::getSpecialLocation (torq::File::userMusicDirectory);
+    chooser = std::make_unique<torq::FileChooser> ("Import DAWproject", start, "*.dawproject");
+    chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectFiles,
+                          [this] (const torq::FileChooser& c)
+                          {
+                              const auto file = c.getResult();
+                              if (file != torq::File())
+                                  confirmDiscardSession ([this, file] { importDawProject (file); });
+                          });
+}
+
+void MainComponent::importDawProject (const torq::File& file)
+{
+    if (! file.existsAsFile())
+        return;
+
+    if (isRecording())
+    {
+        showError ("Can't import DAWproject", "Stop recording first.");
+        return;
+    }
+
+    DawProjectImport::Options opts;
+    const auto rate = engine.session.getSampleRate();
+    opts.sampleRate = rate > 0.0 ? rate : 48000.0;
+    opts.knownPlugins = &engine.knownPlugins;
+
+    auto result = DawProjectImport::importFile (file, engine.formatManager, opts);
+
+    if (! result.ok())
+    {
+        showError ("Can't import DAWproject", result.loaded.error);
+        return;
+    }
+
+    engine.getPlayer().pause();
+    engine.clearTrackEffects();
+    engine.session.reset (std::move (result.loaded.state), torq::File());
+    engine.session.ensureMaster();
+    engine.session.markUnsaved();
+
+    multitrack.setCursor (0);
+    setMultitrack (true);
+    multitrack.zoomToFit();
+    refreshTitle();
+
+    engine.loadTrackEffects (std::move (result.loaded.effects), [this] (const torq::String& errors)
+    {
+        engine.session.sendChangeMessage();
+
+        if (errors.isNotEmpty())
+            showError ("Track effects", "Some track effects could not be loaded:\n\n" + errors);
+    });
+
+    showDawProjectImportReport (std::move (result.report), file);
+}
+
+void MainComponent::showDawProjectImportReport (DawProjectImport::Report report, const torq::File& sourceFile, const torq::String& statusBanner)
+{
+    auto reportPtr = std::make_shared<DawProjectImport::Report> (std::move (report));
+    const auto summary = reportPtr->summaryText();
+
+    const auto subtitle = statusBanner.isNotEmpty()
+                              ? statusBanner
+                              : (sourceFile != torq::File()
+                                     ? "Imported " + sourceFile.getFileName() + " into an unsaved session. Save as a Torqwave session (.tqsession) to keep your changes."
+                                     : torq::String ("Imported into an unsaved session. Save as a Torqwave session (.tqsession) to keep your changes."));
+
+    auto* box = new torq::AlertWindow ("DAWproject Import Report", subtitle, torq::MessageBoxIconType::NoIcon, this);
+    auto text = std::make_shared<torq::TextEditor>();
+    text->setMultiLine (true);
+    text->setReadOnly (true);
+    text->setScrollbarsShown (true);
+    text->setText (summary, false);
+    text->setSize (560, 320);
+    box->addCustomComponent (text.get());
+
+    const bool hasMissing = ! reportPtr->missingAudioClips.empty();
+    if (hasMissing)
+        box->addButton ("Relink Missing Audio...", 2);
+
+    box->addButton ("Copy Report", 1);
+    box->addButton ("OK", 0, torq::KeyPress (torq::KeyPress::returnKey));
+
+    box->enterModalState (true, torq::ModalCallbackFunction::create (
+        [safe = torq::Component::SafePointer<MainComponent> (this),
+         text, summary, reportPtr, sourceFile] (int r)
+        {
+            if (r == 1)
+            {
+                torq::SystemClipboard::copyTextToClipboard (summary);
+                return;
+            }
+
+            if (r == 2 && safe != nullptr)
+            {
+                const auto startDir = sourceFile != torq::File()
+                                          ? sourceFile.getParentDirectory()
+                                          : torq::File::getSpecialLocation (torq::File::userMusicDirectory);
+                safe->chooser = std::make_unique<torq::FileChooser> (
+                    "Choose folder containing missing DAWproject audio files", startDir);
+                safe->chooser->launchAsync (torq::FileBrowserComponent::openMode | torq::FileBrowserComponent::canSelectDirectories,
+                                            [safe, reportPtr, sourceFile] (const torq::FileChooser& c)
+                                            {
+                                                if (safe == nullptr)
+                                                    return;
+                                                const auto chosenFolder = c.getResult();
+                                                if (chosenFolder == torq::File())
+                                                    return;
+
+                                                auto next = *safe->engine.session.getState();
+                                                const auto relinked = DawProjectImport::relinkMissingSamples (next,
+                                                                                                              safe->engine.formatManager,
+                                                                                                              chosenFolder,
+                                                                                                              *reportPtr);
+                                                torq::String status;
+                                                if (relinked.clipsRelinked > 0)
+                                                {
+                                                    safe->engine.session.apply (std::move (next), "Relink DAWproject audio");
+                                                    safe->multitrack.repaint();
+                                                    status = "Relinked " + torq::String (relinked.clipsRelinked)
+                                                           + (relinked.clipsRelinked == 1 ? " audio clip" : " audio clips")
+                                                           + " from " + chosenFolder.getFileName() + ".";
+                                                    if (relinked.stillMissing.isEmpty())
+                                                        status << " All missing audio files resolved.";
+                                                    else
+                                                        status << " " << torq::String (relinked.stillMissing.size())
+                                                               << (relinked.stillMissing.size() == 1 ? " file still missing." : " files still missing.");
+                                                }
+                                                else
+                                                {
+                                                    status = "No matching audio files found in " + chosenFolder.getFileName() + ".";
+                                                }
+
+                                                safe->showDawProjectImportReport (*reportPtr, sourceFile, status);
+                                            });
+            }
+        }), true);
+}
+
+void MainComponent::exportDawProject()
+{
+    if (isRecording())
+    {
+        showError ("Can't export DAWproject", "Stop recording first.");
+        return;
+    }
+
+    const auto state = engine.session.getState();
+    if (state == nullptr)
+        return;
+
+    const auto sessionFile = engine.session.getFile();
+    const auto baseName = sessionFile != torq::File() ? sessionFile.getFileNameWithoutExtension() : torq::String ("Session");
+    const auto startDir = sessionFile != torq::File()
+                              ? sessionFile.getParentDirectory()
+                              : torq::File::getSpecialLocation (torq::File::userDesktopDirectory);
+    const auto initial = startDir.getChildFile (torq::File::createLegalFileName (baseName) + ".dawproject");
+
+    chooser = std::make_unique<torq::FileChooser> ("Export DAWproject", initial, "*.dawproject");
+    chooser->launchAsync (torq::FileBrowserComponent::saveMode | torq::FileBrowserComponent::canSelectFiles
+                              | torq::FileBrowserComponent::warnAboutOverwriting,
+                          [this, state] (const torq::FileChooser& fc)
+    {
+        auto target = fc.getResult();
+        if (target == torq::File())
+            return;
+
+        if (! target.hasFileExtension ("dawproject"))
+            target = target.withFileExtension ("dawproject");
+
+        DawProjectExport::Options opts;
+        opts.embedAudio = true;
+        opts.title = target.getFileNameWithoutExtension();
+        if (auto* app = torq::TorqApplication::getInstance())
+            opts.appVersion = app->getApplicationVersion();
+
+        const auto res = DawProjectExport::exportFile (
+            *state,
+            [this] (torq::uint32 id) { return engine.getTrackEffects().createXml (id); },
+            engine.formatManager,
+            target,
+            opts);
+
+        if (! res.ok())
+            showError ("Export DAWproject", res.error);
+        else
+            showNote ("Export DAWproject", "Saved " + target.getFileName() + "\n\n" + res.report.summaryText());
+    });
+}
+
 bool MainComponent::isInterestedInFileDrag (const torq::StringArray& files)
 {
     if (isRecording() || backgroundJob != nullptr)
         return false;
 
     for (const auto& path : files)
-        if (isFlpProjectFile (torq::File (path)))
+    {
+        const torq::File f (path);
+        if (isFlpProjectFile (f) || isDawProjectFile (f))
             return true;
+    }
 
     return false;
 }
@@ -5171,6 +5390,11 @@ void MainComponent::filesDropped (const torq::StringArray& files, int, int)
     for (const auto& path : files)
     {
         const torq::File file (path);
+        if (isDawProjectFile (file))
+        {
+            confirmDiscardSession ([this, file] { importDawProject (file); });
+            return;
+        }
         if (isFlpProjectFile (file))
         {
             confirmDiscardSession ([this, file] { importFlpProject (file); });
@@ -8795,6 +9019,8 @@ void MainComponent::openDocument (const torq::File& file)
         confirmDiscardSession ([this, file] { openSession (file); });
     else if (Project::isProject (file))
         openProject (file);
+    else if (isDawProjectFile (file))
+        confirmDiscardSession ([this, file] { importDawProject (file); });
     else if (isFlpProjectFile (file))
         confirmDiscardSession ([this, file] { importFlpProject (file); });
     else
@@ -8811,7 +9037,7 @@ void MainComponent::openDocuments (const torq::Array<torq::File>& chosen)
         if (! file.existsAsFile())
             continue;
 
-        if (RecentFiles::isSession (file) || Project::isProject (file) || isFlpProjectFile (file))
+        if (RecentFiles::isSession (file) || Project::isProject (file) || isDawProjectFile (file) || isFlpProjectFile (file))
         {
             openDocument (file);   // a session or project takes the place of the rest
             return;

@@ -26,6 +26,7 @@ ALL_TARGETS=(
     fuzz_markers_csv
     fuzz_adm_bwf
     fuzz_flp_import
+    fuzz_dawproject
     fuzz_session_patterns
 )
 

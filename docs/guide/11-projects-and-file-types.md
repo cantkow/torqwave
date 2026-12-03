@@ -55,6 +55,14 @@ While a session has unsaved changes, Torqwave writes a copy of it every two minu
 | Recorded sequences | **Effects > Record Sequence**, played with **Play Sequence...** |
 | Markers and regions | **File > Export Markers as CSV...** and **Import Markers from CSV...** |
 
+## Importing and exporting DAWproject (`.dawproject`)
+
+Torqwave includes clean-room **DAWproject v1.0** import and export for open-standard session interchange with **Cubase 14/15**, **Cubasis 3.7.5+**, **Bitwig Studio**, and **Studio One / Fender Studio Pro**.
+
+- **Import (`File > Import DAWproject...`, `File > Open`, or drag and drop):** loads `metadata.xml` and `project.xml` along with embedded audio files, MIDI note clips, CC and pitch-bend lanes, AudioWarp markers (`Warps`), clip gain envelopes, folders, submix/FX buses, pre/post-fader sends, VCA faders, markers, tempo/time-signature maps, volume/pan/effect automation, standard built-in devices (`Equalizer`, `Compressor`, `Limiter`, `NoiseGate`), and matched **VST3, CLAP, Audio Unit, and 64-bit VST2** plug-ins with their preset state files. External missing audio files can be restored with the interactive **Relink Missing Audio** dialog.
+- **Export (`Multitrack > Render and Export > Export DAWproject...`):** packages tracks, folders, buses, VCAs, sends, embedded audio clips, MIDI/pattern clips, fades, warp markers, markers, tempo maps, volume/pan automation, standard built-in EQ/dynamics devices, and third-party VST3 (`.vstpreset`), VST2 (`.fxb`), CLAP, and AU preset states into a single portable `.dawproject` archive.
+- **Honest limits:** DAW-specific proprietary native devices (such as HALion Sonic, Retrologue, or Bitwig Polymer) cannot be reproduced natively and are listed plainly in the post-import report; sub-bar or ramped tempo points are quantized to bar boundaries.
+
 ## Importing FL Studio projects (`.flp` and `.zip`)
 
 Torqwave includes a clean-room **FL Studio `.flp` and `.zip` project importer**: open a project via **File > Open** or drag and drop an `.flp` or zipped loop package directly onto the window.
@@ -76,6 +84,7 @@ Torqwave includes a clean-room **FL Studio `.flp` and `.zip` project importer**:
 | Ogg Vorbis | Yes | No |
 | Opus | Yes, with tags | Export with ffmpeg |
 | Standard MIDI (`.mid`) | Yes (tracks and Sequence Library) | Type 1 `.mid` (Multitrack > Render and Export > Export MIDI File..., or per-pattern export) |
+| DAWproject (`.dawproject`) | Yes (clean-room v1.0 import) | Yes (clean-room v1.0 export with embedded audio) |
 | FL Studio (`.flp` / `.zip`) | Yes (clean-room project import) | No |
 | Apple Lossless, WavPack, AC-3 | Through ffmpeg | Export with ffmpeg |
 | WMA, E-AC-3, Monkey's Audio, TTA, MKA, MP2, AMR, DTS | Through ffmpeg | No |
