@@ -174,6 +174,7 @@ namespace Ai
 
         /** For the tests: the request box, and the log as shown. */
         torq::TextEditor& getRequestBox() noexcept      { return requestBox; }
+        const torq::TextEditor& getLogEditor() const noexcept { return log; }
         torq::String getLog() const                     { return log.getText(); }
         void ask();
 
@@ -190,7 +191,7 @@ namespace Ai
         void applyAllSuggestions();
 
     private:
-        void addLog (const torq::String& text, torq::Colour);
+        void addLog (const torq::String& text, torq::Colour, int fontStyle = torq::Font::plain, float fontHeight = 13.0f);
         void finish (const torq::String& answer, const torq::String& error);
         void discard();
         void stopAudition();
@@ -228,7 +229,7 @@ namespace Ai
         torq::String lastRequest;
         std::vector<Turn> turns;
         void settle (Turn::Outcome);        // what became of the last turn's plan, if it is still pending
-        bool reasoningShown = false, planReady = false, auditioning = false;
+        bool reasoningShown = false, answerShown = false, planReady = false, auditioning = false;
 
         TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AskPanel)
     };

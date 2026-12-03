@@ -24,6 +24,7 @@
 #include "../Source/WaveSynth.h"
 #include "../Source/AiDecrypt.h"
 #include "../Source/SignalConsole.h"
+#include "../Source/Theme.h"
 #include "TestUtils.h"
 #include "AiTests.h"
 
@@ -2829,8 +2830,32 @@ namespace
         TestUtils::runUntil ([&] { return panel.getLog().contains ("Apply to make these changes"); }, 10000);
         const auto log = panel.getLog();
         check (log.contains ("Thinking: Six dB up.") && log.contains ("> edit") && log.contains ("plan: Gain 6.00 dB, the whole file")
-                   && log.contains ("Raised by 6 dB.") && log.contains ("1. Gain 6.00 dB, the whole file"),
+                   && log.contains ("Torq: Raised by 6 dB.") && log.contains ("1. Gain 6.00 dB, the whole file"),
                "Ask Torq: the window shows the thinking, the tool call, the answer and the plan");
+
+        // Thinking vs Answer visual separation: Thinking is muted italic, Torq: is bold brand orange,
+        // and the Answer is crisp non-italic textStrong with a distinct colour from Thinking.
+        const auto styleAt = [&] (const torq::String& needle) -> const torq::TextEditor::StyleRun*
+        {
+            const int idx = log.indexOf (needle);
+            if (idx < 0)
+                return nullptr;
+            for (const auto& run : panel.getLogEditor().getStyleRuns())
+                if (idx >= run.start && idx < run.start + run.length)
+                    return &run;
+            return nullptr;
+        };
+        const auto* thinkingStyle = styleAt ("Thinking: Six dB up.");
+        const auto* torqLabelStyle = styleAt ("Torq: ");
+        const auto* answerStyle = styleAt ("Raised by 6 dB.");
+        check (thinkingStyle != nullptr && torqLabelStyle != nullptr && answerStyle != nullptr
+                   && thinkingStyle->font.isItalic() && ! answerStyle->font.isItalic()
+                   && torqLabelStyle->font.isBold()
+                   && thinkingStyle->colour != answerStyle->colour
+                   && thinkingStyle->colour == Theme::faintText
+                   && answerStyle->colour == Theme::textStrong
+                   && torqLabelStyle->colour == Theme::brandOrange(),
+               "Ask Torq: Thinking renders in muted italic and Answer renders in crisp non-italic textStrong with bold Torq: label");
         check (button ("Apply") != nullptr && button ("Apply")->isEnabled() && ! button ("Stop")->isEnabled() && applied == nullptr,
                "Ask Torq: Apply waits for the user");
 
