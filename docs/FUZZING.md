@@ -17,7 +17,7 @@ To harden those parsers systematically rather than waiting for user crashes, Tor
   <div><b>9</b><span>coverage-guided ASan + UBSan parser fuzz targets</span></div>
   <div><b>14.33B+</b><span>cumulative fuzz executions across Campaigns #1-#5</span></div>
   <div><b>11 / 11</b><span>memory-safety, UB, and DoS bugs remediated (0 open findings)</span></div>
-  <div><b>152 / 152</b><span>crash and hang artifacts replayed cleanly after fixes</span></div>
+  <div><b>163 / 163</b><span>crash and hang artifacts replayed cleanly after fixes</span></div>
 </div>
 <!-- fuzz-kpi:end -->
 
@@ -143,8 +143,8 @@ Long-running campaigns use `Scripts/fuzz-overnight.sh` (supporting `--hours N`, 
 | **FUZZ-007** | `fuzz_data_formats` | `TorqCore/src/data/ImageCodec.cpp` | Proactive Allocation Bomb Prevention (PNG) | - | **Fixed & Verified** |
 | **FUZZ-008** | `fuzz_audio_codecs` | `TorqCore/src/audio/codecs/FlacCodec.cpp` | UBSan Stereo Decorrelation Signed Overflow & Shift UB | 1 | **Fixed & Verified** |
 | **FUZZ-009** | `fuzz_flp_import` | `TorqCore/src/core/CoreTypes.cpp`, `Source/FlpImport.cpp` | Uncaught `std::filesystem::filesystem_error` (`SIGABRT`) + Unbounded System Dir Walk | 1 | **Fixed & Verified** |
-| **FUZZ-010** | `fuzz_data_formats` | `TorqCore/src/plugins/TurtleParser.cpp` | ASan Stack-Overflow (Unbounded Recursion) | 43 | **Fixed & Verified** |
-| **FUZZ-011** | `fuzz_markers_csv` | `Source/Markers.cpp` | UBSan Signed 64-Bit Overflow on `llround` Saturation | 43 | **Fixed & Verified** |
+| **FUZZ-010** | `fuzz_data_formats` | `TorqCore/src/plugins/TurtleParser.cpp` | ASan Stack-Overflow (Unbounded Recursion) | 49 | **Fixed & Verified** |
+| **FUZZ-011** | `fuzz_markers_csv` | `Source/Markers.cpp` | UBSan Signed 64-Bit Overflow on `llround` Saturation | 48 | **Fixed & Verified** |
 
 ---
 
@@ -225,18 +225,18 @@ Long-running campaigns use `Scripts/fuzz-overnight.sh` (supporting `--hours N`, 
 ### FUZZ-010: LV2 Turtle Parser Stack Overflow on Deeply Nested Lists / Blank Nodes
 - **Location:** `TorqCore/src/plugins/TurtleParser.cpp` (`TurtleParser::parseTerm` lines 250-304)
 - **Class:** ASan `stack-overflow` (`DEADLYSIGNAL`)
-- **Trigger:** 43 Campaign #5 hits on Linux `libFuzzer` feeding deeply nested RDF collections (`((((...`) or blank-node blocks (`[[[[...`) into `RdfGraph::parseTurtle()`.
+- **Trigger:** 49 Campaign #5 hits on Linux `libFuzzer` feeding deeply nested RDF collections (`((((...`) or blank-node blocks (`[[[[...`) into `RdfGraph::parseTurtle()`.
 - **Root Cause:** `parseTerm()` called itself directly on `(` collections and indirectly via `parsePredicateObjectList()` on `[` blank nodes with no recursion depth limit, exhausting the call stack on malformed `.ttl` inputs.
 - **Remediation:** Added a `kMaxDepth = 64` RAII recursion guard on entry to `TurtleParser::parseTerm()`, cleanly failing with `"Maximum Turtle nesting depth exceeded"` when exceeded.
-- **Verification:** Replayed all **43/43** Linux crash artifacts cleanly under ASan + UBSan and added nested `()` / `[]` regression tests in `TorqCoreTests`.
+- **Verification:** Replayed all **49/49** Linux crash artifacts cleanly under ASan + UBSan and added nested `()` / `[]` regression tests in `TorqCoreTests`.
 
 ### FUZZ-011: Marker CSV Signed 64-Bit Overflow on Extreme Timestamp Values
 - **Location:** `Source/Markers.cpp` (`MarkerEdits::fromCsv` lines 417 & 434)
 - **Class:** UBSan `runtime error: signed integer overflow: 1 - -9223372036854775808 cannot be represented in type 'long'`
-- **Trigger:** 43 Campaign #5 hits on Linux `libFuzzer` with a valid CSV header followed by a huge numeric timestamp string (`999999999999999999999999...`).
+- **Trigger:** 48 Campaign #5 hits on Linux `libFuzzer` with a valid CSV header followed by a huge numeric timestamp string (`999999999999999999999999...`).
 - **Root Cause:** `std::llround(t.getDoubleValue() * sampleRate)` overflowed `int64_t` on x86_64 and returned `INT64_MIN` (`-9223372036854775808`). That negative sentinel passed `*start <= numFrames`, and the subsequent `end - *start` overflowed signed 64-bit subtraction.
 - **Remediation:** Validated `std::isfinite(sampleRate) && sampleRate > 0.0` and `std::isfinite(frames) && frames >= 0.0 && frames <= INT64_MAX / 2` before `std::llround()`, rejected `*start < 0`, and guarded `end > *start ? end - *start : 0`.
-- **Verification:** Replayed all **43/43** Linux crash artifacts cleanly under ASan + UBSan and added overflowing CSV timestamp regression checks in `Tests/MarkerTests.cpp`.
+- **Verification:** Replayed all **48/48** Linux crash artifacts cleanly under ASan + UBSan and added overflowing CSV timestamp regression checks in `Tests/MarkerTests.cpp`.
 
 ---
 
