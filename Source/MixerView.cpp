@@ -292,9 +292,16 @@ public:
         };
 
         mute.setTooltip ("Mute");
-        solo.setTooltip ("Solo: play only soloed tracks");
+        solo.setTooltip ("Solo: mute all other tracks (Shift/Cmd-click to add to existing solo)");
         mute.onClick = [this] { const auto on = mute.getToggleState(); edit (on ? "Mute" : "Unmute", false, [on] (SessionTrack& t) { t.mute = on; }); };
-        solo.onClick = [this] { const auto on = solo.getToggleState(); edit (on ? "Solo" : "Unsolo", false, [on] (SessionTrack& t) { t.solo = on; }); };
+        solo.onClick = [this]
+        {
+            const auto on = solo.getToggleState();
+            const auto mods = torq::ModifierKeys::getCurrentModifiers();
+            auto next = *view.engine.session.getState();
+            if (SessionEdits::setTrackSolo (next, trackId, on, mods.isShiftDown() || mods.isCommandDown()))
+                view.engine.session.apply (std::move (next), on ? "Solo" : "Unsolo", false);
+        };
 
         instrumentButton.setTooltip ("Click to open this track's instrument window; right-click to swap");
         Theme::follow (instrumentButton, torq::TextButton::buttonOnColourId, Theme::accentDeep);
@@ -373,12 +380,42 @@ public:
         if (fxChanged)
             resized();
 
+        const auto curState = view.engine.session.getState();
         colour = TrackColours::of (t, index);
         name.setText (t.name, torq::dontSendNotification);
         mute.setToggleState (t.mute, torq::dontSendNotification);
         solo.setToggleState (t.solo, torq::dontSendNotification);
         polarity.setToggleState (t.invertPolarity, torq::dontSendNotification);
-        solo.setTooltip (t.soloSafe ? "Solo: play only soloed tracks (this one is solo safe: it plays anyway)" : "Solo: play only soloed tracks");
+
+        const bool silencedBySolo = curState->isSilencedBySolo (t);
+        const bool inheritedMute = ! t.mute && curState->isMuted (t);
+        const bool hasChildSolo = ! t.solo && curState->hasSoloedMember (t);
+
+        if (inheritedMute)
+        {
+            mute.setColour (torq::TextButton::buttonColourId, Theme::danger.withAlpha (0.55f));
+            mute.setTooltip ("Muted by folder or VCA (click to mute this track directly)");
+        }
+        else if (silencedBySolo)
+        {
+            mute.setColour (torq::TextButton::buttonColourId, Theme::danger.withAlpha (0.42f));
+            mute.setTooltip ("Muted by solo (another track is soloed). Click to mute directly.");
+        }
+        else
+        {
+            mute.setColour (torq::TextButton::buttonColourId, getLookAndFeel().findColour (torq::TextButton::buttonColourId));
+            mute.setTooltip (t.mute ? "Muted (click to unmute)" : "Mute");
+        }
+
+        if (hasChildSolo)
+            solo.setColour (torq::TextButton::buttonColourId, Theme::warn.withAlpha (0.48f));
+        else
+            solo.setColour (torq::TextButton::buttonColourId, getLookAndFeel().findColour (torq::TextButton::buttonColourId));
+
+        name.setColour (torq::Label::textColourId, (curState->isMuted (t) || silencedBySolo) ? Theme::dimText : Theme::text);
+        solo.setTooltip (hasChildSolo ? "Contains soloed track(s). Click to solo this folder exclusively, or click twice to clear."
+                                      : (t.soloSafe ? "Solo: mute all other tracks (this one is solo safe: it plays anyway)"
+                                                    : "Solo: mute all other tracks (Shift/Cmd-click to add to existing solo)"));
         soloSafe = t.soloSafe;
 
         // An automated control follows its envelope, unless the track writes automation.
@@ -405,7 +442,6 @@ public:
             readout.setText (torq::String (db, 1) + " dB", torq::dontSendNotification);
 
         // The surround controls, in a surround or 3D spatial master; a 5.1 or 7.1 track has neither them nor a pan.
-        const auto curState = view.engine.session.getState();
         const auto showSurround = (curState->surround || curState->spatial) && ! isFolder && ! t.isWide();
         pan.setEnabled ((! panAutomated || writes) && ! t.isWide());
 

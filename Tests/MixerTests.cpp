@@ -1412,6 +1412,55 @@ namespace
                                 + torq::String (bounceWorst, 9) + ")");
         check (newTrack && released, "folders: a clip for a folder goes on a new track, and removing a folder frees its tracks");
         check (error.isEmpty() && loaded.error.isEmpty() && kept, "folders: kept in a session file, collapsed or not, with their tracks");
+
+        // Exclusive solo (plain click), collapsed-folder hidden child solos, mix groups, additive solo,
+        // and isSilencedBySolo / hasSoloedMember visual state helpers.
+        {
+            auto ex = s;
+            // Reproduce collapsed folder holding a soloed child while another track outside is soloed.
+            ex.tracks[0].solo = true;   // track `a` inside folder `folderId`
+            ex.tracks[3].collapsed = true;
+            const auto detectedChildSolo = ex.hasSoloedMember (ex.tracks[3]) && ! ex.tracks[3].solo;
+            const auto bSilencedInitially = ex.isSilencedBySolo (ex.tracks[1]) && ! ex.isSilencedBySolo (ex.tracks[0])
+                                            && ! ex.isSilencedBySolo (ex.tracks[3]);
+
+            // Plain-clicking Solo on `b` exclusively solos `b`, clearing hidden child solo inside collapsed folder!
+            const auto changedB = SessionEdits::setTrackSolo (ex, b, true, false);
+            const auto onlyB = changedB && ex.tracks[1].solo && ! ex.tracks[0].solo && ! ex.tracks[3].solo
+                               && ! ex.hasSoloedMember (ex.tracks[3])
+                               && ex.isSilencedBySolo (ex.tracks[0]) && ex.isSilencedBySolo (ex.tracks[3])
+                               && ! ex.isSilencedBySolo (ex.tracks[1])
+                               && same (render (ex), only ({ b }));
+
+            // Plain-clicking Solo on the folder exclusively solos the folder (muting `b`!).
+            const auto changedFolder = SessionEdits::setTrackSolo (ex, folderId, true, false);
+            const auto onlyFolder = changedFolder && ex.tracks[3].solo && ! ex.tracks[1].solo
+                                    && ex.isSilencedBySolo (ex.tracks[1]) && ! ex.isSilencedBySolo (ex.tracks[0])
+                                    && ! ex.isSilencedBySolo (ex.tracks[3])
+                                    && same (render (ex), only ({ a, busId }));
+
+            // Additive solo (Shift/Cmd-click) adds `b` alongside the soloed folder.
+            const auto addedB = SessionEdits::setTrackSolo (ex, b, true, true);
+            const auto bothSoloed = addedB && ex.tracks[3].solo && ex.tracks[1].solo
+                                    && ! ex.isSilencedBySolo (ex.tracks[0]) && ! ex.isSilencedBySolo (ex.tracks[1]);
+
+            // Turning folder solo off clears both folder and any child solos.
+            ex.tracks[0].solo = true;
+            const auto unsoloedFolder = SessionEdits::setTrackSolo (ex, folderId, false, false);
+            const auto folderCleared = unsoloedFolder && ! ex.tracks[3].solo && ! ex.tracks[0].solo && ex.tracks[1].solo;
+
+            // Mix group exclusive solo: soloing a track in Group 1 solos all Group 1 members and mutes non-group tracks.
+            auto grp = s;
+            grp.tracks[0].group = 1;
+            grp.tracks[2].group = 1;
+            grp.tracks[1].solo = true;
+            const auto grpSolo = SessionEdits::setTrackSolo (grp, a, true, false)
+                                 && grp.tracks[0].solo && grp.tracks[2].solo && ! grp.tracks[1].solo
+                                 && grp.isSilencedBySolo (grp.tracks[1]) && ! grp.isSilencedBySolo (grp.tracks[0]);
+
+            check (detectedChildSolo && bSilencedInitially && onlyB && onlyFolder && bothSoloed && folderCleared && grpSolo,
+                   "exclusive solo: soloing a track, folder, or group mutes all other tracks (including hidden solos in collapsed folders); Shift/Cmd adds; unsoloing a folder clears children");
+        }
     }
 
     /** Two commands with default keys, as the main window has many. */

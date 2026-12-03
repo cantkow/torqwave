@@ -285,7 +285,14 @@ TrackInspector::TrackInspector (AudioEngine& e, std::function<torq::uint32()> to
         Theme::follow (*s, torq::Slider::trackColourId, Theme::lineStrong);
 
     mute.onClick = [this] { edit ("Mute Track", false, [on = mute.getToggleState()] (SessionTrack& t) { t.mute = on; }); };
-    solo.onClick = [this] { edit ("Solo Track", false, [on = solo.getToggleState()] (SessionTrack& t) { t.solo = on; }); };
+    solo.onClick = [this]
+    {
+        const auto on = solo.getToggleState();
+        const auto mods = torq::ModifierKeys::getCurrentModifiers();
+        auto next = *engine.session.getState();
+        if (SessionEdits::setTrackSolo (next, shownTrack, on, mods.isShiftDown() || mods.isCommandDown()))
+            engine.session.apply (std::move (next), on ? "Solo" : "Unsolo", false);
+    };
 
     output.setTooltip ("Where the track plays: the master, or a bus");
     output.onChange = [this]

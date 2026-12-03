@@ -119,9 +119,14 @@ public:
         };
 
         mute.setTooltip ("Mute");
-        solo.setTooltip ("Solo: play only soloed tracks");
+        solo.setTooltip ("Solo: mute all other tracks (Shift/Cmd-click to add to existing solo)");
         mute.onClick = [this] { const auto on = mute.getToggleState(); view.editTrack (trackId, on ? "Mute" : "Unmute", false, [on] (SessionTrack& t) { t.mute = on; }); };
-        solo.onClick = [this] { const auto on = solo.getToggleState(); view.editTrack (trackId, on ? "Solo" : "Unsolo", false, [on] (SessionTrack& t) { t.solo = on; }); };
+        solo.onClick = [this]
+        {
+            const auto on = solo.getToggleState();
+            const auto mods = torq::ModifierKeys::getCurrentModifiers();
+            view.setTrackSolo (trackId, on, mods.isShiftDown() || mods.isCommandDown());
+        };
 
         gain.setRange (-60.0, 12.0, 0.1);
         gain.setSkewFactorFromMidPoint (-12.0);
@@ -286,9 +291,38 @@ public:
 
         mute.setToggleState (t.mute, torq::dontSendNotification);
         solo.setToggleState (t.solo, torq::dontSendNotification);
+        const bool silencedBySolo = s.isSilencedBySolo (t);
+        const bool inheritedMute = ! t.mute && s.isMuted (t);
+        const bool hasChildSolo = ! t.solo && s.hasSoloedMember (t);
+
+        if (inheritedMute)
+        {
+            mute.setColour (torq::TextButton::buttonColourId, Theme::danger.withAlpha (0.55f));
+            mute.setTooltip ("Muted by folder or VCA (click to mute this track directly)");
+        }
+        else if (silencedBySolo)
+        {
+            mute.setColour (torq::TextButton::buttonColourId, Theme::danger.withAlpha (0.42f));
+            mute.setTooltip ("Muted by solo (another track is soloed). Click to mute directly.");
+        }
+        else
+        {
+            mute.setColour (torq::TextButton::buttonColourId, getLookAndFeel().findColour (torq::TextButton::buttonColourId));
+            mute.setTooltip (t.mute ? "Muted (click to unmute)" : "Mute");
+        }
+
+        if (hasChildSolo)
+            solo.setColour (torq::TextButton::buttonColourId, Theme::warn.withAlpha (0.48f));
+        else
+            solo.setColour (torq::TextButton::buttonColourId, getLookAndFeel().findColour (torq::TextButton::buttonColourId));
+
+        name.setColour (torq::Label::textColourId, (s.isMuted (t) || silencedBySolo) ? Theme::dimText : Theme::text);
+
         solo.setTooltip (isPattern
-                             ? torq::String ("Solo Pattern Track: play only soloed Pattern tracks through the session's instruments")
-                             : (t.soloSafe ? "Solo: play only soloed tracks (this one is solo safe: it plays anyway)" : "Solo: play only soloed tracks"));
+                             ? torq::String ("Solo Pattern Track: mute all other tracks (Shift/Cmd-click to add to existing solo)")
+                             : hasChildSolo ? torq::String ("Contains soloed track(s). Click to solo this folder exclusively, or click twice to clear.")
+                             : (t.soloSafe ? "Solo: mute all other tracks (this one is solo safe: it plays anyway)"
+                                           : "Solo: mute all other tracks (Shift/Cmd-click to add to existing solo)"));
 
         if (std::exchange (soloSafe, t.soloSafe) != t.soloSafe)
             repaint();
@@ -3995,7 +4029,8 @@ void MultitrackView::drawNoteClip (torq::Graphics& g, int track, const NoteClip&
     const auto& t = shown().tracks[(size_t) track];
     const auto own = torq::isPositiveAndBelow (c.colour, (int) TrackColours::palette.size()) ? torq::Colour (TrackColours::palette[(size_t) c.colour].argb)
                                                                                               : TrackColours::of (t, track);
-    const auto colour = c.muted ? Theme::faintText : own;
+    const auto trackSilenced = shown().isMuted (t) || shown().isSilencedBySolo (t);
+    const auto colour = c.muted ? Theme::faintText : (trackSilenced ? own.interpolatedWith (Theme::faintText, 0.72f) : own);
     const auto selected = isNoteClipSelected (c.id);
     const auto* linkedPattern = c.isPattern() ? shown().findPattern (c.patternId) : nullptr;
     const auto playable = linkedPattern != nullptr || engine.getTrackEffects().getInstrument (t.id) != nullptr;
@@ -4988,7 +5023,10 @@ void MultitrackView::drawTimeRuler (torq::Graphics& g, torq::Rectangle<int> area
 void MultitrackView::drawClip (torq::Graphics& g, int track, const SessionClip& c) const
 {
     const auto r = clipBounds (track, c);
-    const auto colour = c.muted ? Theme::faintText : TrackColours::of (c, shown().tracks[(size_t) track], track);
+    const auto& tr = shown().tracks[(size_t) track];
+    const auto own = TrackColours::of (c, tr, track);
+    const auto trackSilenced = shown().isMuted (tr) || shown().isSilencedBySolo (tr);
+    const auto colour = c.muted ? Theme::faintText : (trackSilenced ? own.interpolatedWith (Theme::faintText, 0.72f) : own);
     const auto selected = isClipSelected (c.id);
 
     g.setColour (colour.withAlpha (0.18f));
@@ -6361,6 +6399,14 @@ void MultitrackView::selectTrackWithId (torq::uint32 trackId)
     for (size_t i = 0; i < tracks.size(); ++i)
         if (tracks[i].id == trackId)
             selectTrack ((int) i);
+}
+
+void MultitrackView::setTrackSolo (torq::uint32 trackId, bool solo, bool additive)
+{
+    auto next = *engine.session.getState();
+
+    if (SessionEdits::setTrackSolo (next, trackId, solo, additive))
+        engine.session.apply (std::move (next), solo ? "Solo" : "Unsolo", false);
 }
 
 void MultitrackView::editTrack (torq::uint32 trackId, const torq::String& description, bool merge,
@@ -7794,7 +7840,7 @@ void MultitrackView::drawPatternChannelPreview (torq::Graphics& g, int track, co
         return;
 
     const auto baseCol = TrackColours::of (t, track);
-    const bool muted = patClip.muted || ch.muted || t.mute;
+    const bool muted = patClip.muted || ch.muted || shown().isMuted (t) || shown().isSilencedBySolo (t);
     const auto col = muted ? Theme::faintText : baseCol;
 
     g.setColour (col.withAlpha (0.10f));

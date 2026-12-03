@@ -969,6 +969,13 @@ struct SessionState
     bool isSoloed (const SessionTrack&) const;
     bool isSoloSafe (const SessionTrack&) const;
 
+    /** True for a folder or VCA that has at least one member track/bus with solo enabled. */
+    bool hasSoloedMember (const SessionTrack&) const;
+
+    /** True when another track/folder/pattern is soloed and this track is silenced as a result
+        (not explicitly muted itself, and not kept audible by solo, solo-safe, or soloed bus routing). */
+    bool isSilencedBySolo (const SessionTrack&) const;
+
     /** Its folder's volume as a gain, by which its output and post-fader sends are scaled; 1
         out of any folder. */
     float folderGain (const SessionTrack&) const;
@@ -1364,6 +1371,12 @@ namespace SessionEdits
         group follow: a volume change moves theirs by as many dB (within -60 to +12, and not for a
         volume on an envelope), and mute and solo take its state. */
     void followGroup (SessionState&, const SessionTrack& before);
+
+    /** Sets solo on a track, bus, folder, VCA, or pattern track. When solo is turned on without
+        `additive`, clears solo on every other track/folder/group (including hidden members inside
+        collapsed folders) so only this track (and its group/folder members) plays. Turning solo
+        off on a folder or VCA also clears solo on its members. Returns true if any track changed. */
+    bool setTrackSolo (SessionState&, torq::uint32 trackId, bool solo, bool additive = false);
 
     /** Moves a track or bus from one place in the list to another, the others closing up behind
         it. False when either place is out of range or they are the same. */

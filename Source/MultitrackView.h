@@ -590,6 +590,7 @@ public:
         "Unmute All"). False when none was set. */
     bool clearAllSolos();
     bool clearAllMutes();
+    void setTrackSolo (torq::uint32 trackId, bool solo, bool additive = false);
     void setTrackPolarityInverted (torq::uint32 trackId, bool inverted);
 
     /** Makes a track a 5.1 track or a stereo one, as an undo step ("5.1 Track" or "Stereo Track");

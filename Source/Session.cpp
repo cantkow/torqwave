@@ -297,6 +297,77 @@ bool SessionState::isSoloSafe (const SessionTrack& t) const
     return t.soloSafe || (folder != nullptr && folder->soloSafe);
 }
 
+bool SessionState::hasSoloedMember (const SessionTrack& t) const
+{
+    if (t.isFolder)
+        return std::any_of (tracks.begin(), tracks.end(), [id = t.id] (const SessionTrack& m) { return m.folderId == id && m.solo; });
+
+    if (t.isVca)
+        return std::any_of (tracks.begin(), tracks.end(), [id = t.id] (const SessionTrack& m) { return m.vcaId == id && m.solo; });
+
+    return false;
+}
+
+bool SessionState::isSilencedBySolo (const SessionTrack& t) const
+{
+    if (t.isMaster || isMuted (t))
+        return false;
+
+    if (t.isPattern)
+    {
+        if (anyPatternSolo())
+            return ! isSoloed (t);
+
+        if (! anySolo())
+            return false;
+
+        if (isSoloed (t))
+            return false;
+
+        const auto chs = patternTrackChannels (t);
+        for (const auto cid : chs)
+            if (const auto* ch = findTrack (cid); ch != nullptr && ! isMuted (*ch) && ! isSilencedBySolo (*ch))
+                return false;
+
+        return true;
+    }
+
+    if (! anySolo())
+        return false;
+
+    if (t.isFolder)
+    {
+        if (t.solo || hasSoloedMember (t))
+            return false;
+
+        for (const auto& m : tracks)
+            if (m.folderId == t.id && ! isMuted (m) && ! isSilencedBySolo (m))
+                return false;
+
+        return true;
+    }
+
+    if (t.isVca)
+        return ! t.solo && ! hasSoloedMember (t);
+
+    if (isSoloed (t) || isSoloSafe (t))
+        return false;
+
+    if (t.isBus && std::any_of (tracks.begin(), tracks.end(), [&] (const SessionTrack& src)
+        {
+            return &src != &t && isSoloed (src) && ! isMuted (src) && feeds (src, t.id);
+        }))
+        return false;
+
+    if (std::any_of (tracks.begin(), tracks.end(), [&] (const SessionTrack& bus)
+        {
+            return bus.isBus && &bus != &t && isSoloed (bus) && feeds (t, bus.id);
+        }))
+        return false;
+
+    return true;
+}
+
 float SessionState::folderGain (const SessionTrack& t) const
 {
     const auto* folder = t.folderId != 0 ? findTrack (t.folderId) : nullptr;
@@ -2907,6 +2978,82 @@ void followGroup (SessionState& s, const SessionTrack& before)
         if (soloChanged)
             t.solo = solo;
     }
+}
+
+bool setTrackSolo (SessionState& s, torq::uint32 trackId, bool solo, bool additive)
+{
+    SessionTrack* target = nullptr;
+    for (auto& t : s.tracks)
+        if (t.id == trackId)
+        {
+            target = &t;
+            break;
+        }
+
+    if (target == nullptr || target->isMaster)
+        return false;
+
+    std::vector<bool> beforeSolos;
+    beforeSolos.reserve (s.tracks.size());
+    for (const auto& t : s.tracks)
+        beforeSolos.push_back (t.solo);
+
+    const auto group = target->group;
+    const auto isFolder = target->isFolder;
+    const auto isVca = target->isVca;
+
+    if (solo)
+    {
+        if (! additive)
+        {
+            for (auto& t : s.tracks)
+                t.solo = false;
+        }
+        else if (isFolder)
+        {
+            for (auto& t : s.tracks)
+                if (t.folderId == trackId)
+                    t.solo = false;
+        }
+
+        target->solo = true;
+
+        if (group != 0)
+            for (auto& t : s.tracks)
+                if (t.group == group && ! t.isMaster)
+                    t.solo = true;
+    }
+    else
+    {
+        target->solo = false;
+
+        if (isFolder)
+            for (auto& t : s.tracks)
+                if (t.folderId == trackId)
+                    t.solo = false;
+
+        if (isVca)
+            for (auto& t : s.tracks)
+                if (t.vcaId == trackId)
+                    t.solo = false;
+
+        if (group != 0)
+            for (auto& t : s.tracks)
+                if (t.group == group)
+                {
+                    t.solo = false;
+                    if (t.isFolder)
+                        for (auto& m : s.tracks)
+                            if (m.folderId == t.id)
+                                m.solo = false;
+                }
+    }
+
+    for (size_t i = 0; i < s.tracks.size(); ++i)
+        if (s.tracks[i].solo != beforeSolos[i])
+            return true;
+
+    return false;
 }
 
 bool moveTrack (SessionState& s, int from, int to)
