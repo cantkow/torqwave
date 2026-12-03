@@ -422,33 +422,51 @@ namespace
             const auto& format = top.getItem();
             formats.add (format.text);
             torq::String lastMaker;
+            torq::String lastFlatName;
+
+            if (format.subMenu == nullptr)
+            {
+                placed = false;
+                continue;
+            }
+
+            auto visitPluginItem = [&] (const torq::PopupMenu::Item& item, const torq::String& expectedMaker, torq::String& lastName)
+            {
+                const auto index = PluginMenu::chosen (types, item.itemID);
+
+                if (index < 0)
+                {
+                    placed = false;
+                    return;
+                }
+
+                const auto& d = types.getReference (index);
+                seen[(size_t) index]++;
+                maxId = torq::jmax (maxId, item.itemID);
+                const auto actualMaker = d.manufacturerName.trim().isEmpty() ? torq::String ("Unknown maker") : d.manufacturerName.trim();
+                placed = placed && d.name == item.text && PluginMenu::formatTitle (d.pluginFormatName) == format.text
+                         && actualMaker.equalsIgnoreCase (expectedMaker);
+                sorted = sorted && lastName.compareIgnoreCase (item.text) <= 0;
+                lastName = item.text;
+            };
 
             for (torq::PopupMenu::MenuItemIterator makers (*format.subMenu); makers.next();)
             {
                 const auto& maker = makers.getItem();
+
+                if (maker.subMenu == nullptr)
+                {
+                    // Flattened single-maker format (e.g. built-in Torqwave effects directly under "Torqwave").
+                    visitPluginItem (maker, format.text, lastFlatName);
+                    continue;
+                }
+
                 sorted = sorted && lastMaker.compareIgnoreCase (maker.text) < 0;
                 lastMaker = maker.text;
                 torq::String lastName;
 
                 for (torq::PopupMenu::MenuItemIterator items (*maker.subMenu); items.next();)
-                {
-                    const auto& item = items.getItem();
-                    const auto index = PluginMenu::chosen (types, item.itemID);
-
-                    if (index < 0)
-                    {
-                        placed = false;
-                        continue;
-                    }
-
-                    const auto& d = types.getReference (index);
-                    seen[(size_t) index]++;
-                    maxId = torq::jmax (maxId, item.itemID);
-                    placed = placed && d.name == item.text && PluginMenu::formatTitle (d.pluginFormatName) == format.text
-                             && (d.manufacturerName.trim().isEmpty() ? torq::String ("Unknown maker") : d.manufacturerName.trim()) == maker.text;
-                    sorted = sorted && lastName.compareIgnoreCase (item.text) <= 0;
-                    lastName = item.text;
-                }
+                    visitPluginItem (items.getItem(), maker.text, lastName);
             }
         }
 

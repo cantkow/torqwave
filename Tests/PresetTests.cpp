@@ -510,7 +510,8 @@ void runPresetTests (AudioEngine& engine)
                    "presets: Scripts/voice_names.txt lists the synth's factory patches and the drum kits as they are (TorqwaveTests --voice-names writes it)");
         }
 
-        if (started)
+        const auto pythonMissing = ! started || said.containsIgnoreCase ("Python was not found");
+        if (! pythonMissing)
             check (said == "same" && python.getExitCode() == 0,
                    "presets: Scripts/make_presets.py run again writes Data/Presets byte for byte (" + said + ")");
         else
