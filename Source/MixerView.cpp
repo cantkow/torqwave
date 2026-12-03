@@ -518,17 +518,17 @@ public:
         auto r = getLocalBounds().reduced (6);
         name.setBounds (r.removeFromTop (20));
         r.removeFromTop (4);
+        const auto surround = surroundPad.isVisible();
         if (instrumentButton.isVisible())
         {
             instrumentButton.setBounds (r.removeFromTop (20));
             r.removeFromTop (4);
         }
-        if (fxButton.isVisible())
+        if (fxButton.isVisible() && ! surround)
         {
             fxButton.setBounds (r.removeFromTop (20));
             r.removeFromTop (4);
         }
-        const auto surround = surroundPad.isVisible();
 
         if (! surround)
             readout.setBounds (r.removeFromBottom (18));
@@ -542,6 +542,11 @@ public:
         pan.setBounds (r.removeFromTop (22));
         r.removeFromTop (4);
         auto buttons = r.removeFromTop (22);
+        if (surround && fxButton.isVisible())
+        {
+            fxButton.setBounds (buttons.removeFromRight (36));
+            buttons.removeFromRight (2);
+        }
         const auto each = (buttons.getWidth() - 4) / 3;
         mute.setBounds (buttons.removeFromLeft (each));
         buttons.removeFromLeft (2);
