@@ -102,6 +102,8 @@ public:
     /** The level a meter shows (gain, not dB): a track's or bus's, or with id 0 the master's
         (channels 0 to 5, L R C LFE Ls Rs, in a 5.1 master). */
     float getShownLevel (torq::uint32 trackId, int channel) const;
+    bool hasStripClipped (torq::uint32 trackId) const;
+    void clearAllClips();
 
     /** How many channels the master's meter shows: 2, or 6 in a 5.1 master. */
     int getMasterMeterChannels() const;
@@ -149,6 +151,10 @@ private:
     std::vector<std::pair<torq::uint32, std::unique_ptr<torq::TextButton>>> sceneButtons;
     std::vector<std::pair<torq::uint32, torq::String>> shownScenes;
     bool shownWriting = false;                                // the controls set up for writing automation
+    bool wasPlayingMeters = false;
+    bool masterEditsSynced = false;
+    torq::uint32 lastMasterFxEdits = 0;
+    torq::uint32 lastMasterRackEdits = 0;
 
     TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MixerView)
 };

@@ -42,10 +42,18 @@ public:
         for (int ch = 0; ch < torq::jmin (count, channels); ++ch)
         {
             shown[ch] = torq::jmax (peaks[ch], shown[ch] * fall);
-            clipped = clipped || peaks[ch] > 1.0f;
+            clipped = clipped || peaks[ch] >= 1.0f;
         }
 
         repaint();
+    }
+
+    bool hasClipped() const noexcept                { return clipped; }
+
+    void clearClip()
+    {
+        if (std::exchange (clipped, false))
+            repaint();
     }
 
     /** Two bars, or named multichannel bars (up to 16 ch for 9.1.6) for a surround/spatial master. */
@@ -133,9 +141,11 @@ public:
         if (trackId == 0)
         {
             name.setText ("Master", torq::dontSendNotification);
-            meter.setTooltip ("What goes to the outputs, after the effects rack");
+            meter.setTooltip ("What goes to the outputs, after the effects rack. Click to clear clip light.");
             return;
         }
+
+        meter.setTooltip ("Track output meter (post-fader). Click to clear clip light.");
 
         fader.setSliderStyle (torq::Slider::LinearVertical);
         fader.setScrollWheelEnabled (false);
@@ -441,7 +451,32 @@ public:
         if (! lfe.isMouseButtonDown())
             lfe.setValue (now.lfeDb > SurroundPan::lfeOff ? std::round (now.lfeDb) : -61.0, torq::dontSendNotification);
 
+        const MixScene::Strip mixSnap { trackId, t.gainDb, t.pan, t.surroundPan,
+                                        t.mute, t.solo, t.invertPolarity, t.sends };
+        if (mixSynced && ! (mixSnap == lastMix))
+        {
+            meter.clearClip();
+            if (view.master != nullptr)
+                view.master->meter.clearClip();
+        }
+        lastMix = mixSnap;
+        mixSynced = true;
+
+        checkEffectsEdits (view.engine.session.getTrackEffectsEdits (trackId));
+
         repaint();
+    }
+
+    void checkEffectsEdits (torq::uint32 edits)
+    {
+        if (fxSynced && edits != lastFxEdits)
+        {
+            meter.clearClip();
+            if (view.master != nullptr)
+                view.master->meter.clearClip();
+        }
+        lastFxEdits = edits;
+        fxSynced = true;
     }
 
     void paint (torq::Graphics& g) override
@@ -646,6 +681,9 @@ private:
     torq::Colour colour;
     torq::Label name;
     bool isBus = false, isFolder = false, soloSafe = false;
+    bool mixSynced = false, fxSynced = false;
+    MixScene::Strip lastMix;
+    torq::uint32 lastFxEdits = 0;
 };
 
 //==============================================================================
@@ -823,6 +861,24 @@ float MixerView::getShownLevel (torq::uint32 trackId, int channel) const
     return s != nullptr ? s->meter.getShown (channel) : 0.0f;
 }
 
+bool MixerView::hasStripClipped (torq::uint32 trackId) const
+{
+    if (trackId == 0)
+        return master != nullptr && master->meter.hasClipped();
+
+    auto* s = findStrip (trackId);
+    return s != nullptr && s->meter.hasClipped();
+}
+
+void MixerView::clearAllClips()
+{
+    for (auto& s : strips)
+        s->meter.clearClip();
+
+    if (master != nullptr)
+        master->meter.clearClip();
+}
+
 int MixerView::getMasterMeterChannels() const   { return master->meter.getChannels(); }
 
 void MixerView::setAutomationWriter (MultitrackView* w)
@@ -836,8 +892,23 @@ void MixerView::updateMeters()
 {
     auto& levels = engine.getPlayer().getLevels();
 
+    const bool playing = engine.getPlayer().isPlaying();
+    if (playing && ! wasPlayingMeters)
+        clearAllClips();
+    wasPlayingMeters = playing;
+
+    const auto fxEdits = engine.session.getEffectsEdits();
+    const auto rackEdits = engine.getRackEdits();
+    if (masterEditsSynced && (fxEdits != lastMasterFxEdits || rackEdits != lastMasterRackEdits))
+        if (master != nullptr)
+            master->meter.clearClip();
+    lastMasterFxEdits = fxEdits;
+    lastMasterRackEdits = rackEdits;
+    masterEditsSynced = true;
+
     for (size_t i = 0; i < strips.size() && i < stripTrackIndices.size(); ++i)
     {
+        strips[i]->checkEffectsEdits (engine.session.getTrackEffectsEdits (strips[i]->trackId));
         const auto [left, right] = levels.take (stripTrackIndices[i]);
         strips[i]->meter.push (left, right);
     }

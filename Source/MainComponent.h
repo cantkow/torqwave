@@ -794,6 +794,11 @@ private:
     torq::ComboBox inputChoice;
     LevelMeter inputMeter, outputMeter;
     std::pair<float, float> outputPeaks;   // read for both channels at once, handed out one at a time
+    bool wasPlayingOutputMeter = false;
+    bool outputMeterEditsSynced = false;
+    torq::uint32 lastOutputSessionVersion = 0;
+    torq::uint32 lastOutputEffectsEdits = 0;
+    torq::uint32 lastOutputRackEdits = 0;
     torq::Label fileLabel, deviceLabel, selectionLabel;   // selectionLabel: the selected clip, in the multitrack
     TapTempo tapper;
     torq::RecentlyOpenedFilesList recentFiles;

@@ -52,7 +52,8 @@ namespace
 }
 
 //==============================================================================
-class MultitrackView::TrackHeader final : public torq::Component
+class MultitrackView::TrackHeader final : public torq::Component,
+                                          public torq::SettableTooltipClient
 {
 public:
     TrackHeader (MultitrackView& v, torq::uint32 id) : trackId (id), view (v)
@@ -355,6 +356,15 @@ public:
         if (! pan.isMouseButtonDown())
             pan.setValue (std::round (mixTrack.valueAt (AutomationParameter::pan, frame) * 100.0f), torq::dontSendNotification);
 
+        const MixScene::Strip mixSnap { trackId, mixTrack.gainDb, mixTrack.pan, mixTrack.surroundPan,
+                                        mixTrack.mute, mixTrack.solo, mixTrack.invertPolarity, mixTrack.sends };
+        if (mixSynced && ! (mixSnap == lastMix))
+            clearClip();
+        lastMix = mixSnap;
+        mixSynced = true;
+
+        checkEffectsEdits (view.engine.session.getTrackEffectsEdits (fxOwnerId));
+
         repaint();
     }
 
@@ -417,6 +427,14 @@ public:
     {
         if (std::exchange (clipped, false))
             repaint (meterArea());
+    }
+
+    void checkEffectsEdits (torq::uint32 edits)
+    {
+        if (fxSynced && edits != lastFxEdits)
+            clearClip();
+        lastFxEdits = edits;
+        fxSynced = true;
     }
 
     torq::Rectangle<int> meterArea() const          { return { getWidth() - 9, 6, 6, getHeight() - 13 }; }
@@ -699,15 +717,24 @@ public:
 
     void mouseMove (const torq::MouseEvent& e) override
     {
-        const auto localY = e.getEventRelativeTo (this).y;
-        const auto onEdge = e.eventComponent == this && overBottomEdge (localY);
+        const auto localPos = e.getEventRelativeTo (this).getPosition();
+        const auto onEdge = e.eventComponent == this && overBottomEdge (localPos.y);
         if (std::exchange (hoveringBottomEdge, onEdge) != onEdge)
             repaint();
         setMouseCursor (onEdge ? torq::MouseCursor::UpDownResizeCursor : torq::MouseCursor::NormalCursor);
+
+        const auto overMeter = e.eventComponent == this && ! isFolder && ! isVca && meterArea().expanded (2).contains (localPos);
+        if (overMeter)
+            setTooltip (clipped
+                            ? "Track output meter (post-fader) - clipped (>= 0 dBFS). Lower track volume or FX output, or click to clear."
+                            : "Track output meter (post-fader). Click to clear clip light.");
+        else
+            setTooltip ({});
     }
 
     void mouseExit (const torq::MouseEvent&) override
     {
+        setTooltip ({});
         if (std::exchange (hoveringBottomEdge, false))
             repaint();
     }
@@ -1000,6 +1027,9 @@ private:
     float levels[2] {}, holds[2] {};
     int holdLeft[2] {};
     bool showingInput = false, clipped = false;
+    bool mixSynced = false, fxSynced = false;
+    MixScene::Strip lastMix;
+    torq::uint32 lastFxEdits = 0;
     bool resizingHeight = false, resizeAllTracks = false, hoveringBottomEdge = false;
     int resizeStartY = 0, resizeStartHeight = MultitrackView::trackHeight;
     static constexpr int folderIndent = 8;
@@ -8404,12 +8434,20 @@ void MultitrackView::updateHeaderMeters()
     const auto& tracks = shown().tracks;
     auto& mix = engine.getPlayer().getLevels();
 
+    const bool playing = engine.getPlayer().isPlaying();
+    if (playing && ! wasPlayingMeters)
+        clearHeaderClips();
+    wasPlayingMeters = playing;
+
     for (size_t i = 0; i < headers.size() && i < tracks.size(); ++i)
     {
         const auto& t = tracks[i];
 
         if (t.isControl())
             continue;
+
+        const auto fxOwnerId = t.isPattern ? t.patternBusId : t.id;
+        headers[i]->checkEffectsEdits (engine.session.getTrackEffectsEdits (fxOwnerId));
 
         // The headers read their own copy of the peaks (reader 1), so the mixer's and the input
         // meter's stay theirs.
@@ -8473,6 +8511,13 @@ bool MultitrackView::hasHeaderClipped (torq::uint32 trackId) const
             return h->hasClipped();
 
     return false;
+}
+
+void MultitrackView::clearHeaderClips (torq::uint32 trackId)
+{
+    for (auto& h : headers)
+        if (trackId == 0 || h->trackId == trackId)
+            h->clearClip();
 }
 
 bool MultitrackView::isHeaderShowingInput (torq::uint32 trackId) const

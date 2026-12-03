@@ -1,6 +1,8 @@
 #include <torq/TorqHeader.h>
 #include "../Source/AudioEdits.h"
 #include "../Source/AudioFileIO.h"
+#include "../Source/BuiltInEffects.h"
+#include "../Source/MixerView.h"
 #include "../Source/MultitrackView.h"
 #include "../Source/SessionOverview.h"
 #include "../Source/Theme.h"
@@ -3414,7 +3416,80 @@ void runMultitrackViewTests (AudioEngine& engine)
         const auto clickedOut = header != nullptr && ! holdView.hasHeaderClipped (first);
         check (clipped && stays && clickedOut,
                "header meters: a peak at 0 dB lights the clip light on that track only, which stays lit after the bars fall, until the meter is clicked");
+
+        // Adjusting a track's mix (volume) or its FX chain/parameters clears that track's clip
+        // light automatically without wiping another clipped track's warning.
+        MixerView clipMixer (engine);
+        clipMixer.setSize (600, 300);
+        Mouse::settle();
+
+        auto pushBoth = [&] (float p0, float p1)
+        {
+            levels.raise (0, p0, p0);
+            levels.raise (1, p1, p1);
+            holdView.updateHeaderMeters();
+            clipMixer.updateMeters();
+        };
+
+        pushBoth (1.1f, 1.1f);
+        const auto bothClipped = holdView.hasHeaderClipped (first) && holdView.hasHeaderClipped (second)
+                                 && clipMixer.hasStripClipped (first) && clipMixer.hasStripClipped (second);
+
+        {
+            auto next = *engine.session.getState();
+            next.tracks[0].gainDb = -3.0f;
+            engine.session.apply (std::move (next), "Adjust Volume");
+            Mouse::settle();
+        }
+        const auto volClearedFirstOnly = ! holdView.hasHeaderClipped (first) && holdView.hasHeaderClipped (second)
+                                         && ! clipMixer.hasStripClipped (first) && clipMixer.hasStripClipped (second);
+
+        // Re-clip track 1, then simulate a live FX parameter edit on track 1 only.
+        pushBoth (1.1f, 0.0f);
+        const auto reClipped = holdView.hasHeaderClipped (first) && clipMixer.hasStripClipped (first);
+        engine.session.markEffectsEdited (first);
+        holdView.updateHeaderMeters();
+        clipMixer.updateMeters();
+        const auto fxClearedFirstOnly = ! holdView.hasHeaderClipped (first) && holdView.hasHeaderClipped (second)
+                                        && ! clipMixer.hasStripClipped (first) && clipMixer.hasStripClipped (second);
+
+        // Clear all helper clears remaining clips.
+        holdView.clearHeaderClips();
+        clipMixer.clearAllClips();
+        const auto clearedAll = ! holdView.hasHeaderClipped (second) && ! clipMixer.hasStripClipped (second);
+
+        check (bothClipped && volClearedFirstOnly && reClipped && fxClearedFirstOnly && clearedAll,
+               "header & mixer meters: adjusting track volume or editing track FX clears that track's clip indicator while leaving other clipped tracks lit");
+
+        // Live Limiter ceiling drop: no 5 ms lookahead burst leaks above the newly lowered ceiling.
+        {
+            BuiltInEffects::LimiterProcessor lim;
+            lim.prepareToPlay (48000.0, 256);
+            lim.setSettings ({ 0.0, 0.0, 50.0, 5.0, false });
+            torq::AudioBuffer<float> buf (2, 256);
+            torq::MidiBuffer midi;
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < 256; ++i)
+                    buf.setSample (ch, i, 0.9f);
+            lim.processBlock (buf, midi); // fills 5 ms lookahead delay with 0.9f samples
+
+            // Now drop ceiling sharply to -12 dBFS (~0.2512) and process the queued lookahead frames.
+            lim.setSettings ({ 0.0, -12.0, 50.0, 5.0, false });
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < 256; ++i)
+                    buf.setSample (ch, i, 0.9f);
+            lim.processBlock (buf, midi);
+            const auto ceilingLin = (float) Dynamics::ceilingGain (-12.0);
+            const auto maxOut = buf.getMagnitude (0, 256);
+            check (maxOut <= ceilingLin + 1.0e-5f,
+                   "limiter: lowering ceiling live clamps already-buffered lookahead audio to the new ceiling ("
+                       + torq::String (maxOut, 4) + " <= " + torq::String (ceilingLin, 4) + ")");
+        }
+
         levels.take (0, 0);
+        levels.take (1, 0);
+        levels.take (0, 1);
+        levels.take (1, 1);
     }
 
     {

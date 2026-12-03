@@ -999,8 +999,10 @@ void LimiterProcessor::limit (torq::AudioBuffer<float>& buffer, int channels)
             const auto old = delay.getSample (ch, delayPosition);
             delay.setSample (ch, delayPosition, buffer.getSample (ch, i));
 
-            if (! frameGain.has_value() || (unity && torq::exactlyEqual (*frameGain, 1.0)))
+            if (! frameGain.has_value())
                 buffer.setSample (ch, i, old);
+            else if (unity && torq::exactlyEqual (*frameGain, 1.0))
+                buffer.setSample (ch, i, (float) torq::jlimit (-top, top, (double) old));
             else
                 buffer.setSample (ch, i, (float) torq::jlimit (-top, top, (double) old * input * *frameGain));
         }

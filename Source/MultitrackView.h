@@ -611,6 +611,7 @@ public:
     float getHeaderLevel (torq::uint32 trackId, int channel) const;
     float getHeaderHold (torq::uint32 trackId, int channel) const;
     bool hasHeaderClipped (torq::uint32 trackId) const;
+    void clearHeaderClips (torq::uint32 trackId = 0);
     bool isHeaderShowingInput (torq::uint32 trackId) const;
 
     /** Where a header dragged from `from` lands on the track at `to`, which also decides its
@@ -1120,6 +1121,7 @@ private:
 
     torq::Component headerArea;
     std::vector<std::unique_ptr<TrackHeader>> headers;
+    bool wasPlayingMeters = false;
     torq::ScrollBar hScroll { false }, vScroll { true };
 
     TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MultitrackView)

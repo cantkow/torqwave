@@ -17,6 +17,17 @@ public:
 
     void setNumChannels (int n)                   { numChannels = torq::jlimit (0, 2, n); repaint(); }
 
+    bool isClipped (int channel) const noexcept   { return clipped[torq::jlimit (0, 1, channel)]; }
+
+    void clearClip()
+    {
+        if (clipped[0] || clipped[1])
+        {
+            clipped[0] = clipped[1] = false;
+            repaint();
+        }
+    }
+
     void paint (torq::Graphics& g) override
     {
         auto r = getLocalBounds().toFloat();

@@ -63,6 +63,10 @@ public:
         envelopes and values set from the audio thread (MIDI controllers) are not edits. */
     std::function<void()> onEdited;
 
+    /** Per-track counterpart to onEdited: called with each trackId whose effect or instrument
+        was edited, so meters can clear stale clip indicators for that track. */
+    std::function<void (torq::uint32 trackId)> onTrackEdited;
+
     /** While a parameter is touched, its envelope doesn't set it, so what the hand does wins. */
     void setTouched (torq::uint32 trackId, torq::uint32 slotId, const torq::String& parameterId, bool touched);
 
@@ -302,6 +306,7 @@ private:
 
     torq::SpinLock touchesLock;
     std::vector<ParameterTouch> touches;   // waiting for the message thread
+    std::vector<torq::uint32> editedTracks; // tracks with pending edits to report to onTrackEdited
     std::atomic<bool> editWaiting { false };   // an edit to tell onEdited of
     torq::MidiBuffer midi;
 

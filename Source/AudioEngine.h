@@ -599,6 +599,9 @@ public:
     void setRackInChain (bool);
     bool isRackInChain() const noexcept          { return rackInChain; }
 
+    /** Increments on every master/file rack structural or parameter edit so meters can clear stale clips. */
+    torq::uint32 getRackEdits() const noexcept   { return rackEdits.load (std::memory_order_relaxed); }
+
     /** Previewing an effect: the player goes through this one before the rack, until it is
         replaced or cleared (nullptr). It is prepared at the device's rate. Not saved with the rack. */
     void setPreviewEffect (std::unique_ptr<torq::AudioPluginInstance>);
@@ -694,7 +697,7 @@ private:
 
     void changeListenerCallback (torq::ChangeBroadcaster*) override;
     void handleIncomingMidiMessage (torq::MidiInput*, const torq::MidiMessage&) override;
-    void audioProcessorParameterChanged (torq::AudioProcessor*, int, float) override {}
+    void audioProcessorParameterChanged (torq::AudioProcessor*, int, float) override { rackEdits.fetch_add (1, std::memory_order_relaxed); }
     void audioProcessorChanged (torq::AudioProcessor*, const ChangeDetails&) override;
     void rebuildConnections();
     bool turnOnOutputPair();                // true when the pair was off and is now asked for
@@ -726,6 +729,7 @@ private:
     Node::Ptr playerNode, outputNode, meterNode, previewNode;
     class MasterMeter;
     std::vector<Node::Ptr> rack;
+    std::atomic<torq::uint32> rackEdits { 0 };
     bool rackInChain = true;
     std::vector<std::vector<Node::Ptr>> rackCopies;   // for each pair of channels past L and R, a RackCopy per slot (null: couldn't be made), or the slot itself where it links them
 

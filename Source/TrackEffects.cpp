@@ -73,6 +73,11 @@ void TrackEffects::Watcher::audioProcessorChanged (torq::AudioProcessor*, const 
 
 void TrackEffects::Watcher::edited()
 {
+    {
+        const torq::SpinLock::ScopedLockType sl (owner.touchesLock);
+        if (std::find (owner.editedTracks.begin(), owner.editedTracks.end(), trackId) == owner.editedTracks.end())
+            owner.editedTracks.push_back (trackId);
+    }
     owner.editWaiting.store (true);
     owner.triggerAsyncUpdate();
 }
@@ -96,14 +101,22 @@ void TrackEffects::Watcher::report (ParameterTouch::Kind kind, int index, float 
 void TrackEffects::handleAsyncUpdate()
 {
     std::vector<ParameterTouch> pending;
+    std::vector<torq::uint32> pendingEdited;
 
     {
         const torq::SpinLock::ScopedLockType sl (touchesLock);
         std::swap (pending, touches);
+        std::swap (pendingEdited, editedTracks);
     }
 
-    if (editWaiting.exchange (false) && onEdited != nullptr)
-        onEdited();
+    if (editWaiting.exchange (false))
+    {
+        if (onTrackEdited != nullptr && ! pendingEdited.empty())
+            for (const auto tid : pendingEdited)
+                onTrackEdited (tid);
+        else if (onEdited != nullptr)
+            onEdited();
+    }
 
     if (onParameterTouched != nullptr)
         for (auto& t : pending)

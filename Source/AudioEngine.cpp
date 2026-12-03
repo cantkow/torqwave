@@ -1140,6 +1140,7 @@ AudioEngine::AudioEngine()
     trackEffects.prepare (session.getSampleRate());
     previewMidi.prepare (session.getSampleRate());
     trackEffects.onEdited = [this] { session.markEffectsEdited(); };
+    trackEffects.onTrackEdited = [this] (torq::uint32 trackId) { session.markEffectsEdited (trackId); };
     trackEffects.makeCopy = [this] (const torq::PluginDescription& d)
     {
         torq::String error;
@@ -1172,6 +1173,9 @@ AudioEngine::AudioEngine()
 AudioEngine::~AudioEngine()
 {
     *alive = false;
+    for (auto& node : rack)
+        if (node != nullptr && node->getProcessor() != nullptr)
+            node->getProcessor()->removeListener (this);
     deviceManager.removeMidiInputDeviceCallback ({}, this);
     graph.removeListener (this);
     document.removeChangeListener (this);
@@ -2202,6 +2206,7 @@ void AudioEngine::setRackSlotBypassed (int index, bool shouldBeBypassed)
     if (torq::isPositiveAndBelow (index, (int) rack.size()))
     {
         rack[(size_t) index]->setBypassed (shouldBeBypassed);
+        rackEdits.fetch_add (1, std::memory_order_relaxed);
         sendChangeMessage();
     }
 }
@@ -2217,6 +2222,7 @@ void AudioEngine::moveRackSlot (int fromIndex, int toIndex)
     rack.erase (rack.begin() + fromIndex);
     rack.insert (rack.begin() + toIndex, node);
     rebuildConnections();
+    rackEdits.fetch_add (1, std::memory_order_relaxed);
     sendChangeMessage();
 }
 
@@ -2265,9 +2271,11 @@ void AudioEngine::addPlugin (const torq::PluginDescription& description, AddCall
                   {
                       if (instance != nullptr)
                       {
+                          instance->addListener (this);
                           rack.push_back (graph.addNode (std::move (instance)));
                           rebuildConnections();
                           updateInsertChannels();
+                          rackEdits.fetch_add (1, std::memory_order_relaxed);
                           sendChangeMessage();
                       }
 
@@ -2294,11 +2302,14 @@ void AudioEngine::replaceRackPlugin (int index, const torq::PluginDescription& d
                           if (targetIdx < 0 && torq::isPositiveAndBelow (index, (int) rack.size()))
                               targetIdx = index;
 
+                          instance->addListener (this);
                           auto newNode = graph.addNode (std::move (instance));
 
                           if (targetIdx >= 0)
                           {
                               auto replaced = rack[(size_t) targetIdx];
+                              if (replaced != nullptr && replaced->getProcessor() != nullptr)
+                                  replaced->getProcessor()->removeListener (this);
                               if (onPluginAboutToBeRemoved != nullptr && replaced != nullptr)
                                   onPluginAboutToBeRemoved (replaced->getProcessor());
                               rack[(size_t) targetIdx] = newNode;
@@ -2312,6 +2323,7 @@ void AudioEngine::replaceRackPlugin (int index, const torq::PluginDescription& d
 
                           rebuildConnections();
                           updateInsertChannels();
+                          rackEdits.fetch_add (1, std::memory_order_relaxed);
                           sendChangeMessage();
                       }
 
@@ -2327,12 +2339,16 @@ void AudioEngine::removeRackSlot (int index)
 
     auto node = rack[(size_t) index];
 
+    if (node != nullptr && node->getProcessor() != nullptr)
+        node->getProcessor()->removeListener (this);
+
     if (onPluginAboutToBeRemoved != nullptr)
         onPluginAboutToBeRemoved (node->getProcessor());
 
     rack.erase (rack.begin() + index);
     graph.removeNode (node.get());
     rebuildConnections();
+    rackEdits.fetch_add (1, std::memory_order_relaxed);
     sendChangeMessage();
 }
 
@@ -2454,7 +2470,7 @@ void AudioEngine::addTrackPlugin (torq::uint32 trackId, const torq::PluginDescri
                       if (instance != nullptr)
                       {
                           const auto slotId = trackEffects.add (trackId, std::move (instance));
-                          session.markEffectsChanged();
+                          session.markEffectsChanged (trackId);
                           updateInsertChannels();
 
                           if (const auto wide = wideTracks.find (trackId); wide != wideTracks.end() && onEffectsNotCopied != nullptr)
@@ -2500,7 +2516,7 @@ void AudioEngine::replaceTrackPlugin (torq::uint32 trackId, int slot, const torq
                           else
                               newSlotId = trackEffects.add (trackId, std::move (instance));
 
-                          session.markEffectsChanged();
+                          session.markEffectsChanged (trackId);
                           updateInsertChannels();
 
                           if (const auto wide = wideTracks.find (trackId); wide != wideTracks.end() && onEffectsNotCopied != nullptr)
@@ -2523,7 +2539,7 @@ bool AudioEngine::setInstrumentState (torq::uint32 trackId, const torq::MemoryBl
 
     plugin->setStateInformation (state.getData(), (int) state.getSize());
     trackEffects.refreshCopies (*plugin);
-    session.markEffectsChanged();
+    session.markEffectsChanged (trackId);
     return true;
 }
 
@@ -2535,7 +2551,7 @@ bool AudioEngine::changeInstrument (torq::uint32 trackId, const std::function<bo
         return false;
 
     trackEffects.refreshCopies (*plugin);
-    session.markEffectsChanged();
+    session.markEffectsChanged (trackId);
     return true;
 }
 
@@ -2550,19 +2566,19 @@ void AudioEngine::removeTrackPlugin (torq::uint32 trackId, int slot)
         onPluginAboutToBeRemoved (plugin);
 
     trackEffects.remove (trackId, slot);
-    session.markEffectsChanged();
+    session.markEffectsChanged (trackId);
 }
 
 void AudioEngine::setTrackPluginBypassed (torq::uint32 trackId, int slot, bool bypassed)
 {
     trackEffects.setBypassed (trackId, slot, bypassed);
-    session.markEffectsChanged();
+    session.markEffectsChanged (trackId);
 }
 
 void AudioEngine::moveTrackPlugin (torq::uint32 trackId, int from, int to)
 {
     trackEffects.move (trackId, from, to);
-    session.markEffectsChanged();
+    session.markEffectsChanged (trackId);
 }
 
 void AudioEngine::clearTrackEffects()

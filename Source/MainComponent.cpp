@@ -4508,6 +4508,22 @@ void MainComponent::timerCallback()
     keepRecoveryCopy();
     keepLeftOff (false);
 
+    {
+        const bool playing = player.isPlaying();
+        const auto sessVer = engine.session.getVersion();
+        const auto fxEdits = engine.session.getEffectsEdits();
+        const auto rackEdits = engine.getRackEdits();
+        if ((playing && ! wasPlayingOutputMeter)
+            || (outputMeterEditsSynced
+                && (sessVer != lastOutputSessionVersion || fxEdits != lastOutputEffectsEdits || rackEdits != lastOutputRackEdits)))
+            outputMeter.clearClip();
+        wasPlayingOutputMeter = playing;
+        lastOutputSessionVersion = sessVer;
+        lastOutputEffectsEdits = fxEdits;
+        lastOutputRackEdits = rackEdits;
+        outputMeterEditsSynced = true;
+    }
+
     // Live MIDI plays the instrument of the track being worked on; a note recording ends with playback.
     routeLiveMidi();
 

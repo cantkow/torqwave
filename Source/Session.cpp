@@ -6568,6 +6568,8 @@ void Session::reset (SessionState initial, const torq::File& f)
     history.push_back ({ std::make_shared<const SessionState> (std::move (initial)), {} });
     position = savedPosition = 0;
     effectsChanged = viewChanged = false;
+    trackEffectsEdits.clear();
+    ++globalEffectsEdits;
     file = f;
     setCurrent (history.back().state);
 }
@@ -6762,19 +6764,36 @@ void Session::goTo (int step)
     }
 }
 
-void Session::markEffectsChanged()
+void Session::markEffectsChanged (torq::uint32 trackId)
 {
     ++effectsEdits;
+    if (trackId != 0)
+        ++trackEffectsEdits[trackId];
+    else
+        ++globalEffectsEdits;
     effectsChanged = true;
     sendChangeMessage();
 }
 
-void Session::markEffectsEdited()
+void Session::markEffectsEdited (torq::uint32 trackId)
 {
     ++effectsEdits;
+    if (trackId != 0)
+        ++trackEffectsEdits[trackId];
+    else
+        ++globalEffectsEdits;
 
     if (! std::exchange (effectsChanged, true))
         sendChangeMessage();
+}
+
+torq::uint32 Session::getTrackEffectsEdits (torq::uint32 trackId) const noexcept
+{
+    if (trackId == 0)
+        return effectsEdits;
+
+    const auto it = trackEffectsEdits.find (trackId);
+    return globalEffectsEdits + (it != trackEffectsEdits.end() ? it->second : 0u);
 }
 
 void Session::markSaved (const torq::File& savedAs)

@@ -6,6 +6,7 @@
 #include "Surround.h"
 #include "TimeFormat.h"
 #include "TrackModulators.h"
+#include <unordered_map>
 
 /** A point on an envelope: the value at a frame (of the session, or for a clip's gain, of its audio). */
 struct AutomationPoint
@@ -1855,16 +1856,22 @@ public:
     /** Marks the session as having changes to save (a recovered copy, say), at every step. */
     void markUnsaved();
 
-    /** Track effects live outside the undoable state; changing them still needs saving. */
-    void markEffectsChanged();
+    /** Track effects live outside the undoable state; changing them still needs saving.
+        Passing a non-zero trackId also bumps that track's edit counter so meters can clear
+        stale clip indicators after an FX adjustment. */
+    void markEffectsChanged (torq::uint32 trackId = 0);
 
     /** The same for a change made inside an effect or instrument (TrackEffects::onEdited), which
         may come many times a second: listeners are told only when it is the first since saving. */
-    void markEffectsEdited();
+    void markEffectsEdited (torq::uint32 trackId = 0);
 
     /** Goes up with every markEffectsChanged and markEffectsEdited: with getVersion(), whether
         anything a session file would hold has changed since it was last looked at. */
     torq::uint32 getEffectsEdits() const noexcept { return effectsEdits; }
+
+    /** Per-track edit counter (plus global resets/edits) so a track's meter can detect
+        FX chain or plugin parameter adjustments on that track. */
+    torq::uint32 getTrackEffectsEdits (torq::uint32 trackId) const noexcept;
 
     /** Puts in a state that only brings the current one up to date (audio stretched to the tempo,
         TempoFollow::Renderer): in its place, not a step of its own, and not a change to save. */
@@ -1897,6 +1904,8 @@ private:
     int savedPosition = 0;
     bool effectsChanged = false;
     torq::uint32 effectsEdits = 0;
+    torq::uint32 globalEffectsEdits = 0;
+    std::unordered_map<torq::uint32, torq::uint32> trackEffectsEdits;
     bool viewChanged = false;   // the loop or bars and beats, since the last save
     std::vector<State> pendingRelease;
     torq::File file;
