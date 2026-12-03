@@ -137,7 +137,7 @@ torq::String aboutThisRelease (bool withNotes)
 
     return line + " The user may be asking about the program, not for a change: then answer from these notes in a few lines, make no changes, and "
            "say the full list is the changelog at https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md. "
-           "New in 0.27.2 (continuing daily studio dogfooding toward a 1.0.0 release): "
+           "New in 0.27.2: Continuing daily studio dogfooding toward a 1.0.0 release. "
            "Exclusive track, folder, VCA, and mix-group solo on plain click (Shift/Cmd-click for additive multi-solo, unsoloing a folder clears member solos, collapsed folders with soloed children highlight their S button, and non-soloed tracks show muted-by-solo M tint plus dimmed track names and clips across Arranger and Mixer); "
            "Pattern Library double-click now places the pattern clip directly onto the newly created instrument track (or selected Pattern Track) with full instrument and FX loading and stops audition preview; "
            "auto-clearing meter clip indicators across Track Headers, Mixer strips/master, and transport output meter whenever track mix settings or live FX parameters change or playback restarts, plus immediate lookahead clamping when lowering Limiter ceiling live. "
