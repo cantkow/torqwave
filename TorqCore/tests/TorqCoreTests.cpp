@@ -1169,6 +1169,113 @@ namespace
                         ++litPixels;
             check (litPixels > 300, "g1-ttf: rasterizes antialiased 'TORQWAVE' glyphs (" + std::to_string (litPixels) + " lit px)");
         }
+
+        // FUZZ-012 regression: a crafted TrueType font with exponential compound-glyph fan-out
+        // (glyph 0..8 each referencing 4 copies of glyph+1) must terminate in milliseconds via
+        // componentBudget / pointBudget without stalling.
+        {
+            std::vector<uint8_t> ttf;
+            auto put16 = [&] (uint16_t v) { ttf.push_back ((uint8_t) (v >> 8)); ttf.push_back ((uint8_t) (v & 0xff)); };
+            auto put32 = [&] (uint32_t v) { put16 ((uint16_t) (v >> 16)); put16 ((uint16_t) (v & 0xffff)); };
+            auto putTag = [&] (const char s[4]) { for (int i = 0; i < 4; ++i) ttf.push_back ((uint8_t) s[i]); };
+            auto set32 = [&] (size_t pos, uint32_t v)
+            {
+                ttf[pos] = (uint8_t) (v >> 24); ttf[pos + 1] = (uint8_t) (v >> 16);
+                ttf[pos + 2] = (uint8_t) (v >> 8); ttf[pos + 3] = (uint8_t) (v & 0xff);
+            };
+
+            // Minimal 7-table sfnt: cmap, glyf, head, hhea, hmtx, loca, maxp
+            const uint16_t numTables = 7;
+            put32 (0x00010000u); put16 (numTables); put16 (64); put16 (2); put16 (48);
+            const char* tags[7] = { "cmap", "glyf", "head", "hhea", "hmtx", "loca", "maxp" };
+            size_t dirPos[7] {};
+            for (int i = 0; i < 7; ++i)
+            {
+                putTag (tags[i]); put32 (0);
+                dirPos[i] = ttf.size();
+                put32 (0); put32 (0); // offset, length
+            }
+            auto beginTable = [&] (int idx) -> size_t { const size_t p = ttf.size(); set32 (dirPos[idx], (uint32_t) p); return p; };
+            auto endTable = [&] (int idx, size_t start) { set32 (dirPos[idx] + 4, (uint32_t) (ttf.size() - start)); while (ttf.size() & 3u) ttf.push_back (0); };
+
+            {
+                const size_t st = beginTable (0); // cmap (1 Unicode format-4 subtable)
+                put16 (0); put16 (1);             // version=0, numTables=1
+                put16 (3); put16 (1); put32 (12); // platform=3, encoding=1, offset=12
+                // Format 4 subtable (1 segment: 0xFFFF sentinel)
+                put16 (4); put16 (24); put16 (0); // format=4, length=24, language=0
+                put16 (2); put16 (2); put16 (0); put16 (0); // segCountX2=2, searchRange=2, entrySelector=0, rangeShift=0
+                put16 (0xffffu); put16 (0); put16 (0xffffu); put16 (1); put16 (0);
+                endTable (0, st);
+            }
+
+            // Build 9 compound glyphs (gid 0..8 -> 4x next gid) + 1 simple glyph (gid 9)
+            const uint16_t numGlyphs = 10;
+            std::vector<uint32_t> glyphOffs;
+            {
+                const size_t st = beginTable (1); // glyf
+                for (uint16_t gIdx = 0; gIdx < 9; ++gIdx)
+                {
+                    glyphOffs.push_back ((uint32_t) (ttf.size() - st));
+                    put16 (0xffffu); // numContours = -1 (compound)
+                    put16 (0); put16 (0); put16 (100); put16 (100); // bbox
+                    for (int c = 0; c < 4; ++c)
+                    {
+                        const uint16_t flags = (c < 3) ? 0x0022u : 0x0002u; // MORE_COMPONENTS + ARGS_ARE_XY_VALUES
+                        put16 (flags);
+                        put16 ((uint16_t) (gIdx + 1));
+                        ttf.push_back (1); ttf.push_back (1); // dx, dy
+                    }
+                }
+                // Simple glyph (gid 9): 1 triangle contour
+                glyphOffs.push_back ((uint32_t) (ttf.size() - st));
+                put16 (1); put16 (0); put16 (0); put16 (100); put16 (100);
+                put16 (2); // endPts[0] = 2 (3 pts)
+                put16 (0); // instrLen = 0
+                ttf.push_back (0x31); ttf.push_back (0x31); ttf.push_back (0x31); // on-curve, short positive x/y
+                ttf.push_back (10); ttf.push_back (40); ttf.push_back (10);       // dx
+                ttf.push_back (10); ttf.push_back (10); ttf.push_back (40);       // dy
+                glyphOffs.push_back ((uint32_t) (ttf.size() - st));
+                endTable (1, st);
+            }
+            {
+                const size_t st = beginTable (2); // head (54 bytes, indexToLocFormat=1 -> 32-bit loca)
+                ttf.resize (st + 54, 0);
+                ttf[st + 18] = 0x04; ttf[st + 19] = 0x00; // unitsPerEm = 1024
+                ttf[st + 51] = 1; // indexToLocFormat = 1
+                endTable (2, st);
+            }
+            {
+                const size_t st = beginTable (3); // hhea (36 bytes, numberOfHMetrics=10)
+                ttf.resize (st + 36, 0);
+                ttf[st + 4] = 0x03; // ascent = 768
+                ttf[st + 35] = (uint8_t) numGlyphs;
+                endTable (3, st);
+            }
+            {
+                const size_t st = beginTable (4); // hmtx
+                for (uint16_t i = 0; i < numGlyphs; ++i) { put16 (512); put16 (0); }
+                endTable (4, st);
+            }
+            {
+                const size_t st = beginTable (5); // loca (32-bit)
+                for (uint32_t o : glyphOffs) put32 (o);
+                endTable (5, st);
+            }
+            {
+                const size_t st = beginTable (6); // maxp
+                put32 (0x00010000u); put16 (numGlyphs);
+                endTable (6, st);
+            }
+
+            tq::FontFace bomb;
+            const bool loadedBomb = bomb.loadFromMemory (ttf, 0);
+            const auto t0 = std::chrono::steady_clock::now();
+            tq::Path outPath;
+            bomb.appendGlyphOutline (0, 24.0f, 0.0f, 24.0f, outPath);
+            const auto ms = std::chrono::duration_cast<std::chrono::milliseconds> (std::chrono::steady_clock::now() - t0).count();
+            check (loadedBomb && ms < 200, "g1-ttf (FUZZ-012): compound glyph exponential fan-out bounded (" + std::to_string (ms) + " ms)");
+        }
     }
 
     void testIpcAndHardwareHal()

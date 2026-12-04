@@ -250,9 +250,11 @@ struct FontFace::Impl
         return glyf.offset + o0;
     }
 
-    void appendGlyph (uint16_t gid, const AffineTransform& xf, Path& outPath, int depth) const
+    void appendGlyph (uint16_t gid, const AffineTransform& xf, Path& outPath, int depth,
+                      int& componentBudget, int& pointBudget) const
     {
-        if (! ok || depth > 8) return;
+        if (! ok || depth > 8 || componentBudget <= 0 || pointBudget <= 0) return;
+        --componentBudget;
         uint32_t len = 0;
         const uint32_t off = glyphOffset (gid, len);
         if (len < 10 || ! hasRange (off, len)) return;
@@ -274,7 +276,8 @@ struct FontFace::Impl
             }
 
             const int numPts = static_cast<int> (endPts.back()) + 1;
-            if (numPts <= 0 || numPts > 65536) return;
+            if (numPts <= 0 || numPts > 65536 || numPts > pointBudget) return;
+            pointBudget -= numPts;
             const uint16_t instrLen = u16 (endsOff + static_cast<uint32_t> (numContours) * 2u);
             uint32_t p = endsOff + static_cast<uint32_t> (numContours) * 2u + 2u + instrLen;
             if (p > off + len) return;
@@ -459,7 +462,9 @@ struct FontFace::Impl
                     p += 8;
                 }
 
-                appendGlyph (subGid, subXf.followedBy (xf), outPath, depth + 1);
+                appendGlyph (subGid, subXf.followedBy (xf), outPath, depth + 1, componentBudget, pointBudget);
+                if (componentBudget <= 0 || pointBudget <= 0)
+                    break;
                 if (! (flags & 0x0020u)) // MORE_COMPONENTS
                     break;
             }
@@ -541,7 +546,9 @@ void FontFace::appendGlyphOutline (uint16_t glyphIndex, float fontSizePx,
     const float sc = fontSizePx / static_cast<float> (impl->m.unitsPerEm);
     // Font Y points up; canvas Y points down
     const AffineTransform xf { sc, 0.0f, originX, 0.0f, -sc, baselineY };
-    impl->appendGlyph (glyphIndex, xf, outPath, 0);
+    int componentBudget = 128;
+    int pointBudget = 16384;
+    impl->appendGlyph (glyphIndex, xf, outPath, 0, componentBudget, pointBudget);
 }
 
 void FontFace::addFallback (const FontFace* fallback)
