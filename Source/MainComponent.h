@@ -300,9 +300,18 @@ private:
                                                                  const torq::StringArray& chosenPath,
                                                                  const torq::File& targetFile)> writeFn,
                                      std::function<void (const torq::File& savedFile)> onSavedLink);
-    void importSequenceAsPattern (const torq::File& file, int placeOnPatternTrack = -1, torq::int64 placeFrame = -1);
-    void importProjectPattern (const torq::File& sessionFile, int patternIndex, int placeOnPatternTrack = -1, torq::int64 placeFrame = -1);
+    void importSequenceAsPattern (const torq::File& file, int placeOnPatternTrack = -1, torq::int64 placeFrame = -1, bool openEditor = false);
+    void importProjectPattern (const torq::File& sessionFile, int patternIndex, int placeOnPatternTrack = -1, torq::int64 placeFrame = -1, bool openEditor = false);
     void saveProjectPatternToLibrary (const torq::File& sessionFile, int patternIndex);
+    struct PatternChannelTarget
+    {
+        torq::uint32 patternId = 0;
+        torq::uint32 trackId = 0;
+        torq::String label;
+    };
+    PatternChannelTarget activePatternChannelTarget() const;
+    void updateLibraryLinksForRename (const torq::File& oldFile, const torq::File& newFile);
+    void clearLibraryLinksForDeleted (const torq::File& deletedFile);
     void ensureSequencePreview();
     torq::Array<torq::File> collectOtherProjectFiles() const;
     void loadSequenceIntoPatternChannel (const torq::File& file, torq::uint32 patternId, torq::uint32 trackId);

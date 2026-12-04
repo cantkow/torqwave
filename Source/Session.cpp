@@ -6069,6 +6069,55 @@ bool setPatternChannelNotes (SessionState& s, torq::uint32 patternId, torq::uint
     return true;
 }
 
+bool transposePatternChannel (SessionState& s, torq::uint32 patternId, torq::uint32 trackId, int semitones)
+{
+    if (semitones == 0)
+        return false;
+
+    auto* p = s.findPattern (patternId);
+    auto* ch = p != nullptr ? p->findChannel (trackId) : nullptr;
+
+    if (ch == nullptr || ch->notes.empty())
+        return false;
+
+    bool changed = false;
+    for (auto& n : ch->notes)
+    {
+        const int nextPitch = torq::jlimit (0, 127, n.pitch + semitones);
+        if (nextPitch != n.pitch)
+        {
+            n.pitch = nextPitch;
+            changed = true;
+        }
+    }
+
+    if (changed)
+        sortNotes (ch->notes);
+
+    return changed;
+}
+
+bool transposePattern (SessionState& s, torq::uint32 patternId, int semitones)
+{
+    if (semitones == 0)
+        return false;
+
+    auto* p = s.findPattern (patternId);
+    if (p == nullptr)
+        return false;
+
+    bool changed = false;
+    for (auto& ch : p->channels)
+    {
+        const auto* tr = s.findTrack (ch.trackId);
+        if (tr != nullptr && tr->drumGrid)
+            continue;
+        changed = transposePatternChannel (s, patternId, ch.trackId, semitones) || changed;
+    }
+
+    return changed;
+}
+
 bool clearPatternChannel (SessionState& s, torq::uint32 patternId, torq::uint32 trackId)
 {
     auto* p = s.findPattern (patternId);

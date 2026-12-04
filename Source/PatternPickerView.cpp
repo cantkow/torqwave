@@ -513,7 +513,7 @@ public:
             lines.add ("Style: " + SequenceFile::styleName (entry.style));
         if (entry.description.isNotEmpty())
             lines.add (entry.description);
-        lines.add ("Click to audition, double-click to import, or drag onto a Pattern Track.");
+        lines.add ("Click to audition, double-click to open in Pattern Editor, drag onto a channel or Pattern Track, or right-click for more.");
         return lines.joinIntoString ("\n");
     }
 
@@ -557,9 +557,22 @@ public:
         }
 
         torq::PopupMenu menu;
+        const bool canOpenInEditor = owner.onOpenSequenceInPatternEditor != nullptr || owner.onImportSequenceAsPattern != nullptr;
+        menu.addItem (10, "Open & Edit in Pattern Editor", canOpenInEditor);
+        if (owner.onLoadSequenceIntoChannel != nullptr && ! entry.isKit)
+        {
+            const auto target = owner.getPatternTargetLabel != nullptr ? owner.getPatternTargetLabel() : torq::String();
+            menu.addItem (11, target.isNotEmpty() ? ("Load into " + target) : torq::String ("Load into Active Pattern Channel"), target.isNotEmpty());
+        }
+        if (owner.onEditSequenceInSequencer != nullptr && ! entry.isKit)
+            menu.addItem (12, "Edit in Sequencer");
+        menu.addSeparator();
         menu.addItem (1, "Add to New Track", owner.onAddSequenceToNewTrack != nullptr || owner.onImportSequenceAsPattern != nullptr);
-        menu.addItem (5, "Import as Linked Pattern", owner.onImportSequenceAsPattern != nullptr);
         menu.addItem (2, owner.isAuditioning (entry.file) ? "Stop Audition" : "Audition", owner.preview != nullptr);
+        menu.addSeparator();
+        const bool userOwned = ! entry.factory && ! SequenceLibrary::isFactory (entry.file);
+        menu.addItem (13, "Rename...", userOwned);
+        menu.addItem (14, "Move to Trash", userOwned);
         menu.addSeparator();
         menu.addItem (3, "Show in Finder");
         menu.addItem (4, "Refresh Library");
@@ -570,7 +583,28 @@ public:
         {
             if (safe == nullptr)
                 return;
-            if (choice == 1)
+            if (choice == 10)
+            {
+                if (safe->preview != nullptr)
+                    safe->preview->stop();
+                if (safe->onOpenSequenceInPatternEditor != nullptr)
+                    safe->onOpenSequenceInPatternEditor (file);
+                else if (safe->onImportSequenceAsPattern != nullptr)
+                    safe->onImportSequenceAsPattern (file);
+            }
+            else if (choice == 11 && safe->onLoadSequenceIntoChannel != nullptr)
+            {
+                if (safe->preview != nullptr)
+                    safe->preview->stop();
+                safe->onLoadSequenceIntoChannel (file);
+            }
+            else if (choice == 12 && safe->onEditSequenceInSequencer != nullptr)
+            {
+                if (safe->preview != nullptr)
+                    safe->preview->stop();
+                safe->onEditSequenceInSequencer (file);
+            }
+            else if (choice == 1)
             {
                 if (safe->preview != nullptr)
                     safe->preview->stop();
@@ -579,14 +613,12 @@ public:
                 else if (safe->onImportSequenceAsPattern != nullptr)
                     safe->onImportSequenceAsPattern (file);
             }
-            else if (choice == 5 && safe->onImportSequenceAsPattern != nullptr)
-            {
-                if (safe->preview != nullptr)
-                    safe->preview->stop();
-                safe->onImportSequenceAsPattern (file);
-            }
             else if (choice == 2)
                 safe->toggleAudition (file);
+            else if (choice == 13)
+                safe->askRenameLibraryEntry (file);
+            else if (choice == 14)
+                safe->trashLibraryEntry (file);
             else if (choice == 3)
                 file.revealToUser();
             else if (choice == 4)
@@ -598,10 +630,17 @@ public:
     {
         if (owner.preview != nullptr)
             owner.preview->stop();
-        if (owner.onAddSequenceToNewTrack != nullptr)
-            owner.onAddSequenceToNewTrack (entry.file);
+        if (owner.onOpenSequenceInPatternEditor != nullptr)
+            owner.onOpenSequenceInPatternEditor (entry.file);
         else if (owner.onImportSequenceAsPattern != nullptr)
             owner.onImportSequenceAsPattern (entry.file);
+        else if (owner.onAddSequenceToNewTrack != nullptr)
+            owner.onAddSequenceToNewTrack (entry.file);
+    }
+
+    void itemSelectionChanged (bool) override
+    {
+        owner.updateLibrarySelectionButton();
     }
 
     const SequenceLibrary::Entry& getEntry() const noexcept { return entry; }
@@ -627,7 +666,7 @@ public:
     {
         return summary.name + " from " + sessionFile.getFileNameWithoutExtension()
              + " (" + torq::String (summary.bars) + "b, " + torq::String (summary.activeChannels) + " ch)\n"
-             + "Double-click to import into This Project, or drag onto a Pattern Track.";
+             + "Double-click to open in Pattern Editor, or drag onto a Pattern Track.";
     }
 
     void paintItem (torq::Graphics& g, int width, int height) override
@@ -658,7 +697,7 @@ public:
             return;
 
         torq::PopupMenu menu;
-        menu.addItem (1, "Import into This Project", owner.onImportProjectPattern != nullptr);
+        menu.addItem (1, "Open & Edit in Pattern Editor", owner.onImportProjectPattern != nullptr);
         menu.addItem (2, "Save to My Library", owner.onSaveProjectPatternToLibrary != nullptr);
         menu.addSeparator();
         menu.addItem (3, "Show Project in Finder");
@@ -687,6 +726,12 @@ public:
             owner.onImportProjectPattern (sessionFile, summary.index);
     }
 
+    void itemSelectionChanged (bool) override
+    {
+        owner.updateLibrarySelectionButton();
+    }
+
+    const torq::File& getSessionFile() const noexcept { return sessionFile; }
     const SessionFile::PatternSummary& getSummary() const noexcept { return summary; }
 
 private:
@@ -873,6 +918,10 @@ PatternPickerView::PatternPickerView (AudioEngine& e) : engine (e)
     refreshButton.setTooltip ("Rescan Pattern Library and recent projects");
     refreshButton.onClick = [this] { refreshLibrary(); };
 
+    addChildComponent (openLibraryButton);
+    openLibraryButton.setTooltip ("Open and edit the selected library pattern in the Pattern Editor (Enter or double-click)");
+    openLibraryButton.onClick = [this] { openSelectedLibraryItem(); };
+
     addChildComponent (stopPreviewButton);
     stopPreviewButton.setTooltip ("Stop pattern audition");
     stopPreviewButton.onClick = [this]
@@ -920,6 +969,8 @@ void PatternPickerView::applyThemeColours()
     styleButton (groupButton);
     styleButton (refreshButton);
     styleButton (stopPreviewButton);
+    openLibraryButton.setColour (torq::TextButton::buttonColourId, Theme::brandOrange());
+    openLibraryButton.setColour (torq::TextButton::textColourOffId, torq::Colours::white);
 
     brushButton.setColour (torq::TextButton::buttonColourId, brushArmed ? Theme::brandOrange() : Theme::inset);
     brushButton.setColour (torq::TextButton::textColourOffId, brushArmed ? torq::Colours::white : Theme::text);
@@ -945,6 +996,16 @@ bool PatternPickerView::keyPressed (const torq::KeyPress& key)
         libraryTree.repaint();
         return true;
     }
+
+    if (! searchBox.hasKeyboardFocus (true)
+        && ! key.getModifiers().isAnyModifierKeyDown()
+        && key.isKeyCode (torq::KeyPress::returnKey)
+        && openLibraryButton.isVisible())
+    {
+        openSelectedLibraryItem();
+        return true;
+    }
+
     return false;
 }
 
@@ -1060,6 +1121,99 @@ void PatternPickerView::askRenamePattern (torq::uint32 patternId)
         }
         delete box;
     }), false);
+}
+
+void PatternPickerView::askRenameLibraryEntry (const torq::File& file)
+{
+    if (! file.existsAsFile() || SequenceLibrary::isFactory (file))
+        return;
+
+    if (isAuditioning (file))
+        preview->stop();
+
+    const bool isKit = file.hasFileExtension (SequenceFile::kitExtension);
+    auto* box = new torq::AlertWindow (isKit ? "Rename Kit" : "Rename Pattern", {}, torq::MessageBoxIconType::NoIcon, this);
+    box->addTextEditor ("name", file.getFileNameWithoutExtension(), "Name:");
+    box->addButton ("Rename", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+    torq::Component::SafePointer<PatternPickerView> safe (this);
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([safe, file, box] (int chosen)
+    {
+        if (chosen != 1 || safe == nullptr)
+            return;
+
+        const auto name = box->getTextEditorContents ("name").trim();
+        if (name.isEmpty())
+            return;
+
+        torq::String renameError;
+        const auto renamed = SequenceLibrary::rename (file, name, renameError);
+        if (renameError.isNotEmpty())
+        {
+            torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Rename", renameError);
+        }
+        else if (renamed != torq::File() && safe->onLibraryFileRenamed != nullptr)
+        {
+            safe->onLibraryFileRenamed (file, renamed);
+        }
+
+        safe->refreshLibrary();
+    }), true);
+}
+
+void PatternPickerView::trashLibraryEntry (const torq::File& file)
+{
+    if (! file.existsAsFile() || SequenceLibrary::isFactory (file))
+        return;
+
+    if (isAuditioning (file))
+        preview->stop();
+
+    if (file.moveToTrash())
+    {
+        if (onLibraryFileDeleted != nullptr)
+            onLibraryFileDeleted (file);
+        refreshLibrary();
+    }
+}
+
+void PatternPickerView::openSelectedLibraryItem()
+{
+    auto* sel = libraryTree.getSelectedItem (0);
+    if (auto* entryItem = dynamic_cast<EntryItem*> (sel))
+    {
+        if (preview != nullptr)
+            preview->stop();
+        const auto file = entryItem->getEntry().file;
+        if (onOpenSequenceInPatternEditor != nullptr)
+            onOpenSequenceInPatternEditor (file);
+        else if (onImportSequenceAsPattern != nullptr)
+            onImportSequenceAsPattern (file);
+        else if (onAddSequenceToNewTrack != nullptr)
+            onAddSequenceToNewTrack (file);
+        return;
+    }
+
+    if (auto* projItem = dynamic_cast<ProjectPatternItem*> (sel))
+    {
+        if (preview != nullptr)
+            preview->stop();
+        if (onImportProjectPattern != nullptr)
+            onImportProjectPattern (projItem->getSessionFile(), projItem->getSummary().index);
+    }
+}
+
+void PatternPickerView::updateLibrarySelectionButton()
+{
+    auto* sel = libraryTree.getSelectedItem (0);
+    const bool hasOpenable = dynamic_cast<EntryItem*> (sel) != nullptr
+                          || dynamic_cast<ProjectPatternItem*> (sel) != nullptr;
+    if (openLibraryButton.isVisible() != hasOpenable)
+    {
+        openLibraryButton.setVisible (hasOpenable);
+        resized();
+        repaint();
+    }
 }
 
 void PatternPickerView::showSaveToLibraryMenu()
@@ -1356,6 +1510,7 @@ void PatternPickerView::rebuildLibraryTree()
     }
 
     libraryTree.repaint();
+    updateLibrarySelectionButton();
     repaint();
 }
 
@@ -1477,12 +1632,14 @@ void PatternPickerView::paint (torq::Graphics& g)
         g.fillRect (libraryHeaderBounds.getX(), libraryHeaderBounds.getBottom() - 1, libraryHeaderBounds.getWidth(), 1);
 
         auto hr = libraryHeaderBounds.reduced (8, 0);
+        if (openLibraryButton.isVisible())
+            hr.removeFromRight (44);
         if (stopPreviewButton.isVisible())
             hr.removeFromRight (44);
 
         g.setColour (Theme::dimText);
         g.setFont (torq::FontOptions (10.5f, torq::Font::bold));
-        g.drawText (torq::String (totalLibraryItems), hr.removeFromRight (44), torq::Justification::centredRight);
+        g.drawText (torq::String (totalLibraryItems), hr.removeFromRight (32), torq::Justification::centredRight);
 
         g.setColour (Theme::brandOrange());
         g.setFont (torq::FontOptions (10.5f, torq::Font::bold));
@@ -1543,8 +1700,16 @@ void PatternPickerView::resized()
 
     // Section 2: Pattern Library organized tree
     libraryHeaderBounds = r.removeFromTop (sectionHeaderHeight);
-    if (stopPreviewButton.isVisible())
-        stopPreviewButton.setBounds (libraryHeaderBounds.reduced (6, 2).removeFromRight (40));
+    {
+        auto hdrBtns = libraryHeaderBounds.reduced (6, 2);
+        if (openLibraryButton.isVisible())
+        {
+            openLibraryButton.setBounds (hdrBtns.removeFromRight (40));
+            hdrBtns.removeFromRight (4);
+        }
+        if (stopPreviewButton.isVisible())
+            stopPreviewButton.setBounds (hdrBtns.removeFromRight (40));
+    }
 
     libraryTree.setBounds (r);
 

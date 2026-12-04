@@ -1802,12 +1802,154 @@ void runPatternEditorTests (AudioEngine& engine)
         check (doubleClickedFile.getFileNameWithoutExtension() == "Metal Hat Loop" && placedOnNewTrack,
                "PatternPickerView double-click: routes to onAddSequenceToNewTrack and assigns the clip to the new instrument track");
     }
+
+    // Pattern Editor UX polish: Key picker sync, pattern/channel transpose (skipping drumGrid),
+    // and scroll-wheel pitch/velocity adjustment directly on active step pads without flipping to Mini-Roll.
+    {
+        SessionState s = SessionState::newEmpty (48000.0);
+        s.tempo = 120.0;
+        const auto drumId = [&] { auto& t = s.addInstrumentTrack(); t.name = "Drums"; t.drumGrid = true; return t.id; }();
+        const auto synthId = [&] { auto& t = s.addInstrumentTrack(); t.name = "Synth"; return t.id; }();
+        const auto patId = SessionEdits::addPattern (s, "Pattern 1", 1, 16);
+        SessionEdits::setPatternStep (s, patId, drumId, 0, true, 36, 0.9f);
+        SessionEdits::setPatternStep (s, patId, synthId, 0, true, 60, 0.8f);
+        SessionEdits::setPatternStep (s, patId, synthId, 4, true, 60, 0.8f);
+        engine.session.reset (s, {});
+
+        PatternEditorView editor (engine);
+        editor.setBounds (0, 0, 1040, 320);
+        editor.setActivePattern (patId);
+        editor.refreshNow();
+        const bool keyAnyOk = editor.getDisplayedKeyText() == "Key: Any";
+
+        auto next = *engine.session.getState();
+        SessionEdits::setKey (next, "D minor");
+        SessionEdits::transposePattern (next, patId, 2);
+        engine.session.apply (std::move (next), "Set Key & Transpose");
+        editor.refreshNow();
+        const bool keySetOk = editor.getDisplayedKeyText() == "Key: D minor";
+
+        const auto afterTrans = engine.session.getState();
+        const auto* patAfter = afterTrans->findPattern (patId);
+        const auto* drumCh = patAfter ? patAfter->findChannel (drumId) : nullptr;
+        const auto* synthCh = patAfter ? patAfter->findChannel (synthId) : nullptr;
+        const bool transposeOk = drumCh != nullptr && ! drumCh->notes.empty() && drumCh->notes[0].pitch == 36
+                              && synthCh != nullptr && synthCh->notes.size() == 2
+                              && synthCh->notes[0].pitch == 62 && synthCh->notes[1].pitch == 62;
+
+        // Dispatch a mouse wheel event directly over active step 0 of the synth row inside RackContent
+        torq::Component* rackView = nullptr;
+        for (auto* c : editor.getChildren())
+            if (auto* vp = dynamic_cast<torq::Viewport*> (c))
+                rackView = vp->getViewedComponent();
+
+        bool wheelPitchOk = false;
+        bool wheelStaysPads = false;
+        if (rackView != nullptr)
+        {
+            const auto now = torq::Time::getCurrentTime();
+            // Step 0 of row index 1 (Synth, right below patternFold + Drums row):
+            // rulerHeight(20) + 6 + patternFold(26) + 4 + Drums(42) + 4 = y 102; pad 0 x = headerWidth(378) + 6 + 10 = 394
+            const torq::Point<float> padPt { 394.0f, 120.0f };
+            torq::MouseEvent me (torq::Desktop::getInstance().getMainMouseSource(), padPt,
+                                 torq::ModifierKeys(), 1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                 rackView, rackView, now, padPt, now, 0, false);
+            torq::MouseWheelDetails wd { 0.0f, 1.0f, false, false, false };
+            rackView->mouseWheelMove (me, wd);
+
+            const auto st2 = engine.session.getState();
+            const auto* p2 = st2->findPattern (patId);
+            const auto* sc2 = p2 ? p2->findChannel (synthId) : nullptr;
+            wheelPitchOk = sc2 != nullptr && sc2->notes.size() == 2 && sc2->notes[0].pitch == 63 && sc2->notes[1].pitch == 62;
+            wheelStaysPads = editor.isChannelShowingPads (patId, synthId);
+        }
+
+        check (keyAnyOk && keySetOk && transposeOk && wheelPitchOk && wheelStaysPads,
+               "pattern UX polish: toolbar Key picker reflects session key, transposePattern skips drums, and wheel on active step pad shifts pitch while staying in Step Pads");
+    }
+
+    // Pattern Library direct workflow (#171): double-click and Enter open in Pattern Editor when
+    // onOpenSequenceInPatternEditor is wired, and selecting a leaf shows the header Edit button.
+    {
+        const auto workLib = torq::File::getSpecialLocation (torq::File::tempDirectory)
+                                 .getChildFile ("torqwave_patlib_workflow_" + torq::String::toHexString (torq::Random::getSystemRandom().nextInt64()));
+        workLib.deleteRecursively();
+        workLib.createDirectory();
+        const torq::ScopeGuard cleanup ([&] { workLib.deleteRecursively(); });
+
+        SequenceLibrary lib (workLib);
+        lib.makeFolders();
+        SequenceFile::Sequence q;
+        q.name = "Cartridge Comp";
+        q.role = "Inbox";
+        q.key = "A minor";
+        q.writtenTempo = 120.0;
+        q.length = 4 * SequenceFile::ticksPerBeat;
+        q.notes = { { 57, 0, SequenceFile::ticksPerBeat / 2, 0.85f } };
+        const auto savedFile = lib.folderAt ({ "Inbox" }).getChildFile ("Cartridge Comp.tqseq");
+        SequenceFile::save (q, savedFile);
+
+        PatternPickerView picker (engine);
+        picker.setBounds (0, 0, 260, 520);
+        picker.setLibraryFolder (workLib);
+        picker.setFactoryFolder (workLib.getChildFile ("_empty_factory"));
+        picker.refreshLibrary();
+
+        torq::File openedByDoubleClick;
+        torq::File addedToNewTrack;
+        picker.onOpenSequenceInPatternEditor = [&openedByDoubleClick] (const torq::File& f) { openedByDoubleClick = f; };
+        picker.onAddSequenceToNewTrack = [&addedToNewTrack] (const torq::File& f) { addedToNewTrack = f; };
+
+        torq::TreeViewItem* targetLeaf = nullptr;
+        std::function<void (torq::TreeViewItem*)> findLeaf = [&] (torq::TreeViewItem* item)
+        {
+            if (item == nullptr || targetLeaf != nullptr)
+                return;
+            if (item->getNumSubItems() == 0 && item->getUniqueName().contains ("Cartridge Comp"))
+            {
+                targetLeaf = item;
+                return;
+            }
+            for (int i = 0; i < item->getNumSubItems(); ++i)
+                findLeaf (item->getSubItem (i));
+        };
+        findLeaf (picker.getLibraryTreeRootForTest());
+
+        bool dblClickOpenedEditor = false;
+        bool enterOpenedEditor = false;
+        if (targetLeaf != nullptr)
+        {
+            const auto now = torq::Time::getCurrentTime();
+            torq::MouseEvent dummy (torq::Desktop::getInstance().getMainMouseSource(), { 4.0f, 4.0f },
+                                    torq::ModifierKeys (torq::ModifierKeys::leftButtonModifier),
+                                    torq::MouseInputSource::defaultPressure, torq::MouseInputSource::defaultOrientation,
+                                    torq::MouseInputSource::defaultRotation, torq::MouseInputSource::defaultTiltX,
+                                    torq::MouseInputSource::defaultTiltY, &picker, &picker, now, { 4.0f, 4.0f }, now, 2, false);
+            targetLeaf->itemDoubleClicked (dummy);
+            dblClickOpenedEditor = (openedByDoubleClick == savedFile && addedToNewTrack == torq::File());
+
+            openedByDoubleClick = torq::File();
+            targetLeaf->setSelected (true, true);
+            const bool handled = picker.keyPressed (torq::KeyPress (torq::KeyPress::returnKey));
+            enterOpenedEditor = (handled && openedByDoubleClick == savedFile);
+        }
+
+        torq::String renameErr;
+        const auto renamed = SequenceLibrary::rename (savedFile, "Cartridge Comp V2", renameErr);
+        picker.refreshLibrary();
+        const bool renamedVisible = renameErr.isEmpty() && renamed.existsAsFile()
+                                 && picker.shownLibraryPaths().contains ("My Library > Inbox > Cartridge Comp V2");
+
+        check (dblClickOpenedEditor && enterOpenedEditor && renamedVisible,
+               "PatternPickerView library workflow: double-click and Enter route to Open & Edit in Pattern Editor and rename refreshes the tree");
+    }
 }
 
 void savePatternEditorSnapshots (AudioEngine& engine, const torq::File& folder)
 {
     SessionState s = SessionState::newEmpty (48000.0);
     s.tempo = 124.0;
+    s.musicalKey = "A minor";
     const auto drumsId = [&] { auto& t = s.addInstrumentTrack(); t.name = "Drum Machine"; t.drumGrid = true; t.colour = 0; return t.id; }();
     const auto bassId  = [&] { auto& t = s.addInstrumentTrack(); t.name = "Torqwave Synth"; t.colour = 3; return t.id; }();
     const auto swarmId = [&] { auto& t = s.addInstrumentTrack(); t.name = "StringSwarm"; t.colour = 5; return t.id; }();
@@ -1817,8 +1959,10 @@ void savePatternEditorSnapshots (AudioEngine& engine, const torq::File& folder)
         SessionEdits::setPatternStep (s, p1, drumsId, step, true, 36, step == 0 ? 1.0f : 0.85f);
     for (int step : { 0, 3, 6, 10, 14 })
         SessionEdits::setPatternStep (s, p1, bassId, step, true, 48 + (step % 5), 0.82f);
-    for (int step : { 0, 8 })
-        SessionEdits::setPatternStep (s, p1, swarmId, step, true, 60, 0.78f);
+    SessionEdits::setPatternStep (s, p1, swarmId, 0, true, 57, 0.84f);   // A3
+    SessionEdits::setPatternStep (s, p1, swarmId, 4, true, 60, 0.78f);   // C4
+    SessionEdits::setPatternStep (s, p1, swarmId, 8, true, 64, 0.82f);   // E4
+    SessionEdits::setPatternStep (s, p1, swarmId, 12, true, 67, 0.76f);  // G4
 
     const auto p2 = SessionEdits::addPattern (s, "Breakdown Fill", 1, 16);
     for (int step : { 0, 2, 4, 6, 8, 10, 12, 13, 14, 15 })
@@ -1835,6 +1979,7 @@ void savePatternEditorSnapshots (AudioEngine& engine, const torq::File& folder)
     PatternEditorView editor (engine);
     editor.setBounds (0, 0, 1040, 300);
     editor.setActivePattern (p1);
+    editor.setChannelForcePads (p1, swarmId, true);
     editor.setSelectedChannel (bassId, false);
 
     PatternPickerView picker (engine);
@@ -1842,7 +1987,33 @@ void savePatternEditorSnapshots (AudioEngine& engine, const torq::File& folder)
     picker.setSelectedPattern (p1, false);
     picker.setBrushArmed (true, false);
 
-    // Populate a temporary demo project file so the snapshot showcases Other Projects alongside My Library + Factory tree
+    // Populate a clean temporary demo library + demo project so the snapshot is 100% deterministic
+    // and never reads the host user's personal Pattern Library directory.
+    const auto snapDemoLib = folder.getChildFile ("_demo_lib");
+    snapDemoLib.deleteRecursively();
+    {
+        SequenceLibrary demoLib (snapDemoLib);
+        demoLib.makeFolders();
+        auto makeDemoSeq = [] (const torq::String& name, const torq::String& role, int pitch, int bars)
+        {
+            SequenceFile::Sequence q;
+            q.name = name;
+            q.role = role;
+            q.key = "A minor";
+            q.writtenTempo = 124.0;
+            q.length = bars * 4 * SequenceFile::ticksPerBeat;
+            q.notes = { { pitch, 0, SequenceFile::ticksPerBeat / 2, 0.85f },
+                        { pitch + 3, SequenceFile::ticksPerBeat, SequenceFile::ticksPerBeat / 2, 0.8f },
+                        { pitch + 7, 2 * SequenceFile::ticksPerBeat, SequenceFile::ticksPerBeat / 2, 0.82f } };
+            return q;
+        };
+        SequenceFile::save (makeDemoSeq ("Club Kick 01", "Drums", 36, 1), demoLib.folderAt ({ "Drums" }).getChildFile ("Club Kick 01.tqseq"));
+        SequenceFile::save (makeDemoSeq ("Acid Bassline 01", "Bass", 45, 2), demoLib.folderAt ({ "Bass" }).getChildFile ("Acid Bassline 01.tqseq"));
+        SequenceFile::save (makeDemoSeq ("Dark Arp Hook", "Melody", 57, 2), demoLib.folderAt ({ "Melody" }).getChildFile ("Dark Arp Hook.tqseq"));
+    }
+    const torq::ScopeGuard removeDemoLib { [snapDemoLib] { snapDemoLib.deleteRecursively(); } };
+    picker.setLibraryFolder (snapDemoLib);
+
     const auto snapDemoProj = folder.getChildFile ("Club Sketch.tqsession");
     {
         SessionState demo = SessionState::newEmpty (48000.0);

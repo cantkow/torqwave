@@ -23,8 +23,9 @@ class SequencePreview;
       drag straight onto the timeline without leaving the current session.
     - Factory Kits: multi-part full patterns organized by musical style.
     - Factory Patterns: single-part factory patterns organized by Role or Style.
-    - Click to audition (via SequencePreview), double-click to import as a linked pattern in
-      This Project, or drag directly onto MultitrackView Pattern Tracks. */
+    - Click to audition (via SequencePreview), double-click to open and edit as a linked pattern
+      in Pattern Editor, drag onto a channel row or Pattern Track, or right-click to load into
+      the active channel, edit in Sequencer, rename, or trash. */
 class PatternPickerView final : public torq::Component,
                                 public torq::DragAndDropTarget,
                                 private torq::Timer
@@ -82,8 +83,14 @@ public:
     std::function<void (torq::uint32 patternId, const torq::StringArray& folderPath)> onSavePatternToLibraryFolder;
     std::function<void (torq::uint32 patternId)> onQuickRenderPattern;
     std::function<void (torq::uint32 patternId)> onExportPatternMidi;
+    std::function<void (const torq::File& sequenceFile)> onOpenSequenceInPatternEditor;
+    std::function<void (const torq::File& sequenceFile)> onLoadSequenceIntoChannel;
+    std::function<torq::String()> getPatternTargetLabel;
+    std::function<void (const torq::File& sequenceFile)> onEditSequenceInSequencer;
     std::function<void (const torq::File& sequenceFile)> onAddSequenceToNewTrack;
     std::function<void (const torq::File& sequenceFile)> onImportSequenceAsPattern;
+    std::function<void (const torq::File& oldFile, const torq::File& newFile)> onLibraryFileRenamed;
+    std::function<void (const torq::File& deletedFile)> onLibraryFileDeleted;
     std::function<void (const torq::File& sessionFile, int patternIndex)> onImportProjectPattern;
     std::function<void (const torq::File& sessionFile, int patternIndex)> onSaveProjectPatternToLibrary;
     std::function<torq::Array<torq::File>()> getOtherProjectFiles;
@@ -125,6 +132,10 @@ private:
     void scanLibraryIfNeeded (bool force);
     void rebuildLibraryTree();
     void askRenamePattern (torq::uint32 patternId);
+    void askRenameLibraryEntry (const torq::File&);
+    void trashLibraryEntry (const torq::File&);
+    void openSelectedLibraryItem();
+    void updateLibrarySelectionButton();
     void showSaveToLibraryMenu();
     void toggleAudition (const torq::File&);
     bool isAuditioning (const torq::File&) const;
@@ -168,7 +179,7 @@ private:
 
     torq::TextButton newButton { "+ New" }, cloneButton { "Clone" }, brushButton { "Brush" }, saveButton { "Save" };
     torq::TextEditor searchBox;
-    torq::TextButton groupButton { "Role" }, refreshButton { "R" }, stopPreviewButton { "Stop" };
+    torq::TextButton groupButton { "Role" }, refreshButton { "R" }, openLibraryButton { "Edit" }, stopPreviewButton { "Stop" };
     std::unique_ptr<ListContent> listContent;
     torq::Viewport viewport;
     torq::TreeView libraryTree;

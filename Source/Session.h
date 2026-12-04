@@ -1756,6 +1756,8 @@ namespace SessionEdits
     bool setPatternChannelNotes (SessionState&, torq::uint32 patternId, torq::uint32 trackId, std::vector<ClipNote> notes, std::vector<ControllerLane> lanes);
     bool mergePatternChannelNotes (SessionState&, torq::uint32 patternId, torq::uint32 trackId, const std::vector<ClipNote>& addedNotes, const std::vector<ControllerLane>& addedLanes);
     bool shiftPatternChannelSteps (SessionState&, torq::uint32 patternId, torq::uint32 trackId, int stepDelta);
+    bool transposePatternChannel (SessionState&, torq::uint32 patternId, torq::uint32 trackId, int semitones);
+    bool transposePattern (SessionState&, torq::uint32 patternId, int semitones);
     bool clearPatternChannel (SessionState&, torq::uint32 patternId, torq::uint32 trackId);
     torq::uint32 clonePattern (SessionState&, torq::uint32 patternId, const torq::String& newName = {});
     bool removePattern (SessionState&, torq::uint32 patternId);

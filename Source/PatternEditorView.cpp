@@ -1,5 +1,7 @@
 #include "PatternEditorView.h"
 #include "SequenceLibraryView.h"
+#include "SequenceLibrary.h"
+#include "NoteTools.h"
 #include "AudioEngine.h"
 #include "Theme.h"
 #include "TrackColours.h"
@@ -189,7 +191,8 @@ namespace
 }
 
 //==============================================================================
-class PatternEditorView::RackContent final : public torq::Component
+class PatternEditorView::RackContent final : public torq::Component,
+                                             public torq::SettableTooltipClient
 {
 public:
     struct Item
@@ -578,31 +581,38 @@ public:
             g.setFont (torq::FontOptions (10.5f));
             g.drawText (instName, nameRect.withTrimmedTop (19), torq::Justification::centredLeft, true);
 
-            // FX + Pads/Mini toggle + Roll / Drums + Graph (Vel/Pitch/Pan) + Clear mini buttons
+            // FX + Steps/Mini toggle + Roll / Drums + Graph (Vel/Pitch/Pan) + Clear mini buttons
             const auto& trackFx = owner.engine.getTrackEffects();
             const int instOffset = trackFx.getInstrument (trackId) != nullptr ? 1 : 0;
             const int fxCount = torq::jmax (0, trackFx.getNumSlots (trackId) - instOffset);
             bool anyFxOn = false;
             for (int fi = 0; fi < fxCount; ++fi)
                 anyFxOn = anyFxOn || ! trackFx.isBypassed (trackId, fi + instOffset);
-            drawMiniButton (g, fxButtonRect (y), fxCount > 0 ? ("FX " + torq::String (fxCount)) : torq::String ("FX"), anyFxOn, Theme::accent);
+            const bool rowHovered = (hoverPatternId == item.patternId && hoverTrackId == trackId);
+            drawMiniButton (g, fxButtonRect (y), fxCount > 0 ? ("FX " + torq::String (fxCount)) : torq::String ("FX"), anyFxOn, Theme::accent,
+                            rowHovered && hoverKind == HoverKind::fxButton);
 
             const auto grid = stepGridRect (y);
             const auto showMini = shouldShowMiniRoll (item.patternId, trackId, ch, pat, map, track->drumGrid);
-            drawMiniButton (g, padsButtonRect (y), showMini ? "Pads" : "Steps", ! showMini, Theme::brandOrange());
-            drawMiniButton (g, prButtonRect (y), track->drumGrid ? "Drums" : "Roll", false, Theme::accent);
-            drawMiniButton (g, velButtonRect (y), "Graph", item.expanded, Theme::brandOrange());
-            drawMiniButton (g, clearButtonRect (y), "x", false, Theme::dimText);
+            drawMiniButton (g, padsButtonRect (y), showMini ? "Mini" : "Steps", ! showMini, Theme::brandOrange(),
+                            rowHovered && hoverKind == HoverKind::padsButton);
+            drawMiniButton (g, prButtonRect (y), track->drumGrid ? "Drums" : "Roll", false, Theme::accent,
+                            rowHovered && hoverKind == HoverKind::rollButton);
+            drawMiniButton (g, velButtonRect (y), "Graph", item.expanded, Theme::brandOrange(),
+                            rowHovered && hoverKind == HoverKind::graphButton);
+            drawMiniButton (g, clearButtonRect (y), "x", false, Theme::dimText,
+                            rowHovered && hoverKind == HoverKind::clearButton);
 
             // Step pads or Melodic Piano Roll preview
             const bool showPlayhead = (item.patternId == owner.activePatternId);
 
             if (showMini && pat != nullptr && ch != nullptr)
             {
-                g.setColour (Theme::inset);
+                const bool miniHovered = rowHovered && hoverKind == HoverKind::miniRoll;
+                g.setColour (miniHovered ? Theme::inset.brighter (0.08f) : Theme::inset);
                 g.fillRoundedRectangle (grid.toFloat(), 4.0f);
-                g.setColour (Theme::line);
-                g.drawRoundedRectangle (grid.toFloat(), 4.0f, 1.0f);
+                g.setColour (miniHovered ? Theme::accent : Theme::line);
+                g.drawRoundedRectangle (grid.toFloat(), 4.0f, miniHovered ? 1.4f : 1.0f);
 
                 const auto patLen = torq::jmax ((torq::int64) 1, pat->lengthFrames (map));
                 int minP = 127, maxP = 0;
@@ -642,6 +652,13 @@ public:
                     const float ny = grid.getY() + 4.0f + normY * ((float) grid.getHeight() - 10.0f);
                     g.fillRoundedRectangle (nx, ny, nw, 4.0f, 1.5f);
                 }
+
+                if (miniHovered && grid.getWidth() >= 140)
+                {
+                    g.setColour (Theme::textStrong.withAlpha (0.85f));
+                    g.setFont (torq::FontOptions (10.0f, torq::Font::bold));
+                    g.drawText ("Click to edit in Piano Roll", grid.reduced (6, 2), torq::Justification::bottomRight, true);
+                }
             }
             else
             {
@@ -653,20 +670,26 @@ public:
                     if (pad.getX() > visRight)
                         break;
                     const auto vel = pat != nullptr ? stepVelocityAt (ch, *pat, map, s) : std::nullopt;
+                    const auto pOpt = vel.has_value() && pat != nullptr ? stepPitchAt (ch, *pat, map, s) : std::nullopt;
                     const bool active = vel.has_value();
                     const bool altGroup = ((s / 4) & 1) == 1;
                     const bool isNow = showPlayhead && s == playheadStep;
+                    const bool isHovered = (rowHovered && hoverKind == HoverKind::stepPad && hoverStep == s);
 
                     torq::Colour fill;
                     if (active)
                     {
                         const float v = torq::jlimit (0.35f, 1.0f, *vel);
                         fill = chMuted ? trackCol.withAlpha (0.28f) : trackCol.withMultipliedBrightness (0.55f + 0.55f * v);
+                        if (isHovered)
+                            fill = fill.brighter (0.18f);
                     }
                     else
                     {
                         fill = altGroup ? Theme::inset.interpolatedWith (Theme::brandOrange(), 0.08f)
                                         : Theme::inset.brighter (0.04f);
+                        if (isHovered)
+                            fill = fill.interpolatedWith (trackCol, 0.25f);
                     }
 
                     g.setColour (fill);
@@ -677,10 +700,39 @@ public:
                         g.setColour (Theme::brandOrange());
                         g.drawRoundedRectangle (pad.toFloat().reduced (0.5f), 3.5f, 2.0f);
                     }
+                    else if (isHovered)
+                    {
+                        g.setColour (active ? torq::Colours::white.withAlpha (0.85f) : trackCol.withAlpha (0.75f));
+                        g.drawRoundedRectangle (pad.toFloat().reduced (0.5f), 3.5f, 1.4f);
+                    }
                     else
                     {
                         g.setColour (active ? trackCol.brighter (0.3f) : Theme::line);
                         g.drawRoundedRectangle (pad.toFloat().reduced (0.5f), 3.5f, 1.0f);
+                    }
+
+                    // Show note pitch right on active pads (or subtle beat marker on hovered empty pads)
+                    if (active && pOpt.has_value() && pad.getWidth() >= 22)
+                    {
+                        const float luma = 0.299f * (float) fill.getRed() + 0.587f * (float) fill.getGreen() + 0.114f * (float) fill.getBlue();
+                        const auto ink = luma > 148.0f
+                            ? torq::Colour (0xff14161a)
+                            : torq::Colours::white.withAlpha (chMuted ? 0.55f : 0.94f);
+                        g.setColour (ink);
+                        g.setFont (torq::FontOptions (pad.getWidth() >= 30 ? 10.0f : 8.5f, torq::Font::bold));
+                        g.drawText (midiNoteLabel (*pOpt), pad.reduced (1, 0), torq::Justification::centred, false);
+                    }
+                    else if (! active && isHovered && pad.getWidth() >= 18)
+                    {
+                        g.setColour (Theme::textStrong.withAlpha (0.65f));
+                        g.setFont (torq::FontOptions (10.5f, torq::Font::bold));
+                        g.drawText ("+", pad, torq::Justification::centred, false);
+                    }
+                    else if (! active && (s % 4) == 0 && pad.getWidth() >= 22)
+                    {
+                        g.setColour (Theme::dimText.withAlpha (0.28f));
+                        g.setFont (torq::FontOptions (8.5f));
+                        g.drawText (torq::String (s + 1), pad.reduced (2, 1), torq::Justification::topLeft, false);
                     }
                 }
             }
@@ -705,9 +757,22 @@ public:
                 g.drawRoundedRectangle (drawer.toFloat(), 4.0f, 1.0f);
 
                 const auto mode = graphModeFor (item.patternId, trackId);
-                drawMiniButton (g, graphTabRect (dy, 0), "Vel", mode == GraphMode::velocity, Theme::brandOrange());
-                drawMiniButton (g, graphTabRect (dy, 1), "Pitch", mode == GraphMode::pitch, Theme::accent);
-                drawMiniButton (g, graphTabRect (dy, 2), "Pan", mode == GraphMode::pan, torq::Colour (0xff38d96c));
+                drawMiniButton (g, graphTabRect (dy, 0), "Vel", mode == GraphMode::velocity, Theme::brandOrange(),
+                                rowHovered && hoverKind == HoverKind::graphTab0);
+                drawMiniButton (g, graphTabRect (dy, 1), "Pitch", mode == GraphMode::pitch, Theme::accent,
+                                rowHovered && hoverKind == HoverKind::graphTab1);
+                drawMiniButton (g, graphTabRect (dy, 2), "Pan", mode == GraphMode::pan, torq::Colour (0xff38d96c),
+                                rowHovered && hoverKind == HoverKind::graphTab2);
+
+                // Subtle axis scale guide right next to the drawer tabs
+                {
+                    g.setColour (Theme::dimText.withAlpha (0.78f));
+                    g.setFont (torq::FontOptions (9.0f));
+                    const torq::String guide = mode == GraphMode::velocity ? "100% / 50% / 0%"
+                                             : mode == GraphMode::pitch    ? "+12 / " + midiNoteLabel (owner.defaultPitchForTrack (*track)) + " / -12"
+                                                                           : "Right / Center / Left";
+                    g.drawText (guide, 16, dy + 40, headerWidth - 26, 14, torq::Justification::centredLeft, true);
+                }
 
                 const int rootPitch = owner.defaultPitchForTrack (*track);
                 const int midY = drawer.getCentreY();
@@ -953,6 +1018,14 @@ public:
                         menu.addItem (12, "Paste Channel", owner.copiedChannel.has_value());
                         menu.addItem (13, "Shift Left (1 Step)", hasContent);
                         menu.addItem (14, "Shift Right (1 Step)", hasContent);
+                        {
+                            torq::PopupMenu transMenu;
+                            transMenu.addItem (21, "+1 Semitone", hasContent);
+                            transMenu.addItem (22, "-1 Semitone", hasContent);
+                            transMenu.addItem (23, "+1 Octave (+12)", hasContent);
+                            transMenu.addItem (24, "-1 Octave (-12)", hasContent);
+                            menu.addSubMenu ("Transpose Channel", transMenu, hasContent);
+                        }
                         menu.addSeparator();
                         menu.addItem (3, "Fill Each 2 Steps");
                         menu.addItem (4, "Fill Each 4 Steps");
@@ -1009,6 +1082,14 @@ public:
                             else if (id == 3) owner.fillSteps (trackId, 2);
                             else if (id == 4) owner.fillSteps (trackId, 4);
                             else if (id == 5) owner.fillSteps (trackId, 8);
+                            else if (id >= 21 && id <= 24 && owner.activePatternId != 0)
+                            {
+                                const int semi = (id == 21) ? 1 : (id == 22) ? -1 : (id == 23) ? 12 : -12;
+                                editSession (owner.engine, "Transpose Pattern Channel", [this, trackId, semi] (SessionState& s)
+                                {
+                                    return SessionEdits::transposePatternChannel (s, owner.activePatternId, trackId, semi);
+                                });
+                            }
                             else if (id == 15 && owner.activePatternId != 0 && owner.onSaveChannelToLibrary != nullptr)
                                 owner.onSaveChannelToLibrary (owner.activePatternId, trackId);
                             else if (id == 6 && owner.activePatternId != 0)
@@ -1225,9 +1306,330 @@ public:
         dragLastStep = -1;
     }
 
+    void mouseMove (const torq::MouseEvent& e) override
+    {
+        updateHoverAt (e.getPosition());
+    }
+
+    void mouseExit (const torq::MouseEvent&) override
+    {
+        if (hoverKind != HoverKind::none || hoverPatternId != 0 || hoverTrackId != 0 || hoverStep != -1)
+        {
+            hoverKind = HoverKind::none;
+            hoverPatternId = 0;
+            hoverTrackId = 0;
+            hoverStep = -1;
+            setTooltip ({});
+            repaint();
+        }
+        setMouseCursor (torq::MouseCursor::NormalCursor);
+    }
+
+    void mouseWheelMove (const torq::MouseEvent& e, const torq::MouseWheelDetails& w) override
+    {
+        if (w.isInertial)
+            return;
+
+        const auto pos = e.getPosition();
+        const auto state = owner.engine.session.getState();
+        if (state == nullptr)
+        {
+            torq::Component::mouseWheelMove (e, w);
+            return;
+        }
+
+        const float rawDelta = std::abs (w.deltaY) >= std::abs (w.deltaX) ? w.deltaY : w.deltaX;
+        const float dirDelta = w.isReversed ? -rawDelta : rawDelta;
+        if (std::abs (dirDelta) < 1.0e-5f)
+            return;
+
+        for (const auto& item : items)
+        {
+            if (item.kind != Item::Kind::channelRow)
+                continue;
+
+            const int y = item.y;
+            const auto trackId = item.trackId;
+            const auto patId = item.patternId != 0 ? item.patternId : owner.activePatternId;
+            const auto* track = state->findTrack (trackId);
+            if (track == nullptr)
+                continue;
+
+            // Scroll over Pan mini-knob
+            if (panKnobRect (y).expanded (2).contains (pos))
+            {
+                const float step = e.mods.isShiftDown() ? 0.01f : 0.05f;
+                const float newPan = torq::jlimit (-1.0f, 1.0f, track->pan + (dirDelta > 0.0f ? step : -step));
+                if (! torq::exactlyEqual (track->pan, newPan))
+                {
+                    editSession (owner.engine, "Channel Pan", [trackId, newPan] (SessionState& s)
+                    {
+                        for (auto& tr : s.tracks)
+                            if (tr.id == trackId) { tr.pan = newPan; return true; }
+                        return false;
+                    });
+                }
+                return;
+            }
+
+            // Scroll over Volume mini-knob
+            if (volKnobRect (y).expanded (2).contains (pos))
+            {
+                const float step = e.mods.isShiftDown() ? 0.1f : 1.0f;
+                const float newDb = torq::jlimit (-48.0f, 12.0f, std::round ((track->gainDb + (dirDelta > 0.0f ? step : -step)) * 10.0f) * 0.1f);
+                if (! torq::exactlyEqual (track->gainDb, newDb))
+                {
+                    editSession (owner.engine, "Channel Volume", [trackId, newDb] (SessionState& s)
+                    {
+                        for (auto& tr : s.tracks)
+                            if (tr.id == trackId) { tr.gainDb = newDb; return true; }
+                        return false;
+                    });
+                }
+                return;
+            }
+
+            // Scroll over an ACTIVE step pad: adjust pitch (default), octave (Alt), or velocity (Shift)
+            const auto grid = stepGridRect (y);
+            if (grid.contains (pos))
+            {
+                const auto* pat = state->findPattern (patId);
+                const auto* ch = pat != nullptr ? pat->findChannel (trackId) : nullptr;
+                const auto map = state->tempoMap();
+                const bool showMini = shouldShowMiniRoll (patId, trackId, ch, pat, map, track->drumGrid);
+                if (! showMini && pat != nullptr)
+                {
+                    const int step = stepAtX (pos.x, pat->totalSteps());
+                    if (step >= 0)
+                    {
+                        const auto velOpt = stepVelocityAt (ch, *pat, map, step);
+                        const auto pitchOpt = stepPitchAt (ch, *pat, map, step);
+                        if (velOpt.has_value() && pitchOpt.has_value())
+                        {
+                            // Accumulate gentle trackpad deltas so 1 tick = 1 semitone cleanly
+                            const float unit = w.isSmooth ? (dirDelta * 8.0f) : (dirDelta > 0.0f ? 1.0f : -1.0f);
+                            wheelAccum += unit;
+                            const int ticks = (int) std::trunc (wheelAccum);
+                            if (ticks == 0)
+                                return;
+                            wheelAccum -= (float) ticks;
+
+                            if (e.mods.isShiftDown())
+                            {
+                                const float newVel = torq::jlimit (0.05f, 1.0f, *velOpt + (float) ticks * 0.05f);
+                                editSession (owner.engine, "Set Step Velocity", [patId, trackId, step, newVel] (SessionState& s)
+                                {
+                                    return SessionEdits::setPatternStepVelocity (s, patId, trackId, step, newVel);
+                                });
+                            }
+                            else
+                            {
+                                const int deltaSemi = e.mods.isAltDown() ? (ticks * 12) : ticks;
+                                const int newPitch = torq::jlimit (0, 127, *pitchOpt + deltaSemi);
+                                // Keep channel pinned in Step Pads while sculpting step pitches directly!
+                                setChannelViewMode (patId, trackId, ChannelViewMode::forcePads);
+                                bool changed = false;
+                                editSession (owner.engine, "Set Step Pitch", [patId, trackId, step, newPitch, &changed] (SessionState& s)
+                                {
+                                    changed = SessionEdits::setPatternStepPitch (s, patId, trackId, step, newPitch);
+                                    return changed;
+                                });
+                                if (changed)
+                                    owner.auditionStepNote (trackId, newPitch, *velOpt);
+                            }
+                            updateHoverAt (pos);
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Scroll anywhere else bubbles up to rackViewport
+        torq::Component::mouseWheelMove (e, w);
+    }
+
 private:
     enum class DragMode { none, steps, velocity, channelPan, channelVol };
     enum class GraphMode { velocity, pitch, pan };
+    enum class HoverKind { none, muteLed, panKnob, volKnob, nameButton, fxButton, padsButton, rollButton, graphButton, clearButton, stepPad, miniRoll, graphTab0, graphTab1, graphTab2, graphDrawer };
+
+    void updateHoverAt (torq::Point<int> pos)
+    {
+        HoverKind nextKind = HoverKind::none;
+        torq::uint32 nextPat = 0;
+        torq::uint32 nextTrack = 0;
+        int nextStep = -1;
+        torq::String nextTip;
+        auto nextCursor = torq::MouseCursor::NormalCursor;
+
+        const auto state = owner.engine.session.getState();
+        if (state != nullptr)
+        {
+            const auto map = state->tempoMap();
+            for (const auto& item : items)
+            {
+                if (item.kind == Item::Kind::patternFold)
+                {
+                    const auto bar = torq::Rectangle<int> (6, item.y, getWidth() - 12, item.h);
+                    if (bar.contains (pos))
+                    {
+                        nextCursor = torq::MouseCursor::PointingHandCursor;
+                        nextTip = "Click to fold/expand pattern  |  Double-click to rename";
+                        break;
+                    }
+                    continue;
+                }
+                if (item.kind == Item::Kind::unusedFold)
+                {
+                    const auto bar = torq::Rectangle<int> (16, item.y, getWidth() - 28, item.h);
+                    if (bar.contains (pos))
+                    {
+                        nextCursor = torq::MouseCursor::PointingHandCursor;
+                        nextTip = "Click to show or hide unused instrument tracks";
+                        break;
+                    }
+                    continue;
+                }
+
+                const int y = item.y;
+                const auto patId = item.patternId;
+                const auto trackId = item.trackId;
+                const auto* track = state->findTrack (trackId);
+                const auto* pat = state->findPattern (patId);
+                if (track == nullptr)
+                    continue;
+
+                const auto rowRect = torq::Rectangle<int> (6, y, getWidth() - 12, rowHeight);
+                if (rowRect.contains (pos))
+                {
+                    nextPat = patId;
+                    nextTrack = trackId;
+                    if (muteLedRect (y).expanded (4).contains (pos))
+                    {
+                        nextKind = HoverKind::muteLed;
+                        nextCursor = torq::MouseCursor::PointingHandCursor;
+                        nextTip = "Mute / Unmute channel (Option+Click to solo this channel)";
+                    }
+                    else if (panKnobRect (y).contains (pos))
+                    {
+                        nextKind = HoverKind::panKnob;
+                        nextCursor = torq::MouseCursor::UpDownResizeCursor;
+                        nextTip = "Pan (" + torq::String (torq::roundToInt (track->pan * 100.0f)) + "%) - drag or scroll (double-click to center)";
+                    }
+                    else if (volKnobRect (y).contains (pos))
+                    {
+                        nextKind = HoverKind::volKnob;
+                        nextCursor = torq::MouseCursor::UpDownResizeCursor;
+                        nextTip = "Volume (" + torq::String (track->gainDb, 1) + " dB) - drag or scroll (Shift: 0.1 dB, double-click: 0 dB)";
+                    }
+                    else if (nameButtonRect (y).contains (pos))
+                    {
+                        nextKind = HoverKind::nameButton;
+                        nextCursor = torq::MouseCursor::PointingHandCursor;
+                        nextTip = track->name + " - click to select, double-click to open instrument, right-click for Save / Fill / Transpose";
+                    }
+                    else if (fxButtonRect (y).contains (pos))
+                    {
+                        nextKind = HoverKind::fxButton;
+                        nextCursor = torq::MouseCursor::PointingHandCursor;
+                        nextTip = "Open channel effects (FX) rack";
+                    }
+                    else if (padsButtonRect (y).contains (pos))
+                    {
+                        nextKind = HoverKind::padsButton;
+                        nextCursor = torq::MouseCursor::PointingHandCursor;
+                        nextTip = "Toggle between Step Sequencer Pads (Steps) and Mini Piano Roll preview (Mini)";
+                    }
+                    else if (prButtonRect (y).contains (pos))
+                    {
+                        nextKind = HoverKind::rollButton;
+                        nextCursor = torq::MouseCursor::PointingHandCursor;
+                        nextTip = track->drumGrid ? "Open full Drum Grid editor for this channel" : "Open full Piano Roll editor for this channel";
+                    }
+                    else if (velButtonRect (y).contains (pos))
+                    {
+                        nextKind = HoverKind::graphButton;
+                        nextCursor = torq::MouseCursor::PointingHandCursor;
+                        nextTip = "Toggle per-step Velocity, Pitch & Pan graph editor below this channel";
+                    }
+                    else if (clearButtonRect (y).contains (pos))
+                    {
+                        nextKind = HoverKind::clearButton;
+                        nextCursor = torq::MouseCursor::PointingHandCursor;
+                        nextTip = "Clear all steps and notes on this channel";
+                    }
+                    else if (stepGridRect (y).contains (pos))
+                    {
+                        const auto* ch = pat != nullptr ? pat->findChannel (trackId) : nullptr;
+                        const bool showMini = shouldShowMiniRoll (patId, trackId, ch, pat, map, track->drumGrid);
+                        if (showMini)
+                        {
+                            nextKind = HoverKind::miniRoll;
+                            nextCursor = torq::MouseCursor::PointingHandCursor;
+                            nextTip = "Melodic preview - click to edit notes & pitches in Piano Roll (or click 'Mini' to switch to Step Pads)";
+                        }
+                        else if (pat != nullptr)
+                        {
+                            const int totalSteps = pat->totalSteps();
+                            const int step = stepAtX (pos.x, totalSteps);
+                            if (step >= 0)
+                            {
+                                nextKind = HoverKind::stepPad;
+                                nextStep = step;
+                                nextCursor = torq::MouseCursor::PointingHandCursor;
+                                const auto velOpt = stepVelocityAt (ch, *pat, map, step);
+                                const auto pitchOpt = stepPitchAt (ch, *pat, map, step);
+                                if (velOpt.has_value() && pitchOpt.has_value())
+                                    nextTip = "Step " + torq::String (step + 1) + " (" + midiNoteLabel (*pitchOpt)
+                                            + ", Vel " + torq::String (torq::roundToInt (*velOpt * 100.0f))
+                                            + "%) - Scroll: change pitch (Alt: octave, Shift: velocity)  |  Click/Right-click: erase";
+                                else
+                                    nextTip = "Step " + torq::String (step + 1) + " (empty) - Click or drag to add "
+                                            + midiNoteLabel (owner.defaultPitchForTrack (*track));
+                            }
+                        }
+                    }
+                    break;
+                }
+
+                if (item.expanded)
+                {
+                    const int dy = y + rowHeight + 4;
+                    nextPat = patId;
+                    nextTrack = trackId;
+                    if (graphTabRect (dy, 0).contains (pos)) { nextKind = HoverKind::graphTab0; nextCursor = torq::MouseCursor::PointingHandCursor; nextTip = "Edit per-step note velocity"; break; }
+                    if (graphTabRect (dy, 1).contains (pos)) { nextKind = HoverKind::graphTab1; nextCursor = torq::MouseCursor::PointingHandCursor; nextTip = "Edit per-step note pitch (-12 to +12 semitones)"; break; }
+                    if (graphTabRect (dy, 2).contains (pos)) { nextKind = HoverKind::graphTab2; nextCursor = torq::MouseCursor::PointingHandCursor; nextTip = "Edit per-step stereo pan (CC 10)"; break; }
+                    const auto grid = stepGridRect (dy);
+                    const auto drawer = torq::Rectangle<int> (grid.getX(), dy - 2, grid.getWidth(), velDrawerHeight - 2);
+                    if (drawer.contains (pos))
+                    {
+                        nextKind = HoverKind::graphDrawer;
+                        nextCursor = torq::MouseCursor::PointingHandCursor;
+                        const auto gm = graphModeFor (patId, trackId);
+                        nextTip = gm == GraphMode::velocity ? "Click or drag vertically to draw step velocity"
+                                : gm == GraphMode::pitch    ? "Click or drag vertically to set step pitch (adds step if empty)"
+                                                            : "Click or drag vertically to set step pan (up = right, down = left)";
+                        break;
+                    }
+                }
+            }
+        }
+
+        setMouseCursor (nextCursor);
+        if (getTooltip() != nextTip)
+            setTooltip (nextTip);
+
+        if (nextKind != hoverKind || nextPat != hoverPatternId || nextTrack != hoverTrackId || nextStep != hoverStep)
+        {
+            hoverKind = nextKind;
+            hoverPatternId = nextPat;
+            hoverTrackId = nextTrack;
+            hoverStep = nextStep;
+            repaint();
+        }
+    }
 
     GraphMode graphModeFor (torq::uint32 patId, torq::uint32 trackId) const
     {
@@ -1292,9 +1694,14 @@ private:
         if (dragGraphMode == GraphMode::velocity)
         {
             const float vel = torq::jlimit (0.05f, 1.0f, norm);
+            const auto state = owner.engine.session.getState();
+            const auto* track = state != nullptr ? state->findTrack (dragTrackId) : nullptr;
+            const int defaultPitch = track != nullptr ? owner.defaultPitchForTrack (*track) : 60;
             editSession (owner.engine, "Set Step Velocity", [&] (SessionState& s)
             {
-                return SessionEdits::setPatternStepVelocity (s, dragPatternId, dragTrackId, step, vel);
+                if (SessionEdits::setPatternStepVelocity (s, dragPatternId, dragTrackId, step, vel))
+                    return true;
+                return SessionEdits::setPatternStep (s, dragPatternId, dragTrackId, step, true, defaultPitch, vel);
             });
         }
         else if (dragGraphMode == GraphMode::pitch)
@@ -1304,10 +1711,14 @@ private:
             const int rootPitch = track != nullptr ? owner.defaultPitchForTrack (*track) : 60;
             const int semi = torq::jlimit (-12, 12, (int) std::round ((norm - 0.5f) * 24.0f));
             const int newPitch = torq::jlimit (0, 127, rootPitch + semi);
+            // Keep channel pinned in Step Pads while sculpting step pitches in the Graph drawer
+            setChannelViewMode (dragPatternId, dragTrackId, ChannelViewMode::forcePads);
             bool changed = false;
             editSession (owner.engine, "Set Step Pitch", [&] (SessionState& s)
             {
                 changed = SessionEdits::setPatternStepPitch (s, dragPatternId, dragTrackId, step, newPitch);
+                if (! changed)
+                    changed = SessionEdits::setPatternStep (s, dragPatternId, dragTrackId, step, true, newPitch, 0.85f);
                 return changed;
             });
             if (changed)
@@ -1322,13 +1733,16 @@ private:
         }
     }
 
-    static void drawMiniButton (torq::Graphics& g, torq::Rectangle<int> r, const torq::String& text, bool on, torq::Colour tint)
+    static void drawMiniButton (torq::Graphics& g, torq::Rectangle<int> r, const torq::String& text, bool on, torq::Colour tint, bool hovered = false)
     {
-        g.setColour (on ? tint.withAlpha (0.28f) : Theme::inset);
+        auto fill = on ? tint.withAlpha (0.28f) : Theme::inset;
+        if (hovered)
+            fill = on ? tint.withAlpha (0.42f) : Theme::surface.brighter (0.14f);
+        g.setColour (fill);
         g.fillRoundedRectangle (r.toFloat(), 3.0f);
-        g.setColour (on ? tint : Theme::line);
-        g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 3.0f, 1.0f);
-        g.setColour (on ? Theme::textStrong : Theme::text);
+        g.setColour (on ? tint : (hovered ? tint.withAlpha (0.75f) : Theme::line));
+        g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 3.0f, hovered ? 1.3f : 1.0f);
+        g.setColour ((on || hovered) ? Theme::textStrong : Theme::text);
         g.setFont (torq::FontOptions (10.0f, torq::Font::bold));
         g.drawText (text, r, torq::Justification::centred);
     }
@@ -1344,6 +1758,11 @@ private:
     int playheadStep = -1;
     DragMode dragMode = DragMode::none;
     GraphMode dragGraphMode = GraphMode::velocity;
+    HoverKind hoverKind = HoverKind::none;
+    torq::uint32 hoverPatternId = 0;
+    torq::uint32 hoverTrackId = 0;
+    int hoverStep = -1;
+    float wheelAccum = 0.0f;
     torq::uint32 dragPatternId = 0;
     torq::uint32 dragTrackId = 0;
     torq::uint32 dropPatternId = 0;
@@ -1488,6 +1907,10 @@ PatternEditorView::PatternEditorView (AudioEngine& e) : engine (e)
     };
     addAndMakeVisible (stepsBox);
 
+    keyButton.setTooltip ("Set the session musical key (transposes Pattern Library drops & audition, highlights Piano Roll scale, sets default step pitch)");
+    keyButton.onClick = [this] { showKeyMenu(); };
+    addAndMakeVisible (keyButton);
+
     addAndMakeVisible (swingLabel);
     swingLabel.setJustificationType (torq::Justification::centredRight);
     swingSlider.setRange (0.0, 100.0, 1.0);
@@ -1520,7 +1943,7 @@ PatternEditorView::PatternEditorView (AudioEngine& e) : engine (e)
     addInstrumentButton.onClick = [this] { showAddInstrumentMenu(); };
     addAndMakeVisible (addInstrumentButton);
 
-    hintLabel.setText ("Click channel: select (double-click: instrument)   |   Left-drag: paint steps   |   Right-drag: erase", torq::dontSendNotification);
+    hintLabel.setText ("Click/drag pads: paint steps  |  Scroll lit pad: pitch (Alt: octave, Shift: vel)  |  Roll: Piano Roll  |  Graph: Vel/Pitch/Pan", torq::dontSendNotification);
     hintLabel.setFont (torq::FontOptions (11.0f));
     hintLabel.setJustificationType (torq::Justification::centredLeft);
     addAndMakeVisible (hintLabel);
@@ -1876,6 +2299,15 @@ int PatternEditorView::defaultPitchForTrack (const SessionTrack& track) const no
         return 36;   // C1 Kick
     }
 
+    if (const auto s = engine.session.getState(); s != nullptr && s->musicalKey.isNotEmpty())
+        if (const auto scale = NoteTools::parseKey (s->musicalKey))
+        {
+            int pitch = 60 + scale->root;
+            if (pitch > 67)
+                pitch -= 12;   // keep A3..G4 comfortable middle register
+            return pitch;
+        }
+
     return 60;       // Middle C
 }
 
@@ -1924,6 +2356,129 @@ void PatternEditorView::releaseStepAudition()
     stepAuditionTrackId = 0;
     stepAuditionPitch = -1;
     stepAuditionReleaseMs = 0.0;
+}
+
+void PatternEditorView::showKeyMenu()
+{
+    const auto s = engine.session.getState();
+    const auto curKey = s != nullptr ? s->musicalKey : torq::String();
+    const bool hasPat = activePatternId != 0;
+
+    static const char* minorKeys[12] = {
+        "A minor", "Bb minor", "B minor", "C minor", "C# minor", "D minor",
+        "Eb minor", "E minor", "F minor", "F# minor", "G minor", "G# minor"
+    };
+    static const char* majorKeys[12] = {
+        "C major", "Db major", "D major", "Eb major", "E major", "F major",
+        "F# major", "G major", "Ab major", "A major", "Bb major", "B major"
+    };
+    static const char* modeKeys[8] = {
+        "A dorian", "D dorian", "E dorian", "E phrygian", "F lydian",
+        "G mixolydian", "A harmonic minor", "C minor pentatonic"
+    };
+
+    torq::PopupMenu menu;
+    menu.addItem (1, "No Key (Don't Auto-Transpose)", true, curKey.isEmpty());
+
+    torq::PopupMenu minorMenu;
+    for (int i = 0; i < 12; ++i)
+        minorMenu.addItem (100 + i, minorKeys[i], true, curKey.equalsIgnoreCase (minorKeys[i]));
+    menu.addSubMenu ("Minor Keys", minorMenu);
+
+    torq::PopupMenu majorMenu;
+    for (int i = 0; i < 12; ++i)
+        majorMenu.addItem (200 + i, majorKeys[i], true, curKey.equalsIgnoreCase (majorKeys[i]));
+    menu.addSubMenu ("Major Keys", majorMenu);
+
+    torq::PopupMenu modesMenu;
+    for (int i = 0; i < 8; ++i)
+        modesMenu.addItem (300 + i, modeKeys[i], true, curKey.equalsIgnoreCase (modeKeys[i]));
+    menu.addSubMenu ("Modes & Scales", modesMenu);
+
+    menu.addItem (2, "Custom Key...");
+    menu.addSeparator();
+    menu.addItem (3, "Auto-Transpose Library Drops & Audition", true, SequenceLibrary::transposesDrops());
+
+    if (hasPat)
+    {
+        menu.addSeparator();
+        torq::PopupMenu transMenu;
+        transMenu.addItem (401, "+1 Semitone");
+        transMenu.addItem (402, "-1 Semitone");
+        transMenu.addItem (403, "+1 Octave (+12)");
+        transMenu.addItem (404, "-1 Octave (-12)");
+        menu.addSubMenu ("Transpose Active Pattern", transMenu);
+    }
+
+    torq::Component::SafePointer<PatternEditorView> safe (this);
+    menu.showMenuAsync (torq::PopupMenu::Options().withTargetComponent (&keyButton), [safe] (int choice)
+    {
+        if (safe == nullptr || choice == 0)
+            return;
+
+        auto setKey = [safe] (const torq::String& newKey)
+        {
+            editSession (safe->engine, newKey.isNotEmpty() ? ("Set Key to " + newKey) : torq::String ("Clear Session Key"),
+                         [newKey] (SessionState& st) { return SessionEdits::setKey (st, newKey); });
+        };
+
+        if (choice == 1)
+            setKey ({});
+        else if (choice == 2)
+            safe->askCustomKey();
+        else if (choice == 3)
+        {
+            SequenceLibrary::setTransposesDrops (! SequenceLibrary::transposesDrops());
+            safe->syncFromSession();
+        }
+        else if (choice >= 100 && choice < 112)
+            setKey (minorKeys[choice - 100]);
+        else if (choice >= 200 && choice < 212)
+            setKey (majorKeys[choice - 200]);
+        else if (choice >= 300 && choice < 308)
+            setKey (modeKeys[choice - 300]);
+        else if (choice >= 401 && choice <= 404 && safe->activePatternId != 0)
+        {
+            const int semi = (choice == 401) ? 1 : (choice == 402) ? -1 : (choice == 403) ? 12 : -12;
+            const auto patId = safe->activePatternId;
+            editSession (safe->engine, "Transpose Pattern", [patId, semi] (SessionState& st)
+            {
+                return SessionEdits::transposePattern (st, patId, semi);
+            });
+        }
+    });
+}
+
+void PatternEditorView::askCustomKey()
+{
+    const auto s = engine.session.getState();
+    const auto curKey = s != nullptr ? s->musicalKey : torq::String();
+    auto* box = new torq::AlertWindow ("Session Key",
+                                       "Enter a key and scale (such as A minor, F# dorian, or Bb major; leave empty for none):",
+                                       torq::MessageBoxIconType::NoIcon, this);
+    box->addTextEditor ("key", curKey, "Key:");
+    box->addButton ("Set Key", 1, torq::KeyPress (torq::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, torq::KeyPress (torq::KeyPress::escapeKey));
+
+    torq::Component::SafePointer<PatternEditorView> safe (this);
+    box->enterModalState (true, torq::ModalCallbackFunction::create ([safe, box] (int result)
+    {
+        const auto typed = box->getTextEditorContents ("key").trim();
+        delete box;
+        if (result != 1 || safe == nullptr)
+            return;
+
+        if (typed.isEmpty() || NoteTools::parseKey (typed).has_value())
+        {
+            editSession (safe->engine, typed.isNotEmpty() ? ("Set Key to " + typed) : torq::String ("Clear Session Key"),
+                         [typed] (SessionState& st) { return SessionEdits::setKey (st, typed); });
+        }
+        else
+        {
+            torq::AlertWindow::showMessageBoxAsync (torq::MessageBoxIconType::WarningIcon, "Session Key",
+                                                    "\"" + typed + "\" is not a recognized key. Try e.g. A minor, C major, or F# dorian.");
+        }
+    }), false);
 }
 
 void PatternEditorView::showMoreMenu()
@@ -2165,6 +2720,12 @@ void PatternEditorView::syncFromSession()
         }
     }
 
+    const auto keyText = (s != nullptr && s->musicalKey.isNotEmpty()) ? ("Key: " + s->musicalKey) : torq::String ("Key: Any");
+    keyButton.setButtonText (keyText);
+    const bool hasKey = (s != nullptr && s->musicalKey.isNotEmpty());
+    keyButton.setColour (torq::TextButton::buttonColourId, hasKey ? Theme::accent.withAlpha (0.25f) : Theme::inset);
+    keyButton.setColour (torq::TextButton::textColourOffId, hasKey ? Theme::textStrong : Theme::text);
+
     const bool patMode = isPatternPlayMode();
     modeToggleButton.setButtonText (patMode ? "PAT" : "SONG");
     modeToggleButton.setColour (torq::TextButton::buttonColourId, patMode ? Theme::brandOrange() : Theme::inset);
@@ -2308,21 +2869,32 @@ void PatternEditorView::resized()
         top.removeFromLeft (6);
     }
 
-    barsBox.setBounds (top.removeFromLeft (80));
+    barsBox.setBounds (top.removeFromLeft (78));
 
     if (! inRoll)
     {
         top.removeFromLeft (4);
-        stepsBox.setBounds (top.removeFromLeft (80));
-        top.removeFromLeft (10);
+        stepsBox.setBounds (top.removeFromLeft (76));
+        top.removeFromLeft (6);
 
-        if (top.getWidth() >= 164)
+        if (top.getWidth() >= 86)
+        {
+            keyButton.setVisible (true);
+            keyButton.setBounds (top.removeFromLeft (torq::jmin (116, top.getWidth())));
+            top.removeFromLeft (8);
+        }
+        else
+        {
+            keyButton.setVisible (false);
+        }
+
+        if (top.getWidth() >= 156)
         {
             swingLabel.setVisible (true);
             swingSlider.setVisible (true);
-            swingLabel.setBounds (top.removeFromLeft (42));
-            top.removeFromLeft (6);
-            swingSlider.setBounds (top.removeFromLeft (torq::jmin (132, top.getWidth())));
+            swingLabel.setBounds (top.removeFromLeft (40));
+            top.removeFromLeft (4);
+            swingSlider.setBounds (top.removeFromLeft (torq::jmin (128, top.getWidth())));
         }
         else
         {
@@ -2332,6 +2904,16 @@ void PatternEditorView::resized()
     }
     else
     {
+        top.removeFromLeft (6);
+        if (top.getWidth() >= 86)
+        {
+            keyButton.setVisible (true);
+            keyButton.setBounds (top.removeFromLeft (torq::jmin (116, top.getWidth())));
+        }
+        else
+        {
+            keyButton.setVisible (false);
+        }
         swingLabel.setVisible (false);
         swingSlider.setVisible (false);
     }

@@ -64,6 +64,7 @@ public:
     /** Currently selected/displayed bar count in the Bars toolbar combo box. */
     int getDisplayedBars() const noexcept            { return barsBox.getSelectedId(); }
     torq::String getDisplayedBarsText() const        { return barsBox.getText(); }
+    torq::String getDisplayedKeyText() const         { return keyButton.getButtonText(); }
 
     /** Callbacks wired by MainComponent. */
     std::function<void (torq::uint32 patternId)> onActivePatternChanged;
@@ -106,6 +107,8 @@ private:
     void configureNoteEditor();
     void showAddInstrumentMenu();
     void showMoreMenu();
+    void showKeyMenu();
+    void askCustomKey();
     void showSplitMenu();
     void askToRenamePattern (torq::uint32 patternId);
     void fillSteps (torq::uint32 trackId, int everyN);
@@ -134,6 +137,7 @@ private:
     torq::ComboBox patternBox;
     torq::TextButton allPatternsButton { "All" }, newButton { "+ New" }, placeButton { "Place" }, moreButton { "More..." };
     torq::ComboBox barsBox, stepsBox;
+    torq::TextButton keyButton { "Key: Any" };
     torq::Label swingLabel { {}, "Swing" };
     torq::Slider swingSlider { torq::Slider::LinearHorizontal, torq::Slider::TextBoxRight };
 
