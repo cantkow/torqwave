@@ -414,6 +414,9 @@ void runSignalConsoleTests()
 void saveSignalConsoleWindow (const torq::File& folder)
 {
     folder.createDirectory();
+    Theme::LookAndFeel look;
+    torq::LookAndFeel::setDefaultLookAndFeel (&look);
+    const torq::ScopeGuard clearLaf ([] { torq::LookAndFeel::setDefaultLookAndFeel (nullptr); });
     Synth synth;
     synth.setPlayConfigDetails (0, 2, 48000.0, 512);
     synth.prepareToPlay (48000.0, 512);

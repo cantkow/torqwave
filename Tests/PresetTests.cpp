@@ -901,6 +901,9 @@ void runPresetTests (AudioEngine& engine)
 void saveSequencerGuidePicture (AudioEngine& engine, const torq::File& folder)
 {
     folder.createDirectory();
+    Theme::LookAndFeel look;
+    torq::LookAndFeel::setDefaultLookAndFeel (&look);
+    const torq::ScopeGuard clearLaf ([] { torq::LookAndFeel::setDefaultLookAndFeel (nullptr); });
     Theme::apply (Theme::make ("Dark", "Blue"));
     const auto before = SequenceLibrary::factoryFolder();
     const auto base = torq::File::createTempFile ("guidepresets");
@@ -911,7 +914,10 @@ void saveSequencerGuidePicture (AudioEngine& engine, const torq::File& folder)
 
     // The Sequencer workspace's two panes: the library grouped by style and searched, and a
     // groove from what it found open in the Sequencer.
-    torq::Component workspace;
+    struct Workspace final : torq::Component
+    {
+        void paint (torq::Graphics& g) override { g.fillAll (Theme::base); }
+    } workspace;
     SequenceLibraryView library (base.getChildFile ("Mine"));
     SequencerView sequencer (engine);
     workspace.addAndMakeVisible (library);

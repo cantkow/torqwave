@@ -2800,6 +2800,9 @@ namespace
 void saveDrumMachineWindow (const torq::File& folder)
 {
     folder.createDirectory();
+    Theme::LookAndFeel look;
+    torq::LookAndFeel::setDefaultLookAndFeel (&look);
+    const torq::ScopeGuard clearLaf ([] { torq::LookAndFeel::setDefaultLookAndFeel (nullptr); });
     BuiltInEffects::BasicDrumsProcessor drums;
     drums.prepareToPlay (rate, 512);
     drums.applyKit (DrumMachine::kits()[(size_t) DrumMachine::kitIndex ("Warehouse")]);
@@ -3017,6 +3020,9 @@ void saveDrumMachineDemos (const torq::File& folder)
 void saveDrumGuidePictures (const torq::File& folder)
 {
     folder.createDirectory();
+    Theme::LookAndFeel look;
+    torq::LookAndFeel::setDefaultLookAndFeel (&look);
+    const torq::ScopeGuard clearLaf ([] { torq::LookAndFeel::setDefaultLookAndFeel (nullptr); });
     Theme::apply (Theme::make ("Dark", "Blue"));
     const auto sounds = torq::File::createTempFile ("drumguidesounds");
     sounds.createDirectory();

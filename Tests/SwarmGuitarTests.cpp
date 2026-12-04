@@ -760,6 +760,9 @@ void runSwarmGuitarTests (AudioEngine& engine)
 
 void saveSwarmGuitarWindow (const torq::File& folder)
 {
+    Theme::LookAndFeel look;
+    torq::LookAndFeel::setDefaultLookAndFeel (&look);
+    const torq::ScopeGuard clearLaf ([] { torq::LookAndFeel::setDefaultLookAndFeel (nullptr); });
     BuiltInEffects::SwarmGuitarProcessor guitar;
     guitar.prepareToPlay (rate, 512);
     torq::AudioBuffer<float> block (2, 512);

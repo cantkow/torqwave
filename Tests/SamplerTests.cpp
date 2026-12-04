@@ -2043,6 +2043,9 @@ namespace
 
 void saveSamplerWindow (const torq::File& folder)
 {
+    Theme::LookAndFeel look;
+    torq::LookAndFeel::setDefaultLookAndFeel (&look);
+    const torq::ScopeGuard clearLaf ([] { torq::LookAndFeel::setDefaultLookAndFeel (nullptr); });
     const auto sounds = torq::File::createTempFile ("samplerpictures");
     sounds.createDirectory();
     std::vector<double> times;

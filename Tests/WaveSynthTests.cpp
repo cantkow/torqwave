@@ -2073,6 +2073,9 @@ void writeSynthReference (const torq::File& folder)
 void saveSynthWindow (const torq::File& folder)
 {
     folder.createDirectory();
+    Theme::LookAndFeel look;
+    torq::LookAndFeel::setDefaultLookAndFeel (&look);
+    const torq::ScopeGuard clearLaf ([] { torq::LookAndFeel::setDefaultLookAndFeel (nullptr); });
     Theme::apply (Theme::make ("Dark", "Blue"));
     Synth synth;
     synth.loadPatch ("Abyss Reese");

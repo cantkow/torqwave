@@ -1947,6 +1947,11 @@ void runPatternEditorTests (AudioEngine& engine)
 
 void savePatternEditorSnapshots (AudioEngine& engine, const torq::File& folder)
 {
+    Theme::LookAndFeel look;
+    torq::LookAndFeel::setDefaultLookAndFeel (&look);
+    const torq::ScopeGuard clearLaf ([] { torq::LookAndFeel::setDefaultLookAndFeel (nullptr); });
+    Theme::apply (Theme::make ("Dark", "Blue"));
+
     SessionState s = SessionState::newEmpty (48000.0);
     s.tempo = 124.0;
     s.musicalKey = "A minor";
