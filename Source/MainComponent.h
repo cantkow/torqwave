@@ -890,6 +890,9 @@ private:
     bool recordingSession = false, recordChangedRate = false;
     bool loopRecording = false, recordingLoop = false;   // the option, and a take under way that loops
     bool loopPlayback = false;                 // the option: a selection or time range plays over and over (with none, the whole file or session)
+    bool frameAccurateVideoSync = true;        // default on: sub-block audio-clock interpolation + host-time / smooth rate video sync
+    double videoSyncOffsetMs = 0.0;            // -250..+250 ms display/HDMI latency compensation during video playback
+    void applyVideoSyncSettings();
     torq::Range<torq::int64> playingLoop;      // the loop playing now (empty: none)
 
     /** Play with a box, lasso or brush selection in the spectrogram plays only what is inside it:

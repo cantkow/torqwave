@@ -675,6 +675,7 @@ void DocumentPlayerProcessor::setMode (Mode m)
 
 void DocumentPlayerProcessor::resetSource()
 {
+    transportEpoch.fetch_add (1, std::memory_order_release);
     transport.stop();
     // No read-ahead: the audio is already in memory. The transport resamples from the source's
     // rate to the device's, so the interface keeps its own rate. A session plays the mix and what
@@ -692,6 +693,7 @@ void DocumentPlayerProcessor::resetSource()
 
 void DocumentPlayerProcessor::play (torq::int64 startFrame, torq::int64 stopFrame)
 {
+    transportEpoch.fetch_add (1, std::memory_order_release);
     transport.stop();
     sessionSource.resetPatternPlayhead();
     setStopFrame (stopFrame);
@@ -742,6 +744,7 @@ torq::int64 DocumentPlayerProcessor::getPositionFrames() const
 
 void DocumentPlayerProcessor::setPositionFrames (torq::int64 frame)
 {
+    transportEpoch.fetch_add (1, std::memory_order_release);
     transport.setPosition ((double) frame / modeRate());
     playedFrame = frame;
     playStart = frame;
@@ -793,6 +796,58 @@ torq::int64 DocumentPlayerProcessor::getHeardFrame() const
         frame = from + (frame - from) % (to - from);
 
     return frame;
+}
+
+double DocumentPlayerProcessor::getHeardSecondsPrecise (double nowMs) const
+{
+    const auto fallback = [this]
+    {
+        const auto rate = modeRate();
+        return rate > 0.0 ? (double) getHeardFrame() / rate : 0.0;
+    };
+
+    if (! transport.isPlaying())
+        return fallback();
+
+    ClockAnchor snap {};
+    bool valid = false;
+    for (int attempt = 0; attempt < 4; ++attempt)
+    {
+        const auto s1 = clockSeq.load (std::memory_order_acquire);
+        if ((s1 & 1u) != 0u)
+            continue;
+        snap = clockAnchor;
+        std::atomic_thread_fence (std::memory_order_acquire);
+        if (s1 == clockSeq.load (std::memory_order_acquire))
+        {
+            valid = true;
+            break;
+        }
+    }
+
+    if (! valid || ! snap.active || snap.epoch != transportEpoch.load (std::memory_order_acquire)
+        || snap.devRate <= 0.0 || snap.srcRate <= 0.0 || snap.blockFrames <= 0)
+    {
+        return fallback();
+    }
+
+    const double queryMs = nowMs >= 0.0 ? nowMs : torq::Time::getMillisecondCounterHiRes();
+    const double blockSec = (double) snap.blockFrames / snap.devRate;
+    const double dtSec = torq::jlimit (0.0, blockSec * 1.5, (queryMs - snap.blockStartMs) * 0.001);
+    const double ratio = snap.srcRate / snap.devRate;
+    const double elapsedSrc = ((double) (snap.blockStartFrame - snap.start) + dtSec * snap.devRate) * ratio;
+    const double latencySrc = ((double) outputLatency.load() + (double) deviceLatency.load()) * ratio;
+    const double heardSrc = torq::jmax (0.0, elapsedSrc - latencySrc);
+    double frame = (double) snap.start + heardSrc;
+
+    const auto [from, to] = mode == Mode::session ? sessionSource.getLoop() : source.getLoop();
+    if (to > from && (double) snap.start < (double) to && frame >= (double) to)
+    {
+        const double span = (double) (to - from);
+        frame = (double) from + std::fmod (frame - (double) from, span);
+    }
+
+    return frame / snap.srcRate;
 }
 
 void DocumentPlayerProcessor::prepareToPlay (double sampleRate, int blockSize)
@@ -857,6 +912,7 @@ void DocumentPlayerProcessor::releaseResources()
 
 void DocumentPlayerProcessor::processBlock (torq::AudioBuffer<float>& buffer, torq::MidiBuffer&)
 {
+    const double blockStartMs = torq::Time::getMillisecondCounterHiRes();
     const auto numFrames = buffer.getNumSamples();
     const auto monitoring = mode == Mode::session && monitorLayout.count > 0 && monitorFrames == numFrames
                             && torq::exactlyEqual (sourceRate, deviceRate);
@@ -868,6 +924,21 @@ void DocumentPlayerProcessor::processBlock (torq::AudioBuffer<float>& buffer, to
 
     if (loopChanged.exchange (false) && playing)
         countFromSource();
+
+    // Publish a wait-free seqlock anchor for sub-block audio-clock interpolation.
+    {
+        const auto seq = clockSeq.load (std::memory_order_relaxed);
+        clockSeq.store (seq + 1u, std::memory_order_release);
+        clockAnchor.epoch = transportEpoch.load (std::memory_order_acquire);
+        clockAnchor.blockStartFrame = playedFrame.load (std::memory_order_relaxed);
+        clockAnchor.start = playStart.load (std::memory_order_relaxed);
+        clockAnchor.blockFrames = numFrames;
+        clockAnchor.blockStartMs = blockStartMs;
+        clockAnchor.devRate = deviceRate;
+        clockAnchor.srcRate = sourceRate;
+        clockAnchor.active = playing;
+        clockSeq.store (seq + 2u, std::memory_order_release);
+    }
 
     if (playing)
     {

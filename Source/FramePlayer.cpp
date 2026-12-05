@@ -110,6 +110,26 @@ void FramePlayer::stop()
     wake.signal();
 }
 
+void FramePlayer::playSyncedAt (double seconds)
+{
+    if (! open)
+        return;
+
+    seconds = torq::jlimit (0.0, duration, seconds);
+    clockPosition = seconds;
+    clockStart = -1.0;
+    requestedPosition = seconds;
+    playing = true;
+    ++request;
+    wake.signal();
+}
+
+void FramePlayer::setExternalClock (std::function<std::optional<double>()> clockFn)
+{
+    const std::scoped_lock lock (clockFnLock);
+    externalClock = std::move (clockFn);
+}
+
 void FramePlayer::setPlayPosition (double seconds)
 {
     if (! open)
@@ -130,13 +150,13 @@ double FramePlayer::getPlayPosition() const
     if (! playing || start < 0.0)
         return clockPosition;
 
-    return torq::jmin (duration, clockPosition + (now() - start) / 1000.0);
+    return torq::jmin (duration, clockPosition + (now() - start) / 1000.0 * playbackRate.load());
 }
 
 torq::StringArray FramePlayer::command (double from, bool oneFrame) const
 {
     torq::StringArray args { ffmpeg.getFullPathName(), "-hide_banner", "-nostdin", "-loglevel", "error",
-                             "-ss", torq::String (from, 3), "-i", file.getFullPathName(), "-map", "0:v:0", "-an", "-sn", "-dn" };
+                             "-ss", torq::String (from, frameAccurate.load() ? 6 : 3), "-i", file.getFullPathName(), "-map", "0:v:0", "-an", "-sn", "-dn" };
 
     auto filter = "scale=" + torq::String (width) + ":" + torq::String (height);
 
@@ -192,15 +212,59 @@ void FramePlayer::decode (double from, bool oneFrame)
                 continue;
             }
 
-            // Playing: the clock starts with the first frame, and each later one waits for its time.
-            if (frames == 0)
+            // Playing: in frame-accurate mode with an external audio clock, pace presentation directly
+            // to the audio clock (waiting if ahead, dropping stale decoded frames if behind).
+            std::function<std::optional<double>()> extClock;
+            if (frameAccurate.load())
+            {
+                const std::scoped_lock lock (clockFnLock);
+                extClock = externalClock;
+            }
+
+            if (extClock != nullptr)
+            {
+                const double frameTime = from + (double) frames / frameRate;
+                bool dropStale = false;
+
+                while (! changed())
+                {
+                    const auto audioOpt = extClock();
+                    if (! audioOpt.has_value())
+                        break;
+
+                    const double delta = frameTime - *audioOpt;
+                    if (delta > 0.002)
+                    {
+                        wake.wait (torq::jlimit (1, 16, (int) std::floor (delta * 1000.0)));
+                        continue;
+                    }
+
+                    if (-delta > 1.5 / frameRate)
+                        dropStale = true;
+                    break;
+                }
+
+                if (changed())
+                    break;
+
+                clockPosition = torq::jmin (duration, frameTime);
+                clockStart = -1.0;
+
+                if (dropStale)
+                {
+                    ++frames;
+                    continue;
+                }
+            }
+            else if (frames == 0)
             {
                 clockPosition = from;
                 clockStart = now();
             }
             else
             {
-                const auto due = clockStart.load() + frames * 1000.0 / frameRate;
+                const auto rate = torq::jlimit (0.5, 2.0, playbackRate.load());
+                const auto due = clockStart.load() + frames * 1000.0 / (frameRate * rate);
 
                 while (! changed() && now() < due)
                     wake.wait (torq::jmax (1, (int) (due - now())));

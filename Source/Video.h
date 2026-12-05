@@ -48,10 +48,15 @@ namespace Video
         void closeVideo()                              { backend.close(); }
         bool isVideoOpen() const noexcept              { return backend.isOpen(); }
         double getVideoDuration() const noexcept       { return backend.durationSeconds(); }
+        double getVideoFrameRate() const noexcept      { return backend.frameRate(); }
         torq::Rectangle<int> getVideoNativeSize() const { return { backend.nativeWidth(), backend.nativeHeight() }; }
         void play()                                    { backend.play(); }
         void stop()                                    { backend.stop(); }
         bool isPlaying() const noexcept                { return backend.isPlaying(); }
+        void setFrameAccurateMode (bool on) noexcept   { backend.setFrameAccurateMode (on); }
+        void playSyncedAt (double seconds)             { backend.playSyncedAt (seconds); }
+        void setPlaybackRate (float rate)              { backend.setPlaybackRate (rate); }
+        void setExternalClock (std::function<std::optional<double>()>) {}
         void setPlayPosition (double seconds)          { backend.setPositionSeconds (seconds); }
         double getPlayPosition() const noexcept        { return backend.positionSeconds(); }
         void setAudioVolume (float v) noexcept         { backend.setVolume (v); }
@@ -89,8 +94,29 @@ namespace Video
         video gets a new one). */
     torq::File previewFile (const torq::File& video);
 
-    /** While both play, how far off the picture may be before it is put right, in seconds. */
+    /** While both play in standard mode, how far off the picture may be before it is put right, in seconds. */
     constexpr double driftAllowed = 0.04;
+
+    /** Frame-accurate sync tuning (enabled by default; toggleable in Settings > Playback).
+        Uses host-clock anchored playback (AVPlayer setRate:1.0 time:target atHostTime:hostNow)
+        at constant 1.0x speed so CoreMedia never stalls from repeated rate changes, re-anchoring
+        cleanly if drift ever exceeds half a frame (12 ms) or on loop wraps / transport jumps. */
+    constexpr double frameAccurateTolerance = 0.012;      // 12 ms sustained lock band (~0.3 frame at 24 fps)
+    constexpr double frameAccurateHardThreshold = 0.030; // 30 ms immediate re-anchor threshold
+    constexpr double frameAccurateSettleWindow = 0.250;  // 250 ms max wait for cold keyframe decode
+
+    /** User-configurable video playback sync options (Settings > Playback). */
+    struct SyncOptions
+    {
+        bool frameAccurate = true;    // enabled by default; toggleable in Settings > Playback
+        double offsetMs = 0.0;        // -250..+250 ms (+ shifts picture earlier during playback)
+
+        bool operator== (const SyncOptions& o) const noexcept
+        {
+            return frameAccurate == o.frameAccurate && torq::exactlyEqual (offsetMs, o.offsetMs);
+        }
+        bool operator!= (const SyncOptions& o) const noexcept { return ! (*this == o); }
+    };
 
     /** What the picture does next. */
     struct Follow
@@ -98,26 +124,41 @@ namespace Video
         bool seek = false;
         double to = 0.0;
         bool play = false, stop = false;
+        bool playSynced = false;     // frame-accurate: host-clock anchored start/jump to `to`
+        bool setRate = false;        // frame-accurate: smooth micro-rate pull
+        float rate = 1.0f;
     };
 
     /** Keeps the picture with the sound. Stopped, the picture shows the frame at the sound's place
-        each time that changes. Playing, it plays at normal speed (changing a player's speed makes
-        it stall); a player starts a little after it is told to, so a seek while playing aims ahead
-        of the sound by `lead`, learned from how far off the picture is once it moves (and kept for
-        the next time). Past the video's end it stops on its last frame. */
+        each time that changes. Playing in standard mode, it plays at normal speed and re-seeks if
+        drift passes driftAllowed (40 ms), learning startup `lead`. In opt-in frame-accurate mode,
+        starts/jumps anchor to the host clock via playSynced and small drift (3..80 ms) is pulled
+        smoothly with micro-rate adjustments without seek stutters. */
     class Follower
     {
     public:
         Follow next (double audio, bool audioPlaying, double picture, bool picturePlaying, double duration);
 
-        /** How far ahead a seek while playing aims (seconds). */
-        double getLead() const noexcept           { return lead; }
+        void setFrameAccurate (bool enabled) noexcept
+        {
+            if (frameAccurate == enabled)
+                return;
+            frameAccurate = enabled;
+            restart();
+        }
+        bool isFrameAccurate() const noexcept     { return frameAccurate; }
 
-        /** A new video: everything forgotten but the lead. */
-        void restart()                            { lastAudio = -1.0; seekedTo = -1.0; settling = false; }
+        /** How far ahead a seek while playing aims (seconds, standard mode). */
+        double getLead() const noexcept           { return lead; }
+        double getLastDrift() const noexcept      { return lastDrift; }
+
+        /** A new video: everything forgotten but the lead and mode. */
+        void restart()                            { lastAudio = -1.0; seekedTo = -1.0; settling = false; lastDrift = 0.0; driftTicks = 0; }
 
     private:
-        double lead = 0.0, lastAudio = -1.0, seekedTo = -1.0, settleStart = 0.0;
+        bool frameAccurate = true;
+        double lead = 0.0, lastAudio = -1.0, seekedTo = -1.0, settleStart = 0.0, lastDrift = 0.0;
+        int driftTicks = 0;
         bool settling = false;
     };
 
@@ -183,6 +224,10 @@ namespace Video
         /** What the panel says instead of a picture, or empty when it shows one. */
         torq::String getMessage() const                { return message; }
 
+        /** Opt-in frame-accurate sync and display-latency offset (Settings > Playback). */
+        void setSyncOptions (SyncOptions);
+        SyncOptions getSyncOptions() const noexcept    { return syncOptions; }
+
         /** Follows the playhead once, as the timer does. */
         void update();
 
@@ -195,9 +240,19 @@ namespace Video
         void load (const torq::File& played);
         void startPreview();
         void previewMade (const torq::File& video, const torq::File& preview, const torq::String& error);
+        void refreshCaption();
+
+        struct AtomicClock
+        {
+            std::atomic<double> audioSec { 0.0 };
+            std::atomic<double> stampMs { -1.0 };
+            std::atomic<bool> playing { false };
+        };
 
         class PreviewMaker;
         std::unique_ptr<PreviewMaker> maker;
+        std::shared_ptr<AtomicClock> liveClock;
+        SyncOptions syncOptions;
         bool usingPreview = false, blank = false;
 
         torq::File file;

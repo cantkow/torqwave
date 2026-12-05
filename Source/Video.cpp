@@ -121,9 +121,76 @@ Follow Follower::next (double audio, bool audioPlaying, double picture, bool pic
 {
     const auto end = torq::jmax (0.0, duration);
     const auto target = torq::jlimit (0.0, end, audio);
+    const auto prevAudio = lastAudio;
     const auto changed = ! torq::exactlyEqual (audio, lastAudio);
     lastAudio = audio;
     Follow f;
+
+    if (frameAccurate)
+    {
+        if (audioPlaying && audio < end)
+        {
+            const auto startSynced = [&]
+            {
+                seekedTo = target;
+                settling = true;
+                settleStart = audio;
+                lastDrift = 0.0;
+                driftTicks = 0;
+                Follow syncFollow;
+                syncFollow.playSynced = true;
+                syncFollow.to = target;
+                return syncFollow;
+            };
+
+            const bool audioJumped = prevAudio >= 0.0 && (audio < prevAudio - 0.005 || audio - prevAudio > 0.25);
+            if (! picturePlaying || audioJumped)
+                return startSynced();
+
+            if (settling)
+            {
+                // Wait until the decoder leaves its old pre-seek position and starts moving from
+                // near seekedTo (or until the settle window expires).
+                const bool landed = picture >= seekedTo - 0.05 && picture <= target + 0.15
+                                 && std::abs (picture - seekedTo) > 0.001;
+                if (landed || (audio - settleStart) >= frameAccurateSettleWindow)
+                    settling = false;
+                else
+                    return f;
+            }
+
+            const auto drift = picture - target;
+            lastDrift = drift;
+
+            if (std::abs (drift) > frameAccurateHardThreshold)
+                return startSynced();
+
+            if (std::abs (drift) > frameAccurateTolerance)
+            {
+                if (++driftTicks >= 3)
+                    return startSynced();
+            }
+            else
+            {
+                driftTicks = 0;
+            }
+
+            return f;
+        }
+
+        settling = false;
+        lastDrift = 0.0;
+        driftTicks = 0;
+        f.stop = picturePlaying;
+
+        if (changed || f.stop)
+        {
+            f.seek = true;
+            f.to = target;
+        }
+
+        return f;
+    }
 
     if (audioPlaying && audio < end)
     {
@@ -150,6 +217,7 @@ Follow Follower::next (double audio, bool audioPlaying, double picture, bool pic
 
         settling = false;
         const auto drift = picture - target;
+        lastDrift = drift;
 
         if (std::abs (drift) > driftAllowed)
         {
@@ -161,6 +229,7 @@ Follow Follower::next (double audio, bool audioPlaying, double picture, bool pic
     }
 
     settling = false;
+    lastDrift = 0.0;
     f.stop = picturePlaying;
 
     if (changed || f.stop)
@@ -204,15 +273,61 @@ private:
 
 //==============================================================================
 Panel::Panel()
+    : liveClock (std::make_shared<AtomicClock>())
 {
     message = "No video. Open a video file, or attach one to this file with File > Attach Video...";
-    startTimerHz (30);
+    follower.setFrameAccurate (syncOptions.frameAccurate);
+    startTimerHz (syncOptions.frameAccurate ? 60 : 30);
 }
 
 Panel::~Panel()
 {
     stopTimer();
+    if (liveClock != nullptr)
+        liveClock->playing.store (false, std::memory_order_release);
     maker.reset();
+}
+
+void Panel::setSyncOptions (SyncOptions opts)
+{
+    opts.offsetMs = torq::jlimit (-250.0, 250.0, opts.offsetMs);
+    if (syncOptions == opts)
+        return;
+
+    const bool modeChanged = syncOptions.frameAccurate != opts.frameAccurate;
+    syncOptions = opts;
+
+    if (modeChanged)
+    {
+        follower.setFrameAccurate (syncOptions.frameAccurate);
+        startTimerHz (syncOptions.frameAccurate ? 60 : 30);
+        if (player != nullptr)
+            player->setFrameAccurateMode (syncOptions.frameAccurate);
+    }
+
+    if (isReady())
+        refreshCaption();
+}
+
+void Panel::refreshCaption()
+{
+    if (player == nullptr || ! isReady())
+        return;
+
+    const auto size = player->getVideoNativeSize();
+    const auto fps = player->getVideoFrameRate();
+    caption = file.getFileName() + "   " + (usingPreview ? "preview " : "")
+            + torq::String (size.getWidth()) + " x " + torq::String (size.getHeight());
+    if (fps > 0.0)
+        caption << "   " << torq::String (fps, std::abs (fps - std::round (fps)) < 0.05 ? 0 : 3) << " fps";
+    if (syncOptions.frameAccurate)
+        caption << "   frame-locked";
+    if (std::abs (syncOptions.offsetMs) >= 0.5)
+    {
+        const int ms = (int) std::llround (syncOptions.offsetMs);
+        caption << "   offset " << (ms > 0 ? "+" : "") << torq::String (ms) << " ms";
+    }
+    repaint();
 }
 
 void Panel::setFile (const torq::File& f)
@@ -275,7 +390,24 @@ void Panel::load (const torq::File& played)
         return;
     }
 
+    player->setFrameAccurateMode (syncOptions.frameAccurate);
     player->setAudioVolume (0.0f);
+    std::weak_ptr<AtomicClock> weakClock = liveClock;
+    player->setExternalClock ([weakClock] () -> std::optional<double>
+    {
+        if (auto c = weakClock.lock())
+        {
+            if (! c->playing.load (std::memory_order_acquire))
+                return std::nullopt;
+            const double stamp = c->stampMs.load (std::memory_order_acquire);
+            const double base = c->audioSec.load (std::memory_order_acquire);
+            if (stamp < 0.0)
+                return base;
+            const double dt = torq::jlimit (0.0, 0.1, (torq::Time::getMillisecondCounterHiRes() - stamp) * 0.001);
+            return base + dt;
+        }
+        return std::nullopt;
+    });
     message = "Opening " + file.getFileName() + "...";
     repaint();
 }
@@ -368,9 +500,8 @@ void Panel::update()
 
     if (message.isNotEmpty())
     {
-        const auto size = player->getVideoNativeSize();
-        caption = file.getFileName() + "   " + (usingPreview ? "preview " : "") + torq::String (size.getWidth()) + " x " + torq::String (size.getHeight());
         message.clear();
+        refreshCaption();
         resized();
         repaint();
     }
@@ -382,6 +513,8 @@ void Panel::update()
 
     if (! playhead.has_value())
     {
+        if (liveClock != nullptr)
+            liveClock->playing.store (false, std::memory_order_release);
         if (player->isPlaying())
             player->stop();
 
@@ -399,24 +532,46 @@ void Panel::update()
 
     if (blank)
     {
+        if (liveClock != nullptr)
+            liveClock->playing.store (false, std::memory_order_release);
         if (player->isPlaying())
             player->stop();
 
         return;
     }
 
-    const auto audio = playhead->picture;
+    const auto duration = player->getVideoDuration();
     const auto playing = playhead->playing;
-    const auto f = follower.next (audio, playing, player->getPlayPosition(), player->isPlaying(), player->getVideoDuration());
+    const auto offsetSec = playing ? (syncOptions.offsetMs * 0.001) : 0.0;
+    const auto audio = torq::jlimit (0.0, torq::jmax (0.0, duration), playhead->picture + offsetSec);
+
+    if (liveClock != nullptr)
+    {
+        liveClock->audioSec.store (audio, std::memory_order_relaxed);
+        liveClock->stampMs.store (torq::Time::getMillisecondCounterHiRes(), std::memory_order_relaxed);
+        liveClock->playing.store (playing, std::memory_order_release);
+    }
+
+    const auto f = follower.next (audio, playing, player->getPlayPosition(), player->isPlaying(), duration);
 
     if (f.stop)
         player->stop();
 
-    if (f.seek)
-        player->setPlayPosition (f.to);
+    if (f.playSynced)
+    {
+        player->playSyncedAt (f.to);
+    }
+    else
+    {
+        if (f.seek)
+            player->setPlayPosition (f.to);
 
-    if (f.play)
-        player->play();
+        if (f.play)
+            player->play();
+    }
+
+    if (f.setRate)
+        player->setPlaybackRate (f.rate);
 
 }
 

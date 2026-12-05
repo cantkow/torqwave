@@ -253,7 +253,7 @@ public:
     torq::uint32 getSoloPattern() const noexcept           { return sessionSource.getSoloPattern(); }
     torq::int64 getPatternPlayheadFrame() const noexcept   { return sessionSource.getPatternPlayheadFrame(); }
     void resetPatternPlayhead() noexcept                   { sessionSource.resetPatternPlayhead(); }
-    void pause()                                  { transport.stop(); }
+    void pause()                                  { transportEpoch.fetch_add (1, std::memory_order_release); transport.stop(); }
     bool isPlaying() const                        { return transport.isPlaying(); }
     torq::int64 getPositionFrames() const;
     void setPositionFrames (torq::int64);
@@ -282,6 +282,11 @@ public:
         loop, like the played frame) less the output latency; the start itself while the effects
         are still filling. What the playhead and the transport's time show. */
     torq::int64 getHeardFrame() const;
+
+    /** Sub-block interpolated heard position in seconds (used when frame-accurate video sync is
+        enabled). Anchors to the audio thread's start-of-block timestamp and interpolates smoothly
+        within the active audio buffer; pass nowMs >= 0 in tests for deterministic queries. */
+    double getHeardSecondsPrecise (double nowMs = -1.0) const;
 
     /** The metronome: while the session plays, a click on each beat of its tempo (accented on the
         first beat of each bar) goes out on the player's second output, Click (channels 2 and 3),
@@ -379,6 +384,20 @@ private:
     int separateOutputs = -1;   // see setSeparateOutputs
     double sourceRate = 0.0;
     std::atomic<torq::int64> playedFrame { 0 }, playStart { 0 };   // playStart: where play() or a seek began
+    std::atomic<torq::uint32> transportEpoch { 1 };
+    struct ClockAnchor
+    {
+        torq::uint32 epoch = 0;
+        torq::int64 blockStartFrame = 0;
+        torq::int64 start = 0;
+        int blockFrames = 0;
+        double blockStartMs = 0.0;
+        double devRate = 0.0;
+        double srcRate = 0.0;
+        bool active = false;
+    };
+    std::atomic<torq::uint32> clockSeq { 0 };
+    ClockAnchor clockAnchor;
     std::atomic<bool> silenceAsked { false };  // silenceInstruments(): acted on at the audio thread's next block
     std::atomic<bool> loopChanged { false };   // the loop was changed while playing: the played frame is counted afresh from where the source is
     void countFromSource();

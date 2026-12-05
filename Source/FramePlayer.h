@@ -25,11 +25,17 @@ public:
     bool isVideoOpen() const noexcept                  { return open; }
 
     double getVideoDuration() const noexcept           { return duration; }
+    double getVideoFrameRate() const noexcept          { return frameRate; }
     torq::Rectangle<int> getVideoNativeSize() const    { return { nativeWidth, nativeHeight }; }
 
     void play();
     void stop();
     bool isPlaying() const noexcept                    { return playing; }
+
+    void setFrameAccurateMode (bool enabled) noexcept  { frameAccurate = enabled; }
+    void playSyncedAt (double seconds);
+    void setPlaybackRate (float rate) noexcept         { playbackRate = torq::jlimit (0.5, 2.0, (double) rate); }
+    void setExternalClock (std::function<std::optional<double>()> clockFn);
 
     void setPlayPosition (double seconds);
     double getPlayPosition() const;
@@ -58,11 +64,16 @@ private:
     // What the decoding thread is asked to do: a request number that changes with each.
     std::atomic<int> request { 0 };
     std::atomic<bool> playing { false };
+    std::atomic<bool> frameAccurate { false };
+    std::atomic<double> playbackRate { 1.0 };
     std::atomic<double> requestedPosition { 0.0 };
 
     // The play clock: the position at clockStart (ms), once the first frame is up; until then, at rest.
     std::atomic<double> clockPosition { 0.0 };
     std::atomic<double> clockStart { -1.0 };
+
+    std::mutex clockFnLock;
+    std::function<std::optional<double>()> externalClock;
 
     std::mutex frameLock;
     torq::Image frame, shown;

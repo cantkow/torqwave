@@ -93,6 +93,8 @@ namespace Settings
                     slider = std::make_unique<torq::Slider> (torq::Slider::LinearHorizontal, torq::Slider::TextBoxRight);
                     slider->setScrollWheelEnabled (true);
                     slider->setRange (item.lowest, item.highest, item.step);
+                    if (item.lowest < 0.0 && item.highest > 0.0)
+                        slider->setDoubleClickReturnValue (true, 0.0);
                     slider->setNumDecimalPlacesToDisplay (item.decimals);
                     slider->setTextValueSuffix (item.unit.isEmpty() ? torq::String() : " " + item.unit);
                     slider->setTextBoxStyle (torq::Slider::TextBoxRight, false, 80, 22);

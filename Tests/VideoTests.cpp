@@ -4,6 +4,7 @@
 #include <torq/TorqHeader.h>
 #include "../Source/AudioDocument.h"
 #include "../Source/AudioEdits.h"
+#include "../Source/AudioEngine.h"
 #include "../Source/AudioFileIO.h"
 #include "../Source/Ffmpeg.h"
 #include "../Source/Video.h"
@@ -126,6 +127,7 @@ void runVideoTests()
         };
 
         Video::Follower follower;
+        follower.setFrameAccurate (false);
         FakePlayer fake;
         auto seeks = 0;
 
@@ -172,6 +174,7 @@ void runVideoTests()
         const auto second = play (now, 2.0, 1.5);
 
         Video::Follower fresh;
+        fresh.setFrameAccurate (false);
         const auto moved = fresh.next (2.0, false, 1.0, false, 10.0);
         const auto still = fresh.next (2.0, false, 2.0, false, 10.0);
         const auto pastEnd = fresh.next (12.0, true, 9.9, true, 10.0);
@@ -183,6 +186,113 @@ void runVideoTests()
                + torq::String (firstSeeks) + " seeks and stays within " + torq::String (first * 1000.0, 1) + " ms of the sound; played "
                "again, it is within " + torq::String (second * 1000.0, 1) + " ms with one seek; stopped, it shows the frame at the "
                "sound's place when that changes; past its end it stops on its last frame");
+    }
+
+    // Default-on frame-accurate Follower mode: host-clock anchored start, tight <= 12 ms lock
+    // without rate-change stalls, automatic re-anchor on drift, and immediate loop-wrap resync.
+    {
+        Video::Follower f;
+        const bool defaultOn = f.isFrameAccurate();
+
+        double picPos = 0.0;
+        bool picPlaying = false;
+        int hostSyncs = 0;
+
+        // Start at 1.0 s: emits host-clock anchored playSynced immediately.
+        const auto startAct = f.next (1.0, true, picPos, picPlaying, 10.0);
+        const bool startedWithHostSync = startAct.playSynced && ! startAct.seek && std::abs (startAct.to - 1.0) < 1.0e-9;
+        picPlaying = true;
+        picPos = 1.0 - 0.030; // simulate a cold decode landing 30 ms late
+        ++hostSyncs;
+
+        double worstLastSecond = 0.0;
+        const double dt = 1.0 / 60.0;
+        for (int i = 1; i <= 150; ++i)
+        {
+            const double audio = 1.0 + i * dt;
+            picPos += dt;
+            const auto act = f.next (audio, true, picPos, picPlaying, 10.0);
+            if (act.playSynced)
+            {
+                ++hostSyncs;
+                picPos = act.to; // warm GOP host-clock re-anchor lands dead on target
+            }
+            if (i >= 90)
+                worstLastSecond = torq::jmax (worstLastSecond, std::abs (picPos - audio));
+        }
+
+        // Loop wrap backward (3.5 s -> 1.0 s) triggers immediate host-clock resync on the first tick.
+        const auto loopAct = f.next (1.0, true, picPos, picPlaying, 10.0);
+        const bool loopResynced = loopAct.playSynced && std::abs (loopAct.to - 1.0) < 1.0e-9;
+
+        // Stopping pauses and lands exactly on the stopped audio timestamp.
+        const auto stopAct = f.next (1.25, false, 1.24, true, 10.0);
+        const bool stoppedCleanly = stopAct.stop && stopAct.seek && std::abs (stopAct.to - 1.25) < 1.0e-9;
+
+        Video::Panel optPanel;
+        const bool panelDefaultOn = optPanel.getSyncOptions().frameAccurate && torq::exactlyEqual (optPanel.getSyncOptions().offsetMs, 0.0);
+        optPanel.setSyncOptions ({ true, 400.0 });
+        const bool clampedHigh = optPanel.getSyncOptions().frameAccurate && torq::exactlyEqual (optPanel.getSyncOptions().offsetMs, 250.0);
+        optPanel.setSyncOptions ({ false, -400.0 });
+        const bool clampedLow = ! optPanel.getSyncOptions().frameAccurate && torq::exactlyEqual (optPanel.getSyncOptions().offsetMs, -250.0);
+
+        check (defaultOn && startedWithHostSync && hostSyncs == 2
+                   && worstLastSecond <= Video::frameAccurateTolerance && loopResynced && stoppedCleanly
+                   && panelDefaultOn && clampedHigh && clampedLow,
+               "video frame-accurate follower: enabled by default, host-clock start + 1 warm re-anchor holds drift to "
+               + torq::String (worstLastSecond * 1000.0, 2) + " ms (syncs=" + torq::String (hostSyncs)
+               + "), instant loop-wrap resync, and clamped +/-250 ms offset");
+    }
+
+    // Sub-block audio clock interpolation (DocumentPlayerProcessor::getHeardSecondsPrecise).
+    {
+        const double sr = 48000.0;
+        const int blockN = 512; // 10.667 ms per block
+        AudioDocument doc;
+        torq::AudioBuffer<float> buf (2, (int) (sr * 2.0));
+        buf.clear();
+        doc.reset (AudioEdits::fromBuffer (std::move (buf)), sr, {}, 24);
+        Session session;
+        TrackEffects inserts;
+        DocumentPlayerProcessor player (doc, session, inserts);
+        player.setMode (DocumentPlayerProcessor::Mode::document);
+        player.prepareToPlay (sr, blockN);
+        player.setDeviceLatency (blockN);   // 512 samples
+        player.setOutputLatency (256);      // 256 samples (total latency = 768 samples = 16.0 ms)
+        player.play (0, -1);
+
+        torq::AudioBuffer<float> io (DocumentPlayerProcessor::clickChannel + 2, blockN);
+        torq::MidiBuffer midi;
+
+        // Run 3 blocks (0..511, 512..1023, 1024..1535): anchor of block 2 is blockStartFrame=1024.
+        // At dt=0 from block 2 start, heard frame = 1024 - 768 = 256 (5.333 ms).
+        double beforeBlock2Ms = 0.0;
+        for (int b = 0; b < 3; ++b)
+        {
+            if (b == 2)
+                beforeBlock2Ms = torq::Time::getMillisecondCounterHiRes();
+            io.clear();
+            player.processBlock (io, midi);
+        }
+        const double afterBlock2Ms = torq::Time::getMillisecondCounterHiRes();
+        const double anchorMs = 0.5 * (beforeBlock2Ms + afterBlock2Ms);
+
+        const double t0 = player.getHeardSecondsPrecise (anchorMs);
+        const double tHalf = player.getHeardSecondsPrecise (anchorMs + 5.0);
+        const double tEnd = player.getHeardSecondsPrecise (anchorMs + 10.0);
+        const double expectedBase = (1024.0 - 768.0) / sr;
+        const double step1 = tHalf - t0;
+        const double step2 = tEnd - tHalf;
+
+        player.pause();
+        const double stoppedSec = player.getHeardSecondsPrecise (anchorMs + 50.0);
+        const double stoppedFrameSec = (double) player.getHeardFrame() / sr;
+
+        check (std::abs (t0 - expectedBase) < 0.002 && std::abs (step1 - 0.005) < 0.001
+                   && std::abs (step2 - 0.005) < 0.001 && std::abs (stoppedSec - stoppedFrameSec) < 1.0e-6,
+               "video audio-clock interpolation: sub-block getHeardSecondsPrecise advances smoothly by "
+               + torq::String (step1 * 1000.0, 2) + " ms / " + torq::String (step2 * 1000.0, 2)
+               + " ms within a 512-sample block and matches exact latency (" + torq::String (t0 * 1000.0, 2) + " ms)");
     }
 
     // The picture following edits that change the sound's length.
@@ -914,6 +1024,81 @@ void runVideoTests()
             check (eofStopped,
                    "video real-world (EOF auto-pause): player reports isPlaying()=false once clip finishes"
                    + (p != nullptr ? " (pos=" + torq::String (p->getPlayPosition(), 3) + "s, isPlaying=" + torq::String (p->isPlaying() ? "true" : "false") + ")" : torq::String()));
+        }
+
+        // Frame-accurate mode on live AVPlayer: frame rate detection, host-clock synced play,
+        // micro-rate locking, and coalesced rapid scrubbing.
+        {
+            const auto syncClip = folder.getChildFile ("sync_30fps.mp4");
+            runTool ({ ffmpeg.getFullPathName(), "-v", "error", "-y",
+                       "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=30:duration=2.0",
+                       "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=2.0",
+                       "-ac", "2", "-pix_fmt", "yuv420p", "-g", "15", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac",
+                       syncClip.getFullPathName() });
+
+            livePanel.setSyncOptions ({ true, 0.0 });
+            livePanel.readPlayhead = nullptr;
+            livePanel.setFile (syncClip);
+            const auto readyDead = torq::Time::getMillisecondCounterHiRes() + 8000.0;
+            while (torq::Time::getMillisecondCounterHiRes() < readyDead)
+            {
+                torq::ComponentPeer::pumpNativeEventLoop (25);
+                livePanel.update();
+                if (livePanel.isReady()) break;
+            }
+
+            auto* p = livePanel.getPlayer();
+            const double fps = p != nullptr ? p->getVideoFrameRate() : 0.0;
+            bool fpsOk = std::abs (fps - 30.0) < 0.5;
+
+            // Drive live playback for 1.0 s starting at 0.25 s and measure drift over final 0.5 s.
+            const double wallStart = torq::Time::getMillisecondCounterHiRes();
+            livePanel.readPlayhead = [wallStart] () -> std::optional<Video::Panel::Playhead>
+            {
+                const double elapsed = (torq::Time::getMillisecondCounterHiRes() - wallStart) * 0.001;
+                return Video::Panel::Playhead { 0.25 + elapsed, true, false };
+            };
+
+            double worstDrift = 0.0;
+            while (true)
+            {
+                const double elapsed = (torq::Time::getMillisecondCounterHiRes() - wallStart) * 0.001;
+                if (elapsed >= 1.0)
+                    break;
+                torq::ComponentPeer::pumpNativeEventLoop (16);
+                livePanel.update();
+                if (elapsed >= 0.45 && p != nullptr)
+                {
+                    const double nowTarget = 0.25 + (torq::Time::getMillisecondCounterHiRes() - wallStart) * 0.001;
+                    worstDrift = torq::jmax (worstDrift, std::abs (p->getPlayPosition() - nowTarget));
+                }
+            }
+
+            // Coalesced rapid scrub while stopped: spam 15 positions and confirm final frame lands accurately.
+            livePanel.readPlayhead = nullptr;
+            if (p != nullptr)
+            {
+                p->stop();
+                for (int i = 0; i < 15; ++i)
+                    p->setPlayPosition (0.1 + 0.08 * i); // final = 1.22 s
+                const auto scrubDead = torq::Time::getMillisecondCounterHiRes() + 3000.0;
+                while (torq::Time::getMillisecondCounterHiRes() < scrubDead)
+                {
+                    torq::ComponentPeer::pumpNativeEventLoop (20);
+                    if (std::abs (p->getPlayPosition() - 1.22) < 0.04)
+                        break;
+                }
+            }
+            const double scrubPos = p != nullptr ? p->getPlayPosition() : -1.0;
+            const bool scrubOk = std::abs (scrubPos - 1.22) < 0.04;
+            const bool syncOk = livePanel.isReady() && fpsOk && worstDrift < 0.035 && scrubOk;
+
+            check (syncOk,
+                   "video real-world (frame-accurate AVPlayer): fps=" + torq::String (fps, 2)
+                   + ", maxDrift=" + torq::String (worstDrift * 1000.0, 1) + " ms, coalescedScrub="
+                   + torq::String (scrubPos, 3) + "s (target 1.220s)");
+
+            livePanel.setSyncOptions ({ false, 0.0 });
         }
 
         livePanel.setFile ({});

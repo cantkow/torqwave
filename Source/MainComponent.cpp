@@ -95,6 +95,8 @@ namespace
     constexpr const char* laneHeightKey   = "laneHeight";
     constexpr const char* trackListWidthKey = "trackListWidth";
     constexpr const char* loopPlaybackKey = "loopPlayback";
+    constexpr const char* frameAccurateVideoSyncKey = "frameAccurateVideoSync";
+    constexpr const char* videoSyncOffsetMsKey = "videoSyncOffsetMs";
     constexpr const char* fileTabsKey = "fileTabs";
     constexpr const char* infoLineKey = "infoLine";
     constexpr const char* projectHistoryKey = "projectHistory";
@@ -1429,6 +1431,8 @@ MainComponent::MainComponent()
         return selectZeroCrossings ? AudioEdits::zeroCrossingNear (engine.document.getSnapshot(), frame, zeroCrossingReach()) : frame;
     };
     loopPlayback = settings->getBoolValue (loopPlaybackKey, false);
+    frameAccurateVideoSync = settings->getBoolValue (frameAccurateVideoSyncKey, true);
+    videoSyncOffsetMs = torq::jlimit (-250.0, 250.0, settings->getDoubleValue (videoSyncOffsetMsKey, 0.0));
     editorPanel->setTabsWanted (settings->getBoolValue (fileTabsKey, false));
     editorPanel->setInfoLineWanted (settings->getBoolValue (infoLineKey, true));
     multitrack.setLaneHeight (settings->getIntValue (laneHeightKey, MultitrackView::trackHeight));
@@ -11846,6 +11850,13 @@ void MainComponent::showVideoPanel()
         dock->toggle (Panels::video);
 }
 
+void MainComponent::applyVideoSyncSettings()
+{
+    if (auto it = madePanels.find (Panels::video); it != madePanels.end())
+        if (auto* panel = dynamic_cast<Video::Panel*> (it->second.get()))
+            panel->setSyncOptions ({ frameAccurateVideoSync, videoSyncOffsetMs });
+}
+
 void MainComponent::attachVideo()
 {
     if (multitrackMode)
@@ -18391,7 +18402,14 @@ Settings::Model MainComponent::makeSettingsModel()
                         [this, settings, changed] (bool on) { loopPlayback = on; settings->setValue (loopPlaybackKey, on); updatePlaybackLoop(); changed(); }),
           Item::choice ("Surround files play", "5.1 and 7.1 folded down to stereo, or to separate outputs after the output pair", { "Folded down to stereo", "To separate outputs" },
                         [this] { return engine.getSurroundOutputs() ? 1 : 0; },
-                        [this, settings, changed] (int i) { engine.setSurroundOutputs (i == 1); settings->setValue ("surroundOutputs", i == 1); changed(); }) } });
+                        [this, settings, changed] (int i) { engine.setSurroundOutputs (i == 1); settings->setValue ("surroundOutputs", i == 1); changed(); }),
+          Item::toggle ("Frame-accurate video sync", "Lock video playback to the sub-block interpolated audio clock with host-time sync and display-offset compensation",
+                        [this] { return frameAccurateVideoSync; },
+                        [this, settings, changed] (bool on) { frameAccurateVideoSync = on; settings->setValue (frameAccurateVideoSyncKey, on); applyVideoSyncSettings(); changed(); }),
+          Item::number ("Video sync offset", "Shift picture earlier (+) during playback for monitor/HDMI lag, or later (-) if picture leads sound (double-click resets to 0)",
+                        -250.0, 250.0, 1.0, 0, "ms",
+                        [this] { return videoSyncOffsetMs; },
+                        [this, settings] (double ms) { videoSyncOffsetMs = torq::jlimit (-250.0, 250.0, ms); settings->setValue (videoSyncOffsetMsKey, videoSyncOffsetMs); applyVideoSyncSettings(); }) } });
 
     model.push_back ({ "Multitrack", "How clips are edited in the session.",
         { Item::toggle ("Snapping", "Clip edges, the cursor and the time selection snap to markers, clip edges and the grid",
@@ -19828,6 +19846,7 @@ torq::Component* MainComponent::getPanel (const torq::String& id)
     else if (id == Panels::video)
     {
         auto panel = std::make_unique<Video::Panel>();
+        panel->setSyncOptions ({ frameAccurateVideoSync, videoSyncOffsetMs });
         panel->readVideo = [this] { return multitrackMode ? engine.session.getState()->video : engine.document.getVideo(); };
         panel->readPlayhead = [this]() -> std::optional<Video::Panel::Playhead>
         {
@@ -19841,7 +19860,10 @@ torq::Component* MainComponent::getPanel (const torq::String& id)
 
                 auto& player = engine.getPlayer();
                 const auto playing = player.isPlaying() && player.getMode() == DocumentPlayerProcessor::Mode::session;
-                const auto at = Video::sessionPicture ((double) (playing ? player.getHeardFrame() : multitrack.getCursor()) / rate, state->videoStart);
+                const double soundSec = playing
+                    ? (frameAccurateVideoSync ? player.getHeardSecondsPrecise() : (double) player.getHeardFrame() / rate)
+                    : (double) multitrack.getCursor() / rate;
+                const auto at = Video::sessionPicture (soundSec, state->videoStart);
                 return Video::Panel::Playhead { at.picture, playing && ! at.blank, at.blank };
             }
 
@@ -19852,7 +19874,9 @@ torq::Component* MainComponent::getPanel (const torq::String& id)
 
             auto& player = engine.getPlayer();
             const auto playing = player.isPlaying() && player.getMode() == DocumentPlayerProcessor::Mode::document;
-            const auto sound = (double) (playing ? player.getHeardFrame() : waveform.getCursor()) / rate;
+            const double sound = playing
+                ? (frameAccurateVideoSync ? player.getHeardSecondsPrecise() : (double) player.getHeardFrame() / rate)
+                : (double) waveform.getCursor() / rate;
             const auto picture = engine.document.getPictureMap().pictureAt (sound);
             return Video::Panel::Playhead { picture.value_or (0.0), playing, ! picture.has_value() };
         };
