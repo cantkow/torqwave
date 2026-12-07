@@ -19,7 +19,7 @@ wide: true
   </div>
   <p class="meta">macOS 13+ (Apple Silicon &amp; Intel Universal) · Windows 10+ (64-bit) · Linux (x86_64) · 100% offline-first.</p>
   <div class="raw-notice">
-    <strong>Pre-1.0 Feature Lock (v{{ site.version }}):</strong> New features are frozen while we dogfood real studio workflows and polish rough edges toward <strong>1.0.0</strong>. Hit a snag? <a href="https://github.com/BobClawblaw/torqwave/issues">File a bug on GitHub</a> or check our <a href="DOGFOODING.html">151-item studio fix log</a>.
+    <strong>Pre-1.0 Feature Lock (v{{ site.version }}):</strong> New features are frozen while we dogfood real studio workflows and polish rough edges toward <strong>1.0.0</strong>. Hit a snag? <a href="https://github.com/BobClawblaw/torqwave/issues">File a bug on GitHub</a> or check our <a href="DOGFOODING.html">173-item studio fix log</a>.
   </div>
 </div>
 
@@ -155,16 +155,16 @@ wide: true
 
 <section id="new">
   <h2>What improved in {{ site.version }}</h2>
-  <p class="lede">Continuing daily studio dogfooding toward a 1.0.0 release: additive multi-solo with folder cascade and Mute/Solo mutual exclusivity, scroll-wheel sliders with 0.1 dB Shift+Scroll, repo-wide stuck cursor fixes, and Pattern Library Save-as-New / Overwrite.</p>
+  <p class="lede">Continuing daily studio dogfooding toward a 1.0.0 release: a 4-tier Hardware Console UI beautification pass across all 10 themes, default-on 60 Hz frame-accurate video sync, Pattern Library direct editing, Pattern Editor Key/Pitch UX polish, and 32.87B+ ASan+UBSan fuzz hardening.</p>
   <figure>
-    <img loading="lazy" src="compare/graphics/0-release-hero.png" alt="Torqwave 0.27.3 overview: additive multi-solo with folder cascade, mouse scroll-wheel sliders with 0.1 dB Shift+Scroll, repo-wide stuck cursor fix, Pattern Library Save-as-New and Overwrite, DAWproject v1.0, and 0 open fuzz crashes on the road to 1.0.0" width="1600" height="900">
-    <figcaption>0.27.3 at a glance, continuing studio dogfooding toward 1.0.0. Full details live in the <a href="https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md">Changelog</a> and <a href="DOGFOODING.html">Dogfooding Fix Log</a>.</figcaption>
+    <img loading="lazy" src="compare/graphics/0-release-hero.png" alt="Torqwave 0.27.4 overview: 4-tier Hardware Console UI beautification across 10 themes, default-on frame-accurate video sync with display offset, Pattern Library direct editing, Pattern Editor Key/Pitch polish, and 32.87B+ fuzz runs with 0 open crashes on the road to 1.0.0" width="1600" height="900">
+    <figcaption>0.27.4 at a glance, continuing studio dogfooding toward 1.0.0. Full details live in the <a href="https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md">Changelog</a> and <a href="DOGFOODING.html">Dogfooding Fix Log</a>.</figcaption>
   </figure>
   <div class="grid">
-    <div class="card"><h3>Additive Multi-Solo &amp; Folder Cascade</h3><p>Plain-clicking <code>S</code> solos multiple tracks, folders, or VCAs additively (<code>Alt+Click</code> for exclusive) without tinting <code>M</code> on other tracks; folder solo cascades to members while letting you unsolo any single child, and Mute/Solo are mutually exclusive.</p><p class="more"><a href="guide/06-multitrack-sessions.html">Multitrack guide</a></p></div>
-    <div class="card"><h3>Scroll-Wheel Sliders &amp; 0.1 dB Shift+Scroll</h3><p>Hover and scroll over track volume, pan, mixer faders, sends, Track Inspector, Settings, or plug-in sliders with macOS Natural Scrolling support and exact <code>0.1 dB</code> / <code>1%</code> fine increments when holding <code>Shift</code>.</p><p class="more"><a href="DOGFOODING.html">Read the fix log</a></p></div>
-    <div class="card"><h3>Stuck Cursor Fix &amp; Pattern Library Save</h3><p>Fixed stuck hand/resize cursors across all 12 dynamic-cursor views and macOS/Windows/Linux peers; moved <code>Save to Pattern Library</code> near the top of right-click menus with synced unique names and <code>Overwrite Existing</code>.</p><p class="more"><a href="DOGFOODING.html">Read the fix log</a></p></div>
-    <div class="card"><h3>Dogfooding Toward 1.0.0 &amp; 0 Fuzz Crashes</h3><p>Builds on 0.27.0-0.27.2's FX slot swaps, DAWproject v1.0, Hardware Console UI, auto-clearing meter clips, 3,376+ checks, 14.33B+ ASan+UBSan fuzz runs (0 open), and 100% Zero Telemetry.</p><p class="more"><a href="FUZZING.html">Parser fuzzing ledger</a></p></div>
+    <div class="card"><h3>Hardware Console UI Across 10 Themes</h3><p>Machined beveled buttons with connected pill banks (<code>M | Ø | S</code>), grouped transport trays with OLED clock readout, hover-aware beveled dock tabs, gradient clips, LED-segmented meters, full-bleed branded Home screen, and card-grouped Settings.</p><p class="more"><a href="DOGFOODING.html">Read fix #173</a></p></div>
+    <div class="card"><h3>Default-On Frame-Accurate Video Sync</h3><p>Sub-block seqlock audio clock interpolation, macOS <code>AVPlayer</code> host-clock locking (0.0 ms drift), Windows/Linux <code>FramePlayer</code> external clock pacing, and a <code>-250..+250 ms</code> display sync offset slider in <strong>Settings &gt; Playback</strong>.</p><p class="more"><a href="guide/09-video-and-surround.html">Video &amp; spatial guide</a></p></div>
+    <div class="card"><h3>Pattern Editor &amp; Library Direct Editing</h3><p>Double-click, press <code>Enter</code>, or click <strong>Edit</strong> on any Pattern Library item to edit straight in Pattern Editor in <code>PAT</code> mode, plus a toolbar <code>Key:</code> picker, pitch-labeled step pads, scroll-wheel pitch/velocity, and one-click Transpose.</p><p class="more"><a href="guide/07-instruments-and-midi.html#pattern-editor-and-pattern-picker">Patterns guide</a></p></div>
+    <div class="card"><h3>32.87B+ Fuzz Runs &amp; Zero Telemetry</h3><p>Fixed TrueType compound-glyph fan-out DoS (<code>FUZZ-012</code>, 20.5 s to 1 ms) across 10 ASan+UBSan fuzzers (<code>12/12</code> fixed, <code>169/169</code> artifacts verified, <code>0</code> open), backed by 3,382+ checks and 100% Zero Telemetry.</p><p class="more"><a href="FUZZING.html">Parser fuzzing ledger</a></p></div>
   </div>
 </section>
 
@@ -173,7 +173,7 @@ wide: true
   <p class="lede">Built by a retired 20-year video game sound designer directing AI-written C++20 code, backed by public measurements, fuzzing logs, and honest limitations instead of hype.</p>
   <ul class="plain">
     <li><b>Why it exists:</b> After two decades shipping game audio, I wanted one fast, offline native app that covers spectral repair, UCS library search, broadcast loudness, video/surround, and full music production with zero subscriptions and zero telemetry.</li>
-    <li><b>Built clean-room in C++20:</b> Runs on our own zero-JUCE <b>TorqCore</b> runtime across macOS, Windows, and Linux, verified by <b>3,369+ automated checks</b>, <b>14.33B+ ASan+UBSan parser fuzz runs</b> across 10 targets (0 open crashes), and 100% WaveSynth bit-identity tests.</li>
+    <li><b>Built clean-room in C++20:</b> Runs on our own zero-JUCE <b>TorqCore</b> runtime across macOS, Windows, and Linux, verified by <b>3,382+ automated checks</b>, <b>32.87B+ ASan+UBSan parser fuzz runs</b> across 10 targets (12/12 fixed, 0 open crashes), and 100% WaveSynth bit-identity tests.</li>
     <li><b>Transparent AI history:</b> <b>Claude Opus</b> and <b>Fable</b> built the early foundation; <b>Google Antigravity (Gemini)</b> drove the synth, FX, notation, clean-room importers, FL-style patterns, DAWproject, 64-bit VST2 hosting, and TorqCore rewrite. Local <b>Qwen3.8-27B</b> was used only on local hardware to test optional Ask Torq.</li>
     <li><b>Honesty first:</b> Every comparison cell is cited from first-party docs, every DSP claim is measured, and what has not been tested by hand (unsigned installers, extended Windows/Linux desktop hand-testing, third-party DAW DAWproject hand-testing, Dolby Atmos Renderer hand-testing) is stated plainly.</li>
   </ul>
@@ -182,13 +182,13 @@ wide: true
     <a class="card" href="quality/"><div class="count">Quality</div><h3>Before &amp; After</h3><p>Rendered repair and loudness clips with measurements and plain statements of what was not checked.</p></a>
     <a class="card" href="compare/"><div class="count">Compare</div><h3>15-Product Matrix</h3><p>49 of 53 documented rows against 15 editors and DAWs, showing every gap as plainly as what ships.</p></a>
     <a class="card" href="verification/"><div class="count">Formal Proofs</div><h3>20/20 Z3 &amp; RT Safety</h3><p>Formal proofs for mixer acyclicity, PDC alignment, zero audio-thread allocations, and safe parsers.</p></a>
-    <a class="card" href="FUZZING.html"><div class="count">ASan + UBSan</div><h3>Parser Fuzzing Log</h3><p>10 coverage-guided fuzzers across 14.33B+ live executions (11/11 remediated, 0 open crashes).</p></a>
+    <a class="card" href="FUZZING.html"><div class="count">ASan + UBSan</div><h3>Parser Fuzzing Log</h3><p>10 coverage-guided fuzzers across 32.87B+ live executions (12/12 remediated, 0 open crashes).</p></a>
   </div>
 </section>
 
 <section id="get">
   <h2>Get Torqwave {{ site.version }}</h2>
-  <p class="lede">Free, open source (AGPL-3.0), zero telemetry. <strong>0.26.x</strong> is in <strong>Feature Lock</strong> while we dogfood and polish toward <strong>1.0.0</strong>.</p>
+  <p class="lede">Free, open source (AGPL-3.0), zero telemetry. <strong>0.27.x</strong> is in <strong>Feature Lock</strong> while we dogfood and polish toward <strong>1.0.0</strong>.</p>
   <div class="actions">
     <a class="button primary" href="https://github.com/BobClawblaw/torqwave/releases/latest">Download Torqwave {{ site.version }}</a>
     <a class="button plain" href="guide/01-getting-started.html">Getting started</a>

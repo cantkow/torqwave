@@ -75,13 +75,21 @@ Drop a sound on a marker, from the Sound Library or from the Finder, and it land
 
 A sound whose sync point is further into it than the marker is into the session starts at the session's start, with its head left out. Of several sounds dropped together, the first goes on the track it is dropped on and the others on new tracks, all synced on the marker.
 
+### Frame-accurate video sync and display offset
+
+**Frame-accurate video sync** is enabled by default in **File > Settings > Playback**. While playing, Torqwave interpolates the heard audio playhead inside each audio callback block (subtracting plug-in delay compensation and hardware output latency) and updates the Video panel at 60 Hz:
+
+- On **macOS**, `AVPlayer` disables muted audio tracks, locks its timebase to the host clock (`CMClockGetHostTimeClock`), anchors starts and jumps via `setRate:1.0 time:target atHostTime:hostNow`, and coalesces rapid scrubs so the picture stays locked to the sound (measured to `0.0 ms` drift in automated live playback checks).
+- On **Windows** and **Linux**, `FramePlayer` decodes frames via `ffmpeg` with microsecond seeking and paces frame presentation directly to the live interpolated audio clock.
+- **Video sync offset (`-250` to `+250 ms`):** in **File > Settings > Playback**, calibrate for external monitor, TV, or HDMI display latency (positive values advance the picture slightly ahead of the audio during playback). You can also switch off Frame-accurate video sync there to use standard 30 Hz drift-learning mode.
+
 ### What shows the picture
 
 | System | How the picture is shown |
 |---|---|
-| Mac | macOS shows MP4, M4V and MOV (and some AVI) itself. For MKV, WebM and the rest, ffmpeg makes a preview, labelled "preview" in the panel |
-| Windows | Windows shows AVI itself. Everything else goes through a preview |
-| Linux | ffmpeg decodes every picture itself, so the panel needs ffmpeg |
+| Mac | macOS (`AVPlayer`) shows MP4, M4V and MOV (and some AVI) itself. For MKV, WebM and the rest, ffmpeg makes a preview, labelled "preview" in the panel |
+| Windows | `FramePlayer` decodes every picture format with ffmpeg, so the panel needs ffmpeg |
+| Linux | `FramePlayer` decodes every picture format with ffmpeg, so the panel needs ffmpeg |
 
 ## Surround files
 

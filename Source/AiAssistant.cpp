@@ -114,7 +114,7 @@ torq::String Turn::after() const
 
 torq::String releaseNotesFor()
 {
-    return "0.27.3";
+    return "0.27.4";
 }
 
 bool asksAboutRelease (const torq::String& request)
@@ -137,8 +137,13 @@ torq::String aboutThisRelease (bool withNotes)
 
     return line + " The user may be asking about the program, not for a change: then answer from these notes in a few lines, make no changes, and "
            "say the full list is the changelog at https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md. "
-           "New in 0.27.3: Continuing daily studio dogfooding toward a 1.0.0 release. "
-           "Additive multi-solo by default (Alt-click for optional exclusive solo) that leaves non-soloed M buttons and clips untinted, cascades S onto all tracks inside a soloed folder/VCA (allowing individual children to be unsoloed immediately while siblings keep playing), and enforces strict Mute/Solo mutual exclusivity on the same track; "
+           "New in 0.27.4: Continuing daily studio dogfooding toward a 1.0.0 release. "
+           "Full 4-tier Hardware Console UI beautification pass across all 10 themes (machined beveled buttons with connected-edge pills, beveled ComboBoxes, elevated rounded popup menus and tooltips, grouped transport button trays with LED glows, recessed OLED clock readout, ambient track-stripe washes, gradient clips, fused Mixer M/Phase/S banks, Master bay Hot Orange framing, dB-ticked LED-segmented meters, full-bleed TORQ WAVE Home screen, and card-grouped Settings with active orange sidebar indicator); "
+           "default-on 60 Hz Frame-Accurate Video Sync with sub-block seqlock audio clock interpolation, macOS AVPlayer host-clock anchoring (0.0 ms drift) and muted-audio track suppression, Windows/Linux FramePlayer external audio-clock pacing with smooth inter-frame clock interpolation, and a -250..+250 ms Video sync offset slider in Settings > Playback; "
+           "Pattern Library direct editing inside the Patterns panel (double-click, Enter, or header Edit button opens and edits directly in Pattern Editor in PAT mode, plus Load into Pattern:Channel, Edit in Sequencer, Rename, and Move to Trash); "
+           "Pattern Editor UX polish (toolbar Key picker with Major/Minor/Modes/Custom Key and one-click Transpose Pattern/Channel, pitch-labeled step pads with hover/tooltips, direct scroll-wheel pitch/octave/velocity editing without flipping out of Step Pads, Mini/Steps toggle, and click-to-add steps in Graph Vel/Pitch); "
+           "and FUZZ-012 TrueType compound-glyph fan-out DoS fix (componentBudget=128, pointBudget=16384; 20,485 ms -> 1 ms) alongside 32.87B+ cumulative ASan+UBSan fuzz runs across 10 targets (12/12 fixed, 169/169 artifacts replayed, 0 open crashes) while keeping Zero Telemetry & Zero Tracking. "
+           "0.27.3: Additive multi-solo by default (Alt-click for optional exclusive solo) that leaves non-soloed M buttons and clips untinted, cascades S onto all tracks inside a soloed folder/VCA (allowing individual children to be unsoloed immediately while siblings keep playing), and enforces strict Mute/Solo mutual exclusivity on the same track; "
            "mouse scroll-wheel adjustment on every slider across Track Headers, Mixer, Sends, Track Inspector, Settings, and plug-in UIs with exact 0.1 dB / 1% Shift+Scroll fine precision and macOS Natural Scrolling support; "
            "repo-wide stuck mouse cursor fix across all 12 dynamic-cursor views and macOS/Windows/Linux platform peers (mouseExit cursor resets and leaf control cursor isolation); "
            "Pattern Library save workflow overhaul moving Save to Pattern Library near the top of right-click menus, syncing XML display names with auto-numbered filenames (no duplicate Pattern 1 - Cartridge Comp entries), and adding a Save-as-New / Overwrite Existing dialog with folder selection; "

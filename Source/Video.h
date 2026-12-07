@@ -103,7 +103,7 @@ namespace Video
         cleanly if drift ever exceeds half a frame (12 ms) or on loop wraps / transport jumps. */
     constexpr double frameAccurateTolerance = 0.012;      // 12 ms sustained lock band (~0.3 frame at 24 fps)
     constexpr double frameAccurateHardThreshold = 0.030; // 30 ms immediate re-anchor threshold
-    constexpr double frameAccurateSettleWindow = 0.250;  // 250 ms max wait for cold keyframe decode
+    constexpr double frameAccurateSettleWindow = 0.500;  // 500 ms max wait for cold keyframe/ffmpeg startup
 
     /** User-configurable video playback sync options (Settings > Playback). */
     struct SyncOptions

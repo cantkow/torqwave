@@ -1,0 +1,13 @@
+Torqwave 0.27.4 is out: a free, open-source audio editor and DAW in one native C++20 app for macOS, Windows, and Linux.
+
+New in 0.27.4 (173 studio dogfooding fixes toward 1.0.0):
+• 4-tier Hardware Console UI beautification across all 10 themes: beveled controls, OLED transport clock, glowing dock tabs, gradient clips, LED-segmented meters, branded Home screen & card-grouped Settings
+• Default-on 60 Hz frame-accurate video sync (0.0 ms drift on macOS AVPlayer soak, Win/Linux external clock pacing) + -250..+250 ms display sync offset in Settings > Playback
+• Pattern Library direct editing: double-click, press Enter, or click Edit to open straight in Pattern Editor (PAT mode), plus Load into, Rename & Move to Trash
+• Pattern Editor UX polish: toolbar Key: picker, pitch-labeled step pads, scroll-wheel pitch/octave/velocity & one-click Transpose
+• FUZZ-012 TrueType compound-glyph DoS fixed (20.5 s -> 1 ms) across 32.87B+ ASan+UBSan fuzz runs (10 targets, 12/12 fixed, 0 open crashes)
+
+Zero telemetry. Zero tracking. No account. No subscription. AGPL-3.0.
+Download & hear 1,243 built-in clips at bobclawblaw.github.io/torqwave (link in bio).
+
+#torqwave #daw #audioeditor #musicproduction #sounddesign #postproduction #videosync #opensource #zerotelemetry #privacy #vst3 #clap #electronicmusic #producer

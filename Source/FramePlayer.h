@@ -69,8 +69,9 @@ private:
     std::atomic<double> requestedPosition { 0.0 };
 
     // The play clock: the position at clockStart (ms), once the first frame is up; until then, at rest.
-    std::atomic<double> clockPosition { 0.0 };
-    std::atomic<double> clockStart { -1.0 };
+    mutable std::mutex clockLock;
+    double clockPosition = 0.0;
+    double clockStart = -1.0;
 
     std::mutex clockFnLock;
     std::function<std::optional<double>()> externalClock;

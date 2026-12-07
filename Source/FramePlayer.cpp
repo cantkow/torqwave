@@ -60,8 +60,11 @@ torq::Result FramePlayer::load (const torq::File& f)
     height = torq::jmax (2, (int) std::lround (nativeHeight * scale / 2.0) * 2);
 
     playing = false;
-    clockPosition = 0.0;
-    clockStart = -1.0;
+    {
+        const std::scoped_lock lock (clockLock);
+        clockPosition = 0.0;
+        clockStart = -1.0;
+    }
     requestedPosition = 0.0;
     ++request;
     open = true;
@@ -90,8 +93,14 @@ void FramePlayer::play()
     if (! open || playing)
         return;
 
-    requestedPosition = clockPosition.load();
-    clockStart = -1.0;
+    double pos = 0.0;
+    {
+        const std::scoped_lock lock (clockLock);
+        pos = clockPosition;
+        clockStart = -1.0;
+    }
+
+    requestedPosition = pos;
     playing = true;
     ++request;
     wake.signal();
@@ -102,10 +111,15 @@ void FramePlayer::stop()
     if (! playing)
         return;
 
-    clockPosition = getPlayPosition();
-    clockStart = -1.0;
+    const auto pos = getPlayPosition();
+    {
+        const std::scoped_lock lock (clockLock);
+        clockPosition = pos;
+        clockStart = -1.0;
+    }
+
     playing = false;
-    requestedPosition = clockPosition.load();
+    requestedPosition = pos;
     ++request;
     wake.signal();
 }
@@ -116,8 +130,12 @@ void FramePlayer::playSyncedAt (double seconds)
         return;
 
     seconds = torq::jlimit (0.0, duration, seconds);
-    clockPosition = seconds;
-    clockStart = -1.0;
+    {
+        const std::scoped_lock lock (clockLock);
+        clockPosition = seconds;
+        clockStart = -1.0;
+    }
+
     requestedPosition = seconds;
     playing = true;
     ++request;
@@ -136,8 +154,12 @@ void FramePlayer::setPlayPosition (double seconds)
         return;
 
     seconds = torq::jlimit (0.0, duration, seconds);
-    clockPosition = seconds;
-    clockStart = -1.0;   // playing, the clock starts again with the first frame from here
+    {
+        const std::scoped_lock lock (clockLock);
+        clockPosition = seconds;
+        clockStart = -1.0;   // playing, the clock starts again with the first frame from here
+    }
+
     requestedPosition = seconds;
     ++request;
     wake.signal();
@@ -145,12 +167,18 @@ void FramePlayer::setPlayPosition (double seconds)
 
 double FramePlayer::getPlayPosition() const
 {
-    const auto start = clockStart.load();
+    double pos = 0.0;
+    double start = -1.0;
+    {
+        const std::scoped_lock lock (clockLock);
+        pos = clockPosition;
+        start = clockStart;
+    }
 
     if (! playing || start < 0.0)
-        return clockPosition;
+        return pos;
 
-    return torq::jmin (duration, clockPosition + (now() - start) / 1000.0 * playbackRate.load());
+    return torq::jmin (duration, pos + (now() - start) / 1000.0 * playbackRate.load());
 }
 
 torq::StringArray FramePlayer::command (double from, bool oneFrame) const
@@ -190,6 +218,7 @@ void FramePlayer::decode (double from, bool oneFrame)
         }
 
         int frames = 0;
+        double localClockStart = -1.0;
         torq::Image last;
 
         while (! changed())
@@ -197,23 +226,23 @@ void FramePlayer::decode (double from, bool oneFrame)
             if (readFully (process, buffer, frameBytes) < frameBytes)
                 break;
 
-            torq::Image image (torq::Image::ARGB, width, height, false);
-            {
-                const torq::Image::BitmapData data (image, torq::Image::BitmapData::writeOnly);
-
-                for (int y = 0; y < height; ++y)
-                    std::memcpy (data.getLinePointer (y), buffer + (size_t) y * (size_t) width * 4, (size_t) width * 4);
-            }
-
             if (oneFrame)
             {
+                torq::Image image (torq::Image::ARGB, width, height, false);
+                {
+                    const torq::Image::BitmapData data (image, torq::Image::BitmapData::writeOnly);
+
+                    for (int y = 0; y < height; ++y)
+                        std::memcpy (data.getLinePointer (y), buffer + (size_t) y * (size_t) width * 4, (size_t) width * 4);
+                }
+
                 last = image;
                 ++frames;
                 continue;
             }
 
             // Playing: in frame-accurate mode with an external audio clock, pace presentation directly
-            // to the audio clock (waiting if ahead, dropping stale decoded frames if behind).
+            // to the audio clock (waiting if ahead, dropping stale decoded frames before image copy if behind).
             std::function<std::optional<double>()> extClock;
             if (frameAccurate.load())
             {
@@ -224,13 +253,17 @@ void FramePlayer::decode (double from, bool oneFrame)
             if (extClock != nullptr)
             {
                 const double frameTime = from + (double) frames / frameRate;
+                const double staleLimit = torq::jmin (0.010, 0.5 / frameRate);
                 bool dropStale = false;
 
                 while (! changed())
                 {
                     const auto audioOpt = extClock();
                     if (! audioOpt.has_value())
-                        break;
+                    {
+                        wake.wait (4);
+                        continue;
+                    }
 
                     const double delta = frameTime - *audioOpt;
                     if (delta > 0.002)
@@ -239,7 +272,7 @@ void FramePlayer::decode (double from, bool oneFrame)
                         continue;
                     }
 
-                    if (-delta > 1.5 / frameRate)
+                    if (-delta > staleLimit)
                         dropStale = true;
                     break;
                 }
@@ -247,30 +280,43 @@ void FramePlayer::decode (double from, bool oneFrame)
                 if (changed())
                     break;
 
-                clockPosition = torq::jmin (duration, frameTime);
-                clockStart = -1.0;
-
                 if (dropStale)
                 {
                     ++frames;
                     continue;
                 }
+
+                {
+                    const std::scoped_lock lock (clockLock);
+                    clockPosition = torq::jmin (duration, frameTime);
+                    clockStart = now();
+                }
             }
             else if (frames == 0)
             {
+                localClockStart = now();
+                const std::scoped_lock lock (clockLock);
                 clockPosition = from;
-                clockStart = now();
+                clockStart = localClockStart;
             }
             else
             {
                 const auto rate = torq::jlimit (0.5, 2.0, playbackRate.load());
-                const auto due = clockStart.load() + frames * 1000.0 / (frameRate * rate);
+                const auto due = localClockStart + frames * 1000.0 / (frameRate * rate);
 
                 while (! changed() && now() < due)
                     wake.wait (torq::jmax (1, (int) (due - now())));
 
                 if (changed())
                     break;
+            }
+
+            torq::Image image (torq::Image::ARGB, width, height, false);
+            {
+                const torq::Image::BitmapData data (image, torq::Image::BitmapData::writeOnly);
+
+                for (int y = 0; y < height; ++y)
+                    std::memcpy (data.getLinePointer (y), buffer + (size_t) y * (size_t) width * 4, (size_t) width * 4);
             }
 
             {
@@ -307,8 +353,11 @@ void FramePlayer::decode (double from, bool oneFrame)
         // Played to the end: it stops on its last frame, as the other systems' players do.
         if (! changed())
         {
-            clockPosition = frames > 0 ? torq::jmin (duration, from + frames / frameRate) : from;
-            clockStart = -1.0;
+            {
+                const std::scoped_lock lock (clockLock);
+                clockPosition = frames > 0 ? torq::jmin (duration, from + frames / frameRate) : from;
+                clockStart = -1.0;
+            }
             playing = false;
         }
 

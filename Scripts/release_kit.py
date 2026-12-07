@@ -140,80 +140,80 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
 <section class="slide" style="--a:#ff5c1f;--a2:#ff9c59;--g1:rgba(255,92,31,.28);--g2:rgba(255,138,61,.18);--glow:rgba(255,92,31,.28)">
  <div class="grid"></div>
  <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">v{escape(ver)} · ROAD TO 1.0.0</div></div>
- <h1 style="top:154px;--hs:90px">Dogfooding to 1.0.<br>Smoother Mixing.<br><em>Zero Telemetry.</em></h1>
- <div class="sub" style="top:500px">Additive <b>multi-solo &amp; folder cascade</b>, <b>0.1 dB scroll-wheel sliders</b>, <b>stuck cursor fixes</b> &amp; <b>Pattern Library Save-as-New</b>.</div>
- <div class="chips" style="top:654px">
-  <div class="chip"><b>168</b> Studio Fixes</div>
-  <div class="chip"><b>14.33B+</b> Fuzz Runs (0 Open)</div>
+ <h1 style="top:154px;--hs:88px">Hardware Console UI.<br>Frame-Locked Video.<br><em>Zero Telemetry.</em></h1>
+ <div class="sub" style="top:492px">4-tier <b>UI beautification across 10 themes</b>, <b>default-on frame-accurate video sync</b>, <b>Pattern Library direct edit</b> &amp; <b>32.87B+ fuzz runs</b>.</div>
+ <div class="chips" style="top:650px">
+  <div class="chip"><b>173</b> Studio Fixes</div>
+  <div class="chip"><b>32.87B+</b> Fuzz Runs (0 Open)</div>
   <div class="chip"><b>0</b> Telemetry / JUCE</div>
  </div>
- <img class="shot" src="{rel_shots}/guide-pattern-editor.png" style="left:68px;top:824px;width:1360px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
+ <img class="shot" src="{rel_shots}/multitrack.png" style="left:68px;top:816px;width:1360px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
  <div class="fade"></div>
  <div class="foot"><span>macOS · WINDOWS · LINUX</span><div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 2: Studio Dogfooding Fixes -->
+<!-- Slide 2: Hardware Console UI Beautification -->
 <section class="slide" style="--a:#f4ca53;--a2:#ff5c1f;--g1:rgba(244,202,83,.24);--g2:rgba(255,92,31,.20);--glow:rgba(255,92,31,.22)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">DOGFOODING TOWARD 1.0.0</div></div>
- <h1 style="top:150px;--hs:84px">Real studio use.<br><em>Zero friction.</em></h1>
- <div class="sub" style="top:364px">Additive multi-solo, 0.1 dB scroll-wheel sliders, stuck cursor resets &amp; Pattern Library Save-as-New.</div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">HARDWARE CONSOLE UI</div></div>
+ <h1 style="top:150px;--hs:82px">Machined hardware feel.<br><em>All 10 themes.</em></h1>
+ <div class="sub" style="top:360px">Beveled controls &amp; pill banks, OLED clock, glowing dock tabs, gradient clips, LED meters &amp; branded Home.</div>
  <div class="cards" style="top:502px">
   <div class="card"><h3>{escape(c0_t)}</h3><p>{escape(c0_b)}</p></div>
   <div class="card"><h3>{escape(c1_t)}</h3><p>{escape(c1_b)}</p></div>
  </div>
- <img class="shot" src="{rel_shots}/multitrack.png" style="left:68px;top:790px;width:1360px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
+ <img class="shot" src="{rel_shots}/editor.png" style="left:68px;top:790px;width:1360px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
  <div class="fade" style="height:180px"></div>
- <div class="foot"><span>SOLO · WHEEL SLIDERS · CURSORS · PATTERNS</span><div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div></div>
+ <div class="foot"><span>BEVELED CONTROLS · OLED CLOCK · LED METERS</span><div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 3: Cross-Project Pattern Library & Smart Audition -->
+<!-- Slide 3: Frame-Accurate Video Sync -->
 <section class="slide" style="--a:#34e8a8;--a2:#38d9f5;--g1:rgba(52,232,168,.26);--g2:rgba(56,217,245,.18);--glow:rgba(52,232,168,.24)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">PATTERN LIBRARY TREE</div></div>
- <h1 style="top:150px;--hs:84px">Every pattern,<br><em>one searchable tree.</em></h1>
- <div class="sub" style="top:368px">Browse This Project above My Library, Other Projects, Factory Kits &amp; Factory Patterns. Double-click loads full voices; Space stops audition.</div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">FRAME-ACCURATE VIDEO SYNC</div></div>
+ <h1 style="top:150px;--hs:84px">Picture locked to sound.<br><em>0.0 ms drift.</em></h1>
+ <div class="sub" style="top:368px">60 Hz frame-accurate sync on by default: sub-block audio clock interpolation, host-clock locking &amp; -250..+250 ms display offset.</div>
  <div class="chips" style="top:524px">
-  <div class="chip"><b>Other Projects</b> Fast XML Scan</div>
-  <div class="chip"><b>Full Voice</b> Instrument + FX Import</div>
-  <div class="chip"><b>Space / Esc</b> Instant Stop</div>
-  <div class="chip"><b>Smart Drums</b> Voice Fallback</div>
+  <div class="chip"><b>60 Hz</b> Default-On Lock</div>
+  <div class="chip"><b>0.0 ms</b> macOS AVPlayer Soak</div>
+  <div class="chip"><b>+/-250 ms</b> Display / HDMI Offset</div>
+  <div class="chip"><b>Win / Linux</b> External Clock Pacing</div>
  </div>
- <img class="shot" src="{rel_shots}/editor.png" style="left:68px;top:748px;width:1300px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
+ <img class="shot" src="{rel_shots}/guide-video.png" style="left:48px;top:748px;width:984px;transform:none">
  <div class="fade" style="height:170px"></div>
- <div class="foot"><span>MY LIBRARY · OTHER PROJECTS · FACTORY KITS</span><div class="dots"><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i></i></div></div>
+ <div class="foot"><span>SEQLOCK AUDIO CLOCK · SETTINGS &gt; PLAYBACK</span><div class="dots"><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 4: Third-Party VST3 Compatibility & Studio Polish -->
+<!-- Slide 4: Pattern Editor & Pattern Library Direct Editing -->
 <section class="slide" style="--a:#a78bfa;--a2:#38d9f5;--g1:rgba(167,139,250,.28);--g2:rgba(56,217,245,.20);--glow:rgba(167,139,250,.25)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">VST3 &amp; STUDIO POLISH</div></div>
- <h1 style="top:150px;--hs:84px">Rock-solid VST3.<br><em>160 dogfood fixes.</em></h1>
- <div class="sub" style="top:368px">Legacy VST3 VC2! state decoding (Predator3/Lush2), main-thread preview safety, styled Ask Torq transcripts &amp; flattened built-in menus.</div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">PATTERN WORKFLOW POLISH</div></div>
+ <h1 style="top:150px;--hs:82px">Pitch-labeled pads.<br><em>Direct Library editing.</em></h1>
+ <div class="sub" style="top:364px">Double-click or press Enter on Pattern Library items to edit in PAT mode, plus toolbar Key picker, scroll-wheel pitch &amp; Transpose.</div>
  <div class="chips" style="top:524px">
-  <div class="chip"><b>Legacy VC2!</b> VST3 State Unpack</div>
-  <div class="chip"><b>Main-Thread</b> Safe Plug-in Teardown</div>
-  <div class="chip"><b>Ask Torq</b> Italic Thinking / Reply</div>
-  <div class="chip"><b>5 Formats</b> VST2/3, AU, CLAP, LV2</div>
+  <div class="chip"><b>Key: Picker</b> + One-Click Transpose</div>
+  <div class="chip"><b>Scroll Pitch</b> +/-1 Semi &amp; Alt Octave</div>
+  <div class="chip"><b>Edit Button</b> Direct PAT Mode Open</div>
+  <div class="chip"><b>Rename / Trash</b> Right in Library</div>
  </div>
- <img class="shot" src="{rel_shots}/guide-eq-dialog.png" style="left:68px;top:748px;width:1180px;transform:perspective(2200px) rotateY(-8deg) rotateX(3deg)">
+ <img class="shot" src="{rel_shots}/guide-pattern-editor.png" style="left:68px;top:748px;width:1180px;transform:perspective(2200px) rotateY(-8deg) rotateX(3deg)">
  <div class="fade" style="height:170px"></div>
- <div class="foot"><span>ZERO FLICKER · CLEAN MENUS · 10 THEMES</span><div class="dots"><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i></div></div>
+ <div class="foot"><span>PATTERN EDITOR · PATTERN LIBRARY · 173 FIXES</span><div class="dots"><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 5: Hardened TorqCore & 14.33B+ Fuzz Runs -->
+<!-- Slide 5: Hardened TorqCore & 32.87B+ Fuzz Runs -->
 <section class="slide" style="--a:#ff8c5a;--a2:#f4ca53;--g1:rgba(255,140,90,.28);--g2:rgba(244,202,83,.18);--glow:rgba(255,140,90,.24)">
  <div class="grid"></div>
  <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">HARDENED TORQCORE</div></div>
- <h1 style="top:150px;--hs:90px"><em>14.33B+</em> fuzz runs.<br>Zero open crashes.</h1>
- <div class="sub" style="top:372px">10 ASan+UBSan fuzzers (+fuzz_session_patterns &amp; fuzz_dawproject), 11/11 findings fixed, 163/163 crash artifacts verified &amp; 3,350+ checks.</div>
+ <h1 style="top:150px;--hs:90px"><em>32.87B+</em> fuzz runs.<br>Zero open crashes.</h1>
+ <div class="sub" style="top:372px">10 ASan+UBSan fuzzers (+FUZZ-012 TrueType DoS fixed 20.5 s -&gt; 1 ms), 12/12 fixed &amp; 3,382+ checks.</div>
  <div class="chips" style="top:520px">
   <div class="chip"><b>10 Targets</b> ASan+UBSan Fuzzing</div>
-  <div class="chip"><b>11 / 11</b> Bugs Fixed (0 Open)</div>
-  <div class="chip"><b>163 / 163</b> Artifacts Verified</div>
+  <div class="chip"><b>12 / 12</b> Bugs Fixed (0 Open)</div>
+  <div class="chip"><b>169 / 169</b> Artifacts Verified</div>
   <div class="chip"><b>100%</b> WaveSynth Bit-Identity</div>
  </div>
- <img class="shot" src="{rel_shots}/guide-swarm.png" style="left:68px;top:736px;width:1180px;transform:perspective(2200px) rotateY(-8deg) rotateX(3deg)">
+ <img class="shot" src="{rel_shots}/guide-eq-dialog.png" style="left:68px;top:736px;width:1180px;transform:perspective(2200px) rotateY(-8deg) rotateX(3deg)">
  <div class="fade" style="height:170px"></div>
  <div class="foot"><span>LIVE REPORT AT /FUZZING.HTML</span><div class="dots"><i></i><i></i><i></i><i></i><i class="on"></i><i></i><i></i></div></div>
 </section>

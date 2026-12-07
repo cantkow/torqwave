@@ -1,0 +1,37 @@
+Torqwave 0.27.4 is out.
+
+Torqwave is a free, open-source audio editor and DAW in one native C++20 app for macOS, Windows, and Linux: spectral editing, repair, and mastering alongside multitrack sessions, an FL-style Pattern Editor, four built-in instruments, 3D spatial / ADM BWF mixing, DAWproject v1.0 & FL Studio .flp import, and 5 plug-in formats (64-bit VST2, VST3, AU, CLAP 1.2, LV2). Zero telemetry, zero tracking, no account, no subscription, 100% offline-first.
+
+0.27.4 continues our daily studio dogfooding toward 1.0.0 with 5 major upgrades (#169-#173):
+
+4-TIER HARDWARE CONSOLE UI PASS (ALL 10 THEMES)
+• Machined beveled buttons with connected-edge pill banks (M | Ø | S, Instrument | dropdown), beveled ComboBoxes, elevated rounded popup menus & tooltips, and WCAG-verified Torqwave Hot Orange accents.
+• Grouped hardware transport trays with LED glows, recessed OLED clock readout, hover-aware beveled dock tabs with luminous top bar, and tactile splitter grip dots.
+• Ambient track-stripe washes, gradient clips & headers, active FX illumination, Master bay Hot Orange framing, dB-ticked LED-segmented meters, and subtle -6/-12 dB waveform guides.
+• Full-bleed | TORQ WAVE branded Home screen and card-grouped Settings with an active orange sidebar indicator.
+
+DEFAULT-ON FRAME-ACCURATE VIDEO SYNC & DISPLAY OFFSET
+• 60 Hz Frame-accurate video sync is now enabled by default in Settings > Playback.
+• Wait-free seqlock sub-block audio clock interpolation subtracts PDC and hardware latency.
+• macOS AVPlayer disables muted audio tracks, locks to CMClockGetHostTimeClock, anchors starts/jumps via setRate:time:atHostTime:, and coalesces rapid scrubs (measured at 0.0 ms drift across 5x live soak runs).
+• Windows & Linux FramePlayer adds microsecond seeking, external audio-clock pacing, and smooth inter-frame clock interpolation.
+• New -250..+250 ms Video sync offset slider in Settings > Playback for HDMI/display latency calibration.
+
+PATTERN LIBRARY DIRECT EDITING & PATTERN EDITOR UX POLISH
+• Double-click, press Enter, or click the new header Edit button on any Pattern Library item in the Patterns panel to open and edit it straight in the Pattern Editor in PAT mode (plus Load into Pattern:Channel, Edit in Sequencer, Rename, and Move to Trash).
+• New Pattern Editor toolbar Key: picker (Major/Minor/Modes/Custom Key, Auto-Transpose toggle, one-click Transpose Active Pattern / Channel), pitch-labeled step pads (A3, C4, E4...), hover highlights, direct scroll-wheel pitch/octave/velocity editing without leaving Step Pads, Mini/Steps toggle, and click-to-add in Graph Vel/Pitch.
+
+32.87B+ ASAN+UBSAN FUZZ RUNS & FUZZ-012 FIX
+• Fixed FUZZ-012 TrueType compound-glyph DAG fan-out DoS (componentBudget=128, pointBudget=16384; 20,485 ms -> 1 ms).
+• 10 continuous ASan+UBSan fuzzers across 32.87B+ cumulative runs: 12/12 findings fixed, 169/169 crash/hang artifacts replayed cleanly, 0 open crashes.
+• 3,382+ automated cross-platform checks across macOS Universal (arm64 + Rosetta x86_64), Windows x64, and Linux x86_64, plus 100% WaveSynth bit-identity.
+
+HONEST LIMITATIONS
+Installers are still ad-hoc signed / unsigned (no Developer ID notarization yet); Windows and Linux desktop GUIs are verified via headless test suites rather than extended physical-hardware sessions; exported .dawproject and ADM BWF files have not yet been hand-tested inside third-party DAWs or Dolby Atmos Renderer; and ARA 2 / 32-bit plug-ins remain out of scope.
+
+SITE, DEMOS & 15-PRODUCT MATRIX
+Site: https://bobclawblaw.github.io/torqwave/
+Matrix (49 of 53 rows): https://github.com/BobClawblaw/torqwave/blob/main/docs/compare/MATRIX.md
+
+DOWNLOAD TORQWAVE 0.27.4 (FREE, AGPL-3.0, ZERO TELEMETRY)
+https://github.com/BobClawblaw/torqwave/releases/tag/v0.27.4
