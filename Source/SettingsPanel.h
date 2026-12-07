@@ -75,6 +75,7 @@ namespace Settings
 
     private:
         class Row;
+        class PageCanvas;
 
         int getNumRows() override                   { return (int) model.size(); }
         void paintListBoxItem (int row, torq::Graphics&, int width, int height, bool selected) override;
@@ -87,7 +88,7 @@ namespace Settings
         torq::ListBox sections;
         torq::Label intro;
         torq::Viewport viewport;
-        torq::Component page;
+        std::unique_ptr<PageCanvas> page;
         torq::OwnedArray<Row> rows;
 
         TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Panel)

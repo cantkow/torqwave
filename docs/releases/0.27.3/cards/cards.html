@@ -61,7 +61,7 @@ h1 em{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2));-we
     <div class="left-col">
       <h1>Audio editor &amp; DAW<br><em>in Feature Lock.</em></h1>
       <p class="sub">FL-style multi-channel patterns, clean-room .flp/.zip import, 64-bit VST2 hosting, .mid export, thermal EQ, zero JUCE, zero telemetry.</p>
-      <div class="chips"><div class="chip"><b>49 / 53</b><span>Matrix Rows (+VST2)</span></div><div class="chip"><b>13.79B+</b><span>ASan+UBSan Fuzz Runs</span></div><div class="chip"><b>0</b><span>JUCE / Telemetry</span></div></div>
+      <div class="chips"><div class="chip"><b>49 / 53</b><span>Matrix Rows (+VST2)</span></div><div class="chip"><b>32.87B+</b><span>ASan+UBSan Fuzz Runs</span></div><div class="chip"><b>0</b><span>JUCE / Telemetry</span></div></div>
     </div>
     <div class="right-col">
       
@@ -133,15 +133,15 @@ h1 em{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2));-we
   </header>
   <div class="main-grid">
     <div class="left-col">
-      <h1>Parser Fuzzing<br><em>13.79B+ Executions.</em></h1>
-      <p class="sub">8 coverage-guided sanitizing fuzzers hammering clean-room WAV, BW64, FLAC, JPEG, PNG, XML, TrueType, NI, Sampler, Marker, ADM BWF, and FLP parsers.</p>
-      <div class="chips"><div class="chip"><b>8 / 8</b><span>Bugs Fixed</span></div><div class="chip"><b>8 Targets</b><span>Incl. fuzz_flp_import</span></div><div class="chip"><b>0</b><span>Open Crashes</span></div></div>
+      <h1>Parser Fuzzing<br><em>32.87B+ Executions.</em></h1>
+      <p class="sub">10 coverage-guided sanitizing fuzzers hammering clean-room WAV, BW64, FLAC, JPEG, PNG, XML, TrueType, NI, Sampler, Marker, ADM BWF, FLP, and DAWproject parsers.</p>
+      <div class="chips"><div class="chip"><b>12 / 12</b><span>Bugs Fixed</span></div><div class="chip"><b>10 Targets</b><span>Incl. fuzz_dawproject</span></div><div class="chip"><b>0</b><span>Open Crashes</span></div></div>
     </div>
     <div class="right-col">
       
         <div class="metrics-panel">
-          <div class="mp-head">REMEDIATED PARSER BUGS (FUZZ-001..008)</div>
-          <div class="mp-rows"><div class="mrow"><span class="mk">FUZZ-001</span><span class="mv">WAV blockAlign heap-buffer-overflow</span></div><div class="mrow"><span class="mk">FUZZ-002</span><span class="mv">XML EOF 1-byte container-overflow</span></div><div class="mrow"><span class="mk">FUZZ-003</span><span class="mv">TrueType contour heap-buffer-overflow</span></div><div class="mrow"><span class="mk">FUZZ-004</span><span class="mv">Markers NumCuePoints O(N^3) DoS hang</span></div><div class="mrow"><span class="mk">FUZZ-005 / 008</span><span class="mv">FLAC Rice INT32_MIN &amp; stereo decorr UB</span></div><div class="mrow"><span class="mk">FUZZ-006 / 007</span><span class="mv">JPEG 2.13 GB alloc bomb &amp; PNG 32 MP cap</span></div></div>
+          <div class="mp-head">REMEDIATED PARSER BUGS (FUZZ-001..012)</div>
+          <div class="mp-rows"><div class="mrow"><span class="mk">FUZZ-001 / 002</span><span class="mv">WAV heap OOB &amp; XML EOF 1-byte read</span></div><div class="mrow"><span class="mk">FUZZ-003 / 012</span><span class="mv">TrueType OOB &amp; compound-glyph DoS</span></div><div class="mrow"><span class="mk">FUZZ-004 / 011</span><span class="mv">Markers O(N^3) hang &amp; CSV overflow</span></div><div class="mrow"><span class="mk">FUZZ-005 / 008</span><span class="mv">FLAC Rice INT32_MIN &amp; stereo decorr UB</span></div><div class="mrow"><span class="mk">FUZZ-006 / 007</span><span class="mv">JPEG 2.13 GB alloc bomb &amp; PNG 32 MP cap</span></div><div class="mrow"><span class="mk">FUZZ-009 / 010</span><span class="mv">FLP fs walk &amp; LV2 Turtle stack-overflow</span></div></div>
         </div>
     </div>
   </div>

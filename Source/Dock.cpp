@@ -624,37 +624,73 @@ public:
 
     void paint (torq::Graphics& g) override
     {
+        const auto light = Theme::current().light;
         g.fillAll (Palette::background);
         auto header = getLocalBounds().removeFromTop (tabHeight);
-        g.setColour (Palette::header);
+        g.setGradientFill (torq::ColourGradient (Palette::header.brighter (light ? 0.02f : 0.03f), 0.0f, (float) header.getY(),
+                                                 Palette::header.darker (light ? 0.04f : 0.07f), 0.0f, (float) header.getBottom(), false));
         g.fillRect (header);
+        g.setColour (Theme::line);
+        g.drawHorizontalLine (tabHeight - 1, 0.0f, (float) getWidth());
 
         for (int i = 0; i < tabs.size(); ++i)
         {
             const auto r = tabBounds (i);
             const auto front = i == current;
-            g.setColour (front ? Palette::tabFront : Palette::tab);
-            g.fillRect (r.reduced (0, 0).withTrimmedRight (1));
+            const auto hovered = ! front && i == hoveredTab;
+            const auto tabRect = r.withTrimmedRight (1).toFloat();
 
             if (front)
             {
+                g.setGradientFill (torq::ColourGradient (Palette::tabFront.brighter (light ? 0.04f : 0.04f), 0.0f, tabRect.getY(),
+                                                         Palette::background, 0.0f, tabRect.getBottom(), false));
+                g.fillRect (tabRect);
                 g.setColour (Palette::accent);
-                g.fillRect (r.withHeight (2).withTrimmedRight (1));
+                g.fillRect (tabRect.withHeight (2.0f));
+                if (! light)
+                {
+                    g.setColour (Palette::accent.withAlpha (0.18f));
+                    g.fillRect (tabRect.withY (2.0f).withHeight (2.0f));
+                }
+                g.setColour (Theme::line.withAlpha (0.65f));
+                g.drawVerticalLine ((int) tabRect.getRight(), 0.0f, (float) tabHeight);
+                if (i > 0)
+                    g.drawVerticalLine ((int) tabRect.getX(), 0.0f, (float) tabHeight);
+            }
+            else
+            {
+                if (hovered)
+                {
+                    g.setColour (Palette::tab.brighter (light ? 0.03f : 0.07f));
+                    g.fillRect (tabRect.withTrimmedBottom (1.0f));
+                }
+                else
+                {
+                    g.setColour (Palette::tab.withAlpha (0.55f));
+                    g.fillRect (tabRect.withTrimmedBottom (1.0f));
+                }
+                g.setColour (Theme::line.withAlpha (0.55f));
+                g.drawVerticalLine ((int) tabRect.getRight(), 3.0f, (float) tabHeight - 3.0f);
             }
 
-            g.setColour (front ? Palette::text : Palette::dimText);
-            g.setFont (torq::FontOptions (12.0f));
+            g.setColour (front ? Theme::textStrong : hovered ? Palette::text : Palette::dimText);
+            g.setFont (torq::FontOptions (12.0f, front ? torq::Font::bold : torq::Font::plain));
             auto textArea = r.reduced (8, 0);
 
             if (area.host.isMovable (tabs[i]))
             {
                 const auto close = closeBounds (i);
-                g.setColour ((hoveredClose == i ? Palette::text : Palette::dimText).withAlpha (front || hoveredClose == i ? 1.0f : 0.6f));
-                const auto c = close.toFloat().reduced (4.0f);
+                if (hoveredClose == i)
+                {
+                    g.setColour (Theme::hover);
+                    g.fillRoundedRectangle (close.toFloat().reduced (1.0f), 3.0f);
+                }
+                g.setColour ((hoveredClose == i ? Theme::textStrong : Palette::dimText).withAlpha (front || hoveredClose == i ? 1.0f : 0.55f));
+                const auto c = close.toFloat().reduced (4.5f);
                 g.drawLine ({ c.getTopLeft(), c.getBottomRight() }, 1.4f);
                 g.drawLine ({ c.getTopRight(), c.getBottomLeft() }, 1.4f);
                 textArea.removeFromRight (close.getWidth());
-                g.setColour (front ? Palette::text : Palette::dimText);
+                g.setColour (front ? Theme::textStrong : hovered ? Palette::text : Palette::dimText);
             }
 
             g.drawText (area.host.getTitle (tabs[i]), textArea, torq::Justification::centredLeft, true);
@@ -662,10 +698,15 @@ public:
 
         // The group's menu: three dots at the header's right, in the accent while maximised.
         const auto m = menuBounds().toFloat();
-        g.setColour (isMaximised() ? Palette::accent : hoveredMenu ? Palette::text : Palette::dimText);
+        if (hoveredMenu)
+        {
+            g.setColour (Theme::hover);
+            g.fillRoundedRectangle (m.reduced (0.5f), 3.5f);
+        }
+        g.setColour (isMaximised() ? Palette::accent : hoveredMenu ? Theme::textStrong : Palette::dimText);
 
         for (int i = -1; i <= 1; ++i)
-            g.fillEllipse (torq::Rectangle<float> (3.0f, 3.0f).withCentre (m.getCentre().translated ((float) i * 5.0f, 0.0f)));
+            g.fillEllipse (torq::Rectangle<float> (2.8f, 2.8f).withCentre (m.getCentre().translated ((float) i * 4.8f, 0.0f)));
     }
 
     void paintOverChildren (torq::Graphics& g) override
@@ -691,8 +732,9 @@ public:
         const auto over = i >= 0 && area.host.isMovable (tabs[i]) && closeBounds (i).contains (e.getPosition()) ? i : -1;
         const auto overMenu = menuBounds().contains (e.getPosition());
 
-        if (over != hoveredClose || overMenu != hoveredMenu)
+        if (i != hoveredTab || over != hoveredClose || overMenu != hoveredMenu)
         {
+            hoveredTab = i;
             hoveredClose = over;
             hoveredMenu = overMenu;
             repaint();
@@ -701,8 +743,9 @@ public:
 
     void mouseExit (const torq::MouseEvent&) override
     {
-        if (hoveredClose >= 0 || hoveredMenu)
+        if (hoveredTab >= 0 || hoveredClose >= 0 || hoveredMenu)
         {
+            hoveredTab = -1;
             hoveredClose = -1;
             hoveredMenu = false;
             repaint();
@@ -1012,7 +1055,7 @@ private:
     int current = 0;
     bool floating = false;
     torq::Component* shown = nullptr;
-    int pressed = -1, hoveredClose = -1;
+    int pressed = -1, hoveredTab = -1, hoveredClose = -1;
     bool dragging = false, hoveredMenu = false;
 
     bool isMaximised() const   { return ! floating && area.getMaximised().isNotEmpty() && tabs.contains (area.getMaximised()); }
@@ -1091,11 +1134,21 @@ private:
         void paint (torq::Graphics& g) override
         {
             g.fillAll (Palette::bar);
+            const auto over = isMouseOverOrDragging();
 
-            if (isMouseOverOrDragging())
+            if (over)
             {
-                g.setColour (Palette::accent.withAlpha (0.6f));
+                g.setColour (Palette::accent.withAlpha (0.65f));
                 g.fillRect (split.column ? getLocalBounds().withSizeKeepingCentre (getWidth(), 2) : getLocalBounds().withSizeKeepingCentre (2, getHeight()));
+            }
+
+            // Quiet centered grip dots along the splitter groove.
+            const auto c = getLocalBounds().toFloat().getCentre();
+            g.setColour (over ? Theme::textStrong : Theme::lineStrong.withAlpha (0.55f));
+            for (int i = -1; i <= 1; ++i)
+            {
+                const auto p = split.column ? c.translated ((float) i * 6.0f, 0.0f) : c.translated (0.0f, (float) i * 6.0f);
+                g.fillEllipse (torq::Rectangle<float> (2.2f, 2.2f).withCentre (p));
             }
         }
 

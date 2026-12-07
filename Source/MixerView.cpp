@@ -77,19 +77,53 @@ public:
 
     void paint (torq::Graphics& g) override
     {
-        g.fillAll (Theme::inset);
+        const auto light = Theme::current().light;
+        const auto bounds = getLocalBounds().toFloat();
+        g.setColour (Theme::inset);
+        g.fillRoundedRectangle (bounds, 2.5f);
+
         const auto named = channels > 2;
         const auto labels = named ? 12 : 0;
         const auto height = getHeight() - labels;
         const auto barWidth = torq::jmax (2, (getWidth() - 1 - channels) / channels);
 
+        // Faint dB reference guide lines across the meter trough (-6, -12, -24, -48 dB).
+        for (float db : { -6.0f, -12.0f, -24.0f, -48.0f })
+        {
+            const auto gy = (float) height * (1.0f - meterProportion (torq::Decibels::decibelsToGain (db)));
+            g.setColour (Theme::overlay.withAlpha (light ? 0.10f : 0.08f));
+            g.fillRect (1.0f, gy, (float) getWidth() - 2.0f, 1.0f);
+        }
+
+        const auto yMinus6 = (float) height * (1.0f - meterProportion (torq::Decibels::decibelsToGain (-6.0f)));
+
         for (int ch = 0; ch < channels; ++ch)
         {
             const auto x = (float) (1 + ch * (barWidth + 1));
             const auto level = (float) height * meterProportion (shown[ch]);
-            g.setGradientFill (torq::ColourGradient (Theme::meterLow, 0.0f, (float) height,
-                                                     Theme::meterMid, 0.0f, (float) height * 0.1f, false));
-            g.fillRect (torq::Rectangle<float> (x, (float) height - level, (float) barWidth, level));
+            const auto top = (float) height - level;
+
+            if (level > 0.5f)
+            {
+                const auto lowTop = torq::jmax (top, yMinus6);
+                if ((float) height > lowTop)
+                {
+                    g.setGradientFill (torq::ColourGradient (Theme::meterLow, 0.0f, (float) height,
+                                                             Theme::meterMid, 0.0f, yMinus6, false));
+                    g.fillRect (torq::Rectangle<float> (x, lowTop, (float) barWidth, (float) height - lowTop));
+                }
+
+                if (top < yMinus6)
+                {
+                    g.setColour (Theme::meterHigh);
+                    g.fillRect (torq::Rectangle<float> (x, top, (float) barWidth, yMinus6 - top));
+                }
+
+                // Subtle LED segment dividers over the illuminated bar.
+                g.setColour (Theme::inset.withAlpha (0.28f));
+                for (float sy = (float) height - 3.0f; sy > top; sy -= 3.0f)
+                    g.fillRect (x, sy, (float) barWidth, 0.8f);
+            }
 
             if (named)
             {
@@ -103,10 +137,18 @@ public:
             }
         }
 
-        // 0 dB, and a red mark once anything went over it (click to clear).
+        // 0 dB line, and glowing red cap once anything clipped (click to clear).
         const auto zero = (float) height * (1.0f - meterProportion (1.0f));
-        g.setColour (clipped ? Theme::danger : Theme::dimText);
-        g.fillRect (0.0f, zero - (clipped ? 2.0f : 0.5f), (float) getWidth(), clipped ? 3.0f : 1.0f);
+        if (clipped && ! light)
+        {
+            g.setColour (Theme::danger.withAlpha (0.32f));
+            g.fillRect (0.0f, zero - 3.5f, (float) getWidth(), 6.0f);
+        }
+        g.setColour (clipped ? Theme::danger : Theme::dimText.withAlpha (0.7f));
+        g.fillRect (1.0f, zero - (clipped ? 2.0f : 0.5f), (float) getWidth() - 2.0f, clipped ? 3.0f : 1.0f);
+
+        g.setColour (Theme::line.withAlpha (0.85f));
+        g.drawRoundedRectangle (bounds.reduced (0.5f), 2.5f, 1.0f);
     }
 
     void mouseDown (const torq::MouseEvent&) override
@@ -290,6 +332,10 @@ public:
             const auto on = polarity.getToggleState();
             edit (on ? "Invert Polarity" : "Restore Polarity", false, [on] (SessionTrack& t) { t.invertPolarity = on; });
         };
+
+        mute.setConnectedEdges (torq::Button::ConnectedOnRight);
+        polarity.setConnectedEdges (torq::Button::ConnectedOnLeft | torq::Button::ConnectedOnRight);
+        solo.setConnectedEdges (torq::Button::ConnectedOnLeft);
 
         mute.setTooltip ("Mute");
         solo.setTooltip ("Solo: play only soloed tracks (click multiple tracks or folders to solo together; Alt-click for exclusive solo)");
@@ -517,12 +563,23 @@ public:
 
     void paint (torq::Graphics& g) override
     {
-        g.fillAll (trackId == 0 ? Theme::hover : isBus ? busColour : isFolder ? folderColour : stripColour);
+        const auto light = Theme::current().light;
+        const auto bg = trackId == 0 ? Theme::hover : isBus ? busColour : isFolder ? folderColour : stripColour;
+        g.setGradientFill (torq::ColourGradient (bg.brighter (light ? 0.02f : 0.03f), 0.0f, 0.0f,
+                                                 bg.darker (light ? 0.02f : 0.06f), 0.0f, (float) getHeight(), false));
+        g.fillAll();
 
-        if (trackId != 0)
+        const auto topStripe = trackId == 0 ? Theme::brandOrange() : colour;
+        g.setColour (topStripe);
+        g.fillRect (0, 0, getWidth() - 1, 3);
+        g.setGradientFill (torq::ColourGradient (topStripe.withAlpha (light ? 0.10f : 0.14f), 0.0f, 3.0f,
+                                                 topStripe.withAlpha (0.0f), 0.0f, 24.0f, false));
+        g.fillRect (0, 3, getWidth() - 1, 21);
+
+        if (trackId == 0)
         {
-            g.setColour (colour);
-            g.fillRect (0, 0, getWidth() - 1, 3);
+            g.setColour (Theme::lineStrong.withAlpha (0.75f));
+            g.drawVerticalLine (0, 0.0f, (float) getHeight());
         }
 
         // Solo safe: a bar under the solo button, as in the track headers.
@@ -618,11 +675,9 @@ public:
             fxButton.setBounds (buttons.removeFromRight (36));
             buttons.removeFromRight (2);
         }
-        const auto each = (buttons.getWidth() - 4) / 3;
+        const auto each = buttons.getWidth() / 3;
         mute.setBounds (buttons.removeFromLeft (each));
-        buttons.removeFromLeft (2);
         polarity.setBounds (buttons.removeFromLeft (each));
-        buttons.removeFromLeft (2);
         solo.setBounds (buttons);
         r.removeFromTop (6);
 

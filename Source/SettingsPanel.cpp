@@ -170,18 +170,32 @@ namespace Settings
 
         void paint (torq::Graphics& g) override
         {
+            auto r = getLocalBounds();
+
+            if (drawDivider && ! fillsPage())
+            {
+                g.setColour (Theme::line.withAlpha (0.55f));
+                g.drawHorizontalLine (r.getBottom() - 1, 0.0f, (float) r.getWidth());
+                r.removeFromBottom (8);
+            }
+
             if (helpBelow())
             {
                 g.setColour (Theme::dimText);
                 g.setFont (torq::FontOptions (12.0f));
-                g.drawText (item.help, getLocalBounds().removeFromBottom (18).withTrimmedLeft (item.kind == Item::Kind::toggle ? 26 : 0),
+                g.drawText (item.help, r.removeFromBottom (18).withTrimmedLeft (item.kind == Item::Kind::toggle ? 26 : 0),
                             torq::Justification::centredLeft, true);
             }
         }
 
+        void setDrawDivider (bool show) noexcept    { drawDivider = show; }
+
         void resized() override
         {
             auto r = getLocalBounds();
+
+            if (drawDivider && ! fillsPage())
+                r.removeFromBottom (8);
 
             if (helpBelow())
                 r.removeFromBottom (18);
@@ -214,6 +228,7 @@ namespace Settings
         void makeLabel()
         {
             label = std::make_unique<torq::Label> (torq::String(), item.label);
+            label->setFont (torq::FontOptions (13.5f, torq::Font::bold));
             label->setTooltip (item.help);
             addAndMakeVisible (*label);
         }
@@ -223,6 +238,7 @@ namespace Settings
         bool helpBelow() const                      { return item.help.isNotEmpty() && item.kind != Item::Kind::button && item.kind != Item::Kind::component; }
 
         Item item;
+        bool drawDivider = false;
         std::unique_ptr<torq::Label> label;
         std::unique_ptr<torq::ToggleButton> toggle;
         std::unique_ptr<torq::ComboBox> combo;
@@ -232,10 +248,40 @@ namespace Settings
     };
 
     //==============================================================================
-    Panel::Panel (Model m) : model (std::move (m))
+    class Panel::PageCanvas final : public torq::Component
+    {
+    public:
+        void setCardArea (torq::Rectangle<int> area)
+        {
+            cardArea = area;
+            repaint();
+        }
+
+        void paint (torq::Graphics& g) override
+        {
+            if (cardArea.isEmpty())
+                return;
+
+            const auto light = Theme::current().light;
+            const auto r = cardArea.toFloat().reduced (0.5f);
+            g.setGradientFill (torq::ColourGradient (Theme::surface.brighter (light ? 0.02f : 0.03f), 0.0f, r.getY(),
+                                                     Theme::surface.darker (light ? 0.02f : 0.04f), 0.0f, r.getBottom(), false));
+            g.fillRoundedRectangle (r, 8.0f);
+            g.setColour (torq::Colours::white.withAlpha (light ? 0.60f : 0.06f));
+            g.drawHorizontalLine ((int) std::round (r.getY() + 1.0f), r.getX() + 8.0f, r.getRight() - 8.0f);
+            g.setColour (Theme::line);
+            g.drawRoundedRectangle (r, 8.0f, 1.0f);
+        }
+
+    private:
+        torq::Rectangle<int> cardArea;
+    };
+
+    //==============================================================================
+    Panel::Panel (Model m) : model (std::move (m)), page (std::make_unique<PageCanvas>())
     {
         sections.setModel (this);
-        sections.setRowHeight (28);
+        sections.setRowHeight (30);
         sections.setColour (torq::ListBox::backgroundColourId, torq::Colours::transparentBlack);
         addAndMakeVisible (sections);
 
@@ -245,7 +291,7 @@ namespace Settings
         Theme::follow (intro, torq::Label::textColourId, Theme::dimText);
         addAndMakeVisible (intro);
 
-        viewport.setViewedComponent (&page, false);
+        viewport.setViewedComponent (page.get(), false);
         viewport.setScrollBarsShown (true, false);
         addAndMakeVisible (viewport);
 
@@ -295,39 +341,81 @@ namespace Settings
 
     void Panel::paint (torq::Graphics& g)
     {
+        const auto light = Theme::current().light;
         g.fillAll (Theme::base);
-        g.setColour (Theme::surface);
-        g.fillRect (getLocalBounds().removeFromLeft (sidebarWidth));
+
+        const auto sidebar = getLocalBounds().removeFromLeft (sidebarWidth);
+        g.setGradientFill (torq::ColourGradient (Theme::surface.brighter (light ? 0.02f : 0.02f), 0.0f, 0.0f,
+                                                 Theme::surface.darker (light ? 0.02f : 0.04f), 0.0f, (float) getHeight(), false));
+        g.fillRect (sidebar);
         g.setColour (Theme::line);
         g.drawVerticalLine (sidebarWidth, 0.0f, (float) getHeight());
+
+        if (torq::isPositiveAndBelow (shown, (int) model.size()))
+        {
+            auto titleArea = getLocalBounds().withTrimmedLeft (sidebarWidth).reduced (pageMargin, pageMargin).removeFromTop (26);
+            g.setColour (Theme::brandOrange());
+            g.fillRoundedRectangle ((float) titleArea.getX(), (float) titleArea.getCentreY() - 7.5f, 3.5f, 15.0f, 1.75f);
+            g.setColour (Theme::textStrong);
+            g.setFont (torq::FontOptions (17.0f, torq::Font::bold));
+            g.drawText (model[(size_t) shown].name, titleArea.withTrimmedLeft (11), torq::Justification::centredLeft, true);
+        }
     }
 
     void Panel::resized()
     {
         auto r = getLocalBounds();
-        sections.setBounds (r.removeFromLeft (sidebarWidth).reduced (0, 8));
+        sections.setBounds (r.removeFromLeft (sidebarWidth).reduced (0, 10));
         r.reduce (pageMargin, pageMargin);
+        r.removeFromTop (30);   // space for the painted section heading
 
-        const auto introHeight = torq::isPositiveAndBelow (shown, (int) model.size()) && model[(size_t) shown].intro.isNotEmpty() ? 40 : 0;
+        const auto introHeight = torq::isPositiveAndBelow (shown, (int) model.size()) && model[(size_t) shown].intro.isNotEmpty() ? 24 : 0;
         intro.setBounds (r.removeFromTop (introHeight));
 
         if (introHeight > 0)
-            r.removeFromTop (8);
+            r.removeFromTop (10);
 
         viewport.setBounds (r);
-        auto y = 0;
         const auto width = r.getWidth() - (viewport.isVerticalScrollBarShown() ? viewport.getScrollBarThickness() : 0);
 
+        bool hasFullPage = false;
         for (auto* row : rows)
+            if (row->fillsPage())
+                hasFullPage = true;
+
+        if (hasFullPage)
         {
-            // A row that fills the page takes what the rows before it leave, so a list such as the
-            // keys scrolls inside itself rather than with the page.
-            const auto height = row->fillsPage() ? torq::jmax (row->getWantedHeight(), r.getHeight() - y) : row->getWantedHeight();
-            row->setBounds (0, y, width, height);
-            y += height + 4;
+            auto y = 0;
+            for (auto* row : rows)
+            {
+                row->setDrawDivider (false);
+                const auto height = row->fillsPage() ? torq::jmax (row->getWantedHeight(), r.getHeight() - y) : row->getWantedHeight();
+                row->setBounds (0, y, width, height);
+                y += height + 4;
+            }
+            page->setCardArea ({});
+            page->setSize (width, torq::jmax (0, y - 4));
+            return;
         }
 
-        page.setSize (width, torq::jmax (0, y - 4));   // no gap after the last row, so a page that fits doesn't scroll
+        // Standard preference rows sit inside a clean rounded surface card capped at a readable width.
+        const auto cardWidth = torq::jmin (width, 620);
+        constexpr int padX = 16, padY = 12, rowGap = 10;
+        auto y = padY;
+
+        for (int i = 0; i < rows.size(); ++i)
+        {
+            auto* row = rows[i];
+            const bool last = (i == rows.size() - 1);
+            row->setDrawDivider (! last);
+            const auto height = row->getWantedHeight() + (last ? 0 : 8);
+            row->setBounds (padX, y, torq::jmax (120, cardWidth - padX * 2), height);
+            y += height + (last ? 0 : rowGap);
+        }
+
+        const auto cardHeight = rows.isEmpty() ? 0 : (y + padY);
+        page->setCardArea (rows.isEmpty() ? torq::Rectangle<int>() : torq::Rectangle<int> (0, 0, cardWidth, cardHeight));
+        page->setSize (width, cardHeight);
     }
 
     void Panel::paintListBoxItem (int rowNumber, torq::Graphics& g, int width, int height, bool selected)
@@ -337,13 +425,16 @@ namespace Settings
 
         if (selected)
         {
+            const auto pill = torq::Rectangle<int> (8, 2, width - 16, height - 4).toFloat();
             g.setColour (Theme::accentDeep);
-            g.fillRoundedRectangle (torq::Rectangle<int> (6, 2, width - 12, height - 4).toFloat(), 5.0f);
+            g.fillRoundedRectangle (pill, 5.0f);
+            g.setColour (Theme::brandOrange());
+            g.fillRoundedRectangle (pill.getX(), pill.getY() + 4.0f, 3.0f, pill.getHeight() - 8.0f, 1.5f);
         }
 
         g.setColour (selected ? Theme::textStrong : Theme::text);
-        g.setFont (torq::FontOptions (14.0f));
-        g.drawText (model[(size_t) rowNumber].name, 16, 0, width - 20, height, torq::Justification::centredLeft, true);
+        g.setFont (torq::FontOptions (13.5f, selected ? torq::Font::bold : torq::Font::plain));
+        g.drawText (model[(size_t) rowNumber].name, 18, 0, width - 24, height, torq::Justification::centredLeft, true);
     }
 
     void Panel::selectedRowsChanged (int lastRowSelected)
@@ -353,12 +444,13 @@ namespace Settings
 
         shown = lastRowSelected;
         buildPage();
+        repaint();
     }
 
     void Panel::buildPage()
     {
         rows.clear();
-        page.removeAllChildren();
+        page->removeAllChildren();
 
         if (! torq::isPositiveAndBelow (shown, (int) model.size()))
             return;
@@ -367,7 +459,7 @@ namespace Settings
         intro.setText (section.intro, torq::dontSendNotification);
 
         for (const auto& item : section.items)
-            page.addAndMakeVisible (rows.add (new Row (item)));
+            page->addAndMakeVisible (rows.add (new Row (item)));
 
         resized();
     }

@@ -333,6 +333,7 @@ public:
         const auto* instrument = isPattern ? nullptr : effects.getInstrument (trackId);
         const auto slots = fxOwnerId != 0 ? (effects.getNumSlots (fxOwnerId) - (instrument != nullptr ? 1 : 0)) : 0;
         effectsButton.setButtonText (slots > 0 ? "FX " + torq::String (slots) : torq::String ("FX"));
+        effectsButton.setToggleState (slots > 0, torq::dontSendNotification);
         const auto* outTrack = view.engine.session.getState()->findTrack (trackId);
         const auto external = outTrack != nullptr && outTrack->playsMidiOut();
         instrumentButton.setButtonText (instrument != nullptr ? instrument->getName()
@@ -469,43 +470,77 @@ public:
 
     void paint (torq::Graphics& g) override
     {
-        g.fillAll (isSelected ? Theme::hover : (isBus ? Theme::base : isFolder || isVca ? Theme::raised : Theme::surface));
+        const auto light = Theme::current().light;
+        const auto baseBg = isSelected ? Theme::hover : (isBus ? Theme::base : isFolder || isVca ? Theme::raised : Theme::surface);
+        g.setGradientFill (torq::ColourGradient (baseBg.brighter (light ? 0.02f : 0.03f), 0.0f, 0.0f,
+                                                 baseBg.darker (light ? 0.02f : 0.04f), 0.0f, (float) getHeight(), false));
+        g.fillAll();
 
-        // Two bars, left and right, -60 dB at the bottom to +6 dB at the top: red-tinted while
-        // they show the input, each with a line at its held peak. A red light on top once
-        // either has reached 0 dB, until clicked. A folder or VCA has no audio to meter.
+        const auto stripeColour = isPattern ? Theme::brandOrange() : colour;
+        const auto stripeX = (inFolder || inPattern) ? folderIndent : 0;
+        const auto stripeW = isBus ? 7 : 4;
+
+        // Subtle ambient wash bleeding rightward off the track colour stripe.
+        g.setGradientFill (torq::ColourGradient (stripeColour.withAlpha (isSelected ? (light ? 0.14f : 0.18f) : (light ? 0.07f : 0.09f)),
+                                                 (float) (stripeX + stripeW), 0.0f,
+                                                 stripeColour.withAlpha (0.0f),
+                                                 (float) (stripeX + stripeW + 24), 0.0f, false));
+        g.fillRect (stripeX + stripeW, 0, 24, getHeight());
+
+        // Recessed mini-meter well on the right edge, with 3-zone colour gradient and glowing clip LED.
         if (! isFolder && ! isVca)
         {
             auto area = meterArea().toFloat();
-            g.setColour (clipped ? Theme::danger : Theme::line);
-            g.fillRect (area.removeFromTop (3.0f).withTrimmedRight (1.0f));
-            area.removeFromTop (1.0f);
+            const auto clipBox = area.removeFromTop (3.5f).withTrimmedRight (1.0f);
+            if (clipped && ! light)
+            {
+                g.setColour (Theme::danger.withAlpha (0.35f));
+                g.fillRoundedRectangle (clipBox.expanded (1.0f), 1.5f);
+            }
+            g.setColour (clipped ? Theme::danger : Theme::clipOff);
+            g.fillRoundedRectangle (clipBox, 1.0f);
+            area.removeFromTop (1.5f);
             g.setColour (Theme::inset);
-            g.fillRect (area);
+            g.fillRoundedRectangle (area, 1.5f);
+            g.setColour (Theme::line.withAlpha (0.65f));
+            g.drawRoundedRectangle (area, 1.5f, 0.75f);
 
             const auto heightOf = [&area] (float level)
             {
                 return torq::jlimit (0.0f, 1.0f, (torq::Decibels::gainToDecibels (level, -60.0f) + 60.0f) / 66.0f) * area.getHeight();
             };
 
-            const auto barColour = showingInput ? torq::Colour (0xffe0705a) : Theme::waveform;
+            const auto barColour = showingInput ? torq::Colour (0xffe0705a) : Theme::meterLow;
 
             for (int ch = 0; ch < 2; ++ch)
             {
-                const auto x = area.getX() + (float) ch * 3.0f;
+                const auto x = area.getX() + 0.5f + (float) ch * 2.5f;
                 const auto height = heightOf (levels[ch]);
-                g.setColour (barColour);
-                g.fillRect (torq::Rectangle<float> (x, area.getBottom() - height, 2.0f, height));
+                if (height > 0.5f)
+                {
+                    if (showingInput)
+                        g.setColour (barColour);
+                    else
+                        g.setGradientFill (torq::ColourGradient (Theme::meterLow, 0.0f, area.getBottom(),
+                                                                 Theme::meterMid, 0.0f, area.getY() + area.getHeight() * 0.18f, false));
+                    g.fillRect (torq::Rectangle<float> (x, area.getBottom() - height, 2.0f, height));
+                }
 
                 if (holds[ch] > 0.0f)
                 {
-                    g.setColour (holds[ch] >= 1.0f ? Theme::danger : barColour.brighter (0.5f));
+                    g.setColour (holds[ch] >= 1.0f ? Theme::danger : Theme::textStrong.withAlpha (0.85f));
                     g.fillRect (torq::Rectangle<float> (x, area.getBottom() - torq::jmax (1.0f, heightOf (holds[ch])), 2.0f, 1.0f));
                 }
             }
         }
-        g.setColour (isPattern ? Theme::brandOrange() : colour);
-        g.fillRect ((inFolder || inPattern) ? folderIndent : 0, 0, isBus ? 8 : 4, getHeight());
+        g.setColour (stripeColour);
+        g.fillRect (stripeX, 0, stripeW, getHeight());
+        g.setColour (torq::Colours::white.withAlpha (light ? 0.30f : 0.22f));
+        g.fillRect (stripeX + stripeW - 1, 0, 1, getHeight());
+
+        // Crisp bottom track separator.
+        g.setColour (Theme::line.withAlpha (0.70f));
+        g.drawHorizontalLine (getHeight() - 1, (float) (stripeX + stripeW), (float) getWidth());
 
         if (isPattern)
         {
@@ -4038,13 +4073,22 @@ void MultitrackView::drawNoteClip (torq::Graphics& g, int track, const NoteClip&
     const auto* linkedPattern = c.isPattern() ? shown().findPattern (c.patternId) : nullptr;
     const auto playable = linkedPattern != nullptr || engine.getTrackEffects().getInstrument (t.id) != nullptr;
 
-    g.setColour (colour.withAlpha (0.14f));
-    g.fillRoundedRectangle (r.toFloat(), 3.0f);
+    const auto light = Theme::current().light;
+    const auto rf = r.toFloat();
+    g.setGradientFill (torq::ColourGradient (colour.withAlpha (light ? 0.16f : 0.20f), 0.0f, rf.getY(),
+                                             colour.withAlpha (light ? 0.07f : 0.09f), 0.0f, rf.getBottom(), false));
+    g.fillRoundedRectangle (rf, 4.0f);
 
     auto body = r.reduced (1);
     auto title = body.removeFromTop (16);
-    g.setColour (colour.withAlpha (0.45f));
-    g.fillRect (title);
+    g.setGradientFill (torq::ColourGradient (colour.withAlpha (light ? 0.72f : 0.58f), 0.0f, (float) title.getY(),
+                                             colour.withAlpha (light ? 0.56f : 0.42f), 0.0f, (float) title.getBottom(), false));
+    g.fillRoundedRectangle (title.toFloat(), 3.0f);
+    g.fillRect (title.withTrimmedTop (8));
+    g.setColour (torq::Colours::white.withAlpha (light ? 0.30f : 0.18f));
+    g.drawHorizontalLine (title.getY(), (float) title.getX() + 3.0f, (float) title.getRight() - 3.0f);
+    g.setColour (torq::Colours::black.withAlpha (light ? 0.12f : 0.25f));
+    g.drawHorizontalLine (title.getBottom() - 1, (float) title.getX(), (float) title.getRight());
 
     auto titleText = title.withTrimmedLeft (6).withTrimmedRight (6);
 
@@ -4150,21 +4194,15 @@ void MultitrackView::drawNoteClip (torq::Graphics& g, int track, const NoteClip&
             }
         }
 
-        if (selected)
-        {
-            g.setColour (torq::Colours::white);
-            g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 3.0f, 2.0f);
-        }
+        g.setColour (selected ? torq::Colours::white : colour.withAlpha (0.60f));
+        g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 4.0f, selected ? 2.0f : 1.0f);
         return;
     }
 
     if (body.getHeight() < 6 || right <= left || c.notes.empty())
     {
-        if (selected)
-        {
-            g.setColour (torq::Colours::white);
-            g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 3.0f, 2.0f);
-        }
+        g.setColour (selected ? torq::Colours::white : colour.withAlpha (0.60f));
+        g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 4.0f, selected ? 2.0f : 1.0f);
         return;
     }
 
@@ -4212,11 +4250,8 @@ void MultitrackView::drawNoteClip (torq::Graphics& g, int track, const NoteClip&
         }
     }
 
-    if (selected)
-    {
-        g.setColour (torq::Colours::white);
-        g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 3.0f, 2.0f);
-    }
+    g.setColour (selected ? torq::Colours::white : colour.withAlpha (0.60f));
+    g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 4.0f, selected ? 2.0f : 1.0f);
 }
 
 //==============================================================================
@@ -5032,13 +5067,22 @@ void MultitrackView::drawClip (torq::Graphics& g, int track, const SessionClip& 
     const auto colour = c.muted ? Theme::faintText : (trackMuted ? own.interpolatedWith (Theme::faintText, 0.72f) : own);
     const auto selected = isClipSelected (c.id);
 
-    g.setColour (colour.withAlpha (0.18f));
-    g.fillRoundedRectangle (r.toFloat(), 3.0f);
+    const auto light = Theme::current().light;
+    const auto rf = r.toFloat();
+    g.setGradientFill (torq::ColourGradient (colour.withAlpha (light ? 0.18f : 0.24f), 0.0f, rf.getY(),
+                                             colour.withAlpha (light ? 0.08f : 0.11f), 0.0f, rf.getBottom(), false));
+    g.fillRoundedRectangle (rf, 4.0f);
 
     auto body = r.reduced (1);
     auto title = body.removeFromTop (16);
-    g.setColour (colour.withAlpha (0.45f));
-    g.fillRect (title);
+    g.setGradientFill (torq::ColourGradient (colour.withAlpha (light ? 0.72f : 0.60f), 0.0f, (float) title.getY(),
+                                             colour.withAlpha (light ? 0.56f : 0.42f), 0.0f, (float) title.getBottom(), false));
+    g.fillRoundedRectangle (title.toFloat(), 3.0f);
+    g.fillRect (title.withTrimmedTop (8));
+    g.setColour (torq::Colours::white.withAlpha (light ? 0.30f : 0.18f));
+    g.drawHorizontalLine (title.getY(), (float) title.getX() + 3.0f, (float) title.getRight() - 3.0f);
+    g.setColour (torq::Colours::black.withAlpha (light ? 0.12f : 0.25f));
+    g.drawHorizontalLine (title.getBottom() - 1, (float) title.getX(), (float) title.getRight());
     g.setColour (torq::Colours::white);
     g.setFont (12.0f);
     auto name = c.takes.size() > 1 && ! c.comp.empty() ? c.name + "  (comp of " + torq::String ((int) c.takes.size()) + " takes)"
@@ -5078,6 +5122,12 @@ void MultitrackView::drawClip (torq::Graphics& g, int track, const SessionClip& 
         const auto box = title.removeFromRight (20).withSizeKeepingCentre (14, 8).toFloat();
         g.drawRoundedRectangle (box.withWidth (8.0f), 3.0f, 1.3f);
         g.drawRoundedRectangle (box.withTrimmedLeft (6.0f), 3.0f, 1.3f);
+    }
+
+    if (body.getHeight() >= 18)
+    {
+        g.setColour (Theme::overlay.withAlpha (0.07f));
+        g.drawHorizontalLine (body.getCentreY(), (float) body.getX(), (float) body.getRight());
     }
 
     drawWaveform (g, body, track, c, -1, colour);
@@ -5149,8 +5199,8 @@ void MultitrackView::drawClip (torq::Graphics& g, int track, const SessionClip& 
             g.fillRect (fadeHandle (track, c, fadeOut));
     }
 
-    g.setColour (selected ? cursorColour : colour.withAlpha (0.7f));
-    g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 3.0f, selected ? 2.0f : 1.0f);
+    g.setColour (selected ? cursorColour : colour.withAlpha (0.72f));
+    g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 4.0f, selected ? 2.0f : 1.0f);
 }
 
 void MultitrackView::drawWaveform (torq::Graphics& g, torq::Rectangle<int> body, int track, const SessionClip& c, int take, torq::Colour colour) const

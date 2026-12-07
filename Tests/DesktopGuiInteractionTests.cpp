@@ -8,7 +8,9 @@
 #include "../Source/BuiltInEffects.h"
 #include "../Source/DrumMachineEditor.h"
 #include "../Source/GuideView.h"
+#include "../Source/Home.h"
 #include "../Source/ParametricEq.h"
+#include "../Source/Session.h"
 #include "../Source/SamplerEditor.h"
 #include "../Source/SwarmGuitarEditor.h"
 #include "../Source/WaveSynth.h"
@@ -3081,6 +3083,111 @@ void saveRelease025Pictures (AudioEngine& engine, const torq::File& folder)
         eqUi.setSize (720, 444);
         eqUi.takeSpectrum (spec, rate);
         writePng ("guide-eq-dialog.png", eqUi.createComponentSnapshot (eqUi.getLocalBounds(), true, 2.0f));
+    }
+
+    // 5) Branded Home screen with recent session/audio/project cards (1280 x 720)
+    {
+        Theme::apply (Theme::make ("Dark", "Blue"));
+        AudioEngine emptyEngine;
+        torq::File sharedDemo ("/Users/Shared/Torqwave Demo");
+        const bool createdShared = ! sharedDemo.exists() && sharedDemo.createDirectory().wasOk();
+        auto tmpHome = sharedDemo.isDirectory()
+                           ? sharedDemo
+                           : torq::File::getSpecialLocation (torq::File::tempDirectory).getChildFile ("Torqwave Demo");
+        if (! createdShared && tmpHome != sharedDemo)
+        {
+            tmpHome.deleteRecursively();
+            tmpHome.createDirectory();
+        }
+
+        auto writeDemoWav = [&] (const torq::String& name, int mode)
+        {
+            auto f = tmpHome.getChildFile (name);
+            f.deleteFile();
+            auto buf = makeMusicBuffer (4, 128.0, mode);
+            torq::WavAudioFormat wav;
+            if (auto out = f.createOutputStream())
+            {
+                std::unique_ptr<torq::AudioFormatWriter> w (wav.createWriterFor (out.get(), rate, 2, 24, {}, 0));
+                if (w != nullptr)
+                {
+                    out.release();
+                    w->writeFromAudioSampleBuffer (buf, 0, buf.getNumSamples());
+                }
+            }
+            return f;
+        };
+
+        const auto fMix = writeDemoWav ("Demo Mix.wav", 0);
+        const auto fVoice = writeDemoWav ("Vocal Take.wav", 2);
+        const auto fDrums = writeDemoWav ("Drum Bus.wav", 1);
+        const auto fSess = tmpHome.getChildFile ("Club Session.tqsession");
+        {
+            SessionState ss;
+            ss.sampleRate = rate;
+            auto& t0 = ss.addTrack(); t0.name = "Drums"; t0.colour = 0;
+            SessionClip c0; c0.id = 1; c0.position = 0; c0.length = (torq::int64) (rate * 8.0); t0.clips.push_back (c0);
+            auto& t1 = ss.addTrack(); t1.name = "Bass"; t1.colour = 1;
+            SessionClip c1; c1.id = 2; c1.position = (torq::int64) (rate * 1.5); c1.length = (torq::int64) (rate * 6.5); t1.clips.push_back (c1);
+            auto& t2 = ss.addInstrumentTrack(); t2.name = "Lead"; t2.colour = 3;
+            NoteClip nc1; nc1.id = 3; nc1.position = (torq::int64) (rate * 0.5); nc1.length = (torq::int64) (rate * 3.5); t2.noteClips.push_back (nc1);
+            NoteClip nc2; nc2.id = 4; nc2.position = (torq::int64) (rate * 4.2); nc2.length = (torq::int64) (rate * 3.8); t2.noteClips.push_back (nc2);
+            SessionFile::save (ss, fSess);
+        }
+        const auto fProj = tmpHome.getChildFile ("Mastering Chain.tqproject");
+        fProj.replaceWithText ("<TORQWAVE_PROJECT><FILES active=\"0\"><FILE path=\"" + fMix.getFullPathName() + "\"/></FILES></TORQWAVE_PROJECT>");
+
+        Home::Pictures pics (tmpHome.getChildFile ("cache"));
+        WaveformView homeWf (emptyEngine);
+        homeWf.setHomePictures (&pics);
+        const torq::Array<torq::File> recents { fSess, fMix, fProj, fVoice, fDrums };
+        homeWf.getRecentFiles = [recents] { return recents; };
+        homeWf.setBounds (0, 0, 1280, 720);
+        homeWf.setVisible (true);
+        homeWf.resized();
+        // Trigger picture worker and wait briefly for cached peaks/arrangements.
+        (void) homeWf.createComponentSnapshot (homeWf.getLocalBounds(), true, 1.0f);
+        for (int i = 0; i < 20; ++i)
+            torq::MessageManager::getInstance()->runDispatchLoopUntil (30);
+        writePng ("guide-home.png", homeWf.createComponentSnapshot (homeWf.getLocalBounds(), true, 1.0f));
+        homeWf.setHomePictures (nullptr);
+        tmpHome.deleteRecursively();
+    }
+
+    // 6) Settings window (Look page with card layout and accent sidebar indicator)
+    {
+        Theme::apply (Theme::make ("Dark", "Blue"));
+        int themeIdx = 0, accentIdx = 0, waveIdx = 0, timeIdx = 0, showIdx = 0;
+        bool autoSync = true;
+        double offsetMs = 0.0;
+        Settings::Model model;
+        model.push_back ({ "Start", "What opens when Torqwave starts.", {
+            Settings::Item::choice ("On start", "Show the home screen or reopen what you worked on last.",
+                                    { "Home screen", "Last file", "Continue where you left off" }, [] { return 0; }, [] (int) {})
+        } });
+        model.push_back ({ "Look", "How the app looks, and how times read. Each change shows at once.", {
+            Settings::Item::choice ("Theme", "The colours of every window", Theme::themeNames(), [&] { return themeIdx; }, [&] (int v) { themeIdx = v; }),
+            Settings::Item::choice ("Accent", "The colour of the selection, the cursor and what is on", Theme::accentNames(), [&] { return accentIdx; }, [&] (int v) { accentIdx = v; }),
+            Settings::Item::choice ("Waveform colour", "The waveform's colour, or the theme's own", Theme::waveformNames(), [&] { return waveIdx; }, [&] (int v) { waveIdx = v; }),
+            Settings::Item::choice ("Time format", "How every time reads: the rulers, the transport, the lists and the dialogs",
+                                    { "Minutes and Seconds", "Decimal Seconds", "Samples", "24 fps", "25 fps", "29.97 drop", "29.97", "30 fps" },
+                                    [&] { return timeIdx; }, [&] (int v) { timeIdx = v; }),
+            Settings::Item::choice ("Editor shows", "The waveform, the spectrogram, or both one over the other",
+                                    { "Waveform", "Spectrogram", "Waveform and Spectrogram" }, [&] { return showIdx; }, [&] (int v) { showIdx = v; })
+        } });
+        model.push_back ({ "Editing", "How selections and edits behave.", {} });
+        model.push_back ({ "Playback", "How playback and video sync behave.", {
+            Settings::Item::toggle ("Frame-accurate video sync", "Lock video frames directly to the audio clock.", [&] { return autoSync; }, [&] (bool b) { autoSync = b; }),
+            Settings::Item::number ("Video sync offset", "Shift picture timing for external monitors.", -250.0, 250.0, 1.0, 0, "ms", [&] { return offsetMs; }, [&] (double v) { offsetMs = v; })
+        } });
+        for (auto* sec : { "Multitrack", "Recording", "Audio", "Plug-ins", "AI", "Keys", "Sound Library", "Sequence Library" })
+            model.push_back ({ sec, {}, {} });
+
+        Settings::Panel sp (std::move (model));
+        sp.showSection ("Look");
+        sp.setSize (860, 620);
+        sp.resized();
+        writePng ("guide-settings.png", sp.createComponentSnapshot (sp.getLocalBounds(), true, 1.0f));
     }
 
     torq::LookAndFeel::setDefaultLookAndFeel (nullptr);

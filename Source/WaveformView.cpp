@@ -425,7 +425,18 @@ void WaveformView::renderWaveform()
         const auto half = (float) lane.wave.getHeight() * 0.45f;
         const auto zoom = (float) verticalZoom;
 
-        g.setColour (laneLine);
+        // Subtle -6 dB and -12 dB reference guide lines + crisp zero-crossing centerline.
+        if (lane.wave.getHeight() >= 48)
+        {
+            g.setColour (Theme::overlay.withAlpha (Theme::current().light ? 0.055f : 0.045f));
+            for (float gainRef : { 0.5f, 0.25f })
+            {
+                g.drawHorizontalLine (torq::roundToInt (mid - gainRef * half), 0.0f, (float) width);
+                g.drawHorizontalLine (torq::roundToInt (mid + gainRef * half), 0.0f, (float) width);
+            }
+        }
+
+        g.setColour (laneLine.withAlpha (0.85f));
         g.drawHorizontalLine ((int) mid, 0.0f, (float) width);
         g.setColour (waveColour);
 
@@ -529,17 +540,20 @@ void WaveformView::drawRuler (torq::Graphics& g, torq::Rectangle<int> area)
 
 void WaveformView::paint (torq::Graphics& g)
 {
-    const auto area = getWaveArea();
-    drawRuler (g, getLocalBounds().removeFromTop (rulerHeight));
-
     if (! engine.document.hasAudio())
     {
-        drawMarkers (g);
-        g.setColour (background);
-        g.fillRect (area);
-        drawEmpty (g, area);
+        if (scrollBar.isVisible())
+            scrollBar.setVisible (false);
+        g.fillAll (background);
+        drawEmpty (g, getLocalBounds());
         return;
     }
+
+    if (! scrollBar.isVisible())
+        scrollBar.setVisible (true);
+
+    const auto area = getWaveArea();
+    drawRuler (g, getLocalBounds().removeFromTop (rulerHeight));
 
     if (! waveformValid || waveformImage.getWidth() != area.getWidth() || waveformImage.getHeight() != area.getHeight())
         renderWaveform();
@@ -766,6 +780,7 @@ void WaveformView::drawFades (torq::Graphics& g, torq::Rectangle<int> area)
 
 void WaveformView::resized()
 {
+    scrollBar.setVisible (engine.document.hasAudio());
     scrollBar.setBounds (getLocalBounds().removeFromBottom (scrollBarHeight));
     setView (viewStart, framesPerPixel);
 }
@@ -791,15 +806,44 @@ void WaveformView::drawEmpty (torq::Graphics& g, torq::Rectangle<int> area)
     const auto height = 44 + 26 + 54 + (rows > 0 ? 34 + rows * (cardHeight + cardGap) : 0) + 30;
     page = page.withSizeKeepingCentre (width, torq::jmin (page.getHeight(), height)).withY (torq::jmax (page.getY(), area.getCentreY() - height / 2));
 
+    const auto light = Theme::current().light;
+    const auto brand = Theme::brandOrange();
+
+    // Branded header: vertical Hot Orange accent bar + TORQ (strong) WAVE (brand orange) + offline pill.
+    auto headerRow = page.removeFromTop (44);
+    g.setColour (brand);
+    g.fillRoundedRectangle ((float) headerRow.getX(), (float) headerRow.getCentreY() - 13.0f, 4.0f, 26.0f, 2.0f);
+
+    const auto titleFont = torq::FontOptions (28.0f, torq::Font::bold);
+    g.setFont (titleFont);
+    const auto torqW = torq::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), "TORQ");
+    const auto waveW = torq::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), "WAVE");
+    auto brandBox = headerRow.withTrimmedLeft (14);
     g.setColour (Theme::textStrong);
-    g.setFont (torq::FontOptions (30.0f, torq::Font::bold));
-    g.drawText ("Torqwave", page.removeFromTop (44), torq::Justification::centredLeft);
+    g.drawText ("TORQ", brandBox.removeFromLeft (torqW + 2), torq::Justification::centredLeft, false);
+    g.setColour (brand);
+    g.drawText ("WAVE", brandBox.removeFromLeft (waveW + 4), torq::Justification::centredLeft, false);
+
+    if (brandBox.getWidth() >= 250)
+    {
+        const torq::String pillText (torq::CharPointer_UTF8 ("100% Offline  \xc2\xb7  Zero Telemetry  \xc2\xb7  AGPL-3.0"));
+        g.setFont (torq::FontOptions (11.5f));
+        const auto pw = torq::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), pillText) + 20;
+        const auto pill = headerRow.removeFromRight (torq::jmin (pw, brandBox.getWidth() - 12)).withSizeKeepingCentre (torq::jmin (pw, brandBox.getWidth() - 12), 22).toFloat();
+        g.setColour (Theme::surface);
+        g.fillRoundedRectangle (pill, 11.0f);
+        g.setColour (Theme::line);
+        g.drawRoundedRectangle (pill.reduced (0.5f), 11.0f, 1.0f);
+        g.setColour (Theme::dimText);
+        g.drawText (pillText, pill.toNearestInt(), torq::Justification::centred, true);
+    }
+
     g.setColour (Theme::dimText);
-    g.setFont (torq::FontOptions (15.0f));
+    g.setFont (torq::FontOptions (14.5f));
     g.drawText ("Open something you were working on, or start something new.", page.removeFromTop (26), torq::Justification::centredLeft);
     page.removeFromTop (14);
 
-    // The buttons, each as wide as its words.
+    // The buttons, each as wide as its words, styled with Hardware Console bevels.
     auto row = page.removeFromTop (34);
     std::vector<std::pair<HomeAction, const char*>> actions { { HomeAction::newFile, "New File" }, { HomeAction::open, "Open..." },
                                                               { HomeAction::newSession, "New Session" },
@@ -808,11 +852,11 @@ void WaveformView::drawEmpty (torq::Graphics& g, torq::Rectangle<int> area)
     if (canContinueLeftOff != nullptr && canContinueLeftOff())
         actions.insert (actions.begin(), { HomeAction::continueLeftOff, "Continue Where You Left Off" });
 
-    g.setFont (torq::FontOptions (14.0f));
-
     for (const auto& [action, label] : actions)
     {
-        const auto w = torq::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), label) + 32;
+        const auto first = (actions.front().first == action);
+        g.setFont (torq::FontOptions (14.0f, first ? torq::Font::bold : torq::Font::plain));
+        const auto w = torq::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), label) + 34;
 
         if (w > row.getWidth())
             break;
@@ -820,12 +864,40 @@ void WaveformView::drawEmpty (torq::Graphics& g, torq::Rectangle<int> area)
         const auto button = row.removeFromLeft (w);
         row.removeFromLeft (10);
         const auto hovered = (int) buttons.size() == hoveredButton;
-        const auto first = action == HomeAction::newFile;
-        g.setColour (first ? Theme::accentDeep : hovered ? Theme::hover : Theme::raised);
-        g.fillRoundedRectangle (button.toFloat(), Theme::radius);
-        g.setColour (first ? Theme::accent : Theme::lineStrong);
-        g.drawRoundedRectangle (button.toFloat().reduced (0.5f), Theme::radius, 1.0f);
-        g.setColour (hovered || first ? Theme::textStrong : Theme::text);
+        const auto bf = button.toFloat().reduced (0.5f);
+
+        if (first)
+        {
+            auto baseCol = light ? Theme::accent : Theme::accent.darker (0.28f);
+            if (hovered)
+                baseCol = baseCol.brighter (0.09f);
+            if (! light)
+            {
+                g.setColour (Theme::accent.withAlpha (hovered ? 0.24f : 0.16f));
+                g.fillRoundedRectangle (bf.expanded (1.0f), 6.0f);
+            }
+            g.setGradientFill (torq::ColourGradient (baseCol.brighter (0.14f), 0.0f, bf.getY(),
+                                                     baseCol.darker (0.20f), 0.0f, bf.getBottom(), false));
+            g.fillRoundedRectangle (bf, 5.0f);
+            g.setColour (torq::Colours::white.withAlpha (light ? 0.25f : 0.20f));
+            g.drawHorizontalLine ((int) std::round (bf.getY() + 1.0f), bf.getX() + 5.0f, bf.getRight() - 5.0f);
+            g.setColour (light ? Theme::accent.darker (0.12f) : Theme::accentLight.withAlpha (0.85f));
+            g.drawRoundedRectangle (bf, 5.0f, 1.0f);
+            g.setColour (torq::Colours::white);
+        }
+        else
+        {
+            const auto fill = hovered ? Theme::hover : Theme::raised;
+            g.setGradientFill (torq::ColourGradient (fill.brighter (light ? 0.08f : 0.06f), 0.0f, bf.getY(),
+                                                     fill.darker (light ? 0.05f : 0.11f), 0.0f, bf.getBottom(), false));
+            g.fillRoundedRectangle (bf, 5.0f);
+            g.setColour (torq::Colours::white.withAlpha (light ? 0.62f : 0.08f));
+            g.drawHorizontalLine ((int) std::round (bf.getY() + 1.0f), bf.getX() + 5.0f, bf.getRight() - 5.0f);
+            g.setColour (hovered ? Theme::lineStrong.brighter (0.15f) : (light ? Theme::lineStrong : Theme::line.interpolatedWith (Theme::lineStrong, 0.60f)));
+            g.drawRoundedRectangle (bf, 5.0f, 1.0f);
+            g.setColour (hovered ? Theme::textStrong : Theme::text);
+        }
+
         g.drawText (label, button, torq::Justification::centred);
         buttons.emplace_back (button, action);
     }
@@ -834,9 +906,12 @@ void WaveformView::drawEmpty (torq::Graphics& g, torq::Rectangle<int> area)
 
     if (! recent.isEmpty())
     {
-        g.setFont (torq::FontOptions (12.0f, torq::Font::bold));
+        auto recentHdr = page.removeFromTop (20);
+        g.setColour (brand);
+        g.fillRoundedRectangle ((float) recentHdr.getX(), (float) recentHdr.getCentreY() - 5.5f, 3.0f, 11.0f, 1.5f);
+        g.setFont (torq::FontOptions (11.5f, torq::Font::bold));
         g.setColour (Theme::dimText);
-        g.drawText ("RECENT", page.removeFromTop (20), torq::Justification::centredLeft);
+        g.drawText ("RECENT", recentHdr.withTrimmedLeft (9), torq::Justification::centredLeft);
         page.removeFromTop (14);
 
         const auto home = torq::File::getSpecialLocation (torq::File::userHomeDirectory).getFullPathName();
@@ -852,10 +927,20 @@ void WaveformView::drawEmpty (torq::Graphics& g, torq::Rectangle<int> area)
                 break;
 
             const auto hovered = i == hoveredRecent;
-            g.setColour (hovered ? Theme::hover : Theme::surface);
-            g.fillRoundedRectangle (card.toFloat(), 6.0f);
+            const auto cf = card.toFloat();
+
+            // Subtle contact shadow behind each card.
+            g.setColour (torq::Colours::black.withAlpha (light ? (hovered ? 0.11f : 0.06f) : (hovered ? 0.36f : 0.24f)));
+            g.fillRoundedRectangle (cf.translated (0.0f, hovered ? 2.5f : 1.5f), 7.0f);
+
+            const auto cardBg = hovered ? Theme::hover : Theme::surface;
+            g.setGradientFill (torq::ColourGradient (cardBg.brighter (light ? 0.03f : 0.04f), 0.0f, cf.getY(),
+                                                     cardBg.darker (light ? 0.02f : 0.05f), 0.0f, cf.getBottom(), false));
+            g.fillRoundedRectangle (cf, 7.0f);
+            g.setColour (torq::Colours::white.withAlpha (light ? 0.65f : 0.07f));
+            g.drawHorizontalLine ((int) std::round (cf.getY() + 1.0f), cf.getX() + 7.0f, cf.getRight() - 7.0f);
             g.setColour (hovered ? Theme::accent : Theme::line);
-            g.drawRoundedRectangle (card.toFloat().reduced (0.5f), 6.0f, 1.0f);
+            g.drawRoundedRectangle (cf.reduced (0.5f), 7.0f, hovered ? 1.25f : 1.0f);
 
             auto inside = card.reduced (8);
             const auto picture = inside.removeFromTop (pictureHeight).toFloat();
@@ -870,20 +955,42 @@ void WaveformView::drawEmpty (torq::Graphics& g, torq::Rectangle<int> area)
                 g.fillRoundedRectangle (picture, Theme::radius);
             }
 
+            g.setColour (Theme::line.withAlpha (0.65f));
+            g.drawRoundedRectangle (picture.reduced (0.5f), Theme::radius, 1.0f);
+
             inside.removeFromTop (6);
             g.setColour (hovered ? Theme::accentLight : Theme::textStrong);
-            g.setFont (torq::FontOptions (14.0f, torq::Font::bold));
+            g.setFont (torq::FontOptions (13.5f, torq::Font::bold));
             g.drawText (f.getFileNameWithoutExtension(), inside.removeFromTop (20), torq::Justification::centredLeft, true);
 
             const auto kind = Home::kindOf (f);
             const auto when = f.getLastModificationTime();
             const auto whenText = when.formatted ("%Y-%m-%d") == today ? "Today " + when.formatted ("%H:%M") : when.formatted ("%e %b %Y").trim();
-            g.setFont (torq::FontOptions (12.0f));
+            const auto kindLabel = kind == Home::Kind::audio ? f.getFileExtension().substring (1).toUpperCase()
+                                 : kind == Home::Kind::session ? torq::String ("SESSION")
+                                                               : torq::String ("PROJECT");
+            const auto badgeCol = kind == Home::Kind::session ? Theme::accent
+                                : kind == Home::Kind::project ? brand
+                                                              : Theme::waveform;
+
+            auto metaRow = inside.removeFromTop (18);
+            g.setFont (torq::FontOptions (9.5f, torq::Font::bold));
+            const auto bw = torq::jmin (64, torq::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), kindLabel) + 10);
+            const auto badgeRect = metaRow.removeFromLeft (bw).reduced (0, 2).toFloat();
+            g.setColour (badgeCol.withAlpha (light ? 0.14f : 0.20f));
+            g.fillRoundedRectangle (badgeRect, 3.0f);
+            g.setColour (badgeCol.withAlpha (light ? 0.50f : 0.55f));
+            g.drawRoundedRectangle (badgeRect.reduced (0.5f), 3.0f, 0.8f);
+            g.setColour (light ? badgeCol.darker (0.25f) : badgeCol.brighter (0.25f));
+            g.drawText (kindLabel, badgeRect.toNearestInt(), torq::Justification::centred, false);
+
+            metaRow.removeFromLeft (6);
+            g.setFont (torq::FontOptions (11.5f));
             g.setColour (Theme::dimText);
-            g.drawText ((kind == Home::Kind::audio ? f.getFileExtension().substring (1).toUpperCase() : kind == Home::Kind::session ? torq::String ("Session") : torq::String ("Project"))
-                            + "  " + torq::String (torq::CharPointer_UTF8 ("\xc2\xb7")) + "  " + whenText,
-                        inside.removeFromTop (17), torq::Justification::centredLeft, true);
+            g.drawText (whenText, metaRow, torq::Justification::centredLeft, true);
+
             g.setColour (Theme::faintText);
+            g.setFont (torq::FontOptions (11.5f));
             g.drawText (f.getParentDirectory().getFullPathName().replace (home, "~"), inside.removeFromTop (16), torq::Justification::centredLeft, true);
             links.emplace_back (card, f);
         }

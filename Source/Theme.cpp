@@ -150,7 +150,7 @@ namespace
     struct AccentTones { const char* name; torq::uint32 dark, light, high; };
     constexpr AccentTones accents[] { { "Blue",   0xff4a9fe0, 0xff0969da, 0xff5cb8ff },
                                       { "Teal",   0xff2fb8a6, 0xff0b7a6e, 0xff3fe0c8 },
-                                      { "Orange", 0xffe8893a, 0xffb4540a, 0xffffa24d },
+                                      { "Orange", 0xffff6628, 0xffc9420c, 0xffff854d },
                                       { "Violet", 0xffa47ae8, 0xff7a46c9, 0xffc39bff } };
 
     // The waveform colours to choose from, in two tones: for dark themes (High Contrast too) and light ones.
@@ -212,6 +212,24 @@ namespace
 
         if (! hasMarker (list, c))
             list.emplace_back (&c);
+    }
+
+    torq::Path roundedRectPath (torq::Rectangle<float> r, float rad, bool tl, bool tr, bool bl, bool br)
+    {
+        const auto cr = torq::jmin (rad, r.getWidth() * 0.5f, r.getHeight() * 0.5f);
+        const auto x0 = r.getX(), y0 = r.getY(), x1 = r.getRight(), y1 = r.getBottom();
+        torq::Path p;
+        p.startNewSubPath (x0 + (tl ? cr : 0.0f), y0);
+        p.lineTo (x1 - (tr ? cr : 0.0f), y0);
+        if (tr && cr > 0.0f) p.quadraticTo (x1, y0, x1, y0 + cr);
+        p.lineTo (x1, y1 - (br ? cr : 0.0f));
+        if (br && cr > 0.0f) p.quadraticTo (x1, y1, x1 - cr, y1);
+        p.lineTo (x0 + (bl ? cr : 0.0f), y1);
+        if (bl && cr > 0.0f) p.quadraticTo (x0, y1, x0, y1 - cr);
+        p.lineTo (x0, y0 + (tl ? cr : 0.0f));
+        if (tl && cr > 0.0f) p.quadraticTo (x0, y0, x0 + cr, y0);
+        p.closeSubPath();
+        return p;
     }
 }
 
@@ -452,23 +470,87 @@ void LookAndFeel::drawButtonBackground (torq::Graphics& g, torq::Button& button,
     }
 
     const auto on = button.getToggleState();
+    const auto light = inUse.light;
+    const auto high = inUse.name == "High Contrast";
+    const auto enabled = button.isEnabled();
+    const auto conn = button.getConnectedEdgeFlags();
+    const auto roundTL = (conn & (torq::Button::ConnectedOnLeft | torq::Button::ConnectedOnTop)) == 0;
+    const auto roundTR = (conn & (torq::Button::ConnectedOnRight | torq::Button::ConnectedOnTop)) == 0;
+    const auto roundBL = (conn & (torq::Button::ConnectedOnLeft | torq::Button::ConnectedOnBottom)) == 0;
+    const auto roundBR = (conn & (torq::Button::ConnectedOnRight | torq::Button::ConnectedOnBottom)) == 0;
+    const auto allRounded = roundTL && roundTR && roundBL && roundBR;
+    auto btnRect = r;
+    if ((conn & torq::Button::ConnectedOnLeft) != 0)
+        btnRect = btnRect.withLeft (btnRect.getX() - 0.5f);
+    if ((conn & torq::Button::ConnectedOnRight) != 0)
+        btnRect = btnRect.withRight (btnRect.getRight() + 0.5f);
+
     auto fill = backgroundColour;
 
     if (down)
-        fill = fill.brighter (0.18f);
+        fill = on ? fill.brighter (0.10f) : fill.darker (light ? 0.06f : 0.12f);
     else if (highlighted)
-        fill = on ? fill.brighter (0.1f) : hover;
+        fill = on ? fill.brighter (0.12f) : hover;
 
-    if (! button.isEnabled())
+    if (! enabled)
         fill = fill.withMultipliedAlpha (0.5f);
 
-    g.setColour (fill);
-    g.fillRoundedRectangle (r, radius);
-
-    // A button that is on has the accent's edge; others a quiet one, a little brighter under the mouse.
     const auto usesThemeOn = backgroundColour == findColour (torq::TextButton::buttonOnColourId);
-    g.setColour (on ? (usesThemeOn ? accent : backgroundColour.brighter (0.3f)) : highlighted ? lineStrong.brighter (0.15f) : lineStrong);
-    g.drawRoundedRectangle (r, radius, 1.0f);
+    const auto borderCol = (on ? (usesThemeOn ? accent : backgroundColour.brighter (0.34f))
+                               : highlighted ? lineStrong.brighter (0.16f)
+                               : (high || light ? lineStrong : line.interpolatedWith (lineStrong, 0.58f)))
+                               .withMultipliedAlpha (enabled ? 1.0f : 0.55f);
+
+    if (on && enabled && ! light)
+    {
+        g.setColour (borderCol.withAlpha (highlighted ? 0.22f : 0.14f));
+        if (allRounded)
+            g.fillRoundedRectangle (btnRect.expanded (0.5f), radius + 0.5f);
+        else
+            g.fillPath (roundedRectPath (btnRect.expanded (0.5f), radius + 0.5f, roundTL, roundTR, roundBL, roundBR));
+    }
+
+    const auto topCol = down ? fill.darker (light ? 0.04f : 0.08f)
+                             : fill.brighter (on ? (light ? 0.06f : 0.11f) : (light ? 0.08f : 0.06f));
+    const auto botCol = down ? fill.brighter (0.04f)
+                             : fill.darker (on ? (light ? 0.07f : 0.14f) : (light ? 0.05f : 0.11f));
+
+    g.setGradientFill (torq::ColourGradient (topCol, 0.0f, btnRect.getY(), botCol, 0.0f, btnRect.getBottom(), false));
+
+    if (allRounded)
+    {
+        g.fillRoundedRectangle (btnRect, radius);
+    }
+    else
+    {
+        const auto shape = roundedRectPath (btnRect, radius, roundTL, roundTR, roundBL, roundBR);
+        g.fillPath (shape);
+    }
+
+    if (btnRect.getHeight() >= 14.0f)
+    {
+        const auto leftInset = roundTL ? radius : 1.0f;
+        const auto rightInset = roundTR ? radius : 1.0f;
+
+        if (down)
+        {
+            g.setColour (torq::Colours::black.withAlpha ((light ? 0.10f : 0.34f) * alpha));
+            g.drawHorizontalLine ((int) std::round (btnRect.getY() + 1.0f), btnRect.getX() + leftInset, btnRect.getRight() - rightInset);
+        }
+        else
+        {
+            const auto specAlpha = (on ? (light ? 0.45f : 0.16f) : (light ? 0.62f : 0.08f)) * alpha;
+            g.setColour (torq::Colours::white.withAlpha (specAlpha));
+            g.drawHorizontalLine ((int) std::round (btnRect.getY() + 1.0f), btnRect.getX() + leftInset, btnRect.getRight() - rightInset);
+        }
+    }
+
+    g.setColour (borderCol);
+
+    if (allRounded)
+        g.drawRoundedRectangle (btnRect, radius, 1.0f);
+    else
+        g.strokePath (roundedRectPath (btnRect, radius, roundTL, roundTR, roundBL, roundBR), torq::PathStrokeType (1.0f));
 }
 
 torq::Font LookAndFeel::getTextButtonFont (torq::TextButton& button, int buttonHeight)
@@ -963,21 +1045,49 @@ void LookAndFeel::drawSliderTextBox (torq::Graphics& g, torq::Rectangle<int> bou
     g.drawRoundedRectangle (r, radius, 1.0f);
 }
 
-void LookAndFeel::drawComboBox (torq::Graphics& g, int width, int height, bool, int, int, int, int, torq::ComboBox& box)
+void LookAndFeel::drawComboBox (torq::Graphics& g, int width, int height, bool down, int, int, int, int, torq::ComboBox& box)
 {
     const auto r = torq::Rectangle<int> (width, height).toFloat().reduced (0.5f);
-    g.setColour (box.isMouseOver (true) ? hover : box.findColour (torq::ComboBox::backgroundColourId));
-    g.fillRoundedRectangle (r, radius);
-    g.setColour (box.hasKeyboardFocus (true) ? accent : box.findColour (torq::ComboBox::outlineColourId));
-    g.drawRoundedRectangle (r, radius, 1.0f);
+    const auto light = inUse.light;
+    const auto high = inUse.name == "High Contrast";
+    const auto enabled = box.isEnabled();
+    const auto alpha = enabled ? 1.0f : 0.45f;
+    const auto hovered = box.isMouseOver (true);
+    const auto focused = box.hasKeyboardFocus (true);
 
-    // A small chevron.
-    const auto arrow = torq::Rectangle<float> ((float) width - 22.0f, 0.0f, 12.0f, (float) height).withSizeKeepingCentre (9.0f, 5.0f);
+    const auto baseFill = (hovered ? hover : box.findColour (torq::ComboBox::backgroundColourId)).withMultipliedAlpha (alpha);
+    const auto topCol = down ? baseFill.darker (0.06f) : baseFill.brighter (light ? 0.08f : 0.06f);
+    const auto botCol = down ? baseFill.brighter (0.03f) : baseFill.darker (light ? 0.04f : 0.10f);
+
+    g.setGradientFill (torq::ColourGradient (topCol, 0.0f, r.getY(), botCol, 0.0f, r.getBottom(), false));
+    g.fillRoundedRectangle (r, radius);
+
+    if (r.getHeight() >= 14.0f)
+    {
+        g.setColour (torq::Colours::white.withAlpha ((light ? 0.60f : 0.08f) * alpha));
+        g.drawHorizontalLine ((int) std::round (r.getY() + 1.0f), r.getX() + radius, r.getRight() - radius);
+    }
+
+    if (width >= 48)
+    {
+        g.setColour (line.withAlpha ((light ? 0.55f : 0.70f) * alpha));
+        g.drawVerticalLine (width - 24, r.getY() + 4.0f, r.getBottom() - 4.0f);
+    }
+
+    const auto border = focused ? accent
+                                : hovered ? lineStrong.brighter (0.15f)
+                                : (high || light ? box.findColour (torq::ComboBox::outlineColourId)
+                                                 : line.interpolatedWith (box.findColour (torq::ComboBox::outlineColourId), 0.65f));
+    g.setColour (border.withMultipliedAlpha (alpha));
+    g.drawRoundedRectangle (r, radius, focused ? 1.25f : 1.0f);
+
+    // Crisp chevron in the right pocket.
+    const auto arrow = torq::Rectangle<float> ((float) width - 22.0f, 0.0f, 18.0f, (float) height).withSizeKeepingCentre (8.5f, 4.5f);
     torq::Path chevron;
     chevron.startNewSubPath (arrow.getX(), arrow.getY());
     chevron.lineTo (arrow.getCentreX(), arrow.getBottom());
     chevron.lineTo (arrow.getRight(), arrow.getY());
-    g.setColour (box.findColour (torq::ComboBox::arrowColourId).withAlpha (box.isEnabled() ? 1.0f : 0.4f));
+    g.setColour ((hovered ? text : box.findColour (torq::ComboBox::arrowColourId)).withAlpha (enabled ? 1.0f : 0.4f));
     g.strokePath (chevron, torq::PathStrokeType (1.6f, torq::PathStrokeType::curved, torq::PathStrokeType::rounded));
 }
 
@@ -1008,18 +1118,34 @@ void LookAndFeel::drawScrollbar (torq::Graphics& g, torq::ScrollBar& bar, int x,
 
 void LookAndFeel::drawPopupMenuBackground (torq::Graphics& g, int width, int height)
 {
-    g.fillAll (findColour (torq::PopupMenu::backgroundColourId));
-    g.setColour (line);
-    g.drawRect (0, 0, width, height);
+    const auto r = torq::Rectangle<int> (width, height).toFloat();
+    const auto bg = findColour (torq::PopupMenu::backgroundColourId);
+    const auto light = inUse.light;
+    const auto menuRadius = 6.0f;
+
+    g.setGradientFill (torq::ColourGradient (bg.brighter (light ? 0.02f : 0.04f), 0.0f, 0.0f,
+                                             bg.darker (light ? 0.02f : 0.04f), 0.0f, r.getBottom(), false));
+    g.fillRoundedRectangle (r, menuRadius);
+
+    g.setColour (torq::Colours::white.withAlpha (light ? 0.55f : 0.07f));
+    g.drawHorizontalLine (1, menuRadius, r.getRight() - menuRadius);
+
+    g.setColour (lineStrong.withAlpha (light ? 0.90f : 0.78f));
+    g.drawRoundedRectangle (r.reduced (0.5f), menuRadius, 1.0f);
 }
 
 void LookAndFeel::drawTooltip (torq::Graphics& g, const torq::String& tip, int width, int height)
 {
     const auto r = torq::Rectangle<int> (width, height).toFloat();
-    g.setColour (findColour (torq::TooltipWindow::backgroundColourId));
-    g.fillRoundedRectangle (r, radius);
+    const auto bg = findColour (torq::TooltipWindow::backgroundColourId);
+    const auto light = inUse.light;
+    g.setGradientFill (torq::ColourGradient (bg.brighter (light ? 0.04f : 0.05f), 0.0f, 0.0f,
+                                             bg.darker (light ? 0.03f : 0.06f), 0.0f, r.getBottom(), false));
+    g.fillRoundedRectangle (r, 5.0f);
+    g.setColour (torq::Colours::white.withAlpha (light ? 0.60f : 0.08f));
+    g.drawHorizontalLine (1, 5.0f, r.getRight() - 5.0f);
     g.setColour (findColour (torq::TooltipWindow::outlineColourId));
-    g.drawRoundedRectangle (r.reduced (0.5f), radius, 1.0f);
+    g.drawRoundedRectangle (r.reduced (0.5f), 5.0f, 1.0f);
     g.setColour (findColour (torq::TooltipWindow::textColourId));
     g.setFont (torq::FontOptions (bodyText));
     g.drawFittedText (tip, torq::Rectangle<int> (width, height).reduced (gap, 4), torq::Justification::centredLeft, 6);
@@ -1041,8 +1167,16 @@ torq::Rectangle<int> LookAndFeel::getTooltipBounds (const torq::String& tip, tor
 
 void LookAndFeel::fillTextEditorBackground (torq::Graphics& g, int width, int height, torq::TextEditor& editor)
 {
+    const auto r = torq::Rectangle<int> (width, height).toFloat();
     g.setColour (editor.findColour (torq::TextEditor::backgroundColourId));
-    g.fillRoundedRectangle (torq::Rectangle<int> (width, height).toFloat(), radius);
+    g.fillRoundedRectangle (r, radius);
+
+    if (r.getHeight() >= 14.0f)
+    {
+        g.setGradientFill (torq::ColourGradient (torq::Colours::black.withAlpha (inUse.light ? 0.07f : 0.34f), 0.0f, r.getY(),
+                                                 torq::Colours::transparentBlack, 0.0f, r.getY() + 3.5f, false));
+        g.fillRoundedRectangle (r.withHeight (torq::jmin (3.5f, r.getHeight())), radius);
+    }
 }
 
 void LookAndFeel::drawTextEditorOutline (torq::Graphics& g, int width, int height, torq::TextEditor& editor)
@@ -1051,7 +1185,15 @@ void LookAndFeel::drawTextEditorOutline (torq::Graphics& g, int width, int heigh
         return;
 
     const auto focused = editor.hasKeyboardFocus (true) && ! editor.isReadOnly();
+    const auto r = torq::Rectangle<int> (width, height).toFloat().reduced (0.5f);
+
+    if (focused && ! inUse.light)
+    {
+        g.setColour (accent.withAlpha (0.20f));
+        g.drawRoundedRectangle (r, radius, 2.5f);
+    }
+
     g.setColour (editor.findColour (focused ? torq::TextEditor::focusedOutlineColourId : torq::TextEditor::outlineColourId));
-    g.drawRoundedRectangle (torq::Rectangle<int> (width, height).toFloat().reduced (0.5f), radius, focused ? 1.5f : 1.0f);
+    g.drawRoundedRectangle (r, radius, focused ? 1.5f : 1.0f);
 }
 }

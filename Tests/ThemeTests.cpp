@@ -144,12 +144,16 @@ namespace
         torq::TextButton button ("Open...");
         button.setLookAndFeel (&look);
         button.setSize (90, 26);
-        const auto off = button.createComponentSnapshot (button.getLocalBounds()).getPixelAt (45, 4);
+        const auto offSnap = button.createComponentSnapshot (button.getLocalBounds());
+        const auto offTop = offSnap.getPixelAt (45, 4);
+        const auto offBot = offSnap.getPixelAt (45, 22);
         button.setToggleState (true, torq::dontSendNotification);
-        const auto on = button.createComponentSnapshot (button.getLocalBounds()).getPixelAt (45, 4);
-        const auto edge = button.createComponentSnapshot (button.getLocalBounds()).getPixelAt (45, 0);
-        check (off == Theme::raised && on == Theme::accentDeep && edge.getBlue() > edge.getRed() + 40,
-               "theme: a button is the raised colour, and when on the deep accent with an accent edge");
+        const auto onSnap = button.createComponentSnapshot (button.getLocalBounds());
+        const auto on = onSnap.getPixelAt (45, 13);
+        const auto edge = onSnap.getPixelAt (45, 0);
+        check (offTop.getBrightness() > offBot.getBrightness() && std::abs ((int) offTop.getRed() - (int) Theme::raised.getRed()) <= 20
+                   && on.getBlue() > offTop.getBlue() && edge.getBlue() > edge.getRed() + 40,
+               "theme: a button renders with a machined top-to-bottom bevel, and lights up in the accent when on");
 
         torq::ComboBox box;
         box.setLookAndFeel (&look);
@@ -165,10 +169,14 @@ namespace
         bar.setRangeLimits (0.0, 100.0);
         bar.setCurrentRange (0.0, 25.0);
         const auto fieldPixel = field.createComponentSnapshot (field.getLocalBounds()).getPixelAt (100, 12);
-        const auto boxPixel = box.createComponentSnapshot (box.getLocalBounds()).getPixelAt (4, 4);
+        const auto boxSnap = box.createComponentSnapshot (box.getLocalBounds());
+        const auto boxTop = boxSnap.getPixelAt (10, 4);
+        const auto boxBot = boxSnap.getPixelAt (10, 22);
         const auto thumb = bar.createComponentSnapshot (bar.getLocalBounds()).getPixelAt (5, 20);
-        check (fieldPixel == Theme::inset && boxPixel == Theme::raised && thumb == Theme::lineStrong.brighter (0.22f),
-               "theme: text fields sit in the inset colour, menus on the raised one, and scroll bars a quiet grey");
+        check (fieldPixel == Theme::inset && boxTop.getBrightness() >= boxBot.getBrightness()
+                   && std::abs ((int) boxTop.getRed() - (int) Theme::raised.getRed()) <= 20
+                   && thumb == Theme::lineStrong.brighter (0.22f),
+               "theme: text fields sit in the inset colour, menus use a machined raised bevel, and scroll bars a quiet grey");
 
         const auto tip = look.getTooltipBounds ("Show or hide the panel metering what goes to the outputs", { 100, 100 }, { 0, 0, 1000, 800 });
         check (tip.getWidth() > 100 && tip.getWidth() <= 360 + 2 * Theme::gap + 2 && tip.getX() > 100 && tip.getY() > 100,

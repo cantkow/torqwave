@@ -161,29 +161,60 @@ void IconButton::setIcon (torq::Path p)
 
 void IconButton::paintButton (torq::Graphics& g, bool highlighted, bool down)
 {
-    auto r = getLocalBounds().toFloat().reduced (1.0f);
+    auto r = getLocalBounds().toFloat().reduced (1.5f);
     const auto on = getToggleState();
-    auto fill = Theme::line;
+    const auto light = Theme::current().light;
+    const auto enabled = isEnabled();
+    const auto alpha = enabled ? 1.0f : 0.42f;
+    const auto cr = 4.5f;
 
-    if (on)
-        fill = onColour.withMultipliedBrightness (0.55f);
-    else if (down)
-        fill = fill.brighter (0.25f);
-    else if (highlighted)
-        fill = fill.brighter (0.12f);
+    if (on && enabled && ! light)
+    {
+        g.setColour (onColour.withAlpha (highlighted ? 0.30f : 0.20f));
+        g.fillRoundedRectangle (r.expanded (1.0f), cr + 1.0f);
+    }
 
-    g.setColour (fill);
-    g.fillRoundedRectangle (r, 5.0f);
-    g.setColour (Theme::lineStrong);
-    g.drawRoundedRectangle (r, 5.0f, 1.0f);
+    auto baseFill = on ? onColour.withMultipliedBrightness (light ? 0.88f : 0.62f)
+                       : (down ? Theme::raised.darker (light ? 0.06f : 0.12f)
+                               : highlighted ? Theme::hover
+                                             : Theme::raised);
+    baseFill = baseFill.withMultipliedAlpha (alpha);
 
-    const auto side = torq::jmin (r.getWidth(), r.getHeight()) * 0.52f;
+    const auto topCol = down ? baseFill.darker (0.06f) : baseFill.brighter (on ? 0.16f : (light ? 0.08f : 0.08f));
+    const auto botCol = down ? baseFill.brighter (0.04f) : baseFill.darker (on ? 0.22f : (light ? 0.06f : 0.14f));
+    g.setGradientFill (torq::ColourGradient (topCol, 0.0f, r.getY(), botCol, 0.0f, r.getBottom(), false));
+    g.fillRoundedRectangle (r, cr);
+
+    if (! down)
+    {
+        g.setColour (torq::Colours::white.withAlpha ((on ? 0.24f : (light ? 0.65f : 0.09f)) * alpha));
+        g.drawHorizontalLine ((int) std::round (r.getY() + 1.0f), r.getX() + cr, r.getRight() - cr);
+    }
+    else
+    {
+        g.setColour (torq::Colours::black.withAlpha ((light ? 0.12f : 0.35f) * alpha));
+        g.drawHorizontalLine ((int) std::round (r.getY() + 1.0f), r.getX() + cr, r.getRight() - cr);
+    }
+
+    const auto rim = on ? onColour.brighter (light ? 0.0f : 0.25f)
+                        : highlighted ? Theme::lineStrong.brighter (0.18f)
+                                      : (light ? Theme::lineStrong : Theme::line.interpolatedWith (Theme::lineStrong, 0.65f));
+    g.setColour (rim.withMultipliedAlpha (alpha));
+    g.drawRoundedRectangle (r, cr, 1.0f);
+
+    const auto side = torq::jmin (r.getWidth(), r.getHeight()) * 0.50f;
     const auto square = r.withSizeKeepingCentre (side, side);
-    // White on the coloured fill of a button that is on; otherwise the theme's text.
-    auto colour = on ? torq::Colours::white : tintedWhenOff ? onColour : Theme::text;
+    auto colour = on ? torq::Colours::white : tintedWhenOff ? onColour.withAlpha (highlighted ? 1.0f : 0.88f) : Theme::text;
 
-    if (! isEnabled())
+    if (! enabled)
         colour = colour.withAlpha (0.35f);
+
+    if (on && enabled && ! light)
+    {
+        g.setColour (torq::Colours::white.withAlpha (0.20f));
+        g.fillPath (icon, torq::AffineTransform::scale (square.getWidth() + 1.5f, square.getHeight() + 1.5f)
+                              .translated (square.getX() - 0.75f, square.getY() - 0.75f));
+    }
 
     g.setColour (colour);
     g.fillPath (icon, torq::AffineTransform::scale (square.getWidth(), square.getHeight()).translated (square.getX(), square.getY()));
@@ -321,15 +352,70 @@ int Bar::getIdealWidth() const
 
 void Bar::paint (torq::Graphics& g)
 {
-    // The time, large, in a panel of its own; red while recording.
+    const auto light = Theme::current().light;
+
+    // Subtle recessed hardware tray behind each icon button bay.
+    const auto drawBay = [&] (const torq::OwnedArray<IconButton>& group)
+    {
+        if (group.isEmpty())
+            return;
+
+        auto bay = group.getFirst()->getBounds().getUnion (group.getLast()->getBounds()).toFloat();
+        g.setColour ((light ? Theme::base.darker (0.04f) : Theme::inset).withAlpha (0.85f));
+        g.fillRoundedRectangle (bay, 6.0f);
+        g.setColour (Theme::line.withAlpha (light ? 0.65f : 0.70f));
+        g.drawRoundedRectangle (bay.reduced (0.5f), 6.0f, 1.0f);
+    };
+
+    drawBay (transport);
+    drawBay (zoom);
+
+    // Recessed studio OLED time readout; glows red while recording.
     const auto r = timeArea.toFloat();
-    g.setColour (Theme::inset);
-    g.fillRoundedRectangle (r, 5.0f);
-    g.setColour (showingRecording ? Theme::danger : Theme::lineStrong);
-    g.drawRoundedRectangle (r.reduced (0.5f), 5.0f, 1.0f);
+
+    if (showingRecording && ! light)
+    {
+        g.setColour (Theme::danger.withAlpha (0.22f));
+        g.fillRoundedRectangle (r.expanded (1.0f), 6.0f);
+    }
+
+    g.setColour (light ? Theme::inset : Theme::inset.darker (0.28f));
+    g.fillRoundedRectangle (r, 5.5f);
+
+    // Subtle inner top shadow + faint upper glass glint on dark themes.
+    g.setGradientFill (torq::ColourGradient (torq::Colours::black.withAlpha (light ? 0.08f : 0.45f), 0.0f, r.getY(),
+                                             torq::Colours::transparentBlack, 0.0f, r.getY() + 5.0f, false));
+    g.fillRoundedRectangle (r.withHeight (torq::jmin (5.0f, r.getHeight())), 5.5f);
+
+    if (! light)
+    {
+        g.setGradientFill (torq::ColourGradient (torq::Colours::white.withAlpha (0.045f), 0.0f, r.getY() + 1.0f,
+                                                 torq::Colours::transparentWhite, 0.0f, r.getCentreY(), false));
+        g.fillRoundedRectangle (r.reduced (1.0f).withHeight (r.getHeight() * 0.45f), 4.5f);
+    }
+
+    // Status LED on the left side of the readout.
+    const auto led = torq::Rectangle<float> (5.5f, 5.5f).withCentre ({ r.getX() + 11.0f, r.getCentreY() });
+
+    if (showingRecording)
+    {
+        g.setColour (Theme::danger.withAlpha (0.38f));
+        g.fillEllipse (led.expanded (2.5f));
+        g.setColour (Theme::danger);
+        g.fillEllipse (led);
+    }
+    else
+    {
+        g.setColour (Theme::lineStrong.withAlpha (0.50f));
+        g.fillEllipse (led);
+    }
+
+    g.setColour (showingRecording ? Theme::danger : (light ? Theme::lineStrong : Theme::lineStrong.withAlpha (0.85f)));
+    g.drawRoundedRectangle (r.reduced (0.5f), 5.5f, 1.0f);
+
     g.setColour (showingRecording ? torq::Colour (0xffff7a7e) : Theme::accentLight);
-    g.setFont (torq::FontOptions (torq::Font::getDefaultMonospacedFontName(), r.getHeight() * 0.62f, torq::Font::plain));
-    g.drawText (timeText, timeArea.reduced (8, 0), torq::Justification::centred, false);
+    g.setFont (torq::FontOptions (torq::Font::getDefaultMonospacedFontName(), r.getHeight() * 0.60f, torq::Font::bold));
+    g.drawText (timeText, timeArea.withTrimmedLeft (18).withTrimmedRight (8), torq::Justification::centred, false);
 }
 
 void Bar::resized()
@@ -396,30 +482,44 @@ void SelectionPanel::set (torq::Range<torq::int64> selection, torq::Range<torq::
 
 void SelectionPanel::paint (torq::Graphics& g)
 {
-    auto r = getLocalBounds().toFloat();
-    g.setColour (Theme::raised);
-    g.fillRoundedRectangle (r, 4.0f);
+    auto r = getLocalBounds().toFloat().reduced (0.5f);
+    const auto light = Theme::current().light;
+    g.setGradientFill (torq::ColourGradient (Theme::surface.brighter (light ? 0.02f : 0.04f), 0.0f, r.getY(),
+                                             Theme::surface.darker (light ? 0.02f : 0.05f), 0.0f, r.getBottom(), false));
+    g.fillRoundedRectangle (r, 5.0f);
+    g.setColour (torq::Colours::white.withAlpha (light ? 0.55f : 0.06f));
+    g.drawHorizontalLine ((int) std::round (r.getY() + 1.0f), r.getX() + 5.0f, r.getRight() - 5.0f);
+    g.setColour (Theme::line);
+    g.drawRoundedRectangle (r, 5.0f, 1.0f);
 
-    auto area = getLocalBounds().reduced (8, 2);
+    auto area = getLocalBounds().reduced (9, 3);
     const auto rowHeight = area.getHeight() / 3;
     auto header = area.removeFromTop (rowHeight);
-    const auto labelWidth = 70;
+    const auto labelWidth = 72;
     const auto columnWidth = (area.getWidth() - labelWidth) / 3;
-    g.setFont (torq::FontOptions (11.0f));
+    g.setFont (torq::FontOptions (10.5f, torq::Font::bold));
     g.setColour (Theme::dimText);
     header.removeFromLeft (labelWidth);
 
-    for (auto name : { "Start", "End", "Duration" })
+    for (auto name : { "START", "END", "DURATION" })
         g.drawText (name, header.removeFromLeft (columnWidth), torq::Justification::centredRight, false);
+
+    g.setColour (Theme::line.withAlpha (0.65f));
+    g.drawHorizontalLine (header.getBottom(), (float) area.getX(), (float) area.getRight());
 
     const char* rowNames[] = { "Selection", "View" };
 
     for (int row = 0; row < 2; ++row)
     {
         auto line = area.removeFromTop (rowHeight);
-        g.setFont (torq::FontOptions (12.0f));
-        g.setColour (Theme::text);
-        g.drawText (rowNames[row], line.removeFromLeft (labelWidth), torq::Justification::centredLeft, false);
+        if (row == 0)
+        {
+            g.setColour (Theme::accent);
+            g.fillRoundedRectangle ((float) line.getX(), (float) line.getCentreY() - 5.0f, 2.5f, 10.0f, 1.25f);
+        }
+        g.setFont (torq::FontOptions (12.0f, row == 0 ? torq::Font::bold : torq::Font::plain));
+        g.setColour (row == 0 ? Theme::textStrong : Theme::dimText);
+        g.drawText (rowNames[row], line.removeFromLeft (labelWidth).withTrimmedLeft (row == 0 ? 7 : 0), torq::Justification::centredLeft, false);
         g.setFont (torq::FontOptions (torq::Font::getDefaultMonospacedFontName(), 12.0f, torq::Font::plain));
         g.setColour (row == 0 ? Theme::accentLight : Theme::text);
 
