@@ -10,6 +10,8 @@ dist/
 build-win/
 build-release-win/
 build-release-linux/
+build-ios/
+build-host-tools/
 
 __pycache__/
 *.pyc

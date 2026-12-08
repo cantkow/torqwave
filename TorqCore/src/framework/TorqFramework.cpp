@@ -644,9 +644,9 @@ namespace
         std::map<std::string, std::string> uriToBundle;
     };
 
-   #if TORQ_MAC
+   #if TORQ_APPLE
     //==========================================================================
-    // Clean-room macOS AudioUnit AudioPluginFormat (backed by tq::enumerateAudioUnits / instantiateAudioUnit)
+    // Clean-room Apple AudioUnit AudioPluginFormat (macOS AUv2/v3 & iPadOS AUv3)
     class AudioUnitPluginFormat final : public AudioPluginFormat
     {
     public:
@@ -754,7 +754,11 @@ namespace
                 return;
             }
             MessageManager::callAsync ([cb = std::move (cb), name = desc.name] () mutable {
+               #if TORQ_IOS
+                if (cb) cb (nullptr, "Not installed on this iPad (macOS Audio Units require an iPadOS AUv3 version)");
+               #else
                 if (cb) cb (nullptr, "Audio Unit not found: " + name);
+               #endif
             });
         }
 
@@ -790,7 +794,11 @@ namespace
                 cb (nullptr, String (err.empty() ? "Could not instantiate Audio Unit" : err));
                 return;
             }
+           #if TORQ_IOS
+            cb (nullptr, "Not installed on this iPad (macOS Audio Units require an iPadOS AUv3 version)");
+           #else
             cb (nullptr, "Audio Unit not found: " + desc.name);
+           #endif
         }
     };
    #endif
@@ -806,6 +814,9 @@ namespace
 //==============================================================================
 void addDefaultFormatsToManager (AudioPluginFormatManager& manager)
 {
+   #if TORQ_IOS
+    manager.addFormat (std::make_unique<AudioUnitPluginFormat>());
+   #else
     manager.addFormat (std::make_unique<Vst3PluginFormat>());
     manager.addFormat (std::make_unique<Vst2PluginFormat>());
    #if TORQ_MAC
@@ -814,10 +825,16 @@ void addDefaultFormatsToManager (AudioPluginFormatManager& manager)
    #if TORQ_PLUGINHOST_LV2
     manager.addFormat (std::make_unique<Lv2PluginFormat>());
    #endif
+   #endif
 }
 
 //==============================================================================
 // Default system TrueType font cache (Regular, Bold, Italic, BoldItalic, Mono, MonoBold)
+#if TORQ_IOS
+// Implemented in TorqFrameworkIos.mm using CoreText to locate real on-device system fonts (.ttf / .ttc).
+std::string resolveIosSystemFontPath (int role, int& faceIndexOut);
+#endif
+
 namespace
 {
     std::unique_ptr<tq::FontFace> loadFirstFont (std::initializer_list<const char*> paths)
@@ -834,6 +851,21 @@ namespace
         return nullptr;
     }
 
+   #if TORQ_IOS
+    std::unique_ptr<tq::FontFace> loadIosFont (int role, std::initializer_list<const char*> fallbacks)
+    {
+        int faceIdx = 0;
+        const std::string resolved = torq::resolveIosSystemFontPath (role, faceIdx);
+        if (! resolved.empty() && std::filesystem::exists (resolved))
+        {
+            auto loaded = std::make_unique<tq::FontFace>();
+            if (loaded->loadFromFile (resolved, faceIdx))
+                return loaded;
+        }
+        return loadFirstFont (fallbacks);
+    }
+   #endif
+
     struct FontFaceCache
     {
         std::unique_ptr<tq::FontFace> regular, bold, italic, boldItalic, mono, monoBold;
@@ -841,7 +873,17 @@ namespace
 
         FontFaceCache()
         {
-           #if TORQ_MAC
+           #if TORQ_IOS
+            regular    = loadIosFont (0, { "/System/Library/Fonts/Core/HelveticaNeue.ttc", "/System/Library/Fonts/Core/Helvetica.ttc", "/System/Library/Fonts/CoreUI/SFUI.ttf" });
+            bold       = loadIosFont (1, { "/System/Library/Fonts/Core/HelveticaNeue.ttc", "/System/Library/Fonts/Core/Helvetica.ttc" });
+            italic     = loadIosFont (2, { "/System/Library/Fonts/Core/HelveticaNeue.ttc", "/System/Library/Fonts/Core/Helvetica.ttc" });
+            boldItalic = loadIosFont (3, { "/System/Library/Fonts/Core/HelveticaNeue.ttc", "/System/Library/Fonts/Core/Helvetica.ttc" });
+            mono       = loadIosFont (4, { "/System/Library/Fonts/Core/Menlo.ttc", "/System/Library/Fonts/Core/Courier.ttc" });
+            monoBold   = loadIosFont (5, { "/System/Library/Fonts/Core/Menlo.ttc", "/System/Library/Fonts/Core/Courier.ttc" });
+            symbols    = loadIosFont (6, { "/System/Library/Fonts/Core/AppleSymbols.ttf", "/System/Library/Fonts/CoreAddition/AppleSymbols.ttf" });
+            sfns       = loadIosFont (7, { "/System/Library/Fonts/CoreUI/SFUI.ttf", "/System/Library/Fonts/Core/SFNS.ttf" });
+            dingbats   = loadIosFont (8, { "/System/Library/Fonts/Core/ZapfDingbats.ttf" });
+           #elif TORQ_MAC
             regular    = loadFirstFont ({ "/System/Library/Fonts/Supplemental/Arial.ttf", "/System/Library/Fonts/SFNS.ttf", "/Library/Fonts/Arial.ttf" });
             bold       = loadFirstFont ({ "/System/Library/Fonts/Supplemental/Arial Bold.ttf", "/Library/Fonts/Arial Bold.ttf" });
             italic     = loadFirstFont ({ "/System/Library/Fonts/Supplemental/Arial Italic.ttf", "/Library/Fonts/Arial Italic.ttf" });

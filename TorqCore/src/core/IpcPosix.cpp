@@ -12,6 +12,9 @@
 #include <sys/un.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#if defined(__APPLE__)
+ #include <TargetConditionals.h>
+#endif
 
 namespace tq
 {
@@ -46,6 +49,10 @@ ChildProcess::~ChildProcess()
 
 bool ChildProcess::start (const std::vector<std::string>& args)
 {
+   #if defined(__APPLE__) && TARGET_OS_IPHONE
+    (void) args;
+    return false;
+   #else
     if (args.empty())
         return false;
 
@@ -87,6 +94,7 @@ bool ChildProcess::start (const std::vector<std::string>& args)
     impl->pid = child;
     impl->readFd = pipeFds[0];
     return true;
+   #endif
 }
 
 bool ChildProcess::isRunning() const noexcept

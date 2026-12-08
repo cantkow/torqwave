@@ -924,14 +924,14 @@ namespace torq
         bool writeImageToStream (const Image& img, OutputStream& out) override
         {
             if (! img.isValid()) return false;
-           #if TORQ_MAC
+           #if TORQ_APPLE
             if (encodeJpegMac (img, quality, out))
                 return true;
            #endif
             PNGImageFormat png;
             return png.writeImageToStream (img, out);
         }
-       #if TORQ_MAC
+       #if TORQ_APPLE
         static bool encodeJpegMac (const Image& img, float quality, OutputStream& out);
        #endif
     private:
@@ -1043,7 +1043,7 @@ namespace torq
         {
             if (text.isEmpty() || area.isEmpty() || ! active()) return;
             const float px = jmax (8.0f, currentFont.getHeight());
-           #if TORQ_MAC
+           #if TORQ_APPLE
             {
                 bool hasEmoji = false;
                 for (unsigned char c : text.toStdString())
@@ -1396,8 +1396,11 @@ namespace torq
                 return heightPx * (static_cast<float> (m.unitsPerEm) / span);
             return heightPx;
         }
-       #if TORQ_MAC
+       #if TORQ_APPLE
         static Image renderEmojiTextMac (const String& text, int w, int h, float px, Colour colour, Justification j);
+       #endif
+       #if TORQ_IOS
+        static float measureEmojiTextWidthIos (const String& text, float px) noexcept;
        #endif
 
     private:
@@ -1427,6 +1430,11 @@ namespace torq
     {
         if (s.isEmpty()) return 0.0f;
         const float px = jmax (8.0f, opts.height);
+       #if TORQ_IOS
+        for (unsigned char c : s.toStdString())
+            if (c >= 0xf0u)
+                return Graphics::measureEmojiTextWidthIos (s, px);
+       #endif
         float w = 0.0f;
         float emPx = px;
         if (const auto* face = Graphics::fontFaceFor (*this))

@@ -7,6 +7,10 @@
 #include "SamplerTrack.h"
 #include "WaveSynth.h"
 #include "DrumMachine.h"
+#if TORQ_IOS
+ #include "Sampler.h"
+ #include "SwarmGuitar.h"
+#endif
 #include "AiDecrypt.h"
 #include "SequencePropertiesDialog.h"
 #include "InstrumentPresets.h"
@@ -1769,7 +1773,7 @@ MainComponent::MainComponent()
     };
     InstrumentKeys::layoutChanged = [this] { appProperties.getUserSettings()->setValue ("playingKeys", InstrumentKeys::keyOf (InstrumentKeys::getLayout())); };
     setApplicationCommandManagerToWatch (&commands);   // menus refresh when command state changes
-   #if TORQ_MAC
+   #if TORQ_APPLE
     torq::PopupMenu appMenu;   // at the top of the application menu
     appMenu.addCommandItem (&commands, cmdAbout);
     appMenu.addSeparator();
@@ -2056,7 +2060,7 @@ MainComponent::~MainComponent()
     SoundDrops::soundOf = nullptr;
     InstrumentKeys::sessionTempo = nullptr;
     waveform.setHomePictures (nullptr);
-   #if TORQ_MAC
+   #if TORQ_APPLE
     torq::MenuBarModel::setMacMainMenu (nullptr);
    #endif
     for (auto* r : engine.getRecorders())     // takes are lost: the app is closing
@@ -4366,8 +4370,8 @@ torq::PopupMenu MainComponent::getMenuForIndex (int index, const torq::String&)
         default: break;
     }
 
-   #if ! TORQ_MAC
-    // Quitting is in the Mac's application menu; elsewhere it ends the File menu.
+   #if ! TORQ_APPLE
+    // Quitting is in the Mac's application menu (and handled by the OS on iPadOS); elsewhere it ends the File menu.
     if (index == 0)
     {
         menu.addSeparator();
@@ -20061,3 +20065,864 @@ void MainComponent::askToDeleteWorkspace()
         safe->menuItemsChanged();
     }), true);
 }
+
+#if TORQ_IOS
+void MainComponent::runIosQaSuite (const torq::File& outDir)
+{
+    struct QaRunner final : public torq::Timer
+    {
+        torq::Component::SafePointer<MainComponent> owner;
+        torq::File outDir;
+        torq::File inputDir;
+        std::shared_ptr<QaRunner> selfKeepAlive;
+
+        struct Step
+        {
+            torq::String name;
+            int settleMs = 550;
+            std::function<void()> action;
+        };
+        std::vector<Step> steps;
+        size_t stepIndex = 0;
+
+        enum class Phase { waitingBoot, settling, waitingAck, done };
+        Phase phase = Phase::waitingBoot;
+        double phaseStartMs = 0.0;
+        torq::StringArray reportLines;
+
+        torq::uint32 synthTrackId = 0;
+        torq::uint32 samplerTrackId = 0;
+        torq::uint32 swarmTrackId = 0;
+        torq::uint32 drumsTrackId = 0;
+        torq::uint32 noteClipId = 0;
+
+        void log (const torq::String& line)
+        {
+            reportLines.add (line);
+            torq::Logger::writeToLog ("[iOS-QA] " + line);
+        }
+
+        void dismissOverlaysAndModals()
+        {
+            torq::PopupMenu::dismissAllActiveMenus();
+            auto& desk = torq::Desktop::getInstance();
+            std::vector<torq::Component*> modals;
+            for (int i = 0; i < desk.getNumComponents(); ++i)
+                if (auto* c = desk.getComponent (i); c != nullptr && c->isCurrentlyModal())
+                    modals.push_back (c);
+            for (auto* m : modals)
+                m->exitModalState (0);
+        }
+
+        void closeSecondaryWindows()
+        {
+            if (owner == nullptr) return;
+            dismissOverlaysAndModals();
+            owner->eqWindow.reset();
+            owner->editorWindows.clear();
+            owner->soundLibrary.reset();
+            owner->settingsWindow.reset();
+            owner->pluginListWindow.reset();
+            owner->askWindow.reset();
+            owner->guideWindow.reset();
+            owner->catalogueWindow.reset();
+            owner->clipEffectsWindow.reset();
+            owner->crossfadeWindow.reset();
+
+            // Close any self-owned non-modal floating windows (such as EffectDialog DialogWindows).
+            auto* mainTop = owner->getTopLevelComponent();
+            auto& desk = torq::Desktop::getInstance();
+            std::vector<torq::DocumentWindow*> floating;
+            for (int i = 0; i < desk.getNumComponents(); ++i)
+            {
+                auto* c = desk.getComponent (i);
+                if (c != nullptr && c != mainTop)
+                    if (auto* dw = dynamic_cast<torq::DocumentWindow*> (c))
+                        floating.push_back (dw);
+            }
+            for (auto* dw : floating)
+                dw->closeButtonPressed();
+        }
+
+        void auditWindows (const torq::String& stepName)
+        {
+            auto& desk = torq::Desktop::getInstance();
+            const auto* disp = desk.getDisplays().getPrimaryDisplay();
+            const auto screen = disp ? disp->userArea : torq::Rectangle<int> (0, 0, 1024, 1366);
+            int overflowCount = 0;
+            torq::StringArray winDesc;
+            for (int i = 0; i < desk.getNumComponents(); ++i)
+            {
+                auto* c = desk.getComponent (i);
+                if (c == nullptr || ! c->isVisible()) continue;
+                const auto b = c->getBounds();
+                const bool overflow = (b.getRight() > screen.getWidth() + 4) || (b.getBottom() > screen.getHeight() + 4)
+                                      || (b.getWidth() > screen.getWidth() + 4) || (b.getHeight() > screen.getHeight() + 4);
+                if (overflow) ++overflowCount;
+                winDesc.add (c->getName() + "[" + torq::String (b.getX()) + "," + torq::String (b.getY())
+                             + " " + torq::String (b.getWidth()) + "x" + torq::String (b.getHeight())
+                             + (overflow ? " OVERFLOW!" : "") + "]");
+            }
+            const auto* focused = torq::Component::getCurrentlyFocusedComponent();
+            const bool textFocused = dynamic_cast<const torq::TextEditor*> (focused) != nullptr;
+            log (stepName + ": screen=" + torq::String (screen.getWidth()) + "x" + torq::String (screen.getHeight())
+                 + " textEditorFocused=" + (textFocused ? "YES" : "no")
+                 + " windows=" + winDesc.joinIntoString (", ")
+                 + (overflowCount > 0 ? " [WARN: WINDOW OVERFLOW]" : ""));
+        }
+
+        void buildSteps()
+        {
+            const auto audioFile = inputDir.getChildFile ("qa_audio.flac");
+            const auto videoFile = inputDir.getChildFile ("qa_video.mp4");
+
+            steps.push_back ({ "01-home", 500, [this]
+            {
+                closeSecondaryWindows();
+                if (auto* dev = owner->engine.deviceManager.getCurrentAudioDevice())
+                    log ("AUDIO_HAL: PASS (" + dev->getName() + ", " + torq::String (dev->getCurrentSampleRate(), 0)
+                         + " Hz, " + torq::String (dev->getCurrentBufferSizeSamples()) + " samples)");
+                else
+                    log ("AUDIO_HAL: FAIL (no active audio device)");
+            }});
+
+            steps.push_back ({ "02-editor-waveform", 700, [this, audioFile]
+            {
+                if (audioFile.existsAsFile())
+                {
+                    owner->openDocument (audioFile);
+                    const auto total = owner->engine.document.getNumFrames();
+                    if (total > 0)
+                        owner->waveform.setSelection ({ total / 6, (total * 2) / 3 });
+                    log ("OPEN_FLAC: " + torq::String (total > 0 ? "PASS" : "FAIL") + " frames=" + torq::String (total));
+                }
+                else
+                {
+                    log ("OPEN_FLAC: SKIP (missing qa_audio.flac)");
+                }
+            }});
+
+            steps.push_back ({ "03-editor-spectrogram", 700, [this]
+            {
+                owner->setDisplay (WaveformView::Display::both);
+            }});
+
+            steps.push_back ({ "04-menu-effects-popup", 600, [this]
+            {
+                owner->setDisplay (WaveformView::Display::waveform);
+                const auto menu = owner->getMenuForIndex (2, "Effects");
+                menu.showMenuAsync (torq::PopupMenu::Options().withTargetScreenArea ({ 96, 30, 60, 24 }), [] (int) {});
+            }});
+
+            steps.push_back ({ "05-floating-parametric-eq", 650, [this]
+            {
+                dismissOverlaysAndModals();
+                owner->toggleParametricEq();
+            }});
+
+            steps.push_back ({ "06-dialog-compressor", 650, [this]
+            {
+                closeSecondaryWindows();
+                owner->showCompressor();
+            }});
+
+            steps.push_back ({ "07-dialog-reverb", 650, [this]
+            {
+                closeSecondaryWindows();
+                owner->showReverb();
+            }});
+
+            steps.push_back ({ "08-analysis-dock", 700, [this]
+            {
+                closeSecondaryWindows();
+                owner->dock->show (Panels::spectrum);
+                owner->dock->show (Panels::levels);
+                owner->dock->show (Panels::phase);
+                owner->dock->show (Panels::tonalBalance);
+                owner->dock->show (Panels::statistics);
+            }});
+
+            steps.push_back ({ "09-multitrack-session", 900, [this, audioFile]
+            {
+                closeSecondaryWindows();
+                owner->dock->hide (Panels::spectrum);
+                owner->dock->hide (Panels::levels);
+                owner->dock->hide (Panels::phase);
+                owner->dock->hide (Panels::tonalBalance);
+                owner->dock->hide (Panels::statistics);
+
+                owner->setMultitrack (true);
+                if (audioFile.existsAsFile())
+                    owner->addFilesToSession ({ audioFile.getFullPathName() }, -1, 0);
+
+                auto addInstTrack = [this] (const torq::PluginDescription& desc, bool drumGrid) -> torq::uint32
+                {
+                    torq::uint32 tid = 0;
+                    {
+                        auto next = *owner->engine.session.getState();
+                        auto& t = next.addInstrumentTrack();
+                        t.name = desc.name;
+                        t.rackOnly = false;
+                        t.drumGrid = drumGrid;
+                        tid = t.id;
+                        owner->engine.session.apply (std::move (next), "QA Add Track");
+                    }
+                    owner->engine.addTrackPlugin (tid, desc, [safe = owner] (const torq::String&)
+                    {
+                        if (safe != nullptr)
+                            safe->engine.session.sendChangeMessage();
+                    });
+                    return tid;
+                };
+
+                synthTrackId   = addInstTrack (BuiltInEffects::basicSynthDescription(), false);
+                samplerTrackId = addInstTrack (BuiltInEffects::samplerDescription(), false);
+                swarmTrackId   = addInstTrack (BuiltInEffects::swarmGuitarDescription(), false);
+                drumsTrackId   = addInstTrack (BuiltInEffects::basicDrumsDescription(), true);
+
+                // Add a real 4-bar chord & melody NoteClip on Torqwave Synth + a Pattern for Pattern Editor
+                {
+                    auto next = *owner->engine.session.getState();
+                    const double sr = next.sampleRate > 0.0 ? next.sampleRate : 48000.0;
+                    const torq::int64 beat = (torq::int64) std::llround (sr * 0.5); // 120 BPM
+                    for (auto& st : next.tracks)
+                    {
+                        if (st.id != synthTrackId) continue;
+                        NoteClip nc;
+                        nc.id = next.nextId++;
+                        nc.name = "Warm Chords";
+                        nc.position = 0;
+                        nc.length = beat * 8;
+                        const int chords[4][3] = { { 60, 64, 67 }, { 57, 60, 64 }, { 53, 57, 60 }, { 55, 59, 62 } };
+                        for (int c = 0; c < 4; ++c)
+                            for (int n = 0; n < 3; ++n)
+                                nc.notes.push_back ({ chords[c][n], c * beat * 2, beat * 2 - (beat / 8), 0.78f });
+                        nc.notes.push_back ({ 72, beat * 1, beat, 0.85f });
+                        nc.notes.push_back ({ 76, beat * 3, beat, 0.82f });
+                        nc.notes.push_back ({ 74, beat * 5, beat, 0.80f });
+                        nc.notes.push_back ({ 71, beat * 7, beat, 0.88f });
+                        noteClipId = nc.id;
+                        st.noteClips.push_back (std::move (nc));
+                        break;
+                    }
+                    const auto patId = SessionEdits::addPattern (next, "iPad Beat 1", 1, 16);
+                    const torq::int64 stepLen = beat / 4;
+                    for (auto& pat : next.patterns)
+                    {
+                        if (pat.id != patId) continue;
+                        auto& ch = pat.getOrAddChannel (drumsTrackId);
+                        for (int s : { 0, 4, 8, 12 })
+                            ch.notes.push_back ({ 36, s * stepLen, stepLen, 0.90f });
+                        for (int s : { 4, 12 })
+                            ch.notes.push_back ({ 38, s * stepLen, stepLen, 0.85f });
+                        for (int s = 0; s < 16; s += 2)
+                            ch.notes.push_back ({ 42, s * stepLen, stepLen, 0.65f });
+                        break;
+                    }
+                    owner->engine.session.apply (std::move (next), "QA Populate Session");
+                }
+                owner->multitrack.selectTrackWithId (synthTrackId);
+                owner->multitrack.selectClipsOnTrack();
+            }});
+
+            steps.push_back ({ "10-multitrack-mixer", 650, [this]
+            {
+                owner->dock->show (Panels::mixer);
+            }});
+
+            steps.push_back ({ "11-synth-wavesynth", 700, [this]
+            {
+                closeSecondaryWindows();
+                if (auto* p = owner->engine.getTrackEffects().getInstrument (synthTrackId))
+                {
+                    owner->showEditor (*p);
+                    log ("INST_WAVESYNTH: PASS");
+                }
+                else
+                {
+                    log ("INST_WAVESYNTH: FAIL (instrument not loaded)");
+                }
+            }});
+
+            steps.push_back ({ "12-synth-sampler", 700, [this]
+            {
+                closeSecondaryWindows();
+                if (auto* p = owner->engine.getTrackEffects().getInstrument (samplerTrackId))
+                {
+                    owner->showEditor (*p);
+                    log ("INST_SAMPLER: PASS");
+                }
+                else
+                {
+                    log ("INST_SAMPLER: FAIL (instrument not loaded)");
+                }
+            }});
+
+            steps.push_back ({ "13-synth-swarmguitar", 700, [this]
+            {
+                closeSecondaryWindows();
+                if (auto* p = owner->engine.getTrackEffects().getInstrument (swarmTrackId))
+                {
+                    owner->showEditor (*p);
+                    log ("INST_SWARMGUITAR: PASS");
+                }
+                else
+                {
+                    log ("INST_SWARMGUITAR: FAIL (instrument not loaded)");
+                }
+            }});
+
+            steps.push_back ({ "14-synth-basicdrums", 700, [this]
+            {
+                closeSecondaryWindows();
+                if (auto* p = owner->engine.getTrackEffects().getInstrument (drumsTrackId))
+                {
+                    owner->showEditor (*p);
+                    log ("INST_BASICDRUMS: PASS");
+                }
+                else
+                {
+                    log ("INST_BASICDRUMS: FAIL (instrument not loaded)");
+                }
+            }});
+
+            steps.push_back ({ "15-pattern-editor", 700, [this]
+            {
+                closeSecondaryWindows();
+                owner->dock->hide (Panels::mixer);
+                owner->dock->show (Panels::patternPicker);
+                owner->dock->show (Panels::patternEditor);
+            }});
+
+            steps.push_back ({ "16-pianoroll-and-score", 750, [this]
+            {
+                owner->dock->hide (Panels::patternPicker);
+                owner->dock->hide (Panels::patternEditor);
+                owner->multitrack.selectTrackWithId (synthTrackId);
+                owner->multitrack.selectClipsOnTrack();
+                owner->dock->show (Panels::pianoRoll);
+                owner->dock->show (Panels::score);
+            }});
+
+            steps.push_back ({ "17-sequencer-and-ideaboard", 700, [this]
+            {
+                owner->dock->hide (Panels::pianoRoll);
+                owner->dock->hide (Panels::score);
+                owner->dock->show (Panels::sequencer);
+                owner->dock->show (Panels::ideaBoard);
+                owner->dock->show (Panels::keyboard);
+            }});
+
+            steps.push_back ({ "18-sound-library", 750, [this]
+            {
+                owner->dock->hide (Panels::sequencer);
+                owner->dock->hide (Panels::ideaBoard);
+                owner->dock->hide (Panels::keyboard);
+                owner->showSoundLibrary();
+            }});
+
+            steps.push_back ({ "19-settings-audio", 700, [this]
+            {
+                closeSecondaryWindows();
+                owner->showSettings ("Audio");
+            }});
+
+            steps.push_back ({ "20-plugins-auv3", 850, [this]
+            {
+                closeSecondaryWindows();
+                owner->showPluginList();
+                int auv3Count = 0;
+                int builtInCount = 0;
+                for (const auto& d : owner->engine.knownPlugins.getTypes())
+                {
+                    if (d.pluginFormatName == "AudioUnit") ++auv3Count;
+                    else ++builtInCount;
+                }
+                log ("PLUGINS_LIST: builtIn=" + torq::String (builtInCount) + " auv3=" + torq::String (auv3Count));
+            }});
+
+            steps.push_back ({ "21-video-avfoundation", 1100, [this, videoFile]
+            {
+                closeSecondaryWindows();
+                owner->setMultitrack (false);
+                if (videoFile.existsAsFile())
+                {
+                    const auto ff = Ffmpeg::find();
+                    const auto pic = Ffmpeg::probePicture (ff, videoFile);
+                    log ("AVF_PROBE: " + torq::String (pic.width > 0 && pic.height > 0 && pic.duration > 0.0 ? "PASS" : "FAIL")
+                         + " " + torq::String (pic.width) + "x" + torq::String (pic.height)
+                         + " fps=" + torq::String (pic.frameRate, 2) + " dur=" + torq::String (pic.duration, 2));
+
+                    std::vector<double> cuts;
+                    const auto cutErr = Ffmpeg::findSceneChanges (ff, videoFile, 0.25, cuts);
+                    log ("AVF_SCENE_CUTS: " + torq::String (cutErr.isEmpty() ? "PASS" : ("FAIL: " + cutErr))
+                         + " count=" + torq::String ((int) cuts.size()));
+
+                    const auto decWav = outDir.getChildFile ("qa_decoded.wav");
+                    const auto decErr = Ffmpeg::decode (ff, videoFile, decWav);
+                    log ("AVF_DECODE: " + torq::String (decErr.isEmpty() && decWav.getSize() > 1000 ? "PASS" : ("FAIL: " + decErr))
+                         + " bytes=" + torq::String (decWav.getSize()));
+
+                    const auto muxOut = outDir.getChildFile ("qa_muxed.mp4");
+                    const auto muxErr = decErr.isEmpty()
+                                            ? Ffmpeg::replaceAudio (ff, videoFile, decWav, muxOut)
+                                            : torq::String ("skipped (decode failed)");
+                    log ("AVF_REPLACE_AUDIO: " + torq::String (muxErr.isEmpty() && muxOut.getSize() > 1000 ? "PASS" : ("FAIL: " + muxErr))
+                         + " bytes=" + torq::String (muxOut.getSize()));
+
+                    owner->engine.document.setVideo (videoFile);
+                    owner->dock->show (Panels::video);
+                }
+                else
+                {
+                    log ("AVF_VIDEO: SKIP (missing qa_video.mp4)");
+                }
+            }});
+
+            steps.push_back ({ "22-ask-torq", 700, [this]
+            {
+                owner->dock->hide (Panels::video);
+                owner->showAskTorqwave();
+            }});
+
+            steps.push_back ({ "23-user-guide", 800, [this]
+            {
+                closeSecondaryWindows();
+                owner->showGuide ("docs/guide/README.md");
+            }});
+
+            steps.push_back ({ "24-theme-light", 700, [this]
+            {
+                closeSecondaryWindows();
+                owner->setTheme ("Light", "Blue", "Teal");
+                owner->showSettings ("Look");
+            }});
+
+            steps.push_back ({ "25-theme-high-contrast", 700, [this]
+            {
+                closeSecondaryWindows();
+                owner->setTheme ("High Contrast", "Blue", "Teal");
+            }});
+        }
+
+        void timerCallback() override
+        {
+            if (owner == nullptr)
+            {
+                stopTimer();
+                selfKeepAlive.reset();
+                return;
+            }
+
+            const double now = torq::Time::getMillisecondCounterHiRes();
+
+            if (phase == Phase::waitingBoot)
+            {
+                if (! owner->booting() || (now - phaseStartMs) > 12000.0)
+                {
+                    buildSteps();
+                    stepIndex = 0;
+                    if (! steps.empty())
+                    {
+                        steps[0].action();
+                        phase = Phase::settling;
+                        phaseStartMs = now;
+                    }
+                    else
+                    {
+                        phase = Phase::done;
+                    }
+                }
+                return;
+            }
+
+            if (phase == Phase::settling)
+            {
+                if ((now - phaseStartMs) >= (double) steps[stepIndex].settleMs)
+                {
+                    auditWindows (steps[stepIndex].name);
+                    outDir.getChildFile ("ack.txt").deleteFile();
+                    outDir.getChildFile ("ready.txt").replaceWithText (steps[stepIndex].name);
+                    phase = Phase::waitingAck;
+                    phaseStartMs = now;
+                }
+                return;
+            }
+
+            if (phase == Phase::waitingAck)
+            {
+                const auto ack = outDir.getChildFile ("ack.txt");
+                if (ack.existsAsFile() || (now - phaseStartMs) > 15000.0)
+                {
+                    ack.deleteFile();
+                    outDir.getChildFile ("ready.txt").deleteFile();
+                    ++stepIndex;
+                    if (stepIndex < steps.size())
+                    {
+                        steps[stepIndex].action();
+                        phase = Phase::settling;
+                        phaseStartMs = now;
+                    }
+                    else
+                    {
+                        closeSecondaryWindows();
+                        owner->setTheme ("Dark", "Blue", "Teal");
+                        SessionRecovery::clear (owner->recoveryFolder());
+                        outDir.getChildFile ("report.txt").replaceWithText (reportLines.joinIntoString ("\n") + "\n");
+                        outDir.getChildFile ("done.txt").replaceWithText ("OK\n");
+                        phase = Phase::done;
+                        stopTimer();
+                        selfKeepAlive.reset();
+                    }
+                }
+            }
+        }
+    };
+
+    outDir.createDirectory();
+    auto runner = std::make_shared<QaRunner>();
+    runner->owner = this;
+    runner->outDir = outDir;
+    runner->inputDir = outDir.getSiblingFile ("qa_input");
+    runner->selfKeepAlive = runner;
+    runner->phaseStartMs = torq::Time::getMillisecondCounterHiRes();
+    runner->startTimer (50);
+}
+
+namespace torq { void dismissIosAlerts(); }
+
+void MainComponent::runIosSessionQa (const torq::File& outDir)
+{
+    struct SessionQaRunner final : public torq::Timer
+    {
+        torq::Component::SafePointer<MainComponent> owner;
+        torq::File outDir;
+        torq::File inputDir;
+        std::shared_ptr<SessionQaRunner> selfKeepAlive;
+
+        struct Shot
+        {
+            torq::String name;
+            int settleMs = 900;
+            std::function<void()> action;
+        };
+
+        std::vector<Shot> shots;
+        size_t shotIndex = 0;
+        enum class Phase { waitingBoot, settling, waitingAck, done };
+        Phase phase = Phase::waitingBoot;
+        double phaseStartMs = 0.0;
+        torq::StringArray reportLines;
+
+        void log (const torq::String& line)
+        {
+            reportLines.add (line);
+            torq::Logger::writeToLog ("[iOS-SESSION-QA] " + line);
+        }
+
+        void cleanupPanelsAndWindows()
+        {
+            if (owner == nullptr) return;
+            torq::dismissIosAlerts();
+            torq::PopupMenu::dismissAllActiveMenus();
+            owner->editorWindows.clear();
+            owner->dock->hide (Panels::mixer);
+            owner->dock->hide (Panels::patternEditor);
+            owner->dock->hide (Panels::patternPicker);
+            owner->dock->hide (Panels::pianoRoll);
+            owner->dock->hide (Panels::score);
+            owner->dock->hide (Panels::spatial);
+        }
+
+        void inspectAndRenderCurrentSession (const torq::String& id, const torq::File& sessionFile)
+        {
+            if (owner == nullptr) return;
+            const auto state = owner->engine.session.getState();
+            int tracks = (int) state->tracks.size();
+            int audioClips = 0, noteClips = 0;
+            int loadedInsts = 0, loadedFx = 0;
+            torq::int64 minPos = std::numeric_limits<torq::int64>::max();
+            torq::StringArray loadedNames;
+            for (const auto& t : state->tracks)
+            {
+                audioClips += (int) t.clips.size();
+                noteClips += (int) t.noteClips.size();
+                for (const auto& c : t.clips)
+                    if (c.position < minPos) minPos = c.position;
+                for (const auto& nc : t.noteClips)
+                    if (nc.position < minPos) minPos = nc.position;
+
+                if (auto* inst = owner->engine.getTrackEffects().getInstrument (t.id))
+                {
+                    ++loadedInsts;
+                    loadedNames.add (inst->getName());
+                }
+                const int numSlots = owner->engine.getTrackEffects().getNumSlots (t.id);
+                for (int s = 0; s < numSlots; ++s)
+                {
+                    if (auto* p = owner->engine.getTrackEffects().getPlugin (t.id, s);
+                        p != nullptr && ! TrackEffects::isInstrument (*p))
+                    {
+                        ++loadedFx;
+                        loadedNames.add (p->getName());
+                    }
+                }
+            }
+            if (minPos == std::numeric_limits<torq::int64>::max() || minPos < 0)
+                minPos = 0;
+
+            // Count desktop-only VST3 / AudioUnit plug-ins referenced in the .tqsession XML
+            torq::StringArray desktopPlugs;
+            if (auto docXml = torq::parseXML (sessionFile))
+            {
+                std::function<void (const torq::XmlElement&)> scanXml = [&] (const torq::XmlElement& el)
+                {
+                    if (el.hasTagName ("PLUGIN"))
+                    {
+                        const auto fmt = el.getStringAttribute ("format");
+                        const auto name = el.getStringAttribute ("name");
+                        if (fmt.isNotEmpty()
+                            && ! fmt.equalsIgnoreCase ("Torqwave")
+                            && ! fmt.equalsIgnoreCase ("BuiltIn")
+                            && ! fmt.equalsIgnoreCase ("Internal")
+                            && ! fmt.equalsIgnoreCase ("AUv3"))
+                            desktopPlugs.addIfNotAlreadyThere (name + " (" + fmt + ")");
+                    }
+                    for (auto* ch : el.getChildIterator())
+                        if (ch != nullptr) scanXml (*ch);
+                };
+                scanXml (*docXml);
+            }
+
+            // Live audio transport brief play test (verifies RT callback stability)
+            const int xrunsBefore = owner->engine.deviceManager.getXRunCount();
+            const auto lockedBefore = owner->engine.getTrackEffects().getLockedOutBlocks();
+            owner->engine.getPlayer().setPositionFrames (minPos);
+            owner->engine.getPlayer().play (minPos, -1);
+            torq::Thread::sleep (250);
+            const int dropouts = std::max (0, owner->engine.deviceManager.getXRunCount() - xrunsBefore);
+            const int lockedDuringPlay = (int) (owner->engine.getTrackEffects().getLockedOutBlocks() - lockedBefore);
+            const int cpuPct = (int) std::llround (owner->engine.deviceManager.getCpuUsage() * 100.0);
+            owner->engine.getPlayer().pause();
+            owner->engine.getPlayer().setPositionFrames (minPos);
+
+            // Offline 2.5-second DSP render test through live built-in instruments/effects
+            const double sr = state->sampleRate > 0.0 ? state->sampleRate : 48000.0;
+            const torq::int64 renderFrames = (torq::int64) std::llround (sr * 2.5);
+            auto effectsXml = std::map<torq::uint32, std::unique_ptr<torq::XmlElement>>();
+            for (const auto& t : state->tracks)
+                if (auto xml = owner->engine.getTrackEffects().createXml (t.id))
+                    effectsXml[t.id] = std::move (xml);
+            // Reset LoadReadout baseline so our QA harness's createXml inspection lock doesn't look like playback dropouts.
+            owner->loadReadout.resetDropouts();
+
+            TrackEffects offlineInserts;
+            const auto loadWarn = OfflineRender::loadTrackEffects (effectsXml, owner->engine.pluginFormatManager, sr, offlineInserts);
+            torq::AudioBuffer<float> mix;
+            const bool mixOk = OfflineRender::mixSession (*state, { minPos, minPos + renderFrames }, mix, &offlineInserts,
+                                                          [] (float) { return true; });
+
+            bool hasNan = false;
+            float peak = 0.0f;
+            double sumSq = 0.0;
+            int64_t totalSamples = 0;
+            if (mixOk)
+            {
+                for (int c = 0; c < mix.getNumChannels(); ++c)
+                {
+                    const float* d = mix.getReadPointer (c);
+                    for (int i = 0; i < mix.getNumSamples(); ++i)
+                    {
+                        const float v = d[i];
+                        if (! std::isfinite (v)) { hasNan = true; continue; }
+                        const float a = std::fabs (v);
+                        if (a > peak) peak = a;
+                        sumSq += (double) v * (double) v;
+                        ++totalSamples;
+                    }
+                }
+            }
+            const double rms = totalSamples > 0 ? std::sqrt (sumSq / (double) totalSamples) : 0.0;
+            const double peakDb = peak > 1.0e-7f ? 20.0 * std::log10 ((double) peak) : -140.0;
+            const double rmsDb  = rms  > 1.0e-7  ? 20.0 * std::log10 (rms)           : -140.0;
+
+            log ("SESSION " + id + ": " + (mixOk && ! hasNan ? "PASS" : "FAIL")
+                 + " | tracks=" + torq::String (tracks)
+                 + " audioClips=" + torq::String (audioClips)
+                 + " noteClips=" + torq::String (noteClips)
+                 + " pats=" + torq::String ((int) state->patterns.size())
+                 + " spatial=" + torq::String (state->spatial ? 1 : 0)
+                 + " loadedInst=" + torq::String (loadedInsts)
+                 + " loadedFx=" + torq::String (loadedFx)
+                 + " [" + loadedNames.joinIntoString (", ") + "]"
+                 + " | render2.5s(@" + torq::String ((double) minPos / sr, 1) + "s): ch=" + torq::String (mix.getNumChannels())
+                 + " peak=" + torq::String (peakDb, 1) + "dBFS rms=" + torq::String (rmsDb, 1) + "dBFS"
+                 + (hasNan ? " NAN!" : "")
+                 + " | liveRT: cpu=" + torq::String (cpuPct) + "% xruns=" + torq::String (dropouts) + " lockouts=" + torq::String (lockedDuringPlay)
+                 + (desktopPlugs.size() > 0 ? (" | desktopPlugsInXml=" + desktopPlugs.joinIntoString (", ")) : torq::String())
+                 + (loadWarn.isNotEmpty() ? (" | offlineWarn=" + loadWarn.replace ("\n", "; ")) : torq::String()));
+        }
+
+        void buildShots()
+        {
+            torq::Array<torq::File> sessionFiles;
+            inputDir.findChildFiles (sessionFiles, torq::File::findFiles, false, "*.tqsession");
+            sessionFiles.sort();
+
+            for (int i = 0; i < sessionFiles.size(); ++i)
+            {
+                const auto f = sessionFiles[i];
+                auto safeStem = f.getFileNameWithoutExtension().replaceCharacters (" /:\\", "____");
+                const auto id = safeStem.isNotEmpty() ? safeStem : ("session-" + torq::String (i + 1));
+
+                shots.push_back ({ id, 1800, [this, f]
+                {
+                    cleanupPanelsAndWindows();
+                    owner->openSession (f);
+                }});
+                shots.push_back ({ id + "-view", 850, [this, id, f]
+                {
+                    torq::dismissIosAlerts();
+                    inspectAndRenderCurrentSession (id, f);
+
+                    const auto st = owner->engine.session.getState();
+                    int totalAudio = 0, totalNotes = 0;
+                    for (const auto& t : st->tracks)
+                    {
+                        totalAudio += (int) t.clips.size();
+                        totalNotes += (int) t.noteClips.size();
+                    }
+
+                    if (st->spatial)
+                    {
+                        owner->dock->show (Panels::spatial);
+                    }
+                    else if (! st->patterns.empty())
+                    {
+                        owner->dock->show (Panels::mixer);
+                        owner->dock->show (Panels::patternEditor);
+                    }
+                    else if (totalNotes > 0 && totalAudio == 0)
+                    {
+                        for (const auto& t : st->tracks)
+                        {
+                            if (! t.noteClips.empty())
+                            {
+                                owner->multitrack.selectTrackWithId (t.id);
+                                owner->multitrack.selectClipsOnTrack();
+                                break;
+                            }
+                        }
+                        owner->dock->show (Panels::pianoRoll);
+                    }
+                    else if (totalNotes == 0 && totalAudio == 0)
+                    {
+                        for (const auto& t : st->tracks)
+                        {
+                            if (auto* inst = owner->engine.getTrackEffects().getInstrument (t.id))
+                            {
+                                owner->showEditor (*inst);
+                                break;
+                            }
+                        }
+                    }
+                }});
+            }
+        }
+
+        void timerCallback() override
+        {
+            if (owner == nullptr)
+            {
+                stopTimer();
+                selfKeepAlive.reset();
+                return;
+            }
+            const double now = torq::Time::getMillisecondCounterHiRes();
+
+            if (phase == Phase::waitingBoot)
+            {
+                if (! owner->booting() || (now - phaseStartMs) > 12000.0)
+                {
+                    buildShots();
+                    shotIndex = 0;
+                    if (! shots.empty())
+                    {
+                        shots[0].action();
+                        phase = Phase::settling;
+                        phaseStartMs = now;
+                    }
+                    else
+                    {
+                        phase = Phase::done;
+                    }
+                }
+                return;
+            }
+
+            if (phase == Phase::settling)
+            {
+                if ((now - phaseStartMs) >= (double) shots[shotIndex].settleMs)
+                {
+                    // Skip capturing intermediate open-only shot (only capture "-view" and alert/named shots)
+                    const auto name = shots[shotIndex].name;
+                    const bool isIntermediateOpen = (! name.contains ("-a-") && ! name.contains ("-b-") && ! name.endsWith ("-view"));
+                    if (isIntermediateOpen)
+                    {
+                        ++shotIndex;
+                        if (shotIndex < shots.size())
+                        {
+                            shots[shotIndex].action();
+                            phase = Phase::settling;
+                            phaseStartMs = now;
+                        }
+                        return;
+                    }
+
+                    outDir.getChildFile ("ack.txt").deleteFile();
+                    outDir.getChildFile ("ready.txt").replaceWithText (name);
+                    phase = Phase::waitingAck;
+                    phaseStartMs = now;
+                }
+                return;
+            }
+
+            if (phase == Phase::waitingAck)
+            {
+                const auto ack = outDir.getChildFile ("ack.txt");
+                if (ack.existsAsFile() || (now - phaseStartMs) > 15000.0)
+                {
+                    ack.deleteFile();
+                    outDir.getChildFile ("ready.txt").deleteFile();
+                    ++shotIndex;
+                    if (shotIndex < shots.size())
+                    {
+                        shots[shotIndex].action();
+                        phase = Phase::settling;
+                        phaseStartMs = now;
+                    }
+                    else
+                    {
+                        cleanupPanelsAndWindows();
+                        SessionRecovery::clear (owner->recoveryFolder());
+                        outDir.getChildFile ("report.txt").replaceWithText (reportLines.joinIntoString ("\n") + "\n");
+                        outDir.getChildFile ("done.txt").replaceWithText ("OK\n");
+                        phase = Phase::done;
+                        stopTimer();
+                        selfKeepAlive.reset();
+                    }
+                }
+            }
+        }
+    };
+
+    outDir.createDirectory();
+    auto runner = std::make_shared<SessionQaRunner>();
+    runner->owner = this;
+    runner->outDir = outDir;
+    runner->inputDir = outDir.getSiblingFile ("session_qa_in");
+    runner->selfKeepAlive = runner;
+    runner->phaseStartMs = torq::Time::getMillisecondCounterHiRes();
+    runner->startTimer (50);
+}
+#endif   // TORQ_IOS

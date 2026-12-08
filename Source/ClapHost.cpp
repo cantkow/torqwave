@@ -377,6 +377,8 @@ namespace
                 return false;
            #if TORQ_MAC
             return extGui->is_api_supported (plugin, CLAP_WINDOW_API_COCOA, false);
+           #elif TORQ_IOS
+            return false;
            #elif TORQ_WINDOWS
             return extGui->is_api_supported (plugin, CLAP_WINDOW_API_WIN32, false);
            #else
@@ -386,6 +388,10 @@ namespace
 
         void* createNativeEditorView (void* parentNativeView, int& widthOut, int& heightOut) override
         {
+           #if TORQ_IOS
+            torq::ignoreUnused (parentNativeView, widthOut, heightOut);
+            return nullptr;
+           #else
             if (! hasNativeEditor() || parentNativeView == nullptr)
                 return nullptr;
             destroyNativeEditorView (nullptr);
@@ -436,6 +442,7 @@ namespace
 
             guiOpen = true;
             return parentNativeView;
+           #endif
         }
 
         void resizeNativeEditorView (int width, int height) override
@@ -1185,6 +1192,8 @@ torq::FileSearchPath defaultSearchPaths()
    #if TORQ_MAC
     paths.add (torq::File ("/Library/Audio/Plug-Ins/CLAP"));
     paths.add (torq::File::getSpecialLocation (torq::File::userHomeDirectory).getChildFile ("Library/Audio/Plug-Ins/CLAP"));
+   #elif TORQ_IOS
+    // iPadOS hosts sandboxed AUv3 plug-ins rather than third-party CLAP bundles.
    #elif TORQ_WINDOWS
     const auto common = torq::SystemStats::getEnvironmentVariable ("CommonProgramFiles", "C:\\Program Files\\Common Files");
     paths.add (torq::File (common).getChildFile ("CLAP"));

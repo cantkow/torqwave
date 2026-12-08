@@ -5001,7 +5001,11 @@ namespace torq
         {
             showMenuAsync (opts, [cb] (int r) { if (cb) { cb->modalStateFinished (r); delete cb; } });
         }
+       #if TORQ_IOS
+        static void dismissAllActiveMenus();
+       #else
         static void dismissAllActiveMenus() {}
+       #endif
 
     private:
         std::vector<Item> items;

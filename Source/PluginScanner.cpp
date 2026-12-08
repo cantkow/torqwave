@@ -51,7 +51,7 @@ namespace
        #endif
     }
 
-   #if defined (__APPLE__)
+   #if TORQ_MAC
 
     /** Releases a Core Foundation object when it goes. */
     template <typename Ref>
@@ -525,11 +525,18 @@ class OutOfProcessScanner::Coordinator final : private torq::ChildProcessCoordin
 public:
     explicit Coordinator (const torq::File& executable)
     {
+       #if TORQ_IOS
+        torq::ignoreUnused (executable);
+        torq::addDefaultFormatsToManager (iosFormats);
+        launched = true;
+       #else
         launched = launchWorkerProcess (executable, scannerProcessUID, 0, 0);
+       #endif
     }
 
     ~Coordinator() override
     {
+       #if ! TORQ_IOS
         // A plug-in that hangs holds the worker's message thread, where JUCE's quit message
         // would arrive, so the worker is ended directly. It is still this process's unreaped
         // child here, so the id can't belong to anything else. (On Windows, JUCE's handle to the
@@ -548,6 +555,7 @@ public:
         }
 
         killWorkerProcess();
+       #endif
     }
 
     enum class Result { ok, failed, cancelled };
@@ -557,6 +565,24 @@ public:
                  torq::OwnedArray<torq::PluginDescription>& results, torq::StringArray& problems,
                  torq::String& reason, const std::function<bool()>& shouldExit)
     {
+       #if TORQ_IOS
+        torq::ignoreUnused (timeout, problems);
+        if (shouldExit && shouldExit())
+            return Result::cancelled;
+
+        for (auto* format : iosFormats.getFormats())
+        {
+            if (format->getName() != formatName)
+                continue;
+            format->findAllTypesForFile (results, identifier);
+            if (! results.isEmpty())
+                return Result::ok;
+            reason = "no AUv3 plug-in was found for " + identifier;
+            return Result::failed;
+        }
+        reason = "this build can't open " + formatName + " plug-ins";
+        return Result::failed;
+       #else
         if (! launched)
         {
             reason = "the scanner process did not start";
@@ -594,11 +620,63 @@ public:
         }
 
         return Result::ok;
+       #endif
     }
 
     /** A plug-in's facts, read by the worker; void with the reason on failure. */
     Result describe (const torq::PluginDescription& d, int timeout, torq::var& facts, torq::String& reason, const std::function<bool()>& shouldExit)
     {
+       #if TORQ_IOS
+        for (auto* format : iosFormats.getFormats())
+        {
+            if (format->getName() != d.pluginFormatName)
+                continue;
+
+            auto doneMutex = std::make_shared<std::mutex>();
+            auto doneCv = std::make_shared<std::condition_variable>();
+            auto finished = std::make_shared<bool> (false);
+            auto outFacts = std::make_shared<torq::var>();
+            auto outErr = std::make_shared<torq::String>();
+
+            format->createPluginInstanceAsync (d, checkRate, checkBlock,
+                [doneMutex, doneCv, finished, outFacts, outErr] (std::unique_ptr<torq::AudioPluginInstance> inst, const torq::String& err)
+                {
+                    if (inst != nullptr)
+                        *outFacts = PluginCatalogue::factsOf (*inst);
+                    else
+                        *outErr = err.isNotEmpty() ? err : torq::String ("it could not be created");
+                    inst = nullptr;
+                    {
+                        std::lock_guard<std::mutex> lk (*doneMutex);
+                        *finished = true;
+                    }
+                    doneCv->notify_all();
+                });
+
+            const auto deadline = torq::Time::getMillisecondCounter() + (torq::uint32) timeout;
+            std::unique_lock<std::mutex> lk (*doneMutex);
+            while (! *finished)
+            {
+                if (shouldExit && shouldExit())
+                    return Result::cancelled;
+                if (torq::Time::getMillisecondCounter() > deadline)
+                {
+                    reason = "it took too long to open";
+                    return Result::failed;
+                }
+                doneCv->wait_for (lk, std::chrono::milliseconds (50));
+            }
+            if (! outFacts->isObject())
+            {
+                reason = outErr->isNotEmpty() ? *outErr : torq::String ("its facts couldn't be read");
+                return Result::failed;
+            }
+            facts = *outFacts;
+            return Result::ok;
+        }
+        reason = "this build can't open " + d.pluginFormatName + " plug-ins";
+        return Result::failed;
+       #else
         if (! launched)
         {
             reason = "the scanner process did not start";
@@ -632,6 +710,7 @@ public:
         }
 
         return Result::ok;
+       #endif
     }
 
 private:
@@ -709,6 +788,9 @@ private:
         condition.notify_all();
     }
 
+   #if TORQ_IOS
+    torq::AudioPluginFormatManager iosFormats;
+   #endif
     bool launched = false;
     std::atomic<int> workerPid { 0 };
     std::mutex mutex;

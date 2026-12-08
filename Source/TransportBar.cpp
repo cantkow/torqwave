@@ -492,22 +492,25 @@ void SelectionPanel::paint (torq::Graphics& g)
     g.setColour (Theme::line);
     g.drawRoundedRectangle (r, 5.0f, 1.0f);
 
-    auto area = getLocalBounds().reduced (9, 3);
+    auto area = getLocalBounds().reduced (6, 3);
     const auto rowHeight = area.getHeight() / 3;
     auto header = area.removeFromTop (rowHeight);
-    const auto labelWidth = 72;
+    const auto labelWidth = area.getWidth() < 220 ? 50 : (area.getWidth() < 275 ? 58 : 72);
     const auto columnWidth = (area.getWidth() - labelWidth) / 3;
-    g.setFont (torq::FontOptions (10.5f, torq::Font::bold));
+    g.setFont (torq::FontOptions (columnWidth < 56 ? 8.5f : (columnWidth < 66 ? 9.5f : 10.5f), torq::Font::bold));
     g.setColour (Theme::dimText);
     header.removeFromLeft (labelWidth);
 
-    for (auto name : { "START", "END", "DURATION" })
-        g.drawText (name, header.removeFromLeft (columnWidth), torq::Justification::centredRight, false);
+    const char* colHeaders[] = { "START", "END", columnWidth < 62 ? "DUR" : "DURATION" };
+    for (int i = 0; i < 3; ++i)
+        g.drawFittedText (colHeaders[i], header.removeFromLeft (columnWidth).reduced (2, 0), torq::Justification::centredRight, 1, 0.8f);
 
     g.setColour (Theme::line.withAlpha (0.65f));
     g.drawHorizontalLine (header.getBottom(), (float) area.getX(), (float) area.getRight());
 
     const char* rowNames[] = { "Selection", "View" };
+    const float rowLabelFont = area.getWidth() < 220 ? 10.5f : 12.0f;
+    const float cellFont = columnWidth < 52 ? 8.0f : (columnWidth < 60 ? 9.0f : (columnWidth < 68 ? 10.5f : 12.0f));
 
     for (int row = 0; row < 2; ++row)
     {
@@ -517,14 +520,14 @@ void SelectionPanel::paint (torq::Graphics& g)
             g.setColour (Theme::accent);
             g.fillRoundedRectangle ((float) line.getX(), (float) line.getCentreY() - 5.0f, 2.5f, 10.0f, 1.25f);
         }
-        g.setFont (torq::FontOptions (12.0f, row == 0 ? torq::Font::bold : torq::Font::plain));
+        g.setFont (torq::FontOptions (rowLabelFont, row == 0 ? torq::Font::bold : torq::Font::plain));
         g.setColour (row == 0 ? Theme::textStrong : Theme::dimText);
-        g.drawText (rowNames[row], line.removeFromLeft (labelWidth).withTrimmedLeft (row == 0 ? 7 : 0), torq::Justification::centredLeft, false);
-        g.setFont (torq::FontOptions (torq::Font::getDefaultMonospacedFontName(), 12.0f, torq::Font::plain));
+        g.drawFittedText (rowNames[row], line.removeFromLeft (labelWidth).withTrimmedLeft (row == 0 ? 6 : 0).withTrimmedRight (2), torq::Justification::centredLeft, 1, 0.85f);
+        g.setFont (torq::FontOptions (torq::Font::getDefaultMonospacedFontName(), cellFont, torq::Font::plain));
         g.setColour (row == 0 ? Theme::accentLight : Theme::text);
 
         for (size_t column = 0; column < 3; ++column)
-            g.drawText (cells[(size_t) row][column], line.removeFromLeft (columnWidth), torq::Justification::centredRight, false);
+            g.drawFittedText (cells[(size_t) row][column], line.removeFromLeft (columnWidth).reduced (2, 0), torq::Justification::centredRight, 1, 0.72f);
     }
 }
 

@@ -33,15 +33,23 @@ function(torqcore_add_binary_data target_name)
         file(WRITE "${manifest_file}" "${manifest_lines}")
     endif()
 
+    if(TORQCORE_EMBED_EXE)
+        set(_torqcore_embed_cmd "${TORQCORE_EMBED_EXE}")
+        set(_torqcore_embed_dep "${TORQCORE_EMBED_EXE}")
+    else()
+        set(_torqcore_embed_cmd $<TARGET_FILE:torqcore_embed>)
+        set(_torqcore_embed_dep torqcore_embed)
+    endif()
+
     add_custom_command(
         OUTPUT "${out_header}" "${out_cpp}"
-        COMMAND $<TARGET_FILE:torqcore_embed>
+        COMMAND "${_torqcore_embed_cmd}"
             "${manifest_file}"
             "${out_header}"
             "${out_cpp}"
             "${ARG_NAMESPACE}"
             "${ARG_HEADER_NAME}"
-        DEPENDS torqcore_embed ${abs_sources} "${manifest_file}"
+        DEPENDS ${_torqcore_embed_dep} ${abs_sources} "${manifest_file}"
         COMMENT "Embedding binary assets for ${target_name}"
         VERBATIM
     )

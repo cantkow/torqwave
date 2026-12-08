@@ -56,15 +56,27 @@
 #endif
 
 #if defined(__APPLE__)
- #define TORQ_MAC 1
+ #include <TargetConditionals.h>
+ #if TARGET_OS_IPHONE
+  #define TORQ_IOS 1
+  #define TORQ_MAC 0
+ #else
+  #define TORQ_IOS 0
+  #define TORQ_MAC 1
+ #endif
+ #define TORQ_APPLE 1
  #define TORQ_WINDOWS 0
  #define TORQ_LINUX 0
 #elif defined(_WIN32)
+ #define TORQ_IOS 0
  #define TORQ_MAC 0
+ #define TORQ_APPLE 0
  #define TORQ_WINDOWS 1
  #define TORQ_LINUX 0
 #else
+ #define TORQ_IOS 0
  #define TORQ_MAC 0
+ #define TORQ_APPLE 0
  #define TORQ_WINDOWS 0
  #define TORQ_LINUX 1
 #endif
@@ -82,7 +94,7 @@
 #endif
 
 #ifndef TORQ_PLUGINHOST_LV2
- #if TORQ_WINDOWS
+ #if TORQ_WINDOWS || TORQ_IOS
   #define TORQ_PLUGINHOST_LV2 0
  #else
   #define TORQ_PLUGINHOST_LV2 1

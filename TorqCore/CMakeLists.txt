@@ -5,7 +5,8 @@ project(TorqCore VERSION 0.1.0 LANGUAGES CXX)
 # Strictly isolated from JUCE: no JUCE headers, definitions, or targets may enter this directory.
 
 # Host build tool for torqcore_add_binary_data() (replaces juceaide's binary data generator).
-if(NOT TARGET torqcore_embed)
+set(TORQCORE_EMBED_EXE "" CACHE FILEPATH "Prebuilt host torqcore_embed executable for cross-compiling (e.g. iOS)")
+if(NOT TORQCORE_EMBED_EXE AND NOT TARGET torqcore_embed)
     add_executable(torqcore_embed tools/torqcore_embed.cpp)
     target_compile_features(torqcore_embed PRIVATE cxx_std_20)
     if(MSVC)
@@ -18,7 +19,19 @@ endif()
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/TorqCoreBinaryData.cmake")
 
 set(TORQCORE_PLATFORM_SOURCES)
-if(APPLE)
+if(IOS)
+    list(APPEND TORQCORE_PLATFORM_SOURCES
+        src/core/HttpMac.mm
+        src/core/IpcPosix.cpp
+        src/video/VideoPlayerMac.mm
+        src/audio/codecs/OsAudioFormatMac.mm
+        src/audio/hal/AudioSessionHalIos.mm
+        src/audio/hal/CoreMidiHal.mm
+        src/plugins/AuHostIos.mm
+        src/gui/UIKitPeer.mm
+        src/framework/TorqFrameworkIos.mm
+    )
+elseif(APPLE)
     list(APPEND TORQCORE_PLATFORM_SOURCES
         src/core/HttpMac.mm
         src/core/IpcPosix.cpp
@@ -90,7 +103,38 @@ set_target_properties(TorqCore PROPERTIES
     CXX_EXTENSIONS OFF
 )
 
-if(APPLE)
+if(IOS)
+    target_link_libraries(TorqCore PRIVATE
+        "-framework Accelerate"
+        "-framework Foundation"
+        "-framework AudioToolbox"
+        "-framework CoreAudio"
+        "-framework CoreAudioKit"
+        "-framework CoreMIDI"
+        "-framework CoreFoundation"
+        "-framework AVFoundation"
+        "-framework CoreMedia"
+        "-framework CoreGraphics"
+        "-framework CoreText"
+        "-framework QuartzCore"
+        "-framework Metal"
+        "-framework UIKit"
+        "-framework UniformTypeIdentifiers"
+    )
+    set_source_files_properties(
+        src/core/HttpMac.mm
+        src/video/VideoPlayerMac.mm
+        src/audio/codecs/OsAudioFormatMac.mm
+        src/audio/hal/AudioSessionHalIos.mm
+        src/audio/hal/CoreMidiHal.mm
+        src/plugins/AuHostIos.mm
+        src/gui/UIKitPeer.mm
+        src/framework/TorqFrameworkIos.mm
+        PROPERTIES
+            LANGUAGE CXX
+            COMPILE_FLAGS "-x objective-c++ -fobjc-arc"
+    )
+elseif(APPLE)
     target_link_libraries(TorqCore PRIVATE
         "-framework Accelerate"
         "-framework Foundation"
@@ -129,7 +173,12 @@ else()
     target_compile_options(TorqCore PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wno-sign-conversion)
 endif()
 
-option(TORQCORE_BUILD_TESTS "Build standalone zero-JUCE TorqCore test suite" ON)
+if(IOS)
+    set(_torqcore_tests_default OFF)
+else()
+    set(_torqcore_tests_default ON)
+endif()
+option(TORQCORE_BUILD_TESTS "Build standalone zero-JUCE TorqCore test suite" ${_torqcore_tests_default})
 
 if(TORQCORE_BUILD_TESTS)
     torqcore_add_binary_data(TorqCoreTestAssets

@@ -520,7 +520,7 @@ namespace torq
                 case commonApplicationDataDirectory:
                    #if TORQ_MAC
                     return File ("/Library");
-                   #elif TORQ_WINDOWS
+                   #elif TORQ_WINDOWS || TORQ_IOS
                     return File (tq::File::getUserApplicationDataDirectory());
                    #else
                     return File ("/usr/share");
@@ -533,7 +533,7 @@ namespace torq
                 case currentApplicationFile:
                 {
                     auto exe = File (tq::File::getCurrentExecutableFile());
-                   #if TORQ_MAC
+                   #if TORQ_APPLE
                     auto p = exe;
                     for (int i = 0; i < 4; ++i)
                     {
@@ -546,6 +546,8 @@ namespace torq
                 case globalApplicationsDirectory:
                    #if TORQ_MAC
                     return File ("/Applications");
+                   #elif TORQ_IOS
+                    return File (tq::File::getUserHomeDirectory());
                    #elif TORQ_WINDOWS
                     return File ("C:\\Program Files");
                    #else
@@ -1475,7 +1477,7 @@ namespace torq
         {
             const auto dir = File::getSpecialLocation (File::userHomeDirectory)
                                  .getChildFile (
-                                    #if TORQ_MAC
+                                    #if TORQ_APPLE
                                      "Library/Logs/" + logFileSubDirectoryName
                                     #else
                                      logFileSubDirectoryName

@@ -2,8 +2,11 @@ cmake_minimum_required(VERSION 3.22)
 
 # Must be set BEFORE project() so CMake passes -mmacosx-version-min=13.0 to every C/C++/ObjC++ compiler
 # and stamps LC_BUILD_VERSION minos 13.0 instead of the build host's macOS SDK version (issue #97).
-if(APPLE AND NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET)
+if(APPLE AND NOT IOS AND NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "13.0" CACHE STRING "Minimum macOS version")
+endif()
+if(IOS AND NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET)
+    set(CMAKE_OSX_DEPLOYMENT_TARGET "17.0" CACHE STRING "Minimum iOS/iPadOS version")
 endif()
 
 project(Torqwave VERSION 0.27.4 LANGUAGES C CXX)
@@ -131,7 +134,25 @@ else()
     target_link_libraries(TorqwaveSqlite INTERFACE sqlite3)
 endif()
 
-if(APPLE)
+if(IOS)
+    set(TORQWAVE_IOS_ICON "${CMAKE_CURRENT_SOURCE_DIR}/Art/torqwave-icon.png")
+    set(TORQWAVE_IOS_ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/Art/torqwave-icon-small.png")
+    set_source_files_properties("${TORQWAVE_IOS_ICON}" "${TORQWAVE_IOS_ICON_SMALL}"
+        PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+
+    add_executable(Torqwave MACOSX_BUNDLE "${TORQWAVE_IOS_ICON}" "${TORQWAVE_IOS_ICON_SMALL}")
+    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/Scripts/Info-iOS.plist.in" "${CMAKE_BINARY_DIR}/Torqwave-iOS-Info.plist" @ONLY)
+    set_target_properties(Torqwave PROPERTIES
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_BINARY_DIR}/Torqwave-iOS-Info.plist"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "org.torqwave.editor"
+        XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "org.torqwave.editor"
+        XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "2,1"
+        XCODE_ATTRIBUTE_SUPPORTS_MACCATALYST "NO"
+        XCODE_ATTRIBUTE_ENABLE_BITCODE "NO"
+        XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS "NO"
+        XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET "${CMAKE_OSX_DEPLOYMENT_TARGET}"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/Torqwave_artefacts/$<IF:$<BOOL:$<CONFIG>>,$<CONFIG>,Release>")
+elseif(APPLE)
     set(TORQWAVE_ICONSET_DIR "${CMAKE_BINARY_DIR}/Icon.iconset")
     set(TORQWAVE_ICNS "${CMAKE_BINARY_DIR}/Icon.icns")
     add_custom_command(
@@ -404,7 +425,7 @@ target_sources(Torqwave PRIVATE
     Source/MainComponent.cpp)
 
 target_compile_definitions(TorqwaveLib PUBLIC
-    TORQ_PLUGINHOST_LV2=$<IF:$<PLATFORM_ID:Windows>,0,1>
+    TORQ_PLUGINHOST_LV2=$<IF:$<OR:$<PLATFORM_ID:Windows>,$<PLATFORM_ID:iOS>>,0,1>
     TORQ_APPLICATION_NAME_STRING="Torqwave"
     TORQ_APPLICATION_VERSION_STRING="${PROJECT_VERSION}")
 
@@ -505,12 +526,31 @@ target_link_libraries(TorqwaveLib PUBLIC
 if(WIN32)
     target_link_libraries(TorqwaveLib PUBLIC mfplat mfuuid wmcodecdspuuid delayimp)
     target_link_options(TorqwaveLib INTERFACE /DELAYLOAD:mfplat.dll)   # see MediaFoundation.cpp, present()
+elseif(IOS)
+    target_sources(TorqwaveLib PRIVATE Source/FfmpegIos.mm)
+    set_source_files_properties(Source/FfmpegIos.mm PROPERTIES
+        LANGUAGE CXX
+        COMPILE_FLAGS "-x objective-c++ -fobjc-arc")
+    target_link_libraries(TorqwaveLib PUBLIC
+        "-framework Security"
+        "-framework AVFoundation"
+        "-framework CoreMedia"
+        "-framework CoreVideo"
+        "-framework AudioToolbox")
 elseif(APPLE)
     target_link_libraries(TorqwaveLib PUBLIC "-framework Security")
 endif()
 
 target_link_libraries(Torqwave PRIVATE TorqwaveLib)
 
+if(IOS)
+    set(_torqwave_tests_default OFF)
+else()
+    set(_torqwave_tests_default ON)
+endif()
+option(TORQWAVE_BUILD_TESTS "Build TorqwaveTests integration suite" ${_torqwave_tests_default})
+
+if(TORQWAVE_BUILD_TESTS)
 # Integration checks: plug-in scanning, device routing and rack restore on this machine.
 add_executable(TorqwaveTests)
 set_target_properties(TorqwaveTests PROPERTIES
@@ -741,6 +781,7 @@ target_link_libraries(TorqwaveTests PRIVATE TorqwaveLib)
 if(MSVC)
     target_link_options(TorqwaveTests PRIVATE /STACK:8388608)
 endif()
+endif() # TORQWAVE_BUILD_TESTS
 
 option(TORQWAVE_BUILD_FUZZERS "Build ASan/UBSan parser fuzzing targets (see Scripts/fuzz.sh)" OFF)
 if(TORQWAVE_BUILD_FUZZERS)

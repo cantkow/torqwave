@@ -799,12 +799,21 @@ namespace torq
             for (auto* f : formats) out.add (f);
             return out;
         }
+        static String missingFormatMessage (const String& fmt)
+        {
+           #if TORQ_IOS
+            if (fmt.equalsIgnoreCase ("VST3") || fmt.equalsIgnoreCase ("LV2")
+                || fmt.equalsIgnoreCase ("CLAP") || fmt.equalsIgnoreCase ("VST"))
+                return "Desktop-only " + fmt + " plug-in (not supported on iPadOS; use AUv3 or built-in Torqwave plug-ins)";
+           #endif
+            return "Unknown plugin format: " + fmt;
+        }
         std::unique_ptr<AudioPluginInstance> createPluginInstance (const PluginDescription& desc, double sr, int blk, String& errorOut) const
         {
             for (auto* f : formats)
                 if (f->getName() == desc.pluginFormatName)
                     return f->createInstanceFromDescription (desc, sr, blk, errorOut);
-            errorOut = "Unknown plugin format: " + desc.pluginFormatName;
+            errorOut = missingFormatMessage (desc.pluginFormatName);
             return nullptr;
         }
         void createPluginInstanceAsync (const PluginDescription& desc, double sr, int blk, AudioPluginFormat::PluginCreationCallback cb) const
@@ -817,7 +826,7 @@ namespace torq
                     return;
                 }
             }
-            const String err = "Unknown plugin format: " + desc.pluginFormatName;
+            const String err = missingFormatMessage (desc.pluginFormatName);
             MessageManager::callAsync ([err, cb = std::move (cb)] () mutable {
                 if (cb) cb (nullptr, err);
             });

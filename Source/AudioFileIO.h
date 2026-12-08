@@ -6,7 +6,7 @@ namespace AudioFileIO
 {
     /** The audio file types Finder offers to open with the app: keep in step with DOCUMENT_EXTENSIONS
         in CMakeLists.txt, which also names sessions (.tqsession). */
-   #if TORQ_MAC
+   #if TORQ_APPLE
     inline const torq::StringArray openedFromFinder { "wav", "aif", "aiff", "aifc", "flac", "ogg", "mp3", "m4a", "caf" };
    #elif TORQ_WINDOWS
     // M4A through Windows' own decoders (M4aFormat); AIFC and CAF, read by Core Audio on the Mac, open

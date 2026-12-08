@@ -3,7 +3,7 @@
 #include <torq/TorqHeader.h>
 #include "SessionMixer.h"
 
-#if TORQ_MAC
+#if TORQ_APPLE
  #include <tq/VideoPlayer.h>
 #else
  #include "FramePlayer.h"
@@ -17,7 +17,7 @@
     panel follows the session's playhead, and the mix from that time can be put into a copy. */
 namespace Video
 {
-   #if TORQ_MAC
+   #if TORQ_APPLE
     /** Hosts TorqCore's AVFoundation VideoPlayer inside a native NSViewComponent (zero juce_video). */
     class MacVideoView final : public torq::Component
     {

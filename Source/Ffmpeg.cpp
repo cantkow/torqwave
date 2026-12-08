@@ -2,6 +2,7 @@
 
 namespace Ffmpeg
 {
+#if ! TORQ_IOS
 namespace
 {
     /** Runs ffmpeg to the end; its last error line on failure, "Stopped." if keepGoing said so.
@@ -188,6 +189,7 @@ torq::String makePreview (const torq::File& ffmpeg, const torq::File& video, con
 
     return {};
 }
+#endif   // ! TORQ_IOS
 
 VideoAudio audioForVideo (const torq::File& video)
 {
@@ -197,6 +199,7 @@ VideoAudio audioForVideo (const torq::File& video)
     return { "aac", "AAC", 320 };
 }
 
+#if ! TORQ_IOS
 Picture probePicture (const torq::File& ffmpeg, const torq::File& video)
 {
     // ffmpeg -i with no output describes the file on stderr (and exits with an error).
@@ -243,6 +246,7 @@ Picture probePicture (const torq::File& ffmpeg, const torq::File& video)
 
     return p;
 }
+#endif   // ! TORQ_IOS
 
 std::vector<double> sceneChangeTimes (const torq::String& printed)
 {
@@ -262,6 +266,7 @@ std::vector<double> sceneChangeTimes (const torq::String& printed)
     return times;
 }
 
+#if ! TORQ_IOS
 torq::String findSceneChanges (const torq::File& ffmpeg, const torq::File& video, double threshold, std::vector<double>& times,
                                const std::function<bool()>& keepGoing)
 {
@@ -276,6 +281,7 @@ torq::String findSceneChanges (const torq::File& ffmpeg, const torq::File& video
 
     return error;
 }
+#endif   // ! TORQ_IOS
 
 torq::String recutFilter (const PictureMap& map, double soundSeconds, const Picture& picture)
 {
@@ -332,6 +338,7 @@ torq::String recutFilter (const PictureMap& map, double soundSeconds, const Pict
     return chains.joinIntoString (";");
 }
 
+#if ! TORQ_IOS
 torq::String replaceAudio (const torq::File& ffmpeg, const torq::File& video, const torq::File& wav, const torq::File& target,
                            const std::function<bool()>& keepGoing, const PictureMap& map, double soundSeconds)
 {
@@ -383,4 +390,5 @@ torq::String replaceAudio (const torq::File& ffmpeg, const torq::File& video, co
 
     return {};
 }
+#endif   // ! TORQ_IOS
 }

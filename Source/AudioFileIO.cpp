@@ -211,7 +211,7 @@ void registerFormats (torq::AudioFormatManager& formats)
     formats.registerFormat (new torq::AiffAudioFormat(), false);
     formats.registerFormat (new torq::FlacAudioFormat(), false);
     formats.registerFormat (new torq::OggVorbisAudioFormat(), false);
-   #if TORQ_MAC
+   #if TORQ_APPLE
     formats.registerFormat (new torq::CoreAudioFormat(), false);
    #else
     formats.registerFormat (new GaplessMp3Format(), false);

@@ -992,7 +992,7 @@ namespace torq
         OggVorbisAudioFormat() : TorqCodecAudioFormat (tq::createOggVorbisCodec()) {}
     };
 
-   #if TORQ_MAC
+   #if TORQ_APPLE
     class CoreAudioFormat final : public TorqCodecAudioFormat
     {
     public:
@@ -1015,7 +1015,7 @@ namespace torq
             registerFormat (new AiffAudioFormat(), false);
             registerFormat (new FlacAudioFormat(), false);
             registerFormat (new OggVorbisAudioFormat(), false);
-           #if TORQ_MAC
+           #if TORQ_APPLE
             registerFormat (new CoreAudioFormat(), false);
            #endif
         }
@@ -1528,7 +1528,7 @@ namespace torq
         static AudioIODeviceType* createAudioIODeviceType_JACK() { return new AudioIODeviceType ("JACK"); }
         static AudioIODeviceType* createDefaultDeviceType()
         {
-           #if TORQ_MAC
+           #if TORQ_APPLE
             return createAudioIODeviceType_CoreAudio();
            #elif TORQ_WINDOWS
             return createAudioIODeviceType_WASAPI (WASAPIDeviceMode::shared);

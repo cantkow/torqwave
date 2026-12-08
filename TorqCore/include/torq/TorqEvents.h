@@ -102,7 +102,7 @@ namespace torq
         [[nodiscard]] constexpr bool isMiddleButtonDown() const noexcept { return (flags & middleButtonModifier) != 0; }
         [[nodiscard]] constexpr bool isPopupMenu() const noexcept
         {
-           #if TORQ_MAC
+           #if TORQ_APPLE
             return isRightButtonDown() || (isLeftButtonDown() && isCtrlDown());
            #else
             return isRightButtonDown();

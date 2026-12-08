@@ -1346,7 +1346,7 @@ torq::String AudioEngine::probeDevice (const torq::XmlElement* savedState)
    #endif
 
     std::unique_ptr<torq::AudioIODeviceType> type;
-   #if TORQ_MAC
+   #if TORQ_APPLE
     type.reset (torq::AudioIODeviceType::createAudioIODeviceType_CoreAudio());
    #elif TORQ_WINDOWS
     // The type the saved setup used, or Windows Audio (shared mode), which the device manager opens first.

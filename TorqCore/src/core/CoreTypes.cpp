@@ -9,6 +9,7 @@
 #include <sstream>
 
 #if defined(__APPLE__)
+ #include <TargetConditionals.h>
  #include <dlfcn.h>
  #include <execinfo.h>
  #include <mach-o/dyld.h>
@@ -712,7 +713,9 @@ int getNumCpus() noexcept
 
 std::string getOperatingSystemName()
 {
-   #if defined(__APPLE__)
+   #if defined(__APPLE__) && TARGET_OS_IPHONE
+    return "iPadOS";
+   #elif defined(__APPLE__)
     return "macOS";
    #elif defined(_WIN32)
     return "Windows";

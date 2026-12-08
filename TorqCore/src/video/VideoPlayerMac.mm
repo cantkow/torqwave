@@ -1,13 +1,50 @@
 #include "tq/VideoPlayer.h"
 
+#import <TargetConditionals.h>
 #import <AVFoundation/AVFoundation.h>
-#import <Cocoa/Cocoa.h>
 #import <CoreMedia/CoreMedia.h>
+#if TARGET_OS_IPHONE
+ #import <UIKit/UIKit.h>
+#else
+ #import <Cocoa/Cocoa.h>
+#endif
 
 #include <atomic>
 #include <cmath>
 #include <mutex>
 
+#if TARGET_OS_IPHONE
+@interface TorqVideoHostView : UIView
+@property (nonatomic, strong) AVPlayerLayer* playerLayer;
+@end
+
+@implementation TorqVideoHostView
+
+- (instancetype) initWithFrame: (CGRect) frame
+{
+    self = [super initWithFrame: frame];
+    if (self)
+    {
+        self.backgroundColor = [UIColor blackColor];
+        self.userInteractionEnabled = NO;
+    }
+    return self;
+}
+
+- (void) layoutSubviews
+{
+    [super layoutSubviews];
+    if (self.playerLayer != nil)
+    {
+        [CATransaction begin];
+        [CATransaction setDisableActions: YES];
+        self.playerLayer.frame = self.bounds;
+        [CATransaction commit];
+    }
+}
+
+@end
+#else
 @interface TorqVideoHostView : NSView
 @property (nonatomic, strong) AVPlayerLayer* playerLayer;
 @end
@@ -38,6 +75,7 @@
 }
 
 @end
+#endif
 
 namespace tq
 {
@@ -123,7 +161,11 @@ VideoPlayer::VideoPlayer()
     impl->owner = this;
     @autoreleasepool
     {
+       #if TARGET_OS_IPHONE
+        impl->hostView = [[TorqVideoHostView alloc] initWithFrame: CGRectMake (0, 0, 320, 180)];
+       #else
         impl->hostView = [[TorqVideoHostView alloc] initWithFrame: NSMakeRect (0, 0, 320, 180)];
+       #endif
     }
 }
 
@@ -167,7 +209,7 @@ std::string VideoPlayer::loadFile (std::string_view filePath)
         // host clock so CoreMedia never derives video timing from a silent AAC CoreAudio buffer.
         if (impl->frameAccurate.load())
         {
-            if (@available (macOS 12.0, *))
+            if (@available (macOS 12.0, iOS 15.0, *))
                 player.sourceClock = CMClockGetHostTimeClock();
             else
             {
@@ -350,7 +392,7 @@ void VideoPlayer::setFrameAccurateMode (bool enabled) noexcept
             const bool disableAudio = enabled && (impl->muted.load() || impl->vol.load() <= 0.0f);
             impl->player.muted = (impl->muted.load() || disableAudio) ? YES : NO;
             Impl::syncAudioTracksDisabled (impl->item, disableAudio);
-            if (@available (macOS 12.0, *))
+            if (@available (macOS 12.0, iOS 15.0, *))
                 impl->player.sourceClock = enabled ? CMClockGetHostTimeClock() : nullptr;
             else
             {

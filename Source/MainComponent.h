@@ -106,6 +106,13 @@ public:
         the session at the cursor. */
     void openDocuments (const torq::Array<torq::File>&);
 
+   #if TORQ_IOS
+    /** Automated live UI and subsystem QA harness for iPadOS Simulator screenshot verification. */
+    void runIosQaSuite (const torq::File& outDir);
+    /** Automated real-world .tqsession verification harness on iPadOS Simulator. */
+    void runIosSessionQa (const torq::File& outDir);
+   #endif
+
     std::function<void (const torq::String& title)> onTitleChanged;
 
     /** Shows the loading screen centred on where the main window will be; whenReady shows that

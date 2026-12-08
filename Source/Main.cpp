@@ -38,6 +38,7 @@ public:
 
     void initialise (const torq::String& commandLine) override
     {
+       #if ! TORQ_IOS
         auto worker = std::make_unique<ScannerWorker>();
 
         if (worker->initialiseFromCommandLine (commandLine, scannerProcessUID))
@@ -45,6 +46,7 @@ public:
             scannerWorker = std::move (worker);
             return;
         }
+       #endif
 
         // ~/Library/Logs/Torqwave/Torqwave.log on macOS, %APPDATA%/Torqwave/Torqwave.log on Windows
         logger.reset (torq::FileLogger::createDefaultAppLogger ("Torqwave", "Torqwave.log",
@@ -61,6 +63,26 @@ public:
         torq::LookAndFeel::setDefaultLookAndFeel (&theme);
 
         mainWindow = std::make_unique<MainWindow> (getApplicationName());
+       #if TORQ_IOS
+        if (commandLine.contains ("--ios-qa-suite") || commandLine.contains ("--ios-session-qa"))
+        {
+            torq::StringArray args;
+            args.addTokens (commandLine, true);
+            for (int i = 0; i + 1 < args.size(); ++i)
+            {
+                if (args[i].unquoted() == "--ios-qa-suite")
+                {
+                    mainWindow->getMainComponent().runIosQaSuite (torq::File (args[i + 1].unquoted()));
+                    return;
+                }
+                if (args[i].unquoted() == "--ios-session-qa")
+                {
+                    mainWindow->getMainComponent().runIosSessionQa (torq::File (args[i + 1].unquoted()));
+                    return;
+                }
+            }
+        }
+       #endif
         anotherInstanceStarted (commandLine);
     }
 
@@ -117,9 +139,17 @@ private:
             setMenuBar (content);   // the Mac's menus are at the top of the screen
            #endif
             setResizable (true, true);
+           #if TORQ_IOS
+            setResizeLimits (320, 320, 10000, 10000);
+            if (const auto* disp = torq::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+                setBounds (disp->userArea);
+            else
+                setSize (1366, 1024);
+           #else
             setResizeLimits (800, 480, 10000, 10000);
             centreWithSize (getWidth(), getHeight());
             content->rememberPlace (*this, "Main");
+           #endif
 
             // The window shows once loading is done; until then the loading screen stands where it will be.
             content->showLoadingScreen (getBounds(), [this]
