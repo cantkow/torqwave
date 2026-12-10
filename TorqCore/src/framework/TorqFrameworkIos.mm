@@ -2069,13 +2069,9 @@ void FileChooser::launchAsync (int flags, std::function<void (const FileChooser&
 
             if (isSave)
             {
-                // Prompt for a filename inside the iOS / iPadOS Files-visible Documents/Torqwave folder
-                NSString* deviceFolder = ([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPhone)
-                                           ? @"On My iPhone"
-                                           : @"On My iPad";
-                NSString* saveMsg = [NSString stringWithFormat:@"Saved into %@ > Torqwave (visible in the Files app).", deviceFolder];
+                // Prompt for a filename inside the iPadOS Files-visible Documents/Torqwave folder
                 UIAlertController* ac = [UIAlertController alertControllerWithTitle:toNS (selfPtr->dialogTitle.isNotEmpty() ? selfPtr->dialogTitle : String ("Save File"))
-                                                                            message:saveMsg
+                                                                            message:@"Saved into On My iPad > Torqwave (visible in the Files app)."
                                                                      preferredStyle:UIAlertControllerStyleAlert];
                 const String defName = selfPtr->initialFile.getFileName().isNotEmpty() ? selfPtr->initialFile.getFileName() : String ("Untitled.wav");
                 [ac addTextFieldWithConfigurationHandler:^(UITextField* tf) { tf.text = toNS (defName); }];

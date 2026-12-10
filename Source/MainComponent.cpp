@@ -109,20 +109,6 @@ namespace
     constexpr const char* waveShareKey    = "waveformShare";
     constexpr const char* workspacesKey   = "workspaces";
     constexpr const char* classicFilesMigratedKey = "classicFilesDefaultMigrated";
-    constexpr const char* phoneWorkspaceMigratedKey = "iosPhoneWorkspaceMigrated";
-
-    [[maybe_unused]] bool isCompactPhoneScreen()
-    {
-       #if TORQ_IOS
-        if (const auto* d = torq::Desktop::getInstance().getDisplays().getPrimaryDisplay())
-        {
-            const auto b = d->userArea.isEmpty() ? d->totalArea : d->userArea;
-            const int shortSide = torq::jmin (b.getWidth(), b.getHeight());
-            return shortSide > 0 && shortSide < 600;
-        }
-       #endif
-        return false;
-    }
     constexpr const char* themeKey        = "theme";
     constexpr const char* accentKey       = "accent";
     constexpr const char* waveformColourKey = "waveformColour";
@@ -158,12 +144,9 @@ namespace
     {
         using Dock::Side;
         auto classic = Dock::Layout::single (Panels::editor);
-        if (! isCompactPhoneScreen())
-        {
-            classic.dock (Panels::files, Panels::editor, Side::left, 0.20);
-            classic.dock (Panels::rack, Panels::editor, Side::right, 0.26);
-            classic.dock (Panels::selection, Panels::rack, Side::bottom, 0.2);
-        }
+        classic.dock (Panels::files, Panels::editor, Side::left, 0.20);
+        classic.dock (Panels::rack, Panels::editor, Side::right, 0.26);
+        classic.dock (Panels::selection, Panels::rack, Side::bottom, 0.2);
 
         auto editing = classic;
         editing.dock (Panels::history, Panels::rack, Side::centre);
@@ -1295,127 +1278,6 @@ private:
     ClipProperties& infoLine;
 };
 
-#if TORQ_IOS
-/** One-handed thumb dock strip shown right above the bottom audio bar on portrait iPhone so key
-    panels can be opened, switched, or collapsed in a single tap without opening the menu bar. */
-class MainComponent::PhoneDockBar final : public torq::Component
-{
-public:
-    static constexpr int barHeight = 28;
-
-    explicit PhoneDockBar (MainComponent& owner) : main (owner) {}
-
-    void paint (torq::Graphics& g) override
-    {
-        const auto list = items();
-        const int count = (int) list.size();
-        if (count <= 0) return;
-
-        const auto bounds = getLocalBounds();
-        constexpr int gap = 4;
-        const float pillW = (float) (bounds.getWidth() - gap * (count - 1)) / (float) count;
-
-        for (int i = 0; i < count; ++i)
-        {
-            const float x = (float) bounds.getX() + (float) i * (pillW + (float) gap);
-            const auto pill = torq::Rectangle<float> (x, (float) bounds.getY(), pillW, (float) bounds.getHeight()).reduced (0.5f);
-
-            const bool shown = main.dock != nullptr && main.dock->isShown (list[(size_t) i].id);
-            const bool front = main.dock != nullptr && main.dock->getLayout().isFront (list[(size_t) i].id);
-            const bool down = (i == pressedIndex);
-
-            g.setColour (front ? Theme::accentDeep : down ? Theme::hover : Theme::raised);
-            g.fillRoundedRectangle (pill, Theme::radius);
-
-            g.setColour (front ? Theme::accent : down ? Theme::lineStrong : Theme::line);
-            g.drawRoundedRectangle (pill, Theme::radius, front ? 1.25f : 1.0f);
-
-            if (shown && ! front)
-            {
-                g.setColour (Theme::accent);
-                g.fillEllipse (pill.getRight() - 7.5f, pill.getY() + 3.0f, 4.5f, 4.5f);
-            }
-
-            g.setColour (front || down ? Theme::textStrong : Theme::text);
-            g.setFont (torq::FontOptions (11.5f, front ? torq::Font::bold : torq::Font::plain));
-            g.drawFittedText (list[(size_t) i].label, pill.reduced (2.0f, 0.0f).toNearestInt(),
-                              torq::Justification::centred, 1, 0.85f);
-        }
-    }
-
-    void mouseDown (const torq::MouseEvent& e) override
-    {
-        if (e.mods.isPopupMenu()) return;
-        pressedIndex = indexAt (e.x);
-        repaint();
-    }
-
-    void mouseDrag (const torq::MouseEvent& e) override
-    {
-        if (e.mods.isPopupMenu()) return;
-        const int idx = getLocalBounds().contains (e.getPosition()) ? indexAt (e.x) : -1;
-        if (idx != pressedIndex)
-        {
-            pressedIndex = idx;
-            repaint();
-        }
-    }
-
-    void mouseUp (const torq::MouseEvent& e) override
-    {
-        const int idx = (! e.mods.isPopupMenu() && getLocalBounds().contains (e.getPosition())) ? indexAt (e.x) : -1;
-        const bool trigger = (idx >= 0 && idx == pressedIndex);
-        pressedIndex = -1;
-        repaint();
-
-        if (! trigger || main.dock == nullptr)
-            return;
-
-        const auto list = items();
-        if (idx >= (int) list.size())
-            return;
-
-        torq::triggerIosHaptic (0);
-        const auto& id = list[(size_t) idx].id;
-        if (main.dock->getLayout().isFront (id))
-            main.dock->hide (id);
-        else
-            main.dock->show (id);
-    }
-
-private:
-    struct Item { const char* label; torq::String id; };
-
-    std::vector<Item> items() const
-    {
-        if (main.multitrackMode)
-            return { { "Mixer", Panels::mixer },
-                     { "Patterns", Panels::patternEditor },
-                     { "Piano", Panels::pianoRoll },
-                     { "FX", Panels::rack },
-                     { "Files", Panels::files },
-                     { "Spatial", Panels::spatial } };
-
-        return { { "Files", Panels::files },
-                 { "FX Rack", Panels::rack },
-                 { "Select", Panels::selection },
-                 { "Spectrum", Panels::spectrum },
-                 { "Levels", Panels::levels } };
-    }
-
-    int indexAt (int x) const
-    {
-        const auto count = (int) items().size();
-        if (count <= 0 || getWidth() <= 0) return -1;
-        const int idx = (x * count) / getWidth();
-        return torq::jlimit (0, count - 1, idx);
-    }
-
-    MainComponent& main;
-    int pressedIndex = -1;
-};
-#endif
-
 //==============================================================================
 MainComponent::MainComponent()
 {
@@ -1838,7 +1700,7 @@ MainComponent::MainComponent()
         // One-time upgrade for existing Classic layouts saved before Files became part of Classic by default.
         if (! settings->getBoolValue (classicFilesMigratedKey, false))
         {
-            if (! isCompactPhoneScreen() && workspaces->current().builtIn && workspaces->current().name == "Classic"
+            if (workspaces->current().builtIn && workspaces->current().name == "Classic"
                 && ! workspaces->current().now.isShown (Panels::files))
             {
                 auto layout = workspaces->current().now;
@@ -1849,20 +1711,6 @@ MainComponent::MainComponent()
             }
             settings->setValue (classicFilesMigratedKey, true);
         }
-
-       #if TORQ_IOS
-        // One-time phone layout migration so existing iPhone installs upgrade from cramped 3-column desktop splits.
-        if (isCompactPhoneScreen() && ! settings->getBoolValue (phoneWorkspaceMigratedKey, false))
-        {
-            if (workspaces->current().builtIn && workspaces->current().name == "Classic")
-            {
-                workspaces->update (Dock::Layout::single (Panels::editor));
-                if (auto xml = workspaces->toXml())
-                    settings->setValue (workspacesKey, xml.get());
-            }
-            settings->setValue (phoneWorkspaceMigratedKey, true);
-        }
-       #endif
     }
     else
     {
@@ -1881,11 +1729,6 @@ MainComponent::MainComponent()
     dock = std::make_unique<Dock::Area> (static_cast<Dock::Host&> (*this));
     dock->setLayout (workspaces->current().now);
     addAndMakeVisible (*dock);
-
-   #if TORQ_IOS
-    phoneDockBar = std::make_unique<PhoneDockBar> (*this);
-    addChildComponent (*phoneDockBar);
-   #endif
 
     commands.registerAllCommandsForTarget (this);
     commands.setFirstCommandTarget (this);
@@ -2302,13 +2145,13 @@ void MainComponent::paint (torq::Graphics& g)
 void MainComponent::resized()
 {
     const int fullW = getWidth();
-    const bool narrowPhone = fullW < 780;
-    const bool compactLandscape = ! narrowPhone && fullW < 940;
-    auto r = getLocalBounds().reduced (narrowPhone ? 4 : 6);
+    const bool narrowSplit = fullW < 780;
+    const bool compactSplit = ! narrowSplit && fullW < 940;
+    auto r = getLocalBounds().reduced (narrowSplit ? 4 : 6);
 
-    if (narrowPhone)
+    if (narrowSplit)
     {
-        // Two-row compact top bar on portrait iPhone / narrow split view so transport controls never get crushed.
+        // Two-row compact top bar in narrow Split View / Stage Manager so transport controls never get crushed.
         auto row1 = r.removeFromTop (30);
         editorButton.setBounds (row1.removeFromLeft (58).reduced (0, 2));
         multitrackButton.setBounds (row1.removeFromLeft (80).reduced (0, 2));
@@ -2336,28 +2179,28 @@ void MainComponent::resized()
     }
     else
     {
-        // Single-row top bar: slightly tightened on compact landscape (e.g., iPhone landscape), standard on iPad/desktop.
+        // Single-row top bar: slightly tightened in compact Split View, standard on full iPad and desktop.
         auto toolbar = r.removeFromTop (30);
-        editorButton.setBounds (toolbar.removeFromLeft (compactLandscape ? 56 : 64).reduced (0, 2));
-        multitrackButton.setBounds (toolbar.removeFromLeft (compactLandscape ? 78 : 86).reduced (0, 2));
+        editorButton.setBounds (toolbar.removeFromLeft (compactSplit ? 56 : 64).reduced (0, 2));
+        multitrackButton.setBounds (toolbar.removeFromLeft (compactSplit ? 78 : 86).reduced (0, 2));
 
         if (backToClipButton.isVisible())
         {
-            toolbar.removeFromLeft (compactLandscape ? 4 : 6);
-            backToClipButton.setBounds (toolbar.removeFromLeft (compactLandscape ? 82 : 100).reduced (0, 2));
+            toolbar.removeFromLeft (compactSplit ? 4 : 6);
+            backToClipButton.setBounds (toolbar.removeFromLeft (compactSplit ? 82 : 100).reduced (0, 2));
         }
-        settingsButton.setBounds (toolbar.removeFromRight (compactLandscape ? 78 : 124).reduced (0, 2));
-        toolbar.removeFromRight (compactLandscape ? 4 : 6);
-        pluginsButton.setBounds (toolbar.removeFromRight (compactLandscape ? 74 : 96).reduced (0, 2));
+        settingsButton.setBounds (toolbar.removeFromRight (compactSplit ? 78 : 124).reduced (0, 2));
+        toolbar.removeFromRight (compactSplit ? 4 : 6);
+        pluginsButton.setBounds (toolbar.removeFromRight (compactSplit ? 74 : 96).reduced (0, 2));
 
         if (askButton.isVisible())
         {
-            toolbar.removeFromRight (compactLandscape ? 4 : 6);
-            askButton.setBounds (toolbar.removeFromRight (compactLandscape ? 76 : 104).reduced (0, 2));
+            toolbar.removeFromRight (compactSplit ? 4 : 6);
+            askButton.setBounds (toolbar.removeFromRight (compactSplit ? 76 : 104).reduced (0, 2));
         }
 
-        toolbar.removeFromRight (compactLandscape ? 6 : 12);
-        toolbar.removeFromLeft (compactLandscape ? 6 : 12);
+        toolbar.removeFromRight (compactSplit ? 6 : 12);
+        toolbar.removeFromLeft (compactSplit ? 6 : 12);
         const auto barWidth = torq::jmin (toolbar.getWidth(), transportBar->getIdealWidth());
         transportBar->setBounds (toolbar.withSizeKeepingCentre (barWidth, TransportBar::Bar::height));
     }
@@ -2411,19 +2254,6 @@ void MainComponent::resized()
         fileLabel.setBounds (status);
     }
     r.removeFromBottom (4);
-
-   #if TORQ_IOS
-    if (phoneDockBar != nullptr)
-    {
-        const bool showQuickDock = (fullW < 640);
-        phoneDockBar->setVisible (showQuickDock);
-        if (showQuickDock)
-        {
-            phoneDockBar->setBounds (r.removeFromBottom (PhoneDockBar::barHeight));
-            r.removeFromBottom (4);
-        }
-    }
-   #endif
 
     if (dock != nullptr)
         dock->setBounds (r);
@@ -5078,11 +4908,6 @@ void MainComponent::setMultitrack (bool on)
 
     if (dock != nullptr)
         dock->repaint();   // the editor's tab is named for the mode
-
-   #if TORQ_IOS
-    if (phoneDockBar != nullptr)
-        phoneDockBar->repaint();
-   #endif
 
     timerCallback();
     commands.commandStatusChanged();
@@ -9215,7 +9040,7 @@ void MainComponent::saveSessionCopyWithAudio()
                                   torq::triggerIosHaptic (0);
                                   torq::showIosSaveCompleteAndShare (
                                       "Saved Copy with Audio",
-                                      "Saved \"" + folder.getFileName() + "\" with all audio and sampler files to your Torqwave folder in Files.\n\nShare or AirDrop it now to open on Mac, iPad, or iPhone?",
+                                      "Saved \"" + folder.getFileName() + "\" with all audio and sampler files to your Torqwave folder in Files.\n\nShare or AirDrop it now to open on Mac or another iPad?",
                                       folder);
                               }
                              #endif
@@ -20204,11 +20029,6 @@ void MainComponent::layoutChanged()
     if (auto xml = workspaces->toXml())
         appProperties.getUserSettings()->setValue (workspacesKey, xml.get());
 
-   #if TORQ_IOS
-    if (phoneDockBar != nullptr)
-        phoneDockBar->repaint();
-   #endif
-
     commands.commandStatusChanged();
 }
 
@@ -20226,7 +20046,7 @@ double MainComponent::defaultShare (const torq::String& id)
 std::pair<torq::String, Dock::Side> MainComponent::defaultPlace (const torq::String& id)
 {
    #if TORQ_IOS
-    // Portrait iPhone: give every secondary panel full width in one shared tabbed bottom drawer
+    // Narrow iPad Split View / Slide Over: give secondary panels full width in one shared tabbed bottom drawer
     // instead of splitting horizontally into unreadable narrow columns.
     if (dock != nullptr && dock->getWidth() > 0 && dock->getWidth() < 600)
     {
@@ -20238,7 +20058,7 @@ std::pair<torq::String, Dock::Side> MainComponent::defaultPlace (const torq::Str
                 return { p, Dock::Side::centre };
         return { Panels::editor, Dock::Side::bottom };
     }
-    // Landscape iPhone: group side panels into one right tabbed drawer and bottom panels into one bottom tabbed drawer.
+    // Short Stage Manager window: group side panels into one right tabbed drawer and bottom panels into one bottom tabbed drawer.
     if (dock != nullptr && dock->getHeight() > 0 && dock->getHeight() < 460 && dock->getWidth() >= 600)
     {
         if (id == Panels::sequencer)

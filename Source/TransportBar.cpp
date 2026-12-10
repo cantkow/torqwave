@@ -456,7 +456,7 @@ void Bar::resized()
         return;
     }
 
-    // Compact layout (portrait/landscape iPhone or narrow split view): keep all transport buttons,
+    // Compact layout (narrow Split View / Stage Manager): keep all transport buttons,
     // SONG/PAT toggle, Time LCD, and zoom controls visible without overflow.
     const auto side = torq::jlimit (22, r.getHeight(), fullW < 400 ? 23 : 26);
     const auto gap  = fullW < 460 ? 2 : 3;

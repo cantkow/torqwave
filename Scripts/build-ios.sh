@@ -1,5 +1,5 @@
 #!/bin/bash
-# Generates and builds Torqwave for iOS / iPadOS (M5 iPad Pro arm64 or iPad Pro Simulator).
+# Generates and builds Torqwave for iPadOS (iPad Pro arm64 or iPad Pro Simulator).
 #
 # Usage:
 #   bash Scripts/build-ios.sh [--device | --simulator] [--config Release|Debug] [--team <TEAM_ID>] [--open] [--run-sim]
