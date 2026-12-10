@@ -414,36 +414,99 @@ void Bar::paint (torq::Graphics& g)
     g.drawRoundedRectangle (r.reduced (0.5f), 5.5f, 1.0f);
 
     g.setColour (showingRecording ? torq::Colour (0xffff7a7e) : Theme::accentLight);
-    g.setFont (torq::FontOptions (torq::Font::getDefaultMonospacedFontName(), r.getHeight() * 0.60f, torq::Font::bold));
-    g.drawText (timeText, timeArea.withTrimmedLeft (18).withTrimmedRight (8), torq::Justification::centred, false);
+    const auto compactTime = timeArea.getWidth() < 120;
+    g.setFont (torq::FontOptions (torq::Font::getDefaultMonospacedFontName(), r.getHeight() * (compactTime ? 0.50f : 0.60f), torq::Font::bold));
+    g.drawFittedText (timeText, timeArea.withTrimmedLeft (compactTime ? 14 : 18).withTrimmedRight (compactTime ? 4 : 8), torq::Justification::centred, 1, 0.78f);
 }
 
 void Bar::resized()
 {
     auto r = getLocalBounds();
-    const auto side = r.getHeight();
+    const auto fullW = r.getWidth();
+    const bool compact = fullW < getIdealWidth();
+
+    if (! compact)
+    {
+        const auto side = r.getHeight();
+
+        for (auto* b : transport)
+        {
+            b->setVisible (true);
+            b->setBounds (r.removeFromLeft (side));
+            r.removeFromLeft (4);
+        }
+
+        if (patternButton != nullptr)
+        {
+            r.removeFromLeft (4);
+            patternButton->setBounds (r.removeFromLeft (48));
+            r.removeFromLeft (4);
+        }
+
+        r.removeFromLeft (8);
+        timeArea = r.removeFromLeft (timeWidth);
+        r.removeFromLeft (12);
+
+        for (auto* b : zoom)
+        {
+            b->setVisible (true);
+            b->setBounds (r.removeFromLeft (side));
+            r.removeFromLeft (4);
+        }
+        return;
+    }
+
+    // Compact layout (portrait/landscape iPhone or narrow split view): keep all transport buttons,
+    // SONG/PAT toggle, Time LCD, and zoom controls visible without overflow.
+    const auto side = torq::jlimit (22, r.getHeight(), fullW < 400 ? 23 : 26);
+    const auto gap  = fullW < 460 ? 2 : 3;
+    const auto patW = (patternButton != nullptr && patternButton->isVisible()) ? (fullW < 450 ? 46 : 48) : 0;
+    const auto showAllZoom = fullW >= 460;
+    const int zoomSlots = showAllZoom ? zoom.size() : torq::jmin (3, zoom.size());
+    const int neededButtons = transport.size() * (side + gap) + (patW > 0 ? patW + gap * 2 : 0) + zoomSlots * (side + gap) + 12;
+    const int lcdW = torq::jlimit (76, timeWidth, fullW - neededButtons);
+    const int yOff = (r.getHeight() - side) / 2;
 
     for (auto* b : transport)
     {
-        b->setBounds (r.removeFromLeft (side));
-        r.removeFromLeft (4);
+        b->setVisible (true);
+        b->setBounds (r.removeFromLeft (side).withY (yOff).withHeight (side));
+        r.removeFromLeft (gap);
     }
 
     if (patternButton != nullptr)
     {
-        r.removeFromLeft (4);
-        patternButton->setBounds (r.removeFromLeft (48));
-        r.removeFromLeft (4);
+        if (patW > 0)
+        {
+            r.removeFromLeft (gap);
+            patternButton->setBounds (r.removeFromLeft (patW).withY (yOff).withHeight (side));
+            r.removeFromLeft (gap);
+        }
+        else
+        {
+            patternButton->setBounds ({});
+        }
     }
 
-    r.removeFromLeft (8);
-    timeArea = r.removeFromLeft (timeWidth);
-    r.removeFromLeft (12);
+    r.removeFromLeft (4);
+    timeArea = r.removeFromLeft (torq::jmax (64, lcdW)).withY (yOff).withHeight (side);
+    r.removeFromLeft (4);
 
-    for (auto* b : zoom)
+    for (int i = 0; i < zoom.size(); ++i)
     {
-        b->setBounds (r.removeFromLeft (side));
-        r.removeFromLeft (4);
+        auto* b = zoom[i];
+        // On ultra-narrow portrait (< 460 pt), keep Zoom In, Zoom Out, and Zoom Fit (drop Zoom Selection index 2).
+        const bool keep = showAllZoom || i != 2;
+        b->setVisible (keep);
+        if (keep)
+        {
+            b->setBounds (r.removeFromLeft (side).withY (yOff).withHeight (side));
+            r.removeFromLeft (gap);
+        }
+        else
+        {
+            b->setBounds ({});
+        }
     }
 }
 

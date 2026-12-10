@@ -642,13 +642,16 @@ public:
 
     void resized() override
     {
+        const bool narrow = getWidth() < 185;
         const auto padY = getHeight() < 56 ? 4 : 6;
-        auto r = getLocalBounds().withTrimmedLeft (10 + ((inFolder || inPattern) ? folderIndent : 0) + ((isFolder || isPattern) ? 18 : 0)).withTrimmedRight (isFolder ? 0 : 8).reduced (4, padY);
+        const int btnGap = narrow ? 2 : 4;
+        const int msW = narrow ? 21 : 26;
+        auto r = getLocalBounds().withTrimmedLeft ((narrow ? 7 : 10) + ((inFolder || inPattern) ? folderIndent : 0) + ((isFolder || isPattern) ? 18 : 0)).withTrimmedRight (isFolder ? 0 : (narrow ? 4 : 8)).reduced (narrow ? 2 : 4, padY);
         auto top = r.removeFromTop (24);
-        solo.setBounds (top.removeFromRight (26));
-        top.removeFromRight (4);
-        mute.setBounds (top.removeFromRight (26));
-        top.removeFromRight (4);
+        solo.setBounds (top.removeFromRight (msW));
+        top.removeFromRight (btnGap);
+        mute.setBounds (top.removeFromRight (msW));
+        top.removeFromRight (btnGap);
 
         if (isPattern)
         {
@@ -656,29 +659,29 @@ public:
             // Row 1: Collapse chevron + PAT badge + Track Name + M + S
             // Row 2: Clips/instruments summary + FX button (opens visual Track FX Rack)
             // Row 3: Volume + Pan + Sends + A (backed seamlessly by the linked Pattern Bus)
-            auto patR = getLocalBounds().withTrimmedLeft (8 + (inFolder ? folderIndent : 0)).withTrimmedRight (12).reduced (0, padY);
+            auto patR = getLocalBounds().withTrimmedLeft ((narrow ? 5 : 8) + (inFolder ? folderIndent : 0)).withTrimmedRight (narrow ? 6 : 12).reduced (0, padY);
             auto patTop = patR.removeFromTop (24);
-            solo.setBounds (patTop.removeFromRight (24));
-            patTop.removeFromRight (3);
-            mute.setBounds (patTop.removeFromRight (24));
-            patTop.removeFromRight (3);
-            patTop.removeFromLeft (44);   // room for the collapse chevron + PAT badge pill
+            solo.setBounds (patTop.removeFromRight (narrow ? 20 : 24));
+            patTop.removeFromRight (btnGap);
+            mute.setBounds (patTop.removeFromRight (narrow ? 20 : 24));
+            patTop.removeFromRight (btnGap);
+            patTop.removeFromLeft (narrow ? 36 : 44);   // room for the collapse chevron + PAT badge pill
             name.setBorderSize (1);
             name.setBounds (patTop);
 
             patR.removeFromTop (6);
             auto row2 = patR.removeFromTop (24);
-            effectsButton.setBounds (row2.removeFromRight (44));
+            effectsButton.setBounds (row2.removeFromRight (narrow ? 32 : 44));
 
             patR.removeFromTop (6);
-            auto mixRow = patR.removeFromTop (22).withTrimmedLeft (6);
-            automationButton.setBounds (mixRow.removeFromRight (24));
-            mixRow.removeFromRight (3);
-            sendsButton.setBounds (mixRow.removeFromRight (50));
-            mixRow.removeFromRight (3);
-            const auto panW = torq::jlimit (36, 48, mixRow.getWidth() / 3);
+            auto mixRow = patR.removeFromTop (22).withTrimmedLeft (narrow ? 2 : 6);
+            automationButton.setBounds (mixRow.removeFromRight (narrow ? 20 : 24));
+            mixRow.removeFromRight (btnGap);
+            sendsButton.setBounds (mixRow.removeFromRight (narrow ? 36 : 50));
+            mixRow.removeFromRight (btnGap);
+            const auto panW = narrow ? 28 : torq::jlimit (36, 48, mixRow.getWidth() / 3);
             pan.setBounds (mixRow.removeFromRight (panW));
-            mixRow.removeFromRight (3);
+            mixRow.removeFromRight (btnGap);
             gain.setBounds (mixRow);
 
             for (auto* c : std::initializer_list<torq::Component*> { &effectsButton, &gain, &pan, &automationButton, &sendsButton })
@@ -712,20 +715,20 @@ public:
             r.removeFromTop (6);
 
             auto chainRow = r.removeFromTop (24);
-            effectsButton.setBounds (chainRow.removeFromRight (44));
-            chainRow.removeFromRight (4);
-            instrumentMenuButton.setBounds (chainRow.removeFromRight (20));
+            effectsButton.setBounds (chainRow.removeFromRight (narrow ? 30 : 44));
+            chainRow.removeFromRight (btnGap);
+            instrumentMenuButton.setBounds (chainRow.removeFromRight (narrow ? 16 : 20));
             instrumentButton.setBounds (chainRow);
 
             r.removeFromTop (6);
             auto mixRow = r.removeFromTop (22);
-            automationButton.setBounds (mixRow.removeFromRight (24));
-            mixRow.removeFromRight (3);
-            sendsButton.setBounds (mixRow.removeFromRight (50));
-            mixRow.removeFromRight (3);
-            const auto panW = torq::jlimit (36, 48, mixRow.getWidth() / 3);
+            automationButton.setBounds (mixRow.removeFromRight (narrow ? 20 : 24));
+            mixRow.removeFromRight (btnGap);
+            sendsButton.setBounds (mixRow.removeFromRight (narrow ? 36 : 50));
+            mixRow.removeFromRight (btnGap);
+            const auto panW = narrow ? 28 : torq::jlimit (36, 48, mixRow.getWidth() / 3);
             pan.setBounds (mixRow.removeFromRight (panW));
-            mixRow.removeFromRight (3);
+            mixRow.removeFromRight (btnGap);
             gain.setBounds (mixRow);
 
             // In a short lane, drop the mix row first so the one-click Instrument + FX row stays accessible.
@@ -738,11 +741,11 @@ public:
 
         if (! isBus)
         {
-            arm.setBounds (top.removeFromRight (26));
-            top.removeFromRight (4);
+            arm.setBounds (top.removeFromRight (msW));
+            top.removeFromRight (btnGap);
         }
 
-        effectsButton.setBounds (top.removeFromRight (40));
+        effectsButton.setBounds (top.removeFromRight (narrow ? 28 : 40));
 
         // Inverted polarity: a Ø before the name.
         if (inverted)
@@ -754,15 +757,15 @@ public:
         r.removeFromTop (6);
         auto bottom = r.removeFromTop (22);
 
-        automationButton.setBounds (bottom.removeFromRight (26));
-        bottom.removeFromRight (4);
-        sendsButton.setBounds (bottom.removeFromRight (56));
-        bottom.removeFromRight (4);
+        automationButton.setBounds (bottom.removeFromRight (narrow ? 20 : 26));
+        bottom.removeFromRight (btnGap);
+        sendsButton.setBounds (bottom.removeFromRight (narrow ? 38 : 56));
+        bottom.removeFromRight (btnGap);
 
         if (! isBus)
         {
-            inputButton.setBounds (bottom.removeFromRight (40));
-            bottom.removeFromRight (4);
+            inputButton.setBounds (bottom.removeFromRight (narrow ? 26 : 40));
+            bottom.removeFromRight (btnGap);
         }
 
         pan.setBounds (bottom);
@@ -3844,6 +3847,12 @@ void MultitrackView::layoutHeaders()
 void MultitrackView::resized()
 {
     auto r = getLocalBounds();
+   #if TORQ_IOS
+    if (r.getWidth() > 0 && r.getWidth() < 520)
+        listWidth = torq::jmin (preferredListWidth, torq::jmax (156, r.getWidth() * 38 / 100));
+    else
+        listWidth = preferredListWidth;
+   #endif
     hScroll.setBounds (r.removeFromBottom (12).withTrimmedLeft (listWidth));
     vScroll.setBounds (r.removeFromRight (12).withTrimmedTop (rulerHeight));
     headerArea.setBounds (r.removeFromLeft (listWidth).withTrimmedTop (rulerHeight));
@@ -4311,6 +4320,7 @@ void MultitrackView::zoomToFit()
 void MultitrackView::setListWidth (int width)
 {
     const auto limited = torq::jlimit (headerWidth, maxListWidth, width);
+    preferredListWidth = limited;
 
     if (limited == listWidth)
         return;

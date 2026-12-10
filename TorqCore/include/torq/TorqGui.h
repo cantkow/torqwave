@@ -5190,18 +5190,97 @@ namespace torq
         void setModel (MenuBarModel* m) { model = m; repaint(); }
         [[nodiscard]] MenuBarModel* getModel() const noexcept { return model; }
 
+        struct MenuBarLayout
+        {
+            float fontSize = 13.0f;
+            std::vector<Rectangle<int>> rects;
+        };
+
+        [[nodiscard]] MenuBarLayout computeMenuLayout (const StringArray& names) const
+        {
+            MenuBarLayout out;
+            if (names.isEmpty()) return out;
+
+            auto build = [&] (float fontSize, int padX, int minW, int startX)
+            {
+                std::vector<Rectangle<int>> r;
+                r.reserve (static_cast<size_t> (names.size()));
+                const Font f (fontSize);
+                int curX = startX;
+                const int h = jmax (1, getHeight() - 4);
+                for (int i = 0; i < names.size(); ++i)
+                {
+                    const int w = jmax (minW, f.getStringWidth (names[i]) + padX);
+                    r.emplace_back (curX, 2, w, h);
+                    curX += w;
+                }
+                return std::pair { r, curX };
+            };
+
+            const int avail = getWidth();
+            auto [normalRects, normalRight] = build (13.0f, 18, 36, 6);
+            if (avail <= 0 || normalRight <= avail - 2)
+            {
+                out.fontSize = 13.0f;
+                out.rects = std::move (normalRects);
+                return out;
+            }
+
+            // Compact phone width: fit all top-level menus cleanly without clipping the rightmost items.
+            for (const float fs : { 12.0f, 11.0f, 10.2f })
+            {
+                const Font f (fs);
+                int textSum = 0;
+                std::vector<int> textW;
+                textW.reserve (static_cast<size_t> (names.size()));
+                for (int i = 0; i < names.size(); ++i)
+                {
+                    const int tw = f.getStringWidth (names[i]);
+                    textW.push_back (tw);
+                    textSum += tw;
+                }
+                const int slack = (avail - 8) - textSum;
+                if (slack >= names.size() * 4 || fs <= 10.3f)
+                {
+                    const int extraPer = jmax (2, slack / jmax (1, names.size()));
+                    int curX = 4;
+                    const int h = jmax (1, getHeight() - 4);
+                    out.fontSize = fs;
+                    out.rects.reserve (static_cast<size_t> (names.size()));
+                    for (int i = 0; i < names.size(); ++i)
+                    {
+                        const int w = jmax (22, textW[static_cast<size_t> (i)] + extraPer);
+                        out.rects.emplace_back (curX, 2, w, h);
+                        curX += w;
+                    }
+                    // If slightly over due to rounding/minW, scale proportionally to fit exactly inside avail.
+                    if (curX > avail - 2 && curX > 4)
+                    {
+                        const float scale = static_cast<float> (avail - 6) / static_cast<float> (curX - 4);
+                        int sx = 3;
+                        for (auto& rc : out.rects)
+                        {
+                            const int sw = jmax (18, static_cast<int> (std::floor (static_cast<float> (rc.getWidth()) * scale)));
+                            rc = Rectangle<int> (sx, 2, sw, h);
+                            sx += sw;
+                        }
+                    }
+                    return out;
+                }
+            }
+            out.fontSize = 13.0f;
+            out.rects = std::move (normalRects);
+            return out;
+        }
+
         [[nodiscard]] int getMenuIndexAt (int x) const
         {
             if (! model) return -1;
             const auto names = model->getMenuBarNames();
-            int curX = 6;
-            const Font f (13.0f);
-            for (int i = 0; i < names.size(); ++i)
-            {
-                const int w = jmax (36, f.getStringWidth (names[i]) + 18);
-                if (x >= curX && x < curX + w) return i;
-                curX += w;
-            }
+            const auto layout = computeMenuLayout (names);
+            for (size_t i = 0; i < layout.rects.size(); ++i)
+                if (x >= layout.rects[i].getX() && x < layout.rects[i].getRight())
+                    return static_cast<int> (i);
             return -1;
         }
 
@@ -5223,12 +5302,11 @@ namespace torq
             if (! isPositiveAndBelow (idx, names.size())) return;
             activeIdx = idx;
             repaint();
-            int curX = 6;
-            const Font f (13.0f);
-            for (int i = 0; i < idx; ++i)
-                curX += jmax (36, f.getStringWidth (names[i]) + 18);
-            const int w = jmax (36, f.getStringWidth (names[idx]) + 18);
-            const auto screenArea = localAreaToGlobal ({ curX, 0, w, getHeight() });
+            const auto layout = computeMenuLayout (names);
+            const auto cell = (static_cast<size_t> (idx) < layout.rects.size())
+                                  ? layout.rects[static_cast<size_t> (idx)]
+                                  : Rectangle<int> (6, 0, 40, getHeight());
+            const auto screenArea = localAreaToGlobal ({ cell.getX(), 0, cell.getWidth(), getHeight() });
             auto pm = model->getMenuForIndex (idx, names[idx]);
             SafePointer<MenuBarComponent> safe (this);
             auto* mdl = model;
@@ -5263,21 +5341,18 @@ namespace torq
             g.fillAll (bg);
             if (! model) return;
             const auto names = model->getMenuBarNames();
-            const Font f (13.0f);
-            g.setFont (f);
-            int curX = 6;
-            for (int i = 0; i < names.size(); ++i)
+            const auto layout = computeMenuLayout (names);
+            g.setFont (Font (layout.fontSize));
+            for (int i = 0; i < names.size() && static_cast<size_t> (i) < layout.rects.size(); ++i)
             {
-                const int w = jmax (36, f.getStringWidth (names[i]) + 18);
-                const Rectangle<int> cell (curX, 2, w, jmax (1, getHeight() - 4));
+                const auto& cell = layout.rects[static_cast<size_t> (i)];
                 if (i == activeIdx || i == hoveredIdx)
                 {
                     g.setColour (hi);
                     g.fillRoundedRectangle (cell.toFloat(), 3.0f);
                 }
                 g.setColour (tc);
-                g.drawText (names[i], cell, Justification::centred);
-                curX += w;
+                g.drawFittedText (names[i], cell.reduced (1, 0), Justification::centred, 1, 0.85f);
             }
         }
 

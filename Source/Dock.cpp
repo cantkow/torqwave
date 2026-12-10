@@ -982,7 +982,7 @@ private:
         for (int i = 0; i < tabs.size(); ++i)
         {
             const auto title = area.host.getTitle (tabs[i]);
-            const auto w = torq::GlyphArrangement::getStringWidthInt (torq::Font (torq::FontOptions (12.0f)), title) + 16
+            const auto w = torq::GlyphArrangement::getStringWidthInt (torq::Font (torq::FontOptions (12.0f, torq::Font::bold)), title) + 20
                            + (area.host.isMovable (tabs[i]) ? 16 : 0);
 
             if (i == index)

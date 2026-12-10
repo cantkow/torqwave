@@ -1445,8 +1445,9 @@ void SoundLibraryView::resized()
     formatsButton.setBounds (filters.removeFromLeft (150));
     summary.setBounds (r.removeFromBottom (24).reduced (4, 0));
     preview.setBounds (r.removeFromBottom (torq::jlimit (110, 220, r.getHeight() / 3)));
-    const auto widest = torq::jmax (120, r.getWidth() - 320);
-    auto left = r.removeFromLeft (torq::jlimit (120, widest, paneWidth > 0 ? paneWidth : torq::jlimit (170, 280, r.getWidth() / 5)));
+    const bool compact = r.getWidth() < 560;
+    const auto widest = torq::jmax (compact ? 112 : 120, r.getWidth() - (compact ? 220 : 320));
+    auto left = r.removeFromLeft (torq::jlimit (compact ? 112 : 120, widest, paneWidth > 0 ? paneWidth : torq::jlimit (compact ? 112 : 170, 280, r.getWidth() / (compact ? 3 : 5))));
     divider.setBounds (r.removeFromLeft (6));
     auto tabs = left.removeFromTop (26).reduced (4, 2);
     byFolderButton.setBounds (tabs.removeFromLeft (tabs.getWidth() / 2));
@@ -1462,6 +1463,10 @@ SoundLibraryWindow::SoundLibraryWindow (const torq::File& database)
     setUsingNativeTitleBar (true);
     setContentOwned (new SoundLibraryView (database), false);
     setResizable (true, false);
+   #if TORQ_IOS
+    setResizeLimits (340, 320, 10000, 10000);
+   #else
     setResizeLimits (480, 260, 10000, 10000);
+   #endif
     centreWithSize (1000, 560);
 }

@@ -869,6 +869,7 @@ private:
         the grid (the nearest line, as in Cubase), or a nearby clip edge or marker; else as snapped(). */
     torq::int64 snappedToGrid (torq::int64 frame) const;
     int listWidth = headerWidth;
+    int preferredListWidth = headerWidth;
     bool overListEdge (torq::Point<int> p) const noexcept   { return p.x >= listWidth - 3 && p.x < listWidth + 4; }
     Tool tool = Tool::select;
     torq::Point<int> rubberStart;             // where a rubber band began

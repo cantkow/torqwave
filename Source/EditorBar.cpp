@@ -265,7 +265,11 @@ void EditorBar::update()
 torq::Rectangle<int> EditorBar::verticalReadout() const
 {
     const auto first = vertical.getFirst()->getBounds();
-    return { first.getX() - 86, 0, 82, getHeight() };
+    if (first.isEmpty())
+        return {};
+    const auto lastH = horizontal.getLast()->getBounds();
+    const int x0 = torq::jmax (first.getX() - 86, lastH.getRight() + 4);
+    return { x0, 0, torq::jmax (0, first.getX() - 4 - x0), getHeight() };
 }
 
 namespace
@@ -348,37 +352,58 @@ void EditorBar::paint (torq::Graphics& g)
     g.setFont (torq::FontOptions (Theme::smallText));
     g.setColour (Theme::dimText);
     const auto firstH = horizontal.getFirst()->getBounds();
-    g.drawText ("Zoom", torq::Rectangle<int> (firstH.getX() - 44, 0, 40, getHeight()), torq::Justification::centredRight, false);
-    g.drawText ("Level " + shownVertical, verticalReadout(), torq::Justification::centredRight, false);
+    const auto toolsRight = tools.getLast()->getRight() + 10;
+    if (firstH.getX() - 44 >= toolsRight)
+        g.drawText ("Zoom", torq::Rectangle<int> (firstH.getX() - 44, 0, 40, getHeight()), torq::Justification::centredRight, false);
+    const auto vRect = verticalReadout();
+    if (! vRect.isEmpty() && vRect.getX() >= toolsRight)
+        g.drawFittedText ((vRect.getWidth() < 68 ? torq::String() : torq::String ("Level ")) + shownVertical,
+                          vRect, torq::Justification::centredRight, 1, 0.85f);
 }
 
 void EditorBar::resized()
 {
     // From the right: the vertical buttons, the level readout, then the horizontal ones.
     auto r = getLocalBounds().withTrimmedTop (1).reduced (4, 2);
-    const auto place = [&r] (torq::TextButton& b, int width)
+    const bool compact = getWidth() < 520;
+    const bool ultraCompact = getWidth() < 340;
+    const int btnW = compact ? 22 : 24;
+    const int fitW = compact ? 28 : 34;
+    const int resetW = compact ? 26 : 30;
+    const auto place = [&r] (torq::TextButton& b, int width, bool show = true)
     {
-        b.setBounds (r.removeFromRight (width));
-        r.removeFromRight (2);
+        b.setVisible (show);
+        if (show)
+        {
+            b.setBounds (r.removeFromRight (width));
+            r.removeFromRight (2);
+        }
+        else
+        {
+            b.setBounds ({});
+        }
     };
 
-    place (getButton (ids.verticalReset), 30);
-    place (getButton (ids.verticalIn), 24);
-    place (getButton (ids.verticalOut), 24);
-    r.removeFromRight (90);
-    place (getButton (ids.zoomFit), 34);
-    place (getButton (ids.zoomIn), 24);
-    place (getButton (ids.zoomOut), 24);
+    place (getButton (ids.verticalReset), resetW, ! ultraCompact);
+    place (getButton (ids.verticalIn), btnW, ! ultraCompact);
+    place (getButton (ids.verticalOut), btnW, ! ultraCompact);
+    if (! ultraCompact)
+        r.removeFromRight (compact ? 42 : 90);
+    place (getButton (ids.zoomFit), fitW, true);
+    place (getButton (ids.zoomIn), btnW, true);
+    place (getButton (ids.zoomOut), btnW, true);
 
     // From the left: the tools, Heal a step apart from the four selection tools.
     auto left = getLocalBounds().withTrimmedTop (1).reduced (4, 1);
+    const int toolW = compact ? 22 : 26;
+    const int groupGap = compact ? 4 : 6;
 
     for (int i = 0; i < tools.size(); ++i)
     {
         if (i == 4 || i == 5)
-            left.removeFromLeft (6);
+            left.removeFromLeft (groupGap);
 
-        tools[i]->setBounds (left.removeFromLeft (26));
+        tools[i]->setBounds (left.removeFromLeft (toolW));
         left.removeFromLeft (1);
     }
 

@@ -383,16 +383,16 @@ namespace torq
             self.accentBar.layer.cornerRadius = 1.5;
             [self.titleBar addSubview:self.accentBar];
 
-            self.titleLabel = [[UILabel alloc] initWithFrame:CGRectMake (20, 0, frame.size.width - 54, barH)];
+            self.titleLabel = [[UILabel alloc] initWithFrame:CGRectMake (20, 0, frame.size.width - 62, barH)];
             self.titleLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
             self.titleLabel.textColor = [UIColor colorWithWhite:0.92 alpha:1.0];
             self.titleLabel.text = @"Torqwave";
             [self.titleBar addSubview:self.titleLabel];
 
             self.closeButton = [UIButton buttonWithType:UIButtonTypeSystem];
-            self.closeButton.frame = CGRectMake (frame.size.width - 30, 3, 24, 24);
+            self.closeButton.frame = CGRectMake (frame.size.width - 38, 0, 36, barH);
             [self.closeButton setTitle:@"×" forState:UIControlStateNormal];
-            self.closeButton.titleLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightMedium];
+            self.closeButton.titleLabel.font = [UIFont systemFontOfSize:19 weight:UIFontWeightMedium];
             [self.closeButton setTitleColor:[UIColor colorWithWhite:0.75 alpha:1.0] forState:UIControlStateNormal];
             [self.closeButton addTarget:self action:@selector (onCloseTapped) forControlEvents:UIControlEventTouchUpInside];
             [self.titleBar addSubview:self.closeButton];
@@ -422,8 +422,8 @@ namespace torq
     if (self.titleBar)
     {
         self.titleBar.frame = CGRectMake (0, 0, w, barH);
-        self.titleLabel.frame = CGRectMake (20, 0, std::max<CGFloat> (10.0, w - 54.0), barH);
-        self.closeButton.frame = CGRectMake (w - 30.0, 3.0, 24.0, 24.0);
+        self.titleLabel.frame = CGRectMake (20, 0, std::max<CGFloat> (10.0, w - 62.0), barH);
+        self.closeButton.frame = CGRectMake (w - 38.0, 0.0, 36.0, barH);
     }
     self.contentView.frame = CGRectMake (0, barH, w, std::max<CGFloat> (1.0, h - barH));
     if (self.resizeHandle)
@@ -1154,22 +1154,24 @@ namespace torq
     }
 
     const auto& items = sub->getItems();
-    const CGFloat rowH = 28.0;
+    const bool compactPhone = self.bounds.size.width < 520.0;
+    const CGFloat rowH = compactPhone ? 34.0 : 28.0;
     const CGFloat sepH = 9.0;
     const CGFloat pad = 6.0;
-    CGFloat maxW = 210.0;
+    CGFloat maxW = compactPhone ? 200.0 : 210.0;
     CGFloat totalH = pad * 2.0;
 
-    UIFont* itemFont = [UIFont systemFontOfSize:13.0 weight:UIFontWeightRegular];
+    UIFont* itemFont = [UIFont systemFontOfSize:(compactPhone ? 14.0 : 13.0) weight:UIFontWeightRegular];
     UIFont* hdrFont  = [UIFont systemFontOfSize:11.0 weight:UIFontWeightBold];
 
+    const CGFloat maxAllowedW = std::max<CGFloat> (180.0, self.bounds.size.width - 20.0);
     for (const auto& it : items)
     {
         if (it.isSeparator) { totalH += sepH; continue; }
         totalH += rowH;
         NSString* title = torq::toNS (it.text);
         const CGSize sz = [title sizeWithAttributes:@{ NSFontAttributeName: it.isSectionHeader ? hdrFont : itemFont }];
-        maxW = std::max<CGFloat> (maxW, std::min<CGFloat> (360.0, sz.width + 64.0));
+        maxW = std::max<CGFloat> (maxW, std::min<CGFloat> (std::min<CGFloat> (360.0, maxAllowedW), sz.width + 64.0));
     }
 
     const CGFloat maxH = std::max<CGFloat> (120.0, self.bounds.size.height - 24.0);
@@ -1335,6 +1337,14 @@ namespace torq
                 [mv layoutSubviews];
             }
         }
+        else if ([sub isKindOfClass:[TorqIosFloatingChrome class]])
+        {
+            TorqIosFloatingChrome* fc = (TorqIosFloatingChrome*) sub;
+            if (fc->peerState && fc->peerState->ownerPeer && fc->peerState->root)
+            {
+                fc->peerState->ownerPeer->setBounds (fc->peerState->root->getBounds());
+            }
+        }
     }
 }
 
@@ -1481,18 +1491,30 @@ namespace
             if (! chrome || ! state || ! state->root) return;
             const CGRect sb = stage ? stage.bounds : UIScreen.mainScreen.bounds;
             const CGFloat barH = chrome.hasTitleBar ? 30.0 : 0.0;
-            const CGFloat maxW = std::max<CGFloat> (240.0, sb.size.width - 16.0);
-            const CGFloat maxH = std::max<CGFloat> (180.0, sb.size.height - 16.0 - barH);
+            const CGFloat margin = (sb.size.width < 520.0) ? 8.0 : 16.0;
+            const CGFloat maxW = std::max<CGFloat> (240.0, sb.size.width - margin);
+            const CGFloat maxH = std::max<CGFloat> (180.0, sb.size.height - margin - barH);
 
-            int logicalW = jmax (120, reqW);
-            int logicalH = jmax (80, reqH);
-            if (chrome.isResizable && (logicalW > static_cast<int> (maxW) || logicalH > static_cast<int> (maxH)))
+            int logicalW = jmax (120, reqW > 0 ? reqW : preferredW);
+            int logicalH = jmax (80, reqH > 0 ? reqH : preferredH);
+
+            // Reflow resizable windows cleanly at 1.0x native scale whenever their min size fits the stage
+            // (Settings, Plug-ins, User Guide, Sound Library, Ask Torq); keep proportional fitScale for
+            // fixed-size or wide hardware-console windows (Torqwave Synth, Basic Drums, Parametric EQ).
+            const bool canReflowWidth  = chrome.isResizable && (minLimW <= 0 || minLimW <= static_cast<int> (std::floor (maxW)));
+            const bool canReflowHeight = chrome.isResizable && (minLimH <= 0 || minLimH <= static_cast<int> (std::floor (maxH)));
+            if (chrome.isResizable && canReflowWidth && canReflowHeight)
             {
-                const int clampedW = std::min (logicalW, static_cast<int> (std::floor (maxW)));
-                const int clampedH = std::min (logicalH, static_cast<int> (std::floor (maxH)));
-                state->inNativeResize = true;
-                state->root->setBounds (state->root->getX(), state->root->getY(), clampedW, clampedH);
-                state->inNativeResize = false;
+                int targetW = std::min (std::max (logicalW, preferredW), static_cast<int> (std::floor (maxW)));
+                int targetH = std::min (std::max (logicalH, preferredH), static_cast<int> (std::floor (maxH)));
+                if (minLimW > 0) targetW = std::max (minLimW, targetW);
+                if (minLimH > 0) targetH = std::max (minLimH, targetH);
+                if (targetW != state->root->getWidth() || targetH != state->root->getHeight())
+                {
+                    state->inNativeResize = true;
+                    state->root->setBounds (state->root->getX(), state->root->getY(), targetW, targetH);
+                    state->inNativeResize = false;
+                }
                 logicalW = jmax (120, state->root->getWidth());
                 logicalH = jmax (80, state->root->getHeight());
             }
@@ -1503,15 +1525,16 @@ namespace
             const CGFloat visW = std::round (static_cast<CGFloat> (logicalW) * fitScale);
             const CGFloat visH = std::round (static_cast<CGFloat> (logicalH) * fitScale);
 
+            const CGFloat pad = margin * 0.5;
             CGFloat x = static_cast<CGFloat> (reqX);
             CGFloat y = static_cast<CGFloat> (reqY);
-            if ((x <= 0 && y <= 0) || (x + visW > sb.size.width - 8.0) || (y + visH + barH > sb.size.height - 8.0))
+            if ((x <= 0 && y <= 0) || (x + visW > sb.size.width - pad) || (y + visH + barH > sb.size.height - pad))
             {
-                x = std::max<CGFloat> (8.0, (sb.size.width - visW) * 0.5);
-                y = std::max<CGFloat> (8.0, (sb.size.height - (visH + barH)) * 0.5);
+                x = std::max<CGFloat> (pad, (sb.size.width - visW) * 0.5);
+                y = std::max<CGFloat> (pad, (sb.size.height - (visH + barH)) * 0.5);
             }
-            x = std::clamp<CGFloat> (x, 8.0, std::max<CGFloat> (8.0, sb.size.width - visW - 8.0));
-            y = std::clamp<CGFloat> (y, 8.0, std::max<CGFloat> (8.0, sb.size.height - (visH + barH) - 8.0));
+            x = std::clamp<CGFloat> (x, pad, std::max<CGFloat> (pad, sb.size.width - visW - pad));
+            y = std::clamp<CGFloat> (y, pad, std::max<CGFloat> (pad, sb.size.height - (visH + barH) - pad));
 
             chrome.contentView.logicalFitScale = fitScale;
             chrome.frame = CGRectMake (x, y, visW, visH + barH);
@@ -1548,6 +1571,10 @@ namespace
             {
                 if (chrome)
                 {
+                    if (b.getWidth() > 0 && preferredW == 0)  preferredW = b.getWidth();
+                    if (b.getHeight() > 0 && preferredH == 0) preferredH = b.getHeight();
+                    if (b.getWidth() > preferredW)  preferredW = b.getWidth();
+                    if (b.getHeight() > preferredH) preferredH = b.getHeight();
                     UIView* stage = chrome.superview ? chrome.superview : (gRootVC ? gRootVC.desktopStage : activeMainWindow().rootViewController.view);
                     fitFloatingToStage (stage, b.getX(), b.getY(), b.getWidth(), b.getHeight());
                 }
@@ -1556,6 +1583,35 @@ namespace
                     metalView.frame = CGRectMake (b.getX(), b.getY(), jmax (1, b.getWidth()), jmax (1, b.getHeight()));
                 }
                 if (metalView) [metalView markDirty];
+            }
+        }
+
+        void setResizable (bool r) override
+        {
+            @autoreleasepool
+            {
+                if (chrome)
+                {
+                    chrome.isResizable = r ? YES : NO;
+                    if (chrome.resizeHandle) chrome.resizeHandle.hidden = ! r;
+                    UIView* stage = chrome.superview ? chrome.superview : (gRootVC ? gRootVC.desktopStage : activeMainWindow().rootViewController.view);
+                    if (state && state->root)
+                        fitFloatingToStage (stage, state->root->getX(), state->root->getY(), state->root->getWidth(), state->root->getHeight());
+                }
+            }
+        }
+
+        void setResizeLimits (int minW, int minH, int, int) override
+        {
+            minLimW = minW;
+            minLimH = minH;
+            @autoreleasepool
+            {
+                if (chrome && state && state->root)
+                {
+                    UIView* stage = chrome.superview ? chrome.superview : (gRootVC ? gRootVC.desktopStage : activeMainWindow().rootViewController.view);
+                    fitFloatingToStage (stage, state->root->getX(), state->root->getY(), state->root->getWidth(), state->root->getHeight());
+                }
             }
         }
 
@@ -1614,6 +1670,8 @@ namespace
         std::unique_ptr<IosPeerState> state;
         TorqIosMetalView* metalView = nil;
         TorqIosFloatingChrome* chrome = nil;
+        int minLimW = 0, minLimH = 0;
+        int preferredW = 0, preferredH = 0;
     };
 }
 } // namespace torq

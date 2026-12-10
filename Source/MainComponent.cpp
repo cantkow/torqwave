@@ -109,6 +109,20 @@ namespace
     constexpr const char* waveShareKey    = "waveformShare";
     constexpr const char* workspacesKey   = "workspaces";
     constexpr const char* classicFilesMigratedKey = "classicFilesDefaultMigrated";
+    constexpr const char* phoneWorkspaceMigratedKey = "iosPhoneWorkspaceMigrated";
+
+    [[maybe_unused]] bool isCompactPhoneScreen()
+    {
+       #if TORQ_IOS
+        if (const auto* d = torq::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+        {
+            const auto b = d->userArea.isEmpty() ? d->totalArea : d->userArea;
+            const int shortSide = torq::jmin (b.getWidth(), b.getHeight());
+            return shortSide > 0 && shortSide < 600;
+        }
+       #endif
+        return false;
+    }
     constexpr const char* themeKey        = "theme";
     constexpr const char* accentKey       = "accent";
     constexpr const char* waveformColourKey = "waveformColour";
@@ -144,9 +158,12 @@ namespace
     {
         using Dock::Side;
         auto classic = Dock::Layout::single (Panels::editor);
-        classic.dock (Panels::files, Panels::editor, Side::left, 0.20);
-        classic.dock (Panels::rack, Panels::editor, Side::right, 0.26);
-        classic.dock (Panels::selection, Panels::rack, Side::bottom, 0.2);
+        if (! isCompactPhoneScreen())
+        {
+            classic.dock (Panels::files, Panels::editor, Side::left, 0.20);
+            classic.dock (Panels::rack, Panels::editor, Side::right, 0.26);
+            classic.dock (Panels::selection, Panels::rack, Side::bottom, 0.2);
+        }
 
         auto editing = classic;
         editing.dock (Panels::history, Panels::rack, Side::centre);
@@ -390,7 +407,11 @@ public:
         panel = new Settings::Panel (std::move (model));
         setContentOwned (panel, true);
         setResizable (true, false);
+       #if TORQ_IOS
+        setResizeLimits (340, 320, 3000, 3000);
+       #else
         setResizeLimits (720, 480, 3000, 3000);   // Keys holds the shortcut list, which needs about 520 wide
+       #endif
         centreWithSize (860, 660);
         setVisible (true);
     }
@@ -415,7 +436,11 @@ public:
         setUsingNativeTitleBar (true);
         setContentOwned (content.release(), true);
         setResizable (true, false);
+       #if TORQ_IOS
+        setResizeLimits (340, 320, 3000, 3000);
+       #else
         setResizeLimits (480, 420, 3000, 3000);
+       #endif
         centreWithSize (640, 600);
         setVisible (true);
     }
@@ -863,6 +888,9 @@ public:
         setContentOwned (new Panel (audioEngine, deadMansPedal, props), false);
         setUsingNativeTitleBar (true);
         setResizable (true, false);
+       #if TORQ_IOS
+        setResizeLimits (340, 320, 3000, 3000);
+       #endif
         centreWithSize (760, 600);
         setVisible (true);
     }
@@ -902,19 +930,24 @@ public:
         {
             auto r = getLocalBounds().reduced (8);
             auto bar = r.removeFromTop (26);
+            const auto ultraCompact = bar.getWidth() < 460;
             const auto compact = bar.getWidth() < 560;
-            const auto scanW = compact ? 118 : 140;
-            const auto retryW = compact ? 126 : 150;
-            const auto removeW = compact ? 118 : 140;
+            scanButton.setButtonText (ultraCompact ? "Scan" : "Scan for Plug-ins");
+            retryButton.setButtonText (ultraCompact ? "Retry Failed" : "Retry Not Working");
+            removeButton.setButtonText (ultraCompact ? "Remove" : "Remove Selected");
+            const auto scanW = ultraCompact ? 62 : (compact ? 118 : 140);
+            const auto retryW = ultraCompact ? 98 : (compact ? 126 : 150);
+            const auto removeW = ultraCompact ? 74 : (compact ? 118 : 140);
+            const auto gap = ultraCompact ? 4 : 6;
 
             scanButton.setBounds (bar.removeFromLeft (scanW));
-            bar.removeFromLeft (6);
+            bar.removeFromLeft (gap);
             retryButton.setBounds (bar.removeFromLeft (retryW));
-            bar.removeFromLeft (6);
+            bar.removeFromLeft (gap);
             removeButton.setBounds (bar.removeFromLeft (removeW));
-            bar.removeFromLeft (6);
-            stopButton.setBounds (bar.removeFromRight (56));
-            bar.removeFromRight (6);
+            bar.removeFromLeft (gap);
+            stopButton.setBounds (bar.removeFromRight (ultraCompact ? 48 : 56));
+            bar.removeFromRight (gap);
             if (bar.getWidth() >= 48)
             {
                 progressBar.setBounds (bar);
@@ -1684,7 +1717,7 @@ MainComponent::MainComponent()
         // One-time upgrade for existing Classic layouts saved before Files became part of Classic by default.
         if (! settings->getBoolValue (classicFilesMigratedKey, false))
         {
-            if (workspaces->current().builtIn && workspaces->current().name == "Classic"
+            if (! isCompactPhoneScreen() && workspaces->current().builtIn && workspaces->current().name == "Classic"
                 && ! workspaces->current().now.isShown (Panels::files))
             {
                 auto layout = workspaces->current().now;
@@ -1695,6 +1728,20 @@ MainComponent::MainComponent()
             }
             settings->setValue (classicFilesMigratedKey, true);
         }
+
+       #if TORQ_IOS
+        // One-time phone layout migration so existing iPhone installs upgrade from cramped 3-column desktop splits.
+        if (isCompactPhoneScreen() && ! settings->getBoolValue (phoneWorkspaceMigratedKey, false))
+        {
+            if (workspaces->current().builtIn && workspaces->current().name == "Classic")
+            {
+                workspaces->update (Dock::Layout::single (Panels::editor));
+                if (auto xml = workspaces->toXml())
+                    settings->setValue (workspacesKey, xml.get());
+            }
+            settings->setValue (phoneWorkspaceMigratedKey, true);
+        }
+       #endif
     }
     else
     {
@@ -2128,51 +2175,115 @@ void MainComponent::paint (torq::Graphics& g)
 
 void MainComponent::resized()
 {
-    auto r = getLocalBounds().reduced (6);
+    const int fullW = getWidth();
+    const bool narrowPhone = fullW < 780;
+    const bool compactLandscape = ! narrowPhone && fullW < 940;
+    auto r = getLocalBounds().reduced (narrowPhone ? 4 : 6);
 
-    // Top: the mode, the transport with the time and zoom in the middle, then the setup buttons.
-    auto toolbar = r.removeFromTop (30);
-    editorButton.setBounds (toolbar.removeFromLeft (64).reduced (0, 2));
-    multitrackButton.setBounds (toolbar.removeFromLeft (86).reduced (0, 2));
-
-    if (backToClipButton.isVisible())
+    if (narrowPhone)
     {
-        toolbar.removeFromLeft (6);
-        backToClipButton.setBounds (toolbar.removeFromLeft (100).reduced (0, 2));
-    }
-    settingsButton.setBounds (toolbar.removeFromRight (124).reduced (0, 2));
-    toolbar.removeFromRight (6);
-    pluginsButton.setBounds (toolbar.removeFromRight (96).reduced (0, 2));
+        // Two-row compact top bar on portrait iPhone / narrow split view so transport controls never get crushed.
+        auto row1 = r.removeFromTop (30);
+        editorButton.setBounds (row1.removeFromLeft (58).reduced (0, 2));
+        multitrackButton.setBounds (row1.removeFromLeft (80).reduced (0, 2));
 
-    if (askButton.isVisible())
+        if (backToClipButton.isVisible())
+        {
+            row1.removeFromLeft (4);
+            backToClipButton.setBounds (row1.removeFromLeft (72).reduced (0, 2));
+        }
+
+        settingsButton.setBounds (row1.removeFromRight (76).reduced (0, 2));
+        row1.removeFromRight (4);
+        pluginsButton.setBounds (row1.removeFromRight (72).reduced (0, 2));
+
+        if (askButton.isVisible())
+        {
+            row1.removeFromRight (4);
+            askButton.setBounds (row1.removeFromRight (64).reduced (0, 2));
+        }
+
+        r.removeFromTop (3);
+        auto row2 = r.removeFromTop (30);
+        const auto barWidth = torq::jmin (row2.getWidth(), transportBar->getIdealWidth());
+        transportBar->setBounds (row2.withSizeKeepingCentre (barWidth, TransportBar::Bar::height));
+    }
+    else
     {
-        toolbar.removeFromRight (6);
-        askButton.setBounds (toolbar.removeFromRight (104).reduced (0, 2));
+        // Single-row top bar: slightly tightened on compact landscape (e.g., iPhone landscape), standard on iPad/desktop.
+        auto toolbar = r.removeFromTop (30);
+        editorButton.setBounds (toolbar.removeFromLeft (compactLandscape ? 56 : 64).reduced (0, 2));
+        multitrackButton.setBounds (toolbar.removeFromLeft (compactLandscape ? 78 : 86).reduced (0, 2));
+
+        if (backToClipButton.isVisible())
+        {
+            toolbar.removeFromLeft (compactLandscape ? 4 : 6);
+            backToClipButton.setBounds (toolbar.removeFromLeft (compactLandscape ? 82 : 100).reduced (0, 2));
+        }
+        settingsButton.setBounds (toolbar.removeFromRight (compactLandscape ? 78 : 124).reduced (0, 2));
+        toolbar.removeFromRight (compactLandscape ? 4 : 6);
+        pluginsButton.setBounds (toolbar.removeFromRight (compactLandscape ? 74 : 96).reduced (0, 2));
+
+        if (askButton.isVisible())
+        {
+            toolbar.removeFromRight (compactLandscape ? 4 : 6);
+            askButton.setBounds (toolbar.removeFromRight (compactLandscape ? 76 : 104).reduced (0, 2));
+        }
+
+        toolbar.removeFromRight (compactLandscape ? 6 : 12);
+        toolbar.removeFromLeft (compactLandscape ? 6 : 12);
+        const auto barWidth = torq::jmin (toolbar.getWidth(), transportBar->getIdealWidth());
+        transportBar->setBounds (toolbar.withSizeKeepingCentre (barWidth, TransportBar::Bar::height));
     }
 
-    toolbar.removeFromRight (12);
-    toolbar.removeFromLeft (12);
-    const auto barWidth = torq::jmin (toolbar.getWidth(), transportBar->getIdealWidth());
-    transportBar->setBounds (toolbar.withSizeKeepingCentre (barWidth, TransportBar::Bar::height));
-
-    // Bottom: the devices and the file over its status line, the selection and view beside them.
+    // Bottom: audio devices and meters over the status line.
     r.removeFromTop (4);
-    auto bottom = r.removeFromBottom (46);
+    auto bottom = r.removeFromBottom (44);
     auto devices = bottom.removeFromTop (24).reduced (0, 1);
-    outputLabel.setBounds (devices.removeFromLeft (52));
-    outputPair.setBounds (devices.removeFromLeft (torq::jmin (200, devices.getWidth() / 4)));
-    devices.removeFromLeft (6);
-    outputMeter.setBounds (devices.removeFromLeft (torq::jmin (140, devices.getWidth() / 4)).reduced (0, 3));
-    devices.removeFromLeft (14);
-    inputLabel.setBounds (devices.removeFromLeft (42));
-    inputChoice.setBounds (devices.removeFromLeft (torq::jmin (170, devices.getWidth() / 2)));
-    devices.removeFromLeft (6);
-    inputMeter.setBounds (devices.reduced (0, 3));
-    auto status = bottom;
-    loadReadout.setBounds (status.removeFromRight (150));
-    deviceLabel.setBounds (status.removeFromRight (status.getWidth() / 3));
-    selectionLabel.setBounds (status.removeFromRight (status.getWidth() / 2));
-    fileLabel.setBounds (status);
+
+    if (fullW < 640)
+    {
+        outputLabel.setText ("Out", torq::dontSendNotification);
+        inputLabel.setText ("In", torq::dontSendNotification);
+        outputLabel.setBounds (devices.removeFromLeft (28));
+        outputPair.setBounds (devices.removeFromLeft (torq::jmin (116, devices.getWidth() * 30 / 100)));
+        devices.removeFromLeft (4);
+        outputMeter.setBounds (devices.removeFromLeft (torq::jmax (44, devices.getWidth() * 22 / 100)).reduced (0, 3));
+        devices.removeFromLeft (8);
+        inputLabel.setBounds (devices.removeFromLeft (20));
+        inputChoice.setBounds (devices.removeFromLeft (torq::jmin (104, devices.getWidth() * 55 / 100)));
+        devices.removeFromLeft (4);
+        inputMeter.setBounds (devices.reduced (0, 3));
+
+        auto status = bottom;
+        loadReadout.setBounds (status.removeFromRight (136));
+        deviceLabel.setBounds ({});
+        selectionLabel.setBounds ({});
+        fileLabel.setBounds (status);
+    }
+    else
+    {
+        outputLabel.setText ("Output", torq::dontSendNotification);
+        inputLabel.setText ("Input", torq::dontSendNotification);
+        outputLabel.setBounds (devices.removeFromLeft (52));
+        outputPair.setBounds (devices.removeFromLeft (torq::jmin (200, devices.getWidth() / 4)));
+        devices.removeFromLeft (6);
+        outputMeter.setBounds (devices.removeFromLeft (torq::jmin (140, devices.getWidth() / 4)).reduced (0, 3));
+        devices.removeFromLeft (14);
+        inputLabel.setBounds (devices.removeFromLeft (42));
+        inputChoice.setBounds (devices.removeFromLeft (torq::jmin (170, devices.getWidth() / 2)));
+        devices.removeFromLeft (6);
+        inputMeter.setBounds (devices.reduced (0, 3));
+
+        auto status = bottom;
+        loadReadout.setBounds (status.removeFromRight (150));
+        deviceLabel.setBounds (status.removeFromRight (status.getWidth() / 3));
+        if (fullW >= 780)
+            selectionLabel.setBounds (status.removeFromRight (status.getWidth() / 2));
+        else
+            selectionLabel.setBounds ({});
+        fileLabel.setBounds (status);
+    }
     r.removeFromBottom (4);
 
     if (dock != nullptr)
@@ -19944,11 +20055,52 @@ void MainComponent::layoutChanged()
 
 double MainComponent::defaultShare (const torq::String& id)
 {
+   #if TORQ_IOS
+    if (dock != nullptr && dock->getWidth() > 0 && dock->getWidth() < 600)
+        return id == Panels::levels ? 0.16 : 0.45;
+    if (dock != nullptr && dock->getHeight() > 0 && dock->getHeight() < 460)
+        return (id == Panels::files || id == Panels::rack || id == Panels::selection || id == Panels::patternPicker) ? 0.34 : 0.48;
+   #endif
     return id == Panels::levels ? 0.12 : id == Panels::files ? 0.2 : id == Panels::video ? 0.45 : (id == Panels::score || id == Panels::spatial) ? 0.36 : 0.3;
 }
 
 std::pair<torq::String, Dock::Side> MainComponent::defaultPlace (const torq::String& id)
 {
+   #if TORQ_IOS
+    // Portrait iPhone: give every secondary panel full width in one shared tabbed bottom drawer
+    // instead of splitting horizontally into unreadable narrow columns.
+    if (dock != nullptr && dock->getWidth() > 0 && dock->getWidth() < 600)
+    {
+        if (id == Panels::sequencer)
+            return { Panels::editor, Dock::Side::centre };
+        const auto& layout = dock->getLayout();
+        for (const auto& p : layout.panels())
+            if (p != Panels::editor && p != Panels::sequencer && layout.isDocked (p))
+                return { p, Dock::Side::centre };
+        return { Panels::editor, Dock::Side::bottom };
+    }
+    // Landscape iPhone: group side panels into one right tabbed drawer and bottom panels into one bottom tabbed drawer.
+    if (dock != nullptr && dock->getHeight() > 0 && dock->getHeight() < 460 && dock->getWidth() >= 600)
+    {
+        if (id == Panels::sequencer)
+            return { Panels::editor, Dock::Side::centre };
+        const bool wantSide = (id == Panels::files || id == Panels::rack || id == Panels::selection
+                               || id == Panels::patternPicker || id == Panels::sequenceLibrary
+                               || id == Panels::inspector || id == Panels::markers || id == Panels::history);
+        const auto& layout = dock->getLayout();
+        for (const auto& p : layout.panels())
+        {
+            if (p == Panels::editor || p == Panels::sequencer || ! layout.isDocked (p))
+                continue;
+            const bool pIsSide = (p == Panels::files || p == Panels::rack || p == Panels::selection
+                                  || p == Panels::patternPicker || p == Panels::sequenceLibrary
+                                  || p == Panels::inspector || p == Panels::markers || p == Panels::history);
+            if (pIsSide == wantSide)
+                return { p, Dock::Side::centre };
+        }
+        return { Panels::editor, wantSide ? Dock::Side::right : Dock::Side::bottom };
+    }
+   #endif
     if (id == Panels::mixer)       return { Panels::editor, Dock::Side::bottom };
     if (id == Panels::rack)        return { Panels::editor, Dock::Side::right };
     if (id == Panels::selection)   return { Panels::rack, Dock::Side::bottom };

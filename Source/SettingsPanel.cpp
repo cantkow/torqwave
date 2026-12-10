@@ -200,16 +200,17 @@ namespace Settings
             if (helpBelow())
                 r.removeFromBottom (18);
 
+            const int lw = r.getWidth() < 340 ? torq::jlimit (84, 126, r.getWidth() * 44 / 100) : labelWidth;
             switch (item.kind)
             {
                 case Item::Kind::toggle:    toggle->setBounds (r); break;
                 case Item::Kind::button:    button->setBounds (r.removeFromLeft (torq::jmin (r.getWidth(), 240)).reduced (0, 3)); break;
                 case Item::Kind::choice:
-                    label->setBounds (r.removeFromLeft (labelWidth));
+                    label->setBounds (r.removeFromLeft (lw));
                     combo->setBounds (r.removeFromLeft (torq::jmin (r.getWidth(), 260)).reduced (0, 3));
                     break;
                 case Item::Kind::number:
-                    label->setBounds (r.removeFromLeft (labelWidth));
+                    label->setBounds (r.removeFromLeft (lw));
                     slider->setBounds (r.removeFromLeft (torq::jmin (r.getWidth(), 320)));
                     break;
                 case Item::Kind::component:
@@ -344,16 +345,18 @@ namespace Settings
         const auto light = Theme::current().light;
         g.fillAll (Theme::base);
 
-        const auto sidebar = getLocalBounds().removeFromLeft (sidebarWidth);
+        const int sbW = getWidth() < 560 ? 108 : sidebarWidth;
+        const int margin = getWidth() < 560 ? 10 : pageMargin;
+        const auto sidebar = getLocalBounds().removeFromLeft (sbW);
         g.setGradientFill (torq::ColourGradient (Theme::surface.brighter (light ? 0.02f : 0.02f), 0.0f, 0.0f,
                                                  Theme::surface.darker (light ? 0.02f : 0.04f), 0.0f, (float) getHeight(), false));
         g.fillRect (sidebar);
         g.setColour (Theme::line);
-        g.drawVerticalLine (sidebarWidth, 0.0f, (float) getHeight());
+        g.drawVerticalLine (sbW, 0.0f, (float) getHeight());
 
         if (torq::isPositiveAndBelow (shown, (int) model.size()))
         {
-            auto titleArea = getLocalBounds().withTrimmedLeft (sidebarWidth).reduced (pageMargin, pageMargin).removeFromTop (26);
+            auto titleArea = getLocalBounds().withTrimmedLeft (sbW).reduced (margin, margin).removeFromTop (26);
             g.setColour (Theme::brandOrange());
             g.fillRoundedRectangle ((float) titleArea.getX(), (float) titleArea.getCentreY() - 7.5f, 3.5f, 15.0f, 1.75f);
             g.setColour (Theme::textStrong);
@@ -365,8 +368,10 @@ namespace Settings
     void Panel::resized()
     {
         auto r = getLocalBounds();
-        sections.setBounds (r.removeFromLeft (sidebarWidth).reduced (0, 10));
-        r.reduce (pageMargin, pageMargin);
+        const int sbW = getWidth() < 560 ? 108 : sidebarWidth;
+        const int margin = getWidth() < 560 ? 10 : pageMargin;
+        sections.setBounds (r.removeFromLeft (sbW).reduced (0, 10));
+        r.reduce (margin, margin);
         r.removeFromTop (30);   // space for the painted section heading
 
         const auto introHeight = torq::isPositiveAndBelow (shown, (int) model.size()) && model[(size_t) shown].intro.isNotEmpty() ? 24 : 0;
@@ -400,7 +405,8 @@ namespace Settings
 
         // Standard preference rows sit inside a clean rounded surface card capped at a readable width.
         const auto cardWidth = torq::jmin (width, 620);
-        constexpr int padX = 16, padY = 12, rowGap = 10;
+        const int padX = width < 340 ? 10 : 16;
+        constexpr int padY = 12, rowGap = 10;
         auto y = padY;
 
         for (int i = 0; i < rows.size(); ++i)

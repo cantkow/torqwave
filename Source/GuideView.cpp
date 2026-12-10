@@ -569,13 +569,15 @@ void Browser::paint (torq::Graphics& g)
 void Browser::resized()
 {
     auto r = getLocalBounds();
-    contentsList.setBounds (r.removeFromLeft (250).reduced (0, Theme::gap));
+    const bool compact = r.getWidth() < 560;
+    contentsList.setBounds (r.removeFromLeft (compact ? 124 : 250).reduced (0, Theme::gap));
 
-    auto bar = r.removeFromTop (44).reduced (Theme::gap);
-    back.setBounds (bar.removeFromLeft (80));
+    auto bar = r.removeFromTop (compact ? 38 : 44).reduced (Theme::gap);
+    const int navW = compact ? 52 : 80;
+    back.setBounds (bar.removeFromLeft (navW));
     bar.removeFromLeft (Theme::gap);
-    forward.setBounds (bar.removeFromLeft (80));
-    bar.removeFromLeft (2 * Theme::gap);
+    forward.setBounds (bar.removeFromLeft (navW));
+    bar.removeFromLeft (compact ? Theme::gap : 2 * Theme::gap);
     pageTitle.setBounds (bar);
 
     viewport.setBounds (r);
@@ -593,7 +595,11 @@ Window::Window (std::function<void()> onClose)
     browser = new Browser();
     setContentOwned (browser, true);
     setResizable (true, false);
+   #if TORQ_IOS
+    setResizeLimits (340, 320, 4000, 4000);
+   #else
     setResizeLimits (720, 480, 4000, 4000);
+   #endif
     centreWithSize (1180, 820);
     setVisible (true);
 }
