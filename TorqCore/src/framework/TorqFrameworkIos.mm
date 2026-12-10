@@ -215,9 +215,19 @@ namespace
 
     void clearAllIosMouseGrabs() noexcept
     {
+        if (auto* prev = Component::pressedComponent())
+            prev->repaint();
         Component::pressedComponent() = nullptr;
         for (auto* st : activeIosPeerStates())
-            if (st) st->mouseGrab = nullptr;
+        {
+            if (st)
+            {
+                if (auto* grabbed = st->mouseGrab.getComponent())
+                    grabbed->repaint();
+                st->mouseGrab = nullptr;
+                st->dragged = false;
+            }
+        }
     }
 
     void dismissTemporaryPeersExcept (IosPeerState* keep) noexcept;
@@ -302,7 +312,7 @@ namespace torq
 // 120 Hz ProMotion Metal Canvas View + Full Mouse / Trackpad / Keyboard / Touch
 @class TorqIosFloatingChrome;
 
-@interface TorqIosMetalView : UIView <UIPointerInteractionDelegate, UIKeyInput>
+@interface TorqIosMetalView : UIView <UIPointerInteractionDelegate, UIKeyInput, UIGestureRecognizerDelegate>
 {
 @public
     torq::IosPeerState* peerState;
@@ -312,6 +322,10 @@ namespace torq
 @property (nonatomic, assign) UIKeyModifierFlags lastModFlags;
 @property (nonatomic, assign) CGPoint lastPointerPt;
 @property (nonatomic, assign) CGPoint lastScrollTrans;
+@property (nonatomic, assign) CGPoint lastTouchPanTrans;
+@property (nonatomic, strong) UIPanGestureRecognizer* touchPanGR;
+@property (nonatomic, strong) UIPinchGestureRecognizer* pinchGR;
+@property (nonatomic, strong) UILongPressGestureRecognizer* longPressGR;
 @property (nonatomic, assign) torq::MouseCursor::StandardCursorType currentCursorType;
 @property (nonatomic, weak) TorqIosFloatingChrome* floatingChrome;
 @property (nonatomic, assign) CGFloat logicalFitScale;
@@ -558,9 +572,33 @@ namespace torq
         scroll.maximumNumberOfTouches = 0;
         [self addGestureRecognizer:scroll];
 
-        // Pinch magnification (trackpad or 2-finger touch)
+        // Direct 2-finger touch pan scrolling for timelines, mixer strips, lists, and viewports
+        UIPanGestureRecognizer* touchPan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector (onTouchPan:)];
+        touchPan.allowedScrollTypesMask = static_cast<UIScrollTypeMask> (0);
+        touchPan.allowedTouchTypes = @[@(UITouchTypeDirect)];
+        touchPan.minimumNumberOfTouches = 2;
+        touchPan.maximumNumberOfTouches = 2;
+        touchPan.cancelsTouchesInView = YES;
+        touchPan.delegate = self;
+        self.touchPanGR = touchPan;
+        [self addGestureRecognizer:touchPan];
+
+        // Pinch magnification (trackpad or 2-finger touch), allowed simultaneously with 2-finger touch pan
         UIPinchGestureRecognizer* pinch = [[UIPinchGestureRecognizer alloc] initWithTarget:self action:@selector (onPinch:)];
+        pinch.cancelsTouchesInView = YES;
+        pinch.delegate = self;
+        self.pinchGR = pinch;
         [self addGestureRecognizer:pinch];
+
+        // Direct 1-finger long-press (450 ms) for right-click context menus with haptic feedback
+        UILongPressGestureRecognizer* longPress = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector (onLongPress:)];
+        longPress.minimumPressDuration = 0.45;
+        longPress.allowableMovement = 12.0;
+        longPress.allowedTouchTypes = @[@(UITouchTypeDirect)];
+        longPress.cancelsTouchesInView = YES;
+        longPress.delegate = self;
+        self.longPressGR = longPress;
+        [self addGestureRecognizer:longPress];
 
         // Native iPadOS pointer cursor shape matching
         UIPointerInteraction* ptrInteraction = [[UIPointerInteraction alloc] initWithDelegate:self];
@@ -856,9 +894,63 @@ namespace torq
     [self markDirty];
 }
 
+- (BOOL) gestureRecognizer:(UIGestureRecognizer*)gr shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer*)other
+{
+    if ((gr == self.pinchGR && other == self.touchPanGR)
+        || (gr == self.touchPanGR && other == self.pinchGR))
+        return YES;
+    return NO;
+}
+
+- (void) onTouchPan:(UIPanGestureRecognizer*)gr
+{
+    if (! peerState || ! peerState->root) return;
+    if (gr.state == UIGestureRecognizerStateBegan)
+    {
+        torq::clearAllIosMouseGrabs();
+        self.lastTouchPanTrans = CGPointZero;
+        return;
+    }
+    if (gr.state != UIGestureRecognizerStateChanged) return;
+
+    const CGPoint tr = [gr translationInView:self];
+    const CGFloat fit = std::max<CGFloat> (0.25, self.logicalFitScale);
+    const CGFloat dx = (tr.x - self.lastTouchPanTrans.x) / fit;
+    const CGFloat dy = (tr.y - self.lastTouchPanTrans.y) / fit;
+    self.lastTouchPanTrans = tr;
+    if (std::abs (dx) < 1.0e-4 && std::abs (dy) < 1.0e-4) return;
+
+    const CGPoint pt = [self toLogicalPoint:[gr locationInView:self]];
+    const torq::Point<float> rp { static_cast<float> (pt.x), static_cast<float> (pt.y) };
+    auto* hit = peerState->root->getComponentAt (static_cast<int> (pt.x), static_cast<int> (pt.y));
+    if (! hit) hit = peerState->root;
+
+    torq::MouseWheelDetails wd;
+    constexpr float smoothScale = 1.0f / 110.0f;
+    wd.deltaX = static_cast<float> (dx) * smoothScale;
+    wd.deltaY = static_cast<float> (dy) * smoothScale;
+    wd.isReversed = true;
+    wd.isSmooth = true;
+    wd.isInertial = false;
+
+    torq::TooltipWindow::hideAllTooltips();
+    const auto mods = torq::iosModsFromFlags (self.lastModFlags);
+    auto me = [self buildMouseEventForComp:hit rootPt:rp mods:mods clicks:0];
+    torq::Component::SafePointer<torq::Component> sh (hit);
+    hit->mouseWheelMove (me, wd);
+    if (sh.getComponent())
+        torq::Component::notifyMouseListeners (sh.getComponent(), torq::Component::MouseListenerOp::wheel, me, &wd);
+    [self markDirty];
+}
+
 - (void) onPinch:(UIPinchGestureRecognizer*)gr
 {
     if (! peerState || ! peerState->root) return;
+    if (gr.state == UIGestureRecognizerStateBegan)
+    {
+        torq::clearAllIosMouseGrabs();
+        return;
+    }
     if (gr.state != UIGestureRecognizerStateChanged) return;
     const CGFloat s = gr.scale;
     gr.scale = 1.0;
@@ -872,6 +964,39 @@ namespace torq
     [self markDirty];
 }
 
+- (void) onLongPress:(UILongPressGestureRecognizer*)gr
+{
+    if (! peerState || ! peerState->root) return;
+    if (gr.state != UIGestureRecognizerStateBegan) return;
+
+    torq::clearAllIosMouseGrabs();
+    torq::triggerIosHaptic (1);
+
+    const CGPoint rawPt = [gr locationInView:self];
+    self.lastPointerPt = rawPt;
+    const CGPoint pt = [self toLogicalPoint:rawPt];
+    const torq::Point<float> rp { static_cast<float> (pt.x), static_cast<float> (pt.y) };
+    auto* hit = peerState->root->getComponentAt (static_cast<int> (pt.x), static_cast<int> (pt.y));
+    if (! hit) hit = peerState->root;
+
+    torq::TooltipWindow::hideAllTooltips();
+    torq::Component::SafePointer<torq::Component> sh (hit);
+    const auto rightMods = torq::iosModsFromFlags (self.lastModFlags, false, true, false);
+    auto downEv = [self buildMouseEventForComp:hit rootPt:rp mods:rightMods clicks:1];
+    sh->mouseDown (downEv);
+    if (sh.getComponent())
+        torq::Component::notifyMouseListeners (sh.getComponent(), torq::Component::MouseListenerOp::down, downEv);
+    if (sh.getComponent())
+    {
+        auto upEv = [self buildMouseEventForComp:sh.getComponent() rootPt:rp mods:rightMods clicks:1];
+        sh->mouseUp (upEv);
+        if (sh.getComponent())
+            torq::Component::notifyMouseListeners (sh.getComponent(), torq::Component::MouseListenerOp::up, upEv);
+    }
+    if (sh.getComponent()) sh->repaint();
+    [self markDirty];
+}
+
 - (void) touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event
 {
     if (! peerState || ! peerState->root) return;
@@ -881,6 +1006,15 @@ namespace torq
 
     UITouch* touch = [touches anyObject];
     if (! touch) return;
+
+    // When a second direct finger lands, cancel any active single-finger press so 2-finger pan/pinch takes over cleanly
+    if (event && event.allTouches.count >= 2 && touch.type == UITouchTypeDirect)
+    {
+        torq::clearAllIosMouseGrabs();
+        [self markDirty];
+        return;
+    }
+
     const CGPoint rawPt = [touch locationInView:self];
     self.lastPointerPt = rawPt;
     const CGPoint pt = [self toLogicalPoint:rawPt];
@@ -889,8 +1023,7 @@ namespace torq
     self.lastModFlags = modFlags;
     const UIEventButtonMask btnMask = event ? event.buttonMask : 0;
     const BOOL isRight = ((btnMask & UIEventButtonMaskSecondary) != 0)
-                      || ((modFlags & UIKeyModifierControl) != 0)
-                      || (touches.count == 2 && touch.type == UITouchTypeDirect);
+                      || ((modFlags & UIKeyModifierControl) != 0);
     const BOOL isLeft = ! isRight;
 
     const torq::Point<float> rp { static_cast<float> (pt.x), static_cast<float> (pt.y) };
@@ -1936,9 +2069,13 @@ void FileChooser::launchAsync (int flags, std::function<void (const FileChooser&
 
             if (isSave)
             {
-                // Prompt for a filename inside the iPadOS Files-visible Documents/Torqwave folder
+                // Prompt for a filename inside the iOS / iPadOS Files-visible Documents/Torqwave folder
+                NSString* deviceFolder = ([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPhone)
+                                           ? @"On My iPhone"
+                                           : @"On My iPad";
+                NSString* saveMsg = [NSString stringWithFormat:@"Saved into %@ > Torqwave (visible in the Files app).", deviceFolder];
                 UIAlertController* ac = [UIAlertController alertControllerWithTitle:toNS (selfPtr->dialogTitle.isNotEmpty() ? selfPtr->dialogTitle : String ("Save File"))
-                                                                            message:@"Saved into On My iPad > Torqwave (visible in the Files app)."
+                                                                            message:saveMsg
                                                                      preferredStyle:UIAlertControllerStyleAlert];
                 const String defName = selfPtr->initialFile.getFileName().isNotEmpty() ? selfPtr->initialFile.getFileName() : String ("Untitled.wav");
                 [ac addTextFieldWithConfigurationHandler:^(UITextField* tf) { tf.text = toNS (defName); }];
@@ -2005,6 +2142,70 @@ void FileChooser::launchAsync (int flags, std::function<void (const FileChooser&
             picker.delegate = gPickerDel;
             picker.allowsMultipleSelection = multi;
             [vc presentViewController:picker animated:YES completion:nil];
+        }
+    });
+}
+
+void triggerIosHaptic (int style) noexcept
+{
+    if (! iosGuiActive()) return;
+    auto fire = ^{
+        @autoreleasepool
+        {
+            if (style == 2)
+            {
+                UISelectionFeedbackGenerator* gen = [[UISelectionFeedbackGenerator alloc] init];
+                [gen prepare];
+                [gen selectionChanged];
+            }
+            else
+            {
+                const UIImpactFeedbackStyle impactStyle = (style == 1) ? UIImpactFeedbackStyleMedium : UIImpactFeedbackStyleLight;
+                UIImpactFeedbackGenerator* gen = [[UIImpactFeedbackGenerator alloc] initWithStyle:impactStyle];
+                [gen prepare];
+                [gen impactOccurred];
+            }
+        }
+    };
+    if ([NSThread isMainThread])
+        fire();
+    else
+        dispatch_async (dispatch_get_main_queue(), fire);
+}
+
+void showIosSaveCompleteAndShare (const String& title, const String& message, const File& path)
+{
+    if (! iosGuiActive()) return;
+    const String titleCopy = title;
+    const String msgCopy = message;
+    const String fullPath = path.getFullPathName();
+    const bool isDir = path.isDirectory();
+
+    dispatch_async (dispatch_get_main_queue(), ^{
+        @autoreleasepool
+        {
+            UIViewController* vc = topViewController();
+            if (! vc) return;
+
+            UIAlertController* ac = [UIAlertController alertControllerWithTitle:toNS (titleCopy)
+                                                                        message:toNS (msgCopy)
+                                                                 preferredStyle:UIAlertControllerStyleAlert];
+            [ac addAction:[UIAlertAction actionWithTitle:@"Done" style:UIAlertActionStyleCancel handler:nil]];
+            [ac addAction:[UIAlertAction actionWithTitle:@"Share / AirDrop..." style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
+                UIViewController* host = topViewController();
+                if (! host) return;
+                NSURL* url = [NSURL fileURLWithPath:toNS (fullPath) isDirectory:(isDir ? YES : NO)];
+                if (! url) return;
+                UIActivityViewController* avc = [[UIActivityViewController alloc] initWithActivityItems:@[url] applicationActivities:nil];
+                if (UIPopoverPresentationController* pop = avc.popoverPresentationController)
+                {
+                    pop.sourceView = host.view;
+                    pop.sourceRect = CGRectMake (CGRectGetMidX (host.view.bounds), CGRectGetMidY (host.view.bounds), 1.0, 1.0);
+                    pop.permittedArrowDirections = 0;
+                }
+                [host presentViewController:avc animated:YES completion:nil];
+            }]];
+            [vc presentViewController:ac animated:YES completion:nil];
         }
     });
 }

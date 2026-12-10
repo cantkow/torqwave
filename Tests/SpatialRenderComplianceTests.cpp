@@ -722,6 +722,8 @@ namespace
 
             MixerView view (engine);
             view.setSize (1000, 400);
+            // Wait for the async Session change notification to rebuild the 16-ch master meter before raising levels.
+            TestUtils::runUntil ([&] { return view.getMasterMeterChannels() == 16; }, 2000);
             engine.getPlayer().getLevels().raiseMaster (15, 0.75f);
             TestUtils::runUntil ([&] { return view.getShownLevel (0, 15) > 0.5f; }, 2000);
             const bool meter16Ok = view.getMasterMeterChannels() == 16 && view.getShownLevel (0, 15) > 0.5f;

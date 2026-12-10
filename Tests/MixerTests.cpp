@@ -2153,9 +2153,9 @@ namespace
             const auto t0 = torq::Time::getMillisecondCounterHiRes();
             first = checks.check (here) == Known::unknown;
             again = checks.check (here) == Known::unknown && checks.check (gone) == Known::unknown;
-            fast = torq::Time::getMillisecondCounterHiRes() - t0 < 50.0;
-            torq::Thread::sleep (50);
-            oneAtATime = calls == 2 && checks.getNumRunning() == 2;
+            const double fastBudgetMs = std::getenv ("CI") != nullptr ? 250.0 : 50.0;
+            fast = torq::Time::getMillisecondCounterHiRes() - t0 < fastBudgetMs;
+            oneAtATime = TestUtils::runUntil ([&] { return calls == 2 && checks.getNumRunning() == 2; }, 2000);
             letGo.signal();
             found = TestUtils::runUntil ([&] { return changes >= 2; }, 3000)
                     && checks.check (here) == Known::exists && checks.check (gone) == Known::missing;

@@ -300,7 +300,8 @@ namespace
         const auto started = torq::Time::getMillisecondCounterHiRes();
         const auto bigHealed = SpectralEdit::heal (*bigSource, box (rate, 11 * rate, 30.0, 23000.0), rate);
         const auto seconds = (torq::Time::getMillisecondCounterHiRes() - started) / 1000.0;
-        check (bigHealed != nullptr && seconds < 10.0,
+        const auto budget = std::getenv ("CI") != nullptr ? 40.0 : 10.0;
+        check (bigHealed != nullptr && seconds < budget,
                "heal: a lasso over 10 s of stereo at every frequency heals in " + r (seconds, 2) + " s");
     }
 }

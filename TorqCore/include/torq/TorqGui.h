@@ -5433,6 +5433,14 @@ namespace torq
         std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);
     };
 
+   #if TORQ_IOS
+    void triggerIosHaptic (int style) noexcept;
+    void showIosSaveCompleteAndShare (const String& title, const String& message, const File& path);
+   #else
+    inline void triggerIosHaptic (int) noexcept {}
+    inline void showIosSaveCompleteAndShare (const String&, const String&, const File&) {}
+   #endif
+
     enum class MessageBoxIconType { NoIcon = 0, QuestionIcon, WarningIcon, InfoIcon };
 
     class MessageBoxOptions

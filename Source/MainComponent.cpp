@@ -1295,6 +1295,127 @@ private:
     ClipProperties& infoLine;
 };
 
+#if TORQ_IOS
+/** One-handed thumb dock strip shown right above the bottom audio bar on portrait iPhone so key
+    panels can be opened, switched, or collapsed in a single tap without opening the menu bar. */
+class MainComponent::PhoneDockBar final : public torq::Component
+{
+public:
+    static constexpr int barHeight = 28;
+
+    explicit PhoneDockBar (MainComponent& owner) : main (owner) {}
+
+    void paint (torq::Graphics& g) override
+    {
+        const auto list = items();
+        const int count = (int) list.size();
+        if (count <= 0) return;
+
+        const auto bounds = getLocalBounds();
+        constexpr int gap = 4;
+        const float pillW = (float) (bounds.getWidth() - gap * (count - 1)) / (float) count;
+
+        for (int i = 0; i < count; ++i)
+        {
+            const float x = (float) bounds.getX() + (float) i * (pillW + (float) gap);
+            const auto pill = torq::Rectangle<float> (x, (float) bounds.getY(), pillW, (float) bounds.getHeight()).reduced (0.5f);
+
+            const bool shown = main.dock != nullptr && main.dock->isShown (list[(size_t) i].id);
+            const bool front = main.dock != nullptr && main.dock->getLayout().isFront (list[(size_t) i].id);
+            const bool down = (i == pressedIndex);
+
+            g.setColour (front ? Theme::accentDeep : down ? Theme::hover : Theme::raised);
+            g.fillRoundedRectangle (pill, Theme::radius);
+
+            g.setColour (front ? Theme::accent : down ? Theme::lineStrong : Theme::line);
+            g.drawRoundedRectangle (pill, Theme::radius, front ? 1.25f : 1.0f);
+
+            if (shown && ! front)
+            {
+                g.setColour (Theme::accent);
+                g.fillEllipse (pill.getRight() - 7.5f, pill.getY() + 3.0f, 4.5f, 4.5f);
+            }
+
+            g.setColour (front || down ? Theme::textStrong : Theme::text);
+            g.setFont (torq::FontOptions (11.5f, front ? torq::Font::bold : torq::Font::plain));
+            g.drawFittedText (list[(size_t) i].label, pill.reduced (2.0f, 0.0f).toNearestInt(),
+                              torq::Justification::centred, 1, 0.85f);
+        }
+    }
+
+    void mouseDown (const torq::MouseEvent& e) override
+    {
+        if (e.mods.isPopupMenu()) return;
+        pressedIndex = indexAt (e.x);
+        repaint();
+    }
+
+    void mouseDrag (const torq::MouseEvent& e) override
+    {
+        if (e.mods.isPopupMenu()) return;
+        const int idx = getLocalBounds().contains (e.getPosition()) ? indexAt (e.x) : -1;
+        if (idx != pressedIndex)
+        {
+            pressedIndex = idx;
+            repaint();
+        }
+    }
+
+    void mouseUp (const torq::MouseEvent& e) override
+    {
+        const int idx = (! e.mods.isPopupMenu() && getLocalBounds().contains (e.getPosition())) ? indexAt (e.x) : -1;
+        const bool trigger = (idx >= 0 && idx == pressedIndex);
+        pressedIndex = -1;
+        repaint();
+
+        if (! trigger || main.dock == nullptr)
+            return;
+
+        const auto list = items();
+        if (idx >= (int) list.size())
+            return;
+
+        torq::triggerIosHaptic (0);
+        const auto& id = list[(size_t) idx].id;
+        if (main.dock->getLayout().isFront (id))
+            main.dock->hide (id);
+        else
+            main.dock->show (id);
+    }
+
+private:
+    struct Item { const char* label; torq::String id; };
+
+    std::vector<Item> items() const
+    {
+        if (main.multitrackMode)
+            return { { "Mixer", Panels::mixer },
+                     { "Patterns", Panels::patternEditor },
+                     { "Piano", Panels::pianoRoll },
+                     { "FX", Panels::rack },
+                     { "Files", Panels::files },
+                     { "Spatial", Panels::spatial } };
+
+        return { { "Files", Panels::files },
+                 { "FX Rack", Panels::rack },
+                 { "Select", Panels::selection },
+                 { "Spectrum", Panels::spectrum },
+                 { "Levels", Panels::levels } };
+    }
+
+    int indexAt (int x) const
+    {
+        const auto count = (int) items().size();
+        if (count <= 0 || getWidth() <= 0) return -1;
+        const int idx = (x * count) / getWidth();
+        return torq::jlimit (0, count - 1, idx);
+    }
+
+    MainComponent& main;
+    int pressedIndex = -1;
+};
+#endif
+
 //==============================================================================
 MainComponent::MainComponent()
 {
@@ -1760,6 +1881,11 @@ MainComponent::MainComponent()
     dock = std::make_unique<Dock::Area> (static_cast<Dock::Host&> (*this));
     dock->setLayout (workspaces->current().now);
     addAndMakeVisible (*dock);
+
+   #if TORQ_IOS
+    phoneDockBar = std::make_unique<PhoneDockBar> (*this);
+    addChildComponent (*phoneDockBar);
+   #endif
 
     commands.registerAllCommandsForTarget (this);
     commands.setFirstCommandTarget (this);
@@ -2285,6 +2411,19 @@ void MainComponent::resized()
         fileLabel.setBounds (status);
     }
     r.removeFromBottom (4);
+
+   #if TORQ_IOS
+    if (phoneDockBar != nullptr)
+    {
+        const bool showQuickDock = (fullW < 640);
+        phoneDockBar->setVisible (showQuickDock);
+        if (showQuickDock)
+        {
+            phoneDockBar->setBounds (r.removeFromBottom (PhoneDockBar::barHeight));
+            r.removeFromBottom (4);
+        }
+    }
+   #endif
 
     if (dock != nullptr)
         dock->setBounds (r);
@@ -4939,6 +5078,11 @@ void MainComponent::setMultitrack (bool on)
 
     if (dock != nullptr)
         dock->repaint();   // the editor's tab is named for the mode
+
+   #if TORQ_IOS
+    if (phoneDockBar != nullptr)
+        phoneDockBar->repaint();
+   #endif
 
     timerCallback();
     commands.commandStatusChanged();
@@ -9065,6 +9209,16 @@ void MainComponent::saveSessionCopyWithAudio()
                               else if (! missing.isEmpty())
                                   showError ("Save a Copy with Audio", "The copy was saved, but these files were missing and could not go with it:\n\n"
                                                                            + missing.joinIntoString ("\n"));
+                             #if TORQ_IOS
+                              else
+                              {
+                                  torq::triggerIosHaptic (0);
+                                  torq::showIosSaveCompleteAndShare (
+                                      "Saved Copy with Audio",
+                                      "Saved \"" + folder.getFileName() + "\" with all audio and sampler files to your Torqwave folder in Files.\n\nShare or AirDrop it now to open on Mac, iPad, or iPhone?",
+                                      folder);
+                              }
+                             #endif
                           });
 }
 
@@ -20049,6 +20203,11 @@ void MainComponent::layoutChanged()
 
     if (auto xml = workspaces->toXml())
         appProperties.getUserSettings()->setValue (workspacesKey, xml.get());
+
+   #if TORQ_IOS
+    if (phoneDockBar != nullptr)
+        phoneDockBar->repaint();
+   #endif
 
     commands.commandStatusChanged();
 }

@@ -144,6 +144,9 @@ public:
 private:
     class PluginEditorWindow;
     class EditorPanel;
+   #if TORQ_IOS
+    class PhoneDockBar;
+   #endif
     class SettingsWindow;
     class AskWindow;
     class CatalogueWindow;
@@ -1047,6 +1050,9 @@ private:
     void showControlSurfaceDialog();
     std::unique_ptr<Dock::Workspaces> workspaces;
     std::unique_ptr<Dock::Area> dock;   // last, so it lets go of the panels before they go
+   #if TORQ_IOS
+    std::unique_ptr<PhoneDockBar> phoneDockBar;
+   #endif
 
     TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)
 };

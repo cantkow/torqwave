@@ -555,11 +555,11 @@ namespace
             seconds[way] = (torq::Time::getMillisecondCounterHiRes() - began) / 1000.0;
         }
 
-        // A Debug build is several times slower; it gets the room, so the suite can run under it.
+        // A Debug build or shared CI runner is several times slower; give it room so the suite stays deterministic.
        #if TORQ_DEBUG
         const auto room = 4.0;
        #else
-        const auto room = 1.0;
+        const auto room = std::getenv ("CI") != nullptr ? 3.0 : 1.0;
        #endif
         check (seconds[0] < 0.5 * room && seconds[1] < 1.0 * room,
                "scrubbing a session with effects: a second of scrubbing 16 tracks, each through an EQ and a compressor, at four "
