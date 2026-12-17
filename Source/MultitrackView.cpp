@@ -157,6 +157,7 @@ public:
 
             if (targetId != 0 && (! isPattern ? ! controlChanged (AutomationParameter::pan, p) : true))
             {
+                repaint();
                 const bool sp = view.shown().spatial;
                 view.editTrack (targetId, isPattern ? "Pattern Track Pan" : "Track Pan", true, [p, sp] (SessionTrack& t)
                 {
@@ -167,17 +168,28 @@ public:
             }
         };
 
-        for (auto* s : { &gain, &pan })
+        gain.setSliderStyle (torq::Slider::LinearBar);
+        gain.setScrollWheelEnabled (true);
+        Theme::follow (gain, torq::Slider::trackColourId, Theme::lineStrong);
+        gain.onDragEnd = [this]
         {
-            s->setSliderStyle (torq::Slider::LinearBar);
-            s->setScrollWheelEnabled (true);
-            Theme::follow (*s, torq::Slider::trackColourId, Theme::lineStrong);
-            s->onDragEnd = [this, p = s == &gain ? AutomationParameter::volume : AutomationParameter::pan]
-            {
-                view.releaseAutomationPass (trackId, p);
-                view.rebuildHeaders();   // an automated control that wrote nothing goes back to its envelope
-            };
-        }
+            view.releaseAutomationPass (trackId, AutomationParameter::volume);
+            view.rebuildHeaders();
+        };
+
+        pan.setSliderStyle (torq::Slider::RotaryHorizontalVerticalDrag);
+        pan.setTextBoxStyle (torq::Slider::NoTextBox, true, 0, 0);
+        pan.setScrollWheelEnabled (true);
+        pan.setTooltip ("Pan (drag or scroll; double-click to centre)");
+        Theme::follow (pan, torq::Slider::rotarySliderFillColourId, Theme::accent);
+        pan.onDragEnd = [this]
+        {
+            view.releaseAutomationPass (trackId, AutomationParameter::pan);
+            view.rebuildHeaders();
+        };
+
+        for (auto* b : { &effectsButton, &arm, &mute, &solo, &sendsButton, &inputButton, &automationButton })
+            Theme::markGhost (*b);
 
         for (auto* c : std::initializer_list<torq::Component*> { &name, &effectsButton, &instrumentButton, &instrumentMenuButton, &arm, &mute, &solo, &gain, &pan, &sendsButton, &inputButton, &automationButton })
         {
@@ -627,6 +639,23 @@ public:
             g.drawText (torq::String (torq::CharPointer_UTF8 ("\xc3\x98")), name.getX() - 14, name.getY(), 14, name.getHeight(), torq::Justification::centred);
         }
 
+        // Crisp pan value readout beside the rotary pan dial on audio/bus track headers when room permits.
+        if (! isInstrument && ! isPattern && ! isFolder && pan.isVisible() && ! pan.getBounds().isEmpty())
+        {
+            const int rightLimit = (inputButton.isVisible() && ! inputButton.getBounds().isEmpty())
+                                       ? inputButton.getX() - 3
+                                       : (sendsButton.isVisible() && ! sendsButton.getBounds().isEmpty())
+                                             ? sendsButton.getX() - 3
+                                             : getWidth() - 14;
+            const auto pr = torq::Rectangle<int> (pan.getRight() + 4, pan.getY(), rightLimit - (pan.getRight() + 4), pan.getHeight());
+            if (pr.getWidth() >= 20)
+            {
+                g.setColour (Theme::dimText);
+                g.setFont (torq::FontOptions (torq::Font::getDefaultMonospacedFontName(), 10.0f, torq::Font::bold));
+                g.drawFittedText (pan.getTextFromValue (pan.getValue()), pr, torq::Justification::centredLeft, 1, 0.85f);
+            }
+        }
+
         // Solo safe: a bar under the solo button.
         if (soloSafe && solo.isVisible() && ! solo.getBounds().isEmpty())
         {
@@ -679,7 +708,7 @@ public:
             mixRow.removeFromRight (btnGap);
             sendsButton.setBounds (mixRow.removeFromRight (narrow ? 36 : 50));
             mixRow.removeFromRight (btnGap);
-            const auto panW = narrow ? 28 : torq::jlimit (36, 48, mixRow.getWidth() / 3);
+            const auto panW = 22;
             pan.setBounds (mixRow.removeFromRight (panW));
             mixRow.removeFromRight (btnGap);
             gain.setBounds (mixRow);
@@ -726,7 +755,7 @@ public:
             mixRow.removeFromRight (btnGap);
             sendsButton.setBounds (mixRow.removeFromRight (narrow ? 36 : 50));
             mixRow.removeFromRight (btnGap);
-            const auto panW = narrow ? 28 : torq::jlimit (36, 48, mixRow.getWidth() / 3);
+            const auto panW = 22;
             pan.setBounds (mixRow.removeFromRight (panW));
             mixRow.removeFromRight (btnGap);
             gain.setBounds (mixRow);
@@ -768,7 +797,7 @@ public:
             bottom.removeFromRight (btnGap);
         }
 
-        pan.setBounds (bottom);
+        pan.setBounds (bottom.removeFromLeft (torq::jmin (24, bottom.getWidth())));
 
         // In a short lane, the rows that don't fit (or get squeezed) are left out.
         for (auto* c : std::initializer_list<torq::Component*> { &gain, &pan, &automationButton, &sendsButton, &inputButton })

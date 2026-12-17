@@ -337,9 +337,10 @@ void Bar::update (bool playing, bool recording, bool looping, const torq::String
             patternButton->setColour (torq::TextButton::textColourOffId, wantFg);
     }
 
-    if (time != timeText || recording != showingRecording)
+    if (time != timeText || recording != showingRecording || playing != showingPlaying)
     {
         timeText = time;
+        showingPlaying = playing;
         showingRecording = recording;
         repaint (timeArea);
     }
@@ -354,17 +355,24 @@ void Bar::paint (torq::Graphics& g)
 {
     const auto light = Theme::current().light;
 
-    // Subtle recessed hardware tray behind each icon button bay.
+    // Unified recessed Console Precision transport deck behind all buttons and OLED readout.
+    const auto deck = getLocalBounds().toFloat();
+    g.setColour ((light ? Theme::base.darker (0.04f) : Theme::inset.brighter (0.03f)).withAlpha (0.92f));
+    g.fillRoundedRectangle (deck, 6.5f);
+    g.setColour (torq::Colours::white.withAlpha (light ? 0.50f : 0.04f));
+    g.drawHorizontalLine ((int) std::round (deck.getY() + 1.0f), deck.getX() + 6.0f, deck.getRight() - 6.0f);
+    g.setColour (Theme::line.withAlpha (light ? 0.80f : 0.90f));
+    g.drawRoundedRectangle (deck.reduced (0.5f), 6.5f, 1.0f);
+
+    // Subtle divider rules separating transport, pattern mode, OLED clock, and zoom bays.
     const auto drawBay = [&] (const torq::OwnedArray<IconButton>& group)
     {
         if (group.isEmpty())
             return;
 
         auto bay = group.getFirst()->getBounds().getUnion (group.getLast()->getBounds()).toFloat();
-        g.setColour ((light ? Theme::base.darker (0.04f) : Theme::inset).withAlpha (0.85f));
-        g.fillRoundedRectangle (bay, 6.0f);
-        g.setColour (Theme::line.withAlpha (light ? 0.65f : 0.70f));
-        g.drawRoundedRectangle (bay.reduced (0.5f), 6.0f, 1.0f);
+        g.setColour ((light ? Theme::raised.withAlpha (0.55f) : Theme::surface.withAlpha (0.70f)));
+        g.fillRoundedRectangle (bay, 5.0f);
     };
 
     drawBay (transport);
@@ -404,9 +412,16 @@ void Bar::paint (torq::Graphics& g)
         g.setColour (Theme::danger);
         g.fillEllipse (led);
     }
+    else if (showingPlaying)
+    {
+        g.setColour (Theme::good.withAlpha (0.36f));
+        g.fillEllipse (led.expanded (2.2f));
+        g.setColour (Theme::good);
+        g.fillEllipse (led);
+    }
     else
     {
-        g.setColour (Theme::lineStrong.withAlpha (0.50f));
+        g.setColour (Theme::lineStrong.withAlpha (0.55f));
         g.fillEllipse (led);
     }
 

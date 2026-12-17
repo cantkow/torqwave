@@ -42,6 +42,21 @@ public:
         for (int ch = 0; ch < torq::jmin (count, channels); ++ch)
         {
             shown[ch] = torq::jmax (peaks[ch], shown[ch] * fall);
+            if (peaks[ch] >= holds[ch])
+            {
+                holds[ch] = peaks[ch];
+                holdTicks[ch] = 30;
+            }
+            else if (holdTicks[ch] > 0)
+            {
+                --holdTicks[ch];
+            }
+            else
+            {
+                holds[ch] *= 0.92f;
+                if (holds[ch] < 0.001f)
+                    holds[ch] = 0.0f;
+            }
             clipped = clipped || peaks[ch] >= 1.0f;
         }
 
@@ -52,6 +67,8 @@ public:
 
     void clearClip()
     {
+        std::fill (std::begin (holds), std::end (holds), 0.0f);
+        std::fill (std::begin (holdTicks), std::end (holdTicks), 0);
         if (std::exchange (clipped, false))
             repaint();
     }
@@ -69,6 +86,8 @@ public:
         channels = count;
         layout = nextLayout;
         std::fill (std::begin (shown), std::end (shown), 0.0f);
+        std::fill (std::begin (holds), std::end (holds), 0.0f);
+        std::fill (std::begin (holdTicks), std::end (holdTicks), 0);
         repaint();
     }
 
@@ -125,6 +144,14 @@ public:
                     g.fillRect (x, sy, (float) barWidth, 0.8f);
             }
 
+            // Crisp peak-hold cap line.
+            if (holds[ch] > 0.002f)
+            {
+                const auto hy = (float) height - (float) height * meterProportion (holds[ch]);
+                g.setColour (holds[ch] >= 1.0f ? Theme::danger : Theme::textStrong.withAlpha (light ? 0.85f : 0.92f));
+                g.fillRect (torq::Rectangle<float> (x, torq::jlimit (1.0f, (float) height - 1.5f, hy - 0.75f), (float) barWidth, 1.5f));
+            }
+
             if (named)
             {
                 g.setColour (Theme::dimText);
@@ -159,6 +186,8 @@ public:
 
 private:
     float shown[Surround::maxPlayedChannels] {};
+    float holds[Surround::maxPlayedChannels] {};
+    int holdTicks[Surround::maxPlayedChannels] {};
     int channels = 2;
     Surround::Layout layout = Surround::Layout::stereo;
     bool clipped = false;
@@ -230,17 +259,20 @@ public:
         };
         fader.onDragEnd = [this] { finishRecording (AutomationParameter::volume); };
 
-        pan.setSliderStyle (torq::Slider::LinearBar);
+        pan.setSliderStyle (torq::Slider::RotaryHorizontalVerticalDrag);
+        pan.setTextBoxStyle (torq::Slider::NoTextBox, true, 0, 0);
         pan.setScrollWheelEnabled (true);
         pan.setRange (-100.0, 100.0, 1.0);
         pan.setDoubleClickReturnValue (true, 0.0);
-        Theme::follow (pan, torq::Slider::trackColourId, Theme::lineStrong);
+        pan.setTooltip ("Pan (drag or scroll; double-click to centre)");
+        Theme::follow (pan, torq::Slider::rotarySliderFillColourId, Theme::accent);
         pan.textFromValueFunction = [] (double value)
         {
             return value == 0.0 ? torq::String ("C") : torq::String (std::abs ((int) value)) + (value < 0.0 ? " L" : " R");
         };
         pan.onValueChange = [this]
         {
+            repaint();
             const auto p = (float) pan.getValue() / 100.0f;
 
             if (! record ({ AutomationParameter::pan }, { p }))
@@ -375,6 +407,9 @@ public:
                 view.onFxMenu (trackId, fxButton);
         };
         addChildComponent (fxButton);
+
+        for (auto* b : { &mute, &solo, &polarity, &fxButton })
+            Theme::markGhost (*b);
 
         for (auto* c : std::initializer_list<torq::Component*> { &fader, &pan, &mute, &polarity, &solo })
             addAndMakeVisible (c);
@@ -578,8 +613,61 @@ public:
 
         if (trackId == 0)
         {
-            g.setColour (Theme::lineStrong.withAlpha (0.75f));
-            g.drawVerticalLine (0, 0.0f, (float) getHeight());
+            g.setColour (Theme::brandOrange());
+            g.fillRect (0, 0, 2, getHeight());
+        }
+
+        // Recessed pan value readout beside the rotary pan dial.
+        if (pan.isVisible() && ! pan.getBounds().isEmpty() && trackId != 0)
+        {
+            const auto pr = torq::Rectangle<int> (pan.getRight() + 4, pan.getY(), getWidth() - pan.getRight() - 10, pan.getHeight());
+            if (pr.getWidth() >= 18)
+            {
+                g.setColour (Theme::dimText);
+                g.setFont (torq::FontOptions (torq::Font::getDefaultMonospacedFontName(), 10.0f, torq::Font::bold));
+                g.drawFittedText (pan.getTextFromValue (pan.getValue()), pr, torq::Justification::centredLeft, 1, 0.85f);
+            }
+        }
+
+        // Recessed console switch well behind M / polarity / S cluster.
+        if (trackId != 0 && ! isFolder && mute.isVisible() && ! mute.getBounds().isEmpty())
+        {
+            const auto cluster = mute.getBounds().getUnion (polarity.isVisible() ? polarity.getBounds() : mute.getBounds())
+                                     .getUnion (solo.isVisible() ? solo.getBounds() : mute.getBounds()).toFloat();
+            g.setColour ((light ? Theme::base.darker (0.04f) : Theme::inset).withAlpha (0.85f));
+            g.fillRoundedRectangle (cluster, 4.0f);
+            g.setColour (Theme::line.withAlpha (0.75f));
+            g.drawRoundedRectangle (cluster.reduced (0.5f), 4.0f, 1.0f);
+        }
+
+        // Printed dB scale graticule beside the vertical console fader when strip width and height allow.
+        if (trackId != 0 && fader.isVisible() && fader.getHeight() >= 72 && fader.getX() >= 18)
+        {
+            const auto fb = fader.getBounds().toFloat();
+            const auto padY = torq::jlimit (10.0f, 13.0f, fb.getHeight() * 0.14f) * 0.5f + 2.0f;
+            const auto topY = fb.getY() + padY;
+            const auto botY = torq::jmax (topY + 1.0f, fb.getBottom() - padY);
+            g.setFont (torq::FontOptions (torq::Font::getDefaultMonospacedFontName(), 8.0f, torq::Font::plain));
+            for (double db : { 6.0, 0.0, -12.0, -36.0 })
+            {
+                const auto p = (float) fader.valueToProportionOfLength (db);
+                const auto ty = botY - p * (botY - topY);
+                g.setColour (db == 0.0 ? Theme::accentLight : Theme::dimText.withAlpha (0.78f));
+                const auto lbl = db > 0.0 ? "+6" : (db == 0.0 ? "0" : torq::String ((int) db));
+                g.drawText (lbl, torq::Rectangle<float> (2.0f, ty - 5.0f, fb.getX() - 4.0f, 10.0f), torq::Justification::centredRight, false);
+            }
+        }
+
+        // Recessed channel scribble well behind the dB readout at the bottom of the strip.
+        if (readout.isVisible() && ! readout.getBounds().isEmpty())
+        {
+            const auto rr = readout.getBounds().toFloat();
+            g.setColour (light ? Theme::inset : Theme::inset.darker (0.15f));
+            g.fillRoundedRectangle (rr, 3.0f);
+            g.setColour (topStripe.withAlpha (light ? 0.65f : 0.55f));
+            g.fillRect (rr.getX() + 1.0f, rr.getY(), rr.getWidth() - 2.0f, 1.5f);
+            g.setColour (Theme::line.withAlpha (0.75f));
+            g.drawRoundedRectangle (rr.reduced (0.5f), 3.0f, 0.75f);
         }
 
         // Solo safe: a bar under the solo button, as in the track headers.
@@ -667,7 +755,8 @@ public:
             return;
         }
 
-        pan.setBounds (r.removeFromTop (22));
+        auto panRow = r.removeFromTop (26);
+        pan.setBounds (panRow.withSizeKeepingCentre (26, 26).translated (panRow.getWidth() >= 68 ? -12 : 0, 0));
         r.removeFromTop (4);
         auto buttons = r.removeFromTop (22);
         if (surround && fxButton.isVisible())
@@ -703,7 +792,9 @@ public:
         }
 
         meter.setBounds (r.removeFromRight (16));
-        r.removeFromRight (4);
+        r.removeFromRight (3);
+        if (r.getWidth() >= 48)
+            r.removeFromLeft (16);   // room for the printed dB scale graticule (+6, 0, -12, -36)
         fader.setBounds (r);
     }
 

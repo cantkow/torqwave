@@ -798,16 +798,28 @@ void WaveformView::drawEmpty (torq::Graphics& g, torq::Rectangle<int> area)
             if (recent.size() < 12)
                 recent.add (f);
 
-    constexpr int cardWidth = 210, cardHeight = 172, cardGap = 16, pictureHeight = 104;
-    auto page = area.reduced (32, 24);
-    const auto across = torq::jlimit (1, 5, (page.getWidth() + cardGap) / (cardWidth + cardGap));
-    const auto width = torq::jmin (page.getWidth(), across * (cardWidth + cardGap) - cardGap);
-    const auto rows = recent.isEmpty() ? 0 : (recent.size() + across - 1) / across;
-    const auto height = 44 + 26 + 54 + (rows > 0 ? 34 + rows * (cardHeight + cardGap) : 0) + 30;
-    page = page.withSizeKeepingCentre (width, torq::jmin (page.getHeight(), height)).withY (torq::jmax (page.getY(), area.getCentreY() - height / 2));
-
+    constexpr int cardWidth = 216, cardHeight = 172, cardGap = 16, pictureHeight = 104;
     const auto light = Theme::current().light;
     const auto brand = Theme::brandOrange();
+
+    // Subtle radial brand atmosphere behind the full-bleed Console Precision Launch Hub.
+    if (! light)
+    {
+        g.setGradientFill (torq::ColourGradient (brand.withAlpha (0.09f), (float) area.getX() + (float) area.getWidth() * 0.16f, (float) area.getY(),
+                                                 torq::Colours::transparentBlack, (float) area.getX() + (float) area.getWidth() * 0.16f,
+                                                 (float) area.getY() + (float) area.getHeight() * 0.58f, true));
+        g.fillRect (area);
+    }
+
+    auto page = area.reduced (torq::jlimit (20, 48, area.getWidth() / 20), 28);
+    const auto across = torq::jlimit (1, 4, (page.getWidth() + cardGap) / (cardWidth + cardGap));
+    const auto width = torq::jmin (page.getWidth(), torq::jmax (520, across * (cardWidth + cardGap) - cardGap));
+    const auto showQuickTiles = recent.size() <= across && page.getWidth() >= 460;
+    const auto quickTwoRow = page.getWidth() < 700;
+    const auto quickHeight = showQuickTiles ? (quickTwoRow ? 186 : 116) : 0;
+    const auto rows = recent.isEmpty() ? 0 : (recent.size() + across - 1) / across;
+    const auto height = 46 + 26 + 52 + quickHeight + (rows > 0 ? 36 + rows * (cardHeight + cardGap) : 0) + 46;
+    page = page.withSizeKeepingCentre (width, torq::jmin (page.getHeight(), height)).withY (torq::jmax (page.getY(), area.getCentreY() - height / 2));
 
     // Branded header: vertical Hot Orange accent bar + TORQ (strong) WAVE (brand orange) + offline pill.
     auto headerRow = page.removeFromTop (44);
@@ -904,6 +916,69 @@ void WaveformView::drawEmpty (torq::Graphics& g, torq::Rectangle<int> area)
 
     page.removeFromTop (20);
 
+    // Quick Start console tiles when the full-bleed hub has generous breathing room.
+    if (showQuickTiles)
+    {
+        auto qHdr = page.removeFromTop (20);
+        g.setColour (brand);
+        g.fillRoundedRectangle ((float) qHdr.getX(), (float) qHdr.getCentreY() - 5.5f, 3.0f, 11.0f, 1.5f);
+        g.setFont (torq::FontOptions (11.5f, torq::Font::bold));
+        g.setColour (Theme::dimText);
+        g.drawText ("QUICK START", qHdr.withTrimmedLeft (9), torq::Justification::centredLeft);
+        page.removeFromTop (10);
+
+        struct QuickTile { HomeAction action; const char* tag; const char* title; const char* sub; torq::Colour tint; };
+        const QuickTile tiles[] {
+            { HomeAction::newSession,  "DAW",   "Multitrack Session",  "Audio, MIDI, synths & mixer",    brand },
+            { HomeAction::newFile,     "EDIT",  "New Audio File",      "Waveform, spectral & mastering", Theme::waveform },
+            { HomeAction::open,        "OPEN",  "Open Audio / Session","WAV, FLAC, MP3, MP4, .tqsession",Theme::accent },
+            { HomeAction::openProject, "PROJ",  "Open Project",        "Workspace, rack & linked files", torq::Colour (0xffa47ae8) }
+        };
+
+        const int tCols = quickTwoRow ? 2 : 4;
+        const int tRows = quickTwoRow ? 2 : 1;
+        constexpr int tGap = 12;
+        constexpr int tRowH = 68;
+        auto tileArea = page.removeFromTop (tRows * tRowH + (tRows - 1) * tGap);
+        const int tw = (tileArea.getWidth() - tGap * (tCols - 1)) / tCols;
+        for (int i = 0; i < 4; ++i)
+        {
+            const int col = i % tCols;
+            const int rowIdx = i / tCols;
+            const auto tb = torq::Rectangle<int> (tileArea.getX() + col * (tw + tGap), tileArea.getY() + rowIdx * (tRowH + tGap), tw, tRowH);
+            const auto tf = tb.toFloat();
+            const auto hovered = (int) buttons.size() == hoveredButton;
+            const auto bg = hovered ? Theme::hover : Theme::surface;
+            g.setGradientFill (torq::ColourGradient (bg.brighter (light ? 0.02f : 0.04f), 0.0f, tf.getY(),
+                                                     bg.darker (light ? 0.02f : 0.05f), 0.0f, tf.getBottom(), false));
+            g.fillRoundedRectangle (tf, 7.0f);
+            g.setColour (torq::Colours::white.withAlpha (light ? 0.65f : 0.06f));
+            g.drawHorizontalLine ((int) std::round (tf.getY() + 1.0f), tf.getX() + 7.0f, tf.getRight() - 7.0f);
+            g.setColour (hovered ? tiles[i].tint : Theme::line);
+            g.drawRoundedRectangle (tf.reduced (0.5f), 7.0f, hovered ? 1.25f : 1.0f);
+
+            auto in = tb.reduced (12, 10);
+            auto tagR = in.removeFromTop (16).removeFromLeft (42).toFloat();
+            g.setColour (tiles[i].tint.withAlpha (light ? 0.14f : 0.22f));
+            g.fillRoundedRectangle (tagR, 3.0f);
+            g.setColour (light ? tiles[i].tint.darker (0.20f) : tiles[i].tint.brighter (0.20f));
+            g.setFont (torq::FontOptions (9.0f, torq::Font::bold));
+            g.drawText (tiles[i].tag, tagR.toNearestInt(), torq::Justification::centred, false);
+
+            in.removeFromTop (4);
+            g.setColour (Theme::textStrong);
+            g.setFont (torq::FontOptions (12.5f, torq::Font::bold));
+            g.drawText (tiles[i].title, in.removeFromTop (17), torq::Justification::centredLeft, true);
+
+            g.setColour (Theme::dimText);
+            g.setFont (torq::FontOptions (10.5f));
+            g.drawText (tiles[i].sub, in.removeFromTop (15), torq::Justification::centredLeft, true);
+
+            buttons.emplace_back (tb, tiles[i].action);
+        }
+        page.removeFromTop (14);
+    }
+
     if (! recent.isEmpty())
     {
         auto recentHdr = page.removeFromTop (20);
@@ -998,9 +1073,16 @@ void WaveformView::drawEmpty (torq::Graphics& g, torq::Rectangle<int> area)
         page.removeFromTop (rows * (cardHeight + cardGap));
     }
 
-    g.setColour (Theme::faintText);
-    g.setFont (torq::FontOptions (13.0f));
-    g.drawText ("Or drop an audio file here to open it.", page.removeFromTop (24), torq::Justification::centredLeft);
+    page.removeFromTop (6);
+    const auto dropBox = page.removeFromTop (32).toFloat();
+    g.setColour (Theme::surface.withAlpha (light ? 0.70f : 0.45f));
+    g.fillRoundedRectangle (dropBox, 6.0f);
+    g.setColour (Theme::line.withAlpha (0.80f));
+    g.drawRoundedRectangle (dropBox.reduced (0.5f), 6.0f, 1.0f);
+    g.setColour (Theme::dimText);
+    g.setFont (torq::FontOptions (12.0f));
+    g.drawText ("Drop any WAV, FLAC, MP3, OGG, MP4, MIDI, or .tqsession file anywhere to open it.",
+                dropBox.toNearestInt(), torq::Justification::centred, true);
 
     recentLinks = std::move (links);
     homeButtons = std::move (buttons);

@@ -95,6 +95,9 @@ namespace Theme
     /** Marks a button as the dialog's primary action (illuminated accent fill, high-contrast white text). */
     void markPrimary (torq::Button&);
 
+    /** Marks a button as a quiet console utility (minimal/no outline until hovered, pressed, or toggled on). */
+    void markGhost (torq::Button&);
+
     /** Marks a toggle button to draw as a hardware LED pill (matching SoundControls::LedToggle). */
     void markPill (torq::ToggleButton&);
 

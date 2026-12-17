@@ -627,11 +627,14 @@ public:
         const auto light = Theme::current().light;
         g.fillAll (Palette::background);
         auto header = getLocalBounds().removeFromTop (tabHeight);
-        g.setGradientFill (torq::ColourGradient (Palette::header.brighter (light ? 0.02f : 0.03f), 0.0f, (float) header.getY(),
-                                                 Palette::header.darker (light ? 0.04f : 0.07f), 0.0f, (float) header.getBottom(), false));
+        // Deep recessed module header rail matching WaveSynth section headers.
+        const auto railBg = light ? Palette::header.darker (0.04f) : Theme::inset;
+        g.setColour (railBg);
         g.fillRect (header);
-        g.setColour (Theme::line);
+        g.setColour (Theme::line.withAlpha (light ? 0.85f : 0.90f));
         g.drawHorizontalLine (tabHeight - 1, 0.0f, (float) getWidth());
+
+        const auto brand = Theme::brandOrange();
 
         for (int i = 0; i < tabs.size(); ++i)
         {
@@ -642,53 +645,56 @@ public:
 
             if (front)
             {
-                g.setGradientFill (torq::ColourGradient (Palette::tabFront.brighter (light ? 0.04f : 0.04f), 0.0f, tabRect.getY(),
+                g.setGradientFill (torq::ColourGradient (Theme::surface.brighter (light ? 0.03f : 0.05f), 0.0f, tabRect.getY(),
                                                          Palette::background, 0.0f, tabRect.getBottom(), false));
                 g.fillRect (tabRect);
-                g.setColour (Palette::accent);
-                g.fillRect (tabRect.withHeight (2.0f));
-                if (! light)
+                // Crisp vertical brand pill indicator on the left edge + subtle top hairline.
+                g.setColour (brand);
+                g.fillRoundedRectangle (tabRect.getX() + 4.0f, tabRect.getCentreY() - 5.0f, 2.5f, 10.0f, 1.25f);
+                g.setColour (brand.withAlpha (light ? 0.75f : 0.85f));
+                g.fillRect (tabRect.withHeight (1.5f));
+                if (tabs.size() > 1)
                 {
-                    g.setColour (Palette::accent.withAlpha (0.18f));
-                    g.fillRect (tabRect.withY (2.0f).withHeight (2.0f));
+                    g.setColour (Theme::line.withAlpha (0.70f));
+                    g.drawVerticalLine ((int) tabRect.getRight(), 0.0f, (float) tabHeight);
+                    if (i > 0)
+                        g.drawVerticalLine ((int) tabRect.getX(), 0.0f, (float) tabHeight);
                 }
-                g.setColour (Theme::line.withAlpha (0.65f));
-                g.drawVerticalLine ((int) tabRect.getRight(), 0.0f, (float) tabHeight);
-                if (i > 0)
-                    g.drawVerticalLine ((int) tabRect.getX(), 0.0f, (float) tabHeight);
             }
-            else
+            else if (hovered)
             {
-                if (hovered)
-                {
-                    g.setColour (Palette::tab.brighter (light ? 0.03f : 0.07f));
-                    g.fillRect (tabRect.withTrimmedBottom (1.0f));
-                }
-                else
-                {
-                    g.setColour (Palette::tab.withAlpha (0.55f));
-                    g.fillRect (tabRect.withTrimmedBottom (1.0f));
-                }
-                g.setColour (Theme::line.withAlpha (0.55f));
-                g.drawVerticalLine ((int) tabRect.getRight(), 3.0f, (float) tabHeight - 3.0f);
+                g.setColour (Theme::surface.withAlpha (0.85f));
+                g.fillRect (tabRect.withTrimmedBottom (1.0f));
             }
 
             g.setColour (front ? Theme::textStrong : hovered ? Palette::text : Palette::dimText);
-            g.setFont (torq::FontOptions (12.0f, front ? torq::Font::bold : torq::Font::plain));
+            g.setFont (torq::FontOptions (11.5f, front ? torq::Font::bold : torq::Font::plain));
             auto textArea = r.reduced (8, 0);
+            if (front)
+                textArea.removeFromLeft (4);
 
             if (area.host.isMovable (tabs[i]))
             {
                 const auto close = closeBounds (i);
-                if (hoveredClose == i)
+               #if TORQ_IOS
+                const bool showClose = front || hovered || hoveredClose == i;
+                const float closeAlpha = hoveredClose == i ? 1.0f : (front ? 0.55f : 0.45f);
+               #else
+                const bool showClose = hovered || hoveredClose == i || (front && hoveredTab == i);
+                const float closeAlpha = hoveredClose == i ? 1.0f : 0.60f;
+               #endif
+                if (showClose)
                 {
-                    g.setColour (Theme::hover);
-                    g.fillRoundedRectangle (close.toFloat().reduced (1.0f), 3.0f);
+                    if (hoveredClose == i)
+                    {
+                        g.setColour (Theme::hover);
+                        g.fillRoundedRectangle (close.toFloat().reduced (1.0f), 3.0f);
+                    }
+                    g.setColour ((hoveredClose == i ? Theme::textStrong : Palette::dimText).withAlpha (closeAlpha));
+                    const auto c = close.toFloat().reduced (4.5f);
+                    g.drawLine ({ c.getTopLeft(), c.getBottomRight() }, 1.35f);
+                    g.drawLine ({ c.getTopRight(), c.getBottomLeft() }, 1.35f);
                 }
-                g.setColour ((hoveredClose == i ? Theme::textStrong : Palette::dimText).withAlpha (front || hoveredClose == i ? 1.0f : 0.55f));
-                const auto c = close.toFloat().reduced (4.5f);
-                g.drawLine ({ c.getTopLeft(), c.getBottomRight() }, 1.4f);
-                g.drawLine ({ c.getTopRight(), c.getBottomLeft() }, 1.4f);
                 textArea.removeFromRight (close.getWidth());
                 g.setColour (front ? Theme::textStrong : hovered ? Palette::text : Palette::dimText);
             }
@@ -1135,20 +1141,23 @@ private:
         {
             g.fillAll (Palette::bar);
             const auto over = isMouseOverOrDragging();
+            const auto b = getLocalBounds();
+
+            // Quiet centered 1 px console seam; illuminate in accent + grip dots only on hover/drag.
+            g.setColour (over ? Theme::brandOrange().withAlpha (0.80f) : Theme::line.withAlpha (0.65f));
+            const int thick = over ? 2 : 1;
+            g.fillRect (split.column ? b.withSizeKeepingCentre (b.getWidth(), thick)
+                                     : b.withSizeKeepingCentre (thick, b.getHeight()));
 
             if (over)
             {
-                g.setColour (Palette::accent.withAlpha (0.65f));
-                g.fillRect (split.column ? getLocalBounds().withSizeKeepingCentre (getWidth(), 2) : getLocalBounds().withSizeKeepingCentre (2, getHeight()));
-            }
-
-            // Quiet centered grip dots along the splitter groove.
-            const auto c = getLocalBounds().toFloat().getCentre();
-            g.setColour (over ? Theme::textStrong : Theme::lineStrong.withAlpha (0.55f));
-            for (int i = -1; i <= 1; ++i)
-            {
-                const auto p = split.column ? c.translated ((float) i * 6.0f, 0.0f) : c.translated (0.0f, (float) i * 6.0f);
-                g.fillEllipse (torq::Rectangle<float> (2.2f, 2.2f).withCentre (p));
+                const auto c = b.toFloat().getCentre();
+                g.setColour (Theme::textStrong);
+                for (int i = -1; i <= 1; ++i)
+                {
+                    const auto p = split.column ? c.translated ((float) i * 6.0f, 0.0f) : c.translated (0.0f, (float) i * 6.0f);
+                    g.fillEllipse (torq::Rectangle<float> (2.4f, 2.4f).withCentre (p));
+                }
             }
         }
 

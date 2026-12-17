@@ -83,6 +83,7 @@ namespace TransportBar
         torq::OwnedArray<IconButton> transport, zoom;
         std::unique_ptr<torq::TextButton> patternButton;
         torq::String timeText;
+        bool showingPlaying = false;
         bool showingRecording = false;
         bool showingPatternMode = false;
         torq::Rectangle<int> timeArea;

@@ -8,15 +8,16 @@ namespace
 
     Palette dark()
     {
+        // Console Precision dark palette: deep machined anodized bays unified with WaveSynth.
         Palette p;
         p.name = "Dark";
-        p.inset = c (0xff0c0e11); p.base = c (0xff111317); p.surface = c (0xff16191d); p.raised = c (0xff1d2126);
-        p.hover = c (0xff262b32); p.line = c (0xff2a2f36); p.lineStrong = c (0xff434a54);
-        p.textStrong = c (0xffffffff); p.text = c (0xffd8dde3); p.dimText = c (0xff8b939e); p.faintText = c (0xff6b737d);
-        p.good = c (0xff4cc38a); p.warn = c (0xffe3c74f); p.danger = c (0xffe5484d); p.cursor = c (0xffffd34d);
-        p.meterLow = c (0xff2e9e5b); p.meterMid = c (0xffe3c74f); p.meterHigh = c (0xffe07a40); p.clipOff = c (0xff3a2020);
-        p.canvas = c (0xff15181d); p.lane = c (0xff191c22); p.laneAlternate = c (0xff1c2027);
-        p.waveform = c (0xff4fc3a1); p.overlay = c (0xffffffff);
+        p.inset = c (0xff080a0e); p.base = c (0xff0b0e12); p.surface = c (0xff12161d); p.raised = c (0xff1a2029);
+        p.hover = c (0xff242c38); p.line = c (0xff232a35); p.lineStrong = c (0xff424e60);
+        p.textStrong = c (0xffffffff); p.text = c (0xffd8dfe8); p.dimText = c (0xff8c97a8); p.faintText = c (0xff6b7585);
+        p.good = c (0xff2dd487); p.warn = c (0xfff0c43e); p.danger = c (0xfff43f5e); p.cursor = c (0xffffd34d);
+        p.meterLow = c (0xff2dd487); p.meterMid = c (0xfff0c43e); p.meterHigh = c (0xffff7a33); p.clipOff = c (0xff3a2020);
+        p.canvas = c (0xff0e1218); p.lane = c (0xff131820); p.laneAlternate = c (0xff171d27);
+        p.waveform = c (0xff3ed4b0); p.overlay = c (0xffffffff);
         return p;
     }
 
@@ -150,7 +151,7 @@ namespace
     struct AccentTones { const char* name; torq::uint32 dark, light, high; };
     constexpr AccentTones accents[] { { "Blue",   0xff4a9fe0, 0xff0969da, 0xff5cb8ff },
                                       { "Teal",   0xff2fb8a6, 0xff0b7a6e, 0xff3fe0c8 },
-                                      { "Orange", 0xffff6628, 0xffc9420c, 0xffff854d },
+                                      { "Orange", 0xffff5c1f, 0xffc9420c, 0xffff854d },
                                       { "Violet", 0xffa47ae8, 0xff7a46c9, 0xffc39bff } };
 
     // The waveform colours to choose from, in two tones: for dark themes (High Contrast too) and light ones.
@@ -187,6 +188,11 @@ namespace
     std::vector<Follower>& followers()          { static std::vector<Follower> list; return list; }
     std::vector<LookAndFeel*>& looks()          { static std::vector<LookAndFeel*> list; return list; }
     std::vector<torq::Component::SafePointer<torq::Component>>& primaryButtons()
+    {
+        static std::vector<torq::Component::SafePointer<torq::Component>> list;
+        return list;
+    }
+    std::vector<torq::Component::SafePointer<torq::Component>>& ghostButtons()
     {
         static std::vector<torq::Component::SafePointer<torq::Component>> list;
         return list;
@@ -324,6 +330,12 @@ void markPrimary (torq::Button& button)
     addMarker (primaryButtons(), button);
     button.setColour (torq::TextButton::textColourOffId, torq::Colours::white);
     button.setColour (torq::TextButton::textColourOnId, torq::Colours::white);
+    button.repaint();
+}
+
+void markGhost (torq::Button& button)
+{
+    addMarker (ghostButtons(), button);
     button.repaint();
 }
 
@@ -466,6 +478,28 @@ void LookAndFeel::drawButtonBackground (torq::Graphics& g, torq::Button& button,
 
         g.setColour ((light ? accent.darker (0.12f) : accentLight.withAlpha (0.85f)).withMultipliedAlpha (alpha));
         g.drawRoundedRectangle (r, radius, 1.0f);
+        return;
+    }
+
+    const auto isGhost = hasMarker (ghostButtons(), button);
+    const auto hasCustomOffFill = backgroundColour != findColour (torq::TextButton::buttonColourId);
+    if (isGhost && ! button.getToggleState() && ! hasCustomOffFill)
+    {
+        // Quiet console utility: transparent/recessed until hovered or pressed, keeping dense headers calm.
+        const auto light = inUse.light;
+        const auto high = inUse.name == "High Contrast";
+        if (down || highlighted)
+        {
+            g.setColour ((down ? (light ? hover.darker (0.06f) : inset) : hover).withMultipliedAlpha (alpha));
+            g.fillRoundedRectangle (r, radius);
+            g.setColour ((high ? lineStrong : line.interpolatedWith (lineStrong, 0.5f)).withMultipliedAlpha (alpha));
+            g.drawRoundedRectangle (r, radius, 1.0f);
+        }
+        else if (high)
+        {
+            g.setColour (line.withMultipliedAlpha (alpha));
+            g.drawRoundedRectangle (r, radius, 1.0f);
+        }
         return;
     }
 
@@ -749,12 +783,18 @@ void LookAndFeel::drawLinearSlider (torq::Graphics& g, int x, int y, int width, 
 
             if (x1 - x0 > 0.5f)
             {
-                g.setColour (indicatorCol.withAlpha (fillAlpha));
+                // Draw a clean tonal fill plus a crisp bottom accent bar so center text (e.g. "0.0 dB") stays
+                // legible without a bright vertical stripe slicing across the digits on narrow track headers.
+                g.setColour (indicatorCol.withAlpha (fillAlpha * (dragging ? 1.15f : 0.85f)));
                 g.fillRoundedRectangle ({ x0, inner.getY(), x1 - x0, inner.getHeight() }, torq::jmax (1.5f, barRadius - 1.0f));
-                g.setColour (indicatorCol.withAlpha (0.30f * alpha));
-                g.fillRect (posX - 2.0f, inner.getY(), 4.0f, inner.getHeight());
+                const auto barH = torq::jmin (2.5f, inner.getHeight() * 0.22f);
                 g.setColour (indicatorCol.withMultipliedAlpha (alpha));
-                g.fillRect (posX - 1.0f, inner.getY(), 2.0f, inner.getHeight());
+                g.fillRoundedRectangle ({ x0, inner.getBottom() - barH, x1 - x0, barH }, 1.0f);
+                if (dragging || hovered)
+                {
+                    g.setColour (indicatorCol.withAlpha (0.75f * alpha));
+                    g.fillRect (posX - 0.75f, inner.getY(), 1.5f, inner.getHeight());
+                }
             }
         }
 
@@ -851,10 +891,10 @@ void LookAndFeel::drawLinearSlider (torq::Graphics& g, int x, int y, int width, 
         g.setColour ((dragging ? trackCol : hovered ? lineStrong.brighter (0.20f) : lineStrong).withMultipliedAlpha (alpha));
         g.drawRoundedRectangle (cap, 3.0f, 1.0f);
 
-        // Center hairline groove.
-        const auto grooveLine = active ? accentLight : textStrong;
+        // Center hairline groove (Torqwave hot-orange index line matching Console Precision hardware faders).
+        const auto grooveLine = active ? brandOrange().brighter (light ? 0.0f : 0.18f) : brandOrange().withAlpha (0.90f);
         g.setColour (grooveLine.withMultipliedAlpha (alpha));
-        g.fillRoundedRectangle (cap.getX() + 3.0f, cap.getCentreY() - 0.75f, cap.getWidth() - 6.0f, 1.5f, 0.75f);
+        g.fillRoundedRectangle (cap.getX() + 3.0f, cap.getCentreY() - 0.9f, cap.getWidth() - 6.0f, 1.8f, 0.9f);
         return;
     }
 
@@ -990,8 +1030,16 @@ void LookAndFeel::drawRotarySlider (torq::Graphics& g, int x, int y, int width, 
 
     torq::Path groove;
     groove.addCentredArc (c.x, c.y, trackR, trackR, 0.0f, rotaryStartAngle, rotaryEndAngle, true);
-    g.setColour ((light ? line.withAlpha (0.9f) : inset).withMultipliedAlpha (alpha));
+    const auto miniKnob = diam <= 28.0f;
+    g.setColour ((light ? line.withAlpha (0.9f) : (miniKnob ? lineStrong.withAlpha (0.65f) : line.withAlpha (0.85f))).withMultipliedAlpha (alpha));
     g.strokePath (groove, torq::PathStrokeType (trackW, torq::PathStrokeType::curved, torq::PathStrokeType::rounded));
+
+    if (bipolar)
+    {
+        const auto zeroPt = c.getPointOnCircumference (trackR, fromAngle);
+        g.setColour ((std::abs (angle - fromAngle) <= 0.02f ? textStrong : lineStrong).withAlpha (0.85f * alpha));
+        g.fillEllipse (torq::Rectangle<float> (2.2f, 2.2f).withCentre (zeroPt));
+    }
 
     if (std::abs (angle - fromAngle) > 0.002f)
     {
@@ -1014,8 +1062,8 @@ void LookAndFeel::drawRotarySlider (torq::Graphics& g, int x, int y, int width, 
     g.fillEllipse (body);
     g.setColour (torq::Colours::white.withAlpha ((light ? 0.7f : 0.09f) * alpha));
     g.drawEllipse (body.reduced (0.75f), 1.0f);
-    g.setColour ((slider.isBeingDragged() ? fillCol : lineStrong.withAlpha (0.7f)).withMultipliedAlpha (alpha));
-    g.drawEllipse (body, 0.85f);
+    g.setColour ((slider.isBeingDragged() ? fillCol : lineStrong.withAlpha (miniKnob ? 0.95f : 0.7f)).withMultipliedAlpha (alpha));
+    g.drawEllipse (body, miniKnob ? 1.0f : 0.85f);
 
     const auto inner = c.getPointOnCircumference (bodyR * 0.32f, angle);
     const auto tip = c.getPointOnCircumference (bodyR - 1.8f, angle);

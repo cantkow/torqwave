@@ -1047,6 +1047,10 @@ private:
     void showControlSurfaceDialog();
     std::unique_ptr<Dock::Workspaces> workspaces;
     std::unique_ptr<Dock::Area> dock;   // last, so it lets go of the panels before they go
+    void syncHomeMaximise();
+    bool homeMaximised = false;
+    bool wasOnHome = false;
+    torq::Rectangle<int> headerBandBounds, footerBandBounds, modeWellBounds;
 
     TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)
 };

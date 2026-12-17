@@ -1226,8 +1226,14 @@ public:
     bool areTabsWanted() const          { return tabsWanted; }
 
     /** Whether the info line shows over the tracks (in the multitrack view). */
-    void setInfoLineWanted (bool on)    { infoLineWanted = on; resized(); }
+    void setInfoLineWanted (bool on)    { if (std::exchange (infoLineWanted, on) != on) resized(); }
     bool isInfoLineWanted() const       { return infoLineWanted; }
+
+    /** Whether a clip is currently selected; hides the empty "No clip selected" strip to reclaim canvas height. */
+    void setClipSelected (bool on)      { if (std::exchange (clipSelected, on) != on) resized(); }
+
+    /** Whether the editor currently holds audio (hides the unused tool bar on the full-bleed Home screen). */
+    void setShowingAudio (bool on)      { if (std::exchange (showingAudio, on) != on) resized(); }
 
     void resized() override
     {
@@ -1235,8 +1241,9 @@ public:
         const auto showTabs = tabsWanted && waveform.isVisible() && tabs.hasTabs();
         tabs.setVisible (showTabs);
         tabs.setBounds (showTabs ? r.removeFromTop (FileTabs::height) : torq::Rectangle<int>());
-        bar.setVisible (waveform.isVisible());
-        bar.setBounds (waveform.isVisible() ? r.removeFromBottom (EditorBar::height) : torq::Rectangle<int>());
+        const auto showBar = waveform.isVisible() && showingAudio;
+        bar.setVisible (showBar);
+        bar.setBounds (showBar ? r.removeFromBottom (EditorBar::height) : torq::Rectangle<int>());
 
         // The file's time-view strip over the ruler, as the session's is over the lanes (not over the home screen).
         const auto showStrip = waveform.isVisible() && fileOverview.getTotalFrames() > 1.0;
@@ -1250,7 +1257,7 @@ public:
         r = getLocalBounds();
         overview.setBounds (r.removeFromTop (SessionOverview::height));
         r.removeFromTop (4);
-        const auto showInfo = infoLineWanted && multitrack.isVisible();
+        const auto showInfo = infoLineWanted && multitrack.isVisible() && clipSelected;
         infoLine.setVisible (showInfo);
         infoLine.setBounds (showInfo ? r.removeFromTop (ClipProperties::lineHeight) : torq::Rectangle<int>());
         trackTools.setVisible (multitrack.isVisible());
@@ -1267,7 +1274,7 @@ public:
     }
 
 private:
-    bool tabsWanted = false, infoLineWanted = true;
+    bool tabsWanted = false, infoLineWanted = true, clipSelected = false, showingAudio = false;
     FileTabs& tabs;
     WaveformView& waveform;
     FileOverview& fileOverview;
@@ -1291,7 +1298,7 @@ MainComponent::MainComponent()
     appProperties.setStorageParameters (options);
 
     auto* settings = appProperties.getUserSettings();
-    Theme::apply (Theme::make (settings->getValue (themeKey, "Dark"), settings->getValue (accentKey, "Blue"),
+    Theme::apply (Theme::make (settings->getValue (themeKey, "Dark"), settings->getValue (accentKey, "Orange"),
                                settings->getValue (waveformColourKey, "Theme")));
     TimeFormat::set (TimeFormat::fromKey (settings->getValue (timeFormatKey, TimeFormat::key (TimeFormat::Kind::minutesSeconds))));
 
@@ -1329,6 +1336,7 @@ MainComponent::MainComponent()
     addChildComponent (askButton);
     askButton.setButtonText (Ai::askName());
     askButton.setTooltip ("Experimental: describe an edit in words, for the language model on your own server to plan");
+    Theme::markGhost (askButton);
     askButton.onClick = [this] { showAskTorqwave(); };
 
     // The mode switch: the side in use is lit, the other is where a click goes.
@@ -1344,8 +1352,11 @@ MainComponent::MainComponent()
     // While the editor holds a clip opened in place: back to it in the session.
     addChildComponent (backToClipButton);
     backToClipButton.setTooltip (Platform::keys ("Back to the clip in the session (Option+B); Cmd+S puts the edit into it as a new take"));
+    Theme::markGhost (backToClipButton);
     backToClipButton.onClick = [this] { backToClip(); };
 
+    Theme::markGhost (pluginsButton);
+    Theme::markGhost (settingsButton);
     pluginsButton.onClick  = [this] { showPluginList(); };
     settingsButton.onClick = [this] { showSettings(); };
     selectionPanel.onClick = [this] { commands.invokeDirectly (cmdSetSelection, true); };
@@ -1729,6 +1740,7 @@ MainComponent::MainComponent()
     dock = std::make_unique<Dock::Area> (static_cast<Dock::Host&> (*this));
     dock->setLayout (workspaces->current().now);
     addAndMakeVisible (*dock);
+    syncHomeMaximise();
 
     commands.registerAllCommandsForTarget (this);
     commands.setFirstCommandTarget (this);
@@ -2137,9 +2149,72 @@ void MainComponent::saveSettings()
 }
 
 //==============================================================================
+void MainComponent::syncHomeMaximise()
+{
+    if (dock == nullptr || editorPanel == nullptr)
+        return;
+
+    const bool hasAudio = engine.document.hasAudio();
+    editorPanel->setShowingAudio (hasAudio || isRecording());
+
+    // OpenFiles always starts with one empty placeholder slot when no files are open.
+    const bool onHome = ! multitrackMode && ! hasAudio && openFiles.size() <= 1 && ! isRecording();
+    if (onHome && ! wasOnHome)
+    {
+        if (dock->getMaximised().isEmpty())
+        {
+            dock->maximise (Panels::editor);
+            homeMaximised = true;
+        }
+    }
+    else if (! onHome && wasOnHome)
+    {
+        if (homeMaximised && dock->getMaximised() == Panels::editor)
+            dock->restore();
+        homeMaximised = false;
+    }
+    else if (homeMaximised && dock->getMaximised() != Panels::editor)
+    {
+        // User explicitly opened another panel while on Home; respect their choice.
+        homeMaximised = false;
+    }
+    wasOnHome = onHome;
+}
+
 void MainComponent::paint (torq::Graphics& g)
 {
+    const auto light = Theme::current().light;
     g.fillAll (Theme::base);
+
+    // Console Precision machined header band.
+    if (! headerBandBounds.isEmpty())
+    {
+        const auto hb = headerBandBounds.toFloat();
+        g.setGradientFill (torq::ColourGradient (Theme::surface.brighter (light ? 0.02f : 0.03f), 0.0f, hb.getY(),
+                                                 Theme::surface.darker (light ? 0.02f : 0.05f), 0.0f, hb.getBottom(), false));
+        g.fillRect (hb);
+        g.setColour (Theme::line);
+        g.drawHorizontalLine (headerBandBounds.getBottom() - 1, 0.0f, (float) getWidth());
+    }
+
+    // Recessed segmented-control well behind Editor | Multitrack.
+    if (! modeWellBounds.isEmpty())
+    {
+        const auto mw = modeWellBounds.toFloat();
+        g.setColour (light ? Theme::base.darker (0.04f) : Theme::inset);
+        g.fillRoundedRectangle (mw, 6.0f);
+        g.setColour (Theme::line);
+        g.drawRoundedRectangle (mw.reduced (0.5f), 6.0f, 1.0f);
+    }
+
+    // Deep recessed footer status rail.
+    if (! footerBandBounds.isEmpty())
+    {
+        g.setColour (light ? Theme::surface : Theme::inset);
+        g.fillRect (footerBandBounds);
+        g.setColour (Theme::line);
+        g.drawHorizontalLine (footerBandBounds.getY(), 0.0f, (float) getWidth());
+    }
 }
 
 void MainComponent::resized()
@@ -2147,18 +2222,26 @@ void MainComponent::resized()
     const int fullW = getWidth();
     const bool narrowSplit = fullW < 780;
     const bool compactSplit = ! narrowSplit && fullW < 940;
-    auto r = getLocalBounds().reduced (narrowSplit ? 4 : 6);
+    const bool singleRowFooter = fullW >= 900;
+    const int headerH = narrowSplit ? 69 : 38;
+    const int footerH = singleRowFooter ? 28 : 44;
 
+    auto bounds = getLocalBounds();
+    headerBandBounds = bounds.removeFromTop (headerH);
+    footerBandBounds = bounds.removeFromBottom (footerH);
+
+    auto topArea = headerBandBounds.reduced (narrowSplit ? 4 : 8, narrowSplit ? 3 : 4);
     if (narrowSplit)
     {
         // Two-row compact top bar in narrow Split View / Stage Manager so transport controls never get crushed.
-        auto row1 = r.removeFromTop (30);
+        auto row1 = topArea.removeFromTop (30);
         editorButton.setBounds (row1.removeFromLeft (58).reduced (0, 2));
         multitrackButton.setBounds (row1.removeFromLeft (80).reduced (0, 2));
+        modeWellBounds = editorButton.getBounds().getUnion (multitrackButton.getBounds()).expanded (2);
 
         if (backToClipButton.isVisible())
         {
-            row1.removeFromLeft (4);
+            row1.removeFromLeft (6);
             backToClipButton.setBounds (row1.removeFromLeft (72).reduced (0, 2));
         }
 
@@ -2172,31 +2255,32 @@ void MainComponent::resized()
             askButton.setBounds (row1.removeFromRight (64).reduced (0, 2));
         }
 
-        r.removeFromTop (3);
-        auto row2 = r.removeFromTop (30);
+        topArea.removeFromTop (3);
+        auto row2 = topArea.removeFromTop (30);
         const auto barWidth = torq::jmin (row2.getWidth(), transportBar->getIdealWidth());
         transportBar->setBounds (row2.withSizeKeepingCentre (barWidth, TransportBar::Bar::height));
     }
     else
     {
-        // Single-row top bar: slightly tightened in compact Split View, standard on full iPad and desktop.
-        auto toolbar = r.removeFromTop (30);
-        editorButton.setBounds (toolbar.removeFromLeft (compactSplit ? 56 : 64).reduced (0, 2));
-        multitrackButton.setBounds (toolbar.removeFromLeft (compactSplit ? 78 : 86).reduced (0, 2));
+        // Single-row Console Precision header: slightly tightened in compact Split View, spacious on full iPad and desktop.
+        auto toolbar = topArea;
+        editorButton.setBounds (toolbar.removeFromLeft (compactSplit ? 58 : 66).reduced (0, 2));
+        multitrackButton.setBounds (toolbar.removeFromLeft (compactSplit ? 80 : 88).reduced (0, 2));
+        modeWellBounds = editorButton.getBounds().getUnion (multitrackButton.getBounds()).expanded (2);
 
         if (backToClipButton.isVisible())
         {
-            toolbar.removeFromLeft (compactSplit ? 4 : 6);
+            toolbar.removeFromLeft (compactSplit ? 6 : 8);
             backToClipButton.setBounds (toolbar.removeFromLeft (compactSplit ? 82 : 100).reduced (0, 2));
         }
-        settingsButton.setBounds (toolbar.removeFromRight (compactSplit ? 78 : 124).reduced (0, 2));
+        settingsButton.setBounds (toolbar.removeFromRight (compactSplit ? 76 : 96).reduced (0, 2));
         toolbar.removeFromRight (compactSplit ? 4 : 6);
-        pluginsButton.setBounds (toolbar.removeFromRight (compactSplit ? 74 : 96).reduced (0, 2));
+        pluginsButton.setBounds (toolbar.removeFromRight (compactSplit ? 72 : 84).reduced (0, 2));
 
         if (askButton.isVisible())
         {
             toolbar.removeFromRight (compactSplit ? 4 : 6);
-            askButton.setBounds (toolbar.removeFromRight (compactSplit ? 76 : 104).reduced (0, 2));
+            askButton.setBounds (toolbar.removeFromRight (compactSplit ? 72 : 88).reduced (0, 2));
         }
 
         toolbar.removeFromRight (compactSplit ? 6 : 12);
@@ -2205,58 +2289,64 @@ void MainComponent::resized()
         transportBar->setBounds (toolbar.withSizeKeepingCentre (barWidth, TransportBar::Bar::height));
     }
 
-    // Bottom: audio devices and meters over the status line.
-    r.removeFromTop (4);
-    auto bottom = r.removeFromBottom (44);
-    auto devices = bottom.removeFromTop (24).reduced (0, 1);
-
-    if (fullW < 640)
+    // Bottom footer: sleek single-row 28 px status + I/O rail on desktop/iPad (>= 900 px),
+    // compact 2-row rail in narrow Split View.
+    if (singleRowFooter)
     {
+        auto rail = footerBandBounds.reduced (8, 3);
+        outputLabel.setText ("Out", torq::dontSendNotification);
+        inputLabel.setText ("In", torq::dontSendNotification);
+        outputLabel.setBounds (rail.removeFromLeft (28));
+        outputPair.setBounds (rail.removeFromLeft (torq::jmin (148, fullW / 8)));
+        rail.removeFromLeft (5);
+        outputMeter.setBounds (rail.removeFromLeft (torq::jmin (68, fullW / 18)).reduced (0, 4));
+        rail.removeFromLeft (10);
+        inputLabel.setBounds (rail.removeFromLeft (20));
+        inputChoice.setBounds (rail.removeFromLeft (torq::jmin (128, fullW / 9)));
+        rail.removeFromLeft (5);
+        inputMeter.setBounds (rail.removeFromLeft (torq::jmin (56, fullW / 20)).reduced (0, 4));
+        rail.removeFromLeft (12);
+
+        loadReadout.setBounds (rail.removeFromRight (138));
+        rail.removeFromRight (8);
+        if (fullW >= 1160)
+        {
+            deviceLabel.setBounds (rail.removeFromRight (torq::jmin (220, rail.getWidth() / 2)));
+            rail.removeFromRight (8);
+        }
+        else
+        {
+            deviceLabel.setBounds ({});
+        }
+        selectionLabel.setBounds ({});
+        fileLabel.setBounds (rail);
+    }
+    else
+    {
+        auto bottom = footerBandBounds.reduced (narrowSplit ? 4 : 6, 2);
+        auto devices = bottom.removeFromTop (22).reduced (0, 1);
+
         outputLabel.setText ("Out", torq::dontSendNotification);
         inputLabel.setText ("In", torq::dontSendNotification);
         outputLabel.setBounds (devices.removeFromLeft (28));
-        outputPair.setBounds (devices.removeFromLeft (torq::jmin (116, devices.getWidth() * 30 / 100)));
+        outputPair.setBounds (devices.removeFromLeft (torq::jmin (150, devices.getWidth() * 30 / 100)));
         devices.removeFromLeft (4);
         outputMeter.setBounds (devices.removeFromLeft (torq::jmax (44, devices.getWidth() * 22 / 100)).reduced (0, 3));
         devices.removeFromLeft (8);
         inputLabel.setBounds (devices.removeFromLeft (20));
-        inputChoice.setBounds (devices.removeFromLeft (torq::jmin (104, devices.getWidth() * 55 / 100)));
+        inputChoice.setBounds (devices.removeFromLeft (torq::jmin (130, devices.getWidth() * 55 / 100)));
         devices.removeFromLeft (4);
         inputMeter.setBounds (devices.reduced (0, 3));
 
         auto status = bottom;
-        loadReadout.setBounds (status.removeFromRight (136));
+        loadReadout.setBounds (status.removeFromRight (138));
         deviceLabel.setBounds ({});
         selectionLabel.setBounds ({});
         fileLabel.setBounds (status);
     }
-    else
-    {
-        outputLabel.setText ("Output", torq::dontSendNotification);
-        inputLabel.setText ("Input", torq::dontSendNotification);
-        outputLabel.setBounds (devices.removeFromLeft (52));
-        outputPair.setBounds (devices.removeFromLeft (torq::jmin (200, devices.getWidth() / 4)));
-        devices.removeFromLeft (6);
-        outputMeter.setBounds (devices.removeFromLeft (torq::jmin (140, devices.getWidth() / 4)).reduced (0, 3));
-        devices.removeFromLeft (14);
-        inputLabel.setBounds (devices.removeFromLeft (42));
-        inputChoice.setBounds (devices.removeFromLeft (torq::jmin (170, devices.getWidth() / 2)));
-        devices.removeFromLeft (6);
-        inputMeter.setBounds (devices.reduced (0, 3));
-
-        auto status = bottom;
-        loadReadout.setBounds (status.removeFromRight (150));
-        deviceLabel.setBounds (status.removeFromRight (status.getWidth() / 3));
-        if (fullW >= 780)
-            selectionLabel.setBounds (status.removeFromRight (status.getWidth() / 2));
-        else
-            selectionLabel.setBounds ({});
-        fileLabel.setBounds (status);
-    }
-    r.removeFromBottom (4);
 
     if (dock != nullptr)
-        dock->setBounds (r);
+        dock->setBounds (bounds.reduced (narrowSplit ? 2 : 4, 2));
 }
 
 //==============================================================================
@@ -4328,7 +4418,7 @@ torq::PopupMenu MainComponent::getMenuForIndex (int index, const torq::String&)
             themeMenu.addSectionHeader ("Accent");
 
             for (int i = 0; i < accents.size(); ++i)
-                themeMenu.addItem (accentBaseId + i, accents[i], true, accents[i] == appProperties.getUserSettings()->getValue (accentKey, "Blue"));
+                themeMenu.addItem (accentBaseId + i, accents[i], true, accents[i] == appProperties.getUserSettings()->getValue (accentKey, "Orange"));
 
             themeMenu.addSeparator();
             themeMenu.addSectionHeader ("Waveform");
@@ -4415,7 +4505,7 @@ torq::PopupMenu MainComponent::getMenuForIndex (int index, const torq::String&)
             torq::PopupMenu accentMenu;
             const auto own = workspaces->current().accent;
             const auto accentChoices = Theme::accentNames();
-            accentMenu.addItem (workspaceAccentBaseId, "The App's Own (" + appProperties.getUserSettings()->getValue (accentKey, "Blue") + ")", true, own.isEmpty());
+            accentMenu.addItem (workspaceAccentBaseId, "The App's Own (" + appProperties.getUserSettings()->getValue (accentKey, "Orange") + ")", true, own.isEmpty());
             accentMenu.addSeparator();
 
             for (int i = 0; i < accentChoices.size(); ++i)
@@ -4644,6 +4734,7 @@ void MainComponent::timerCallback()
         settingsWindow->getPanel().refresh();   // a setting changed from a menu shows at once
 
     updateInputs();
+    syncHomeMaximise();
 
     if (multitrackMode)
     {
@@ -4674,6 +4765,11 @@ void MainComponent::timerCallback()
         transportBar->update (player.isPlaying(), isRecording(), loopPlayback, (isRecording() ? "REC " : (patMode ? "PAT " : "")) + clock, patMode);
         const auto visible = multitrack.getVisibleFrames();
         selectionPanel.set (multitrack.getTimeSelection(), { (torq::int64) torq::jmax (0.0, visible.getStart()), (torq::int64) visible.getEnd() }, rate, timecode);
+
+        const auto selectedClip = multitrack.isNoteClipLast() ? 0u : multitrack.getSelectedClip();
+        const auto hasClip = selectedClip != 0 && state->findClip (selectedClip).has_value();
+        if (editorPanel != nullptr)
+            editorPanel->setClipSelected (hasClip);
 
         torq::String clipText;
 
@@ -4909,6 +5005,7 @@ void MainComponent::setMultitrack (bool on)
     if (dock != nullptr)
         dock->repaint();   // the editor's tab is named for the mode
 
+    syncHomeMaximise();
     timerCallback();
     commands.commandStatusChanged();
 }
@@ -9731,7 +9828,7 @@ void MainComponent::setTheme (const torq::String& theme, const torq::String& acc
     auto* settings = appProperties.getUserSettings();
 
     // Choosing an accent here shows it: the current workspace gives up one of its own.
-    if (accentName != settings->getValue (accentKey, "Blue") && workspaces->current().accent.isNotEmpty())
+    if (accentName != settings->getValue (accentKey, "Orange") && workspaces->current().accent.isNotEmpty())
     {
         workspaces->setAccent ({});
         layoutChanged();
@@ -9747,7 +9844,7 @@ void MainComponent::setTheme (const torq::String& theme, const torq::String& acc
 torq::String MainComponent::lookAccent()
 {
     const auto own = workspaces != nullptr ? workspaces->current().accent : torq::String();
-    return Theme::accentNames().contains (own) ? own : appProperties.getUserSettings()->getValue (accentKey, "Blue");
+    return Theme::accentNames().contains (own) ? own : appProperties.getUserSettings()->getValue (accentKey, "Orange");
 }
 
 void MainComponent::applyLook()
@@ -9760,7 +9857,7 @@ void MainComponent::menuItemSelected (int menuItemId, int)
 {
     if (const auto themes = Theme::themeNames(); torq::isPositiveAndBelow (menuItemId - themeBaseId, themes.size()))
     {
-        setTheme (themes[menuItemId - themeBaseId], appProperties.getUserSettings()->getValue (accentKey, "Blue"),
+        setTheme (themes[menuItemId - themeBaseId], appProperties.getUserSettings()->getValue (accentKey, "Orange"),
                   appProperties.getUserSettings()->getValue (waveformColourKey, "Theme"));
         return;
     }
@@ -9773,7 +9870,7 @@ void MainComponent::menuItemSelected (int menuItemId, int)
 
     if (const auto waveforms = Theme::waveformNames(); torq::isPositiveAndBelow (menuItemId - waveformColourBaseId, waveforms.size()))
     {
-        setTheme (Theme::current().name, appProperties.getUserSettings()->getValue (accentKey, "Blue"), waveforms[menuItemId - waveformColourBaseId]);
+        setTheme (Theme::current().name, appProperties.getUserSettings()->getValue (accentKey, "Orange"), waveforms[menuItemId - waveformColourBaseId]);
         return;
     }
 
@@ -18459,13 +18556,13 @@ Settings::Model MainComponent::makeSettingsModel()
     model.push_back ({ "Look", "How the app looks, and how times read. Each change shows at once.",
         { Item::choice ("Theme", "The colours of every window", themes,
                         [themes] { return torq::jmax (0, themes.indexOf (Theme::current().name)); },
-                        [this, themes, settings] (int i) { setTheme (themes[i], settings->getValue (accentKey, "Blue"), settings->getValue (waveformColourKey, "Theme")); }),
+                        [this, themes, settings] (int i) { setTheme (themes[i], settings->getValue (accentKey, "Orange"), settings->getValue (waveformColourKey, "Theme")); }),
           Item::choice ("Accent", "The colour of the selection, the cursor and what is on", accents,
-                        [accents, settings] { return torq::jmax (0, accents.indexOf (settings->getValue (accentKey, "Blue"))); },
+                        [accents, settings] { return torq::jmax (0, accents.indexOf (settings->getValue (accentKey, "Orange"))); },
                         [this, accents, settings] (int i) { setTheme (Theme::current().name, accents[i], settings->getValue (waveformColourKey, "Theme")); }),
           Item::choice ("Waveform colour", "The waveform's colour, or the theme's own", waveformChoices,
                         [waveforms, settings] { return torq::jmax (0, waveforms.indexOf (settings->getValue (waveformColourKey, "Theme"))); },
-                        [this, waveforms, settings] (int i) { setTheme (Theme::current().name, settings->getValue (accentKey, "Blue"), waveforms[i]); }),
+                        [this, waveforms, settings] (int i) { setTheme (Theme::current().name, settings->getValue (accentKey, "Orange"), waveforms[i]); }),
           Item::choice ("Time format", "How every time reads: the rulers, the transport, the lists and the dialogs", TimeFormat::names(),
                         [] { return (int) TimeFormat::get(); },
                         [this] (int i) { setTimeFormat ((TimeFormat::Kind) torq::jlimit (0, (int) TimeFormat::Kind::count - 1, i)); }),
