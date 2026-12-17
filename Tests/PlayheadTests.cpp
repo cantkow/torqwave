@@ -150,6 +150,141 @@ namespace
         rig.block();      // to 30,120
         check (before && ! player.isPlaying(), "tail: with no latency the transport stops in the block the file ends in, as before");
     }
+
+    void testLatencyCompensationAndMidiCapture()
+    {
+        // 1) AudioEngine output latency offset clamping and propagation.
+        {
+            AudioEngine engine;
+            engine.openDevice (nullptr);
+            auto* dev = engine.deviceManager.getCurrentAudioDevice();
+            const double sr = dev != nullptr && dev->getCurrentSampleRate() > 0.0 ? dev->getCurrentSampleRate() : 48000.0;
+            const int reported = dev != nullptr ? dev->getOutputLatencyInSamples() : 0;
+            const int baseDelay = engine.deviceOutputDelay();
+            const int baseRt = engine.getRoundTripLatency();
+            const int delta100 = (int) std::llround (100.0 * sr / 1000.0);
+
+            engine.setOutputLatencyOffsetMs (100.0);
+            const bool plusOk = std::abs (engine.getOutputLatencyOffsetMs() - 100.0) < 1.0e-6
+                                && engine.deviceOutputDelay() == baseDelay + delta100
+                                && engine.getRoundTripLatency() == baseRt + delta100
+                                && engine.getPlayer().getDeviceLatency() == baseDelay + delta100
+                                && engine.getPlayer().getMidiOutDelay() == reported + delta100;
+
+            engine.setOutputLatencyOffsetMs (9000.0);
+            const bool clampHi = std::abs (engine.getOutputLatencyOffsetMs() - 500.0) < 1.0e-6;
+
+            engine.setOutputLatencyOffsetMs (-9000.0);
+            const bool clampLo = std::abs (engine.getOutputLatencyOffsetMs() + 500.0) < 1.0e-6
+                                 && engine.deviceOutputDelay() == 0
+                                 && engine.getPlayer().getDeviceLatency() == 0
+                                 && engine.getPlayer().getMidiOutDelay() == 0;
+
+            engine.setOutputLatencyOffsetMs (0.0);
+            const bool resetOk = engine.deviceOutputDelay() == baseDelay
+                                 && engine.getRoundTripLatency() == baseRt
+                                 && engine.getPlayer().getDeviceLatency() == baseDelay;
+
+            check (plusOk && clampHi && clampLo && resetOk,
+                   "audio latency offset: clamps to -500..+500 ms, floors total delay at 0, and syncs deviceOutputDelay, round-trip, player, and MIDI out");
+        }
+
+        // 2) Live MIDI capture & retrospective rememberBlock compensate for output + device latency.
+        {
+            Session session;
+            SessionState st;
+            st.sampleRate = rate;
+            st.tempo = 120.0;
+            auto& tr = st.addTrack();
+            tr.name = "Keys";
+            auto& pat = st.patterns.emplace_back();
+            pat.id = 1;
+            pat.name = "Pat 1";
+            pat.bars = 1; // 96,000 frames at 120 BPM, 48 kHz
+            session.reset (std::move (st), {});
+
+            AudioDocument doc;
+            TrackEffects inserts;
+            inserts.prepare (rate);
+            MidiIn::Live live;
+            live.prepare (rate);
+            live.setTrack (1);
+            DocumentPlayerProcessor player (doc, session, inserts, &live);
+            player.setMode (DocumentPlayerProcessor::Mode::session);
+            player.resetSource();
+            player.prepareToPlay (rate, blockSize);
+            player.setOutputLatency (256);
+            player.setDeviceLatency (768); // total delay = 1024 frames (2 blocks)
+
+            auto runBlockWithNote = [&] (int pitch, bool on)
+            {
+                torq::AudioBuffer<float> out (DocumentPlayerProcessor::clickChannel + 2, blockSize);
+                torq::MidiBuffer midi;
+                if (pitch >= 0)
+                {
+                    auto msg = on ? torq::MidiMessage::noteOn (1, pitch, 0.8f) : torq::MidiMessage::noteOff (1, pitch);
+                    msg.setTimeStamp (torq::Time::getMillisecondCounterHiRes() * 0.001);
+                    live.addMessage (msg);
+                }
+                player.processBlock (out, midi);
+            };
+
+            // Song mode: run 4 blocks (playedFrame 0 -> 2048). On block 4 (start 2048), heard frame is 1024.
+            live.startCapture();
+            player.play (0, 96000);
+            for (int i = 0; i < 4; ++i)
+                runBlockWithNote (-1, false);
+            runBlockWithNote (60, true);
+            runBlockWithNote (-1, false);
+            runBlockWithNote (60, false);
+            const auto songEnd = player.getHeardFrame();
+            const auto cap = live.stopCapture (songEnd);
+            player.pause();
+
+            const bool songOk = cap.notes.size() == 1
+                                && cap.notes[0].pitch == 60
+                                && cap.notes[0].on >= 1024 && cap.notes[0].on < 1024 + blockSize
+                                && cap.notes[0].off >= 2048 && cap.notes[0].off < 2048 + blockSize;
+
+            // Song mode loop wrap: after playing 8 blocks (0 -> 4096) in a [0, 4096) loop,
+            // block 8 (playedFrame 4096) has heard frame 3072 (end of pass 1, not 0).
+            live.startCapture();
+            player.setLoop (0, 4096);
+            player.play (0, 96000);
+            for (int i = 0; i < 8; ++i)
+                runBlockWithNote (-1, false);
+            runBlockWithNote (62, true);
+            runBlockWithNote (62, false);
+            const auto loopCap = live.stopCapture (4096);
+            player.pause();
+
+            const bool loopOk = loopCap.notes.size() == 1
+                                && loopCap.notes[0].on >= 3072 && loopCap.notes[0].on < 3072 + blockSize;
+
+            // Beat-1 clamp: playing during block 0 (elapsed < delay) clamps to start (0), never wraps negative.
+            live.startCapture();
+            player.play (0, 96000);
+            runBlockWithNote (64, true);
+            for (int i = 0; i < 3; ++i)
+                runBlockWithNote (-1, false);
+            runBlockWithNote (64, false);
+            const auto clampCap = live.stopCapture (player.getHeardFrame());
+            player.pause();
+            player.clearLoop();
+
+            const bool beat1Ok = clampCap.notes.size() == 1
+                                 && clampCap.notes[0].on >= 0 && clampCap.notes[0].on < blockSize;
+
+            check (songOk && loopOk && beat1Ok,
+                   "MIDI capture latency: shifts recorded frames back by output + device latency without wrapping beat-1 notes backwards"
+                   " (song=" + torq::String ((int) cap.notes.size())
+                   + (cap.notes.empty() ? "" : " " + torq::String (cap.notes[0].on) + ".." + torq::String (cap.notes[0].off))
+                   + ", loop=" + torq::String ((int) loopCap.notes.size())
+                   + (loopCap.notes.empty() ? "" : " " + torq::String (loopCap.notes[0].on))
+                   + ", beat1=" + torq::String ((int) clampCap.notes.size())
+                   + (clampCap.notes.empty() ? "" : " " + torq::String (clampCap.notes[0].on)) + ")");
+        }
+    }
 }
 
 void runPlayheadTests()
@@ -157,4 +292,5 @@ void runPlayheadTests()
     testHeardFrame();
     testStopFollowsLoop();
     testTail();
+    testLatencyCompensationAndMidiCapture();
 }

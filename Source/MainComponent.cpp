@@ -101,6 +101,7 @@ namespace
     constexpr const char* loopPlaybackKey = "loopPlayback";
     constexpr const char* frameAccurateVideoSyncKey = "frameAccurateVideoSync";
     constexpr const char* videoSyncOffsetMsKey = "videoSyncOffsetMs";
+    constexpr const char* audioOutputLatencyOffsetMsKey = "audioOutputLatencyOffsetMs";
     constexpr const char* fileTabsKey = "fileTabs";
     constexpr const char* infoLineKey = "infoLine";
     constexpr const char* projectHistoryKey = "projectHistory";
@@ -1464,6 +1465,7 @@ MainComponent::MainComponent()
     loopPlayback = settings->getBoolValue (loopPlaybackKey, false);
     frameAccurateVideoSync = settings->getBoolValue (frameAccurateVideoSyncKey, true);
     videoSyncOffsetMs = torq::jlimit (-250.0, 250.0, settings->getDoubleValue (videoSyncOffsetMsKey, 0.0));
+    engine.setOutputLatencyOffsetMs (torq::jlimit (-500.0, 500.0, settings->getDoubleValue (audioOutputLatencyOffsetMsKey, 0.0)));
     editorPanel->setTabsWanted (settings->getBoolValue (fileTabsKey, false));
     editorPanel->setInfoLineWanted (settings->getBoolValue (infoLineKey, true));
     multitrack.setLaneHeight (settings->getIntValue (laneHeightKey, MultitrackView::trackHeight));
@@ -4904,10 +4906,17 @@ void MainComponent::refreshOutputChoices()
 
     if (auto* device = engine.deviceManager.getCurrentAudioDevice())
     {
+        const double offsetMs = engine.getOutputLatencyOffsetMs();
+        torq::String latencyText = torq::String (device->getOutputLatencyInSamples()) + " out latency";
+        if (std::abs (offsetMs) >= 0.5)
+        {
+            const auto sign = offsetMs > 0.0 ? "+" : "";
+            latencyText += " (" + torq::String (sign) + torq::String (std::lround (offsetMs)) + " ms)";
+        }
         deviceLabel.setText (device->getName()
                                + "  |  " + torq::String (device->getCurrentSampleRate() / 1000.0, 1) + " kHz"
                                + "  |  " + torq::String (device->getCurrentBufferSizeSamples()) + " samples"
-                               + "  |  " + torq::String (device->getOutputLatencyInSamples()) + " out latency",
+                               + "  |  " + latencyText,
                              torq::dontSendNotification);
     }
     else
@@ -9305,7 +9314,7 @@ void MainComponent::finishRecordingNotes()
         return;
     }
 
-    const auto end = torq::jmax (noteRecordStart + 1, player.isPlaying() ? player.getPositionFrames() : multitrack.getCursor());
+    const auto end = torq::jmax (noteRecordStart + 1, player.isPlaying() ? player.getHeardFrame() : multitrack.getCursor());
     const auto capture = engine.getLiveMidi().stopCapture (end);
     recordingNotes = false;
     commands.commandStatusChanged();
@@ -18655,7 +18664,18 @@ Settings::Model MainComponent::makeSettingsModel()
                                    return std::make_unique<torq::Label> ("none", "No audio device is open.");
 
                                return std::make_unique<torq::AudioDeviceSelectorComponent> (engine.deviceManager, 0, 0, 1, 256, true, false, true, false);
-                           }) } });
+                           }),
+          Item::number ("Output latency offset",
+                        "Manual adjustment added to the audio device's reported output latency for playhead, video sync, MIDI out, MIDI capture, and recording alignment (double-click resets to 0)",
+                        -500.0, 500.0, 1.0, 0, "ms",
+                        [this] { return engine.getOutputLatencyOffsetMs(); },
+                        [this, settings, changed] (double ms)
+                        {
+                            const double clamped = torq::jlimit (-500.0, 500.0, ms);
+                            engine.setOutputLatencyOffsetMs (clamped);
+                            settings->setValue (audioOutputLatencyOffsetMsKey, clamped);
+                            changed();
+                        }) } });
 
     model.push_back ({ "Plug-ins", Platform::pluginFormats() + " plug-ins found by scanning. Scan for new plug-ins, retry any that failed, or remove selected entries.",
         { Item::component ({}, Item::fillPage, [this] () -> std::unique_ptr<torq::Component>

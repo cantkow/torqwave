@@ -71,6 +71,7 @@ namespace tq
                            float* const* outputChannels, int numOutputChannels,
                            int numSamples) override;
         void audioStopped() override;
+        void audioRouteChanged() override;
 
         AudioDevice device;
         AudioDeviceSetup setup;

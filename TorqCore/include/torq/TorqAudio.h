@@ -2002,6 +2002,25 @@ namespace torq
                 }
             }
             void audioStopped() override {}
+            void audioRouteChanged() override
+            {
+                if (auto* d = owner.inner.getCurrentAudioDevice())
+                {
+                    owner.setup.sampleRate = d->currentSampleRate();
+                    owner.setup.bufferSize = d->currentBufferSize();
+                }
+               #if TORQ_IOS
+                for (const auto& info : tq::AudioDevice::enumerateDevices())
+                {
+                    if (info.isDefaultOutput && ! info.name.empty())
+                    {
+                        owner.setup.outputDeviceName = String (info.name);
+                        break;
+                    }
+                }
+               #endif
+                owner.sendChangeMessage();
+            }
         private:
             AudioDeviceManager& owner;
             AudioBuffer<float> scratch { 2, 4096 };

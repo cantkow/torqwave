@@ -92,6 +92,7 @@ public:
     }
     torq::uint32 getSoloPattern() const noexcept               { return soloPatternId.load(); }
     torq::int64 getPatternPlayheadFrame() const noexcept       { return patternPosition.load(); }
+    torq::int64 getPatternLengthFrames() const noexcept        { return patternLength.load(); }
     void resetPatternPlayhead() noexcept                       { patternPosition = 0; }
 
     /** Frames of silence played on past the end (see DocumentSource::setTail). */
@@ -186,6 +187,7 @@ private:
     std::atomic<torq::int64> position { 0 }, stopFrame { -1 }, loopStart { 0 }, loopEnd { 0 }, tail { 0 };
     std::atomic<torq::uint32> soloPatternId { 0 };
     std::atomic<torq::int64> patternPosition { 0 };
+    std::atomic<torq::int64> patternLength { 0 };
     std::atomic<int> surroundChannel { -1 };
 
     // Input monitoring (audio thread): a FIFO of input frames, and a block taken from it.
@@ -270,13 +272,15 @@ public:
     int getOutputLatency() const noexcept         { return outputLatency.load(); }
 
     /** How long the device holds the sound before it is heard, in device frames (set by the engine
-        when the device starts). Only the playhead allows for it: the tail doesn't need to. */
+        when the device starts). Only the playhead, video sync, and MIDI capture allow for it: the tail doesn't need to. */
     void setDeviceLatency (int deviceFrames)      { deviceLatency = torq::jmax (0, deviceFrames); }
+    int getDeviceLatency() const noexcept         { return deviceLatency.load(); }
 
     /** Plays the session to MIDI out, or null; its messages leave when the audio they go with is
         heard: after the rack's latency and the device's output latency (device frames). */
     void setMidiOut (MidiOut::Player* p)          { midiOut = p; sessionSource.setMidiOut (p); }
     void setMidiOutDelay (int deviceFrames)       { midiOutDelay = torq::jmax (0, deviceFrames); }
+    int getMidiOutDelay() const noexcept          { return midiOutDelay.load(); }
 
     /** The document or session frame sounding now: the frames played since play() began (round the
         loop, like the played frame) less the output latency; the start itself while the effects
@@ -566,9 +570,15 @@ public:
         recorder: device output and input latency (each including a buffer) plus the rack's latency. */
     int getRoundTripLatency() const;
 
-    /** How long the current device holds the sound before it is heard, in its frames: what the
-        playhead is drawn behind by (0 off Linux). */
+    /** How long the current device holds the sound before it is heard, in its frames: OS-reported
+        output latency (plus the ALSA/PipeWire correction on Linux) and any manual offset, clamped >= 0. */
     int deviceOutputDelay() const;
+
+    /** Manual output latency adjustment in milliseconds (-500..+500 ms), added to the device's
+        reported output latency for playhead, video sync, MIDI out, MIDI capture, and recording alignment. */
+    void setOutputLatencyOffsetMs (double ms);
+    double getOutputLatencyOffsetMs() const noexcept { return outputLatencyOffsetMs; }
+    int getOutputLatencyOffsetSamples() const;
 
     /** The latency of the chain after the player (the preview effect and the rack), in device
         frames, as the graph reports it; the player is told it as it changes (its heard frame). */
@@ -722,6 +732,10 @@ private:
     bool turnOnOutputPair();                // true when the pair was off and is now asked for
     torq::String deviceSignature() const;   // the device in use, its rate, block size and channels
     torq::String lastDeviceSignature;       // as of the last change handled
+    int lastDeviceOutLatency = -1;
+    int lastDeviceInLatency = -1;
+    double outputLatencyOffsetMs = 0.0;
+    void refreshDeviceLatency();
     std::map<torq::uint32, int> wideTracks; // the 5.1 and 7.1 tracks (and their channels) the track effects were last told of
 
     void updateWideTracks();

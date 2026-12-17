@@ -65,8 +65,9 @@ struct AudioDevice::Impl
     int bufferSize = 256;
     int inChannels = 0;
     int outChannels = 2;
-    int inLatencySamples = 0;
-    int outLatencySamples = 0;
+    std::atomic<int> inLatencySamples { 0 };
+    std::atomic<int> outLatencySamples { 0 };
+    std::string lastOutputPortName;
 
     // Pre-allocated audio-thread buffers (zero RT allocations inside render callback).
     std::vector<std::vector<float>> inputBuffers;
@@ -333,8 +334,12 @@ struct AudioDevice::Impl
         bufferSize = actualBuf > 0 ? actualBuf : reqBuf;
         outChannels = outCh;
         inChannels = finalInCh;
-        outLatencySamples = static_cast<int> (std::lround ((session.outputLatency + session.IOBufferDuration) * actualRate));
-        inLatencySamples  = static_cast<int> (std::lround ((session.inputLatency + session.IOBufferDuration) * actualRate));
+        outLatencySamples.store (static_cast<int> (std::lround ((session.outputLatency + session.IOBufferDuration) * actualRate)),
+                                 std::memory_order_release);
+        inLatencySamples.store (static_cast<int> (std::lround ((session.inputLatency + session.IOBufferDuration) * actualRate)),
+                                std::memory_order_release);
+        if (session.currentRoute.outputs.count > 0 && session.currentRoute.outputs[0].portName != nil)
+            lastOutputPortName = nsToStd (session.currentRoute.outputs[0].portName);
 
         inputBuffers.assign (static_cast<size_t> (finalInCh), std::vector<float> (static_cast<size_t> (kMaxIosBlockFrames), 0.0f));
         outputBuffers.assign (static_cast<size_t> (outCh), std::vector<float> (static_cast<size_t> (kMaxIosBlockFrames), 0.0f));
@@ -427,8 +432,9 @@ struct AudioDevice::Impl
         });
     }
 
-    void ensureAudioRunning (bool forceRecreate, int retriesLeft, bool armWatchdog)
+    void ensureAudioRunning (bool forceRecreate, int retriesLeft, bool armWatchdog, bool fromRouteChange = false)
     {
+        AudioCallback* routeNotifyCb = nullptr;
         @autoreleasepool
         {
             std::lock_guard<std::recursive_mutex> lock (lifecycleMutex);
@@ -447,15 +453,31 @@ struct AudioDevice::Impl
 
             AVAudioSession* session = [AVAudioSession sharedInstance];
             const double curRate = session.sampleRate > 8000.0 ? session.sampleRate : sampleRate;
+            const int curInBuf = static_cast<int> (std::lround (session.IOBufferDuration * curRate));
+            const int prevOutLat = outLatencySamples.load (std::memory_order_relaxed);
+            const int prevInLat  = inLatencySamples.load (std::memory_order_relaxed);
+            const int newOutLat  = static_cast<int> (std::lround ((session.outputLatency + session.IOBufferDuration) * curRate));
+            const int newInLat   = static_cast<int> (std::lround ((session.inputLatency + session.IOBufferDuration) * curRate));
             const int curOutCh = clamp (2, 16, static_cast<int> (max<NSInteger> (2, session.outputNumberOfChannels)));
             const int curInCh = hasInput ? clamp (0, 16, static_cast<int> (session.inputNumberOfChannels)) : 0;
-            outLatencySamples = static_cast<int> (std::lround ((session.outputLatency + session.IOBufferDuration) * curRate));
-            inLatencySamples  = static_cast<int> (std::lround ((session.inputLatency + session.IOBufferDuration) * curRate));
+            outLatencySamples.store (newOutLat, std::memory_order_release);
+            inLatencySamples.store (newInLat, std::memory_order_release);
+
+            std::string curPortName;
+            if (session.currentRoute.outputs.count > 0 && session.currentRoute.outputs[0].portName != nil)
+                curPortName = nsToStd (session.currentRoute.outputs[0].portName);
+            const bool portChanged = ! curPortName.empty() && curPortName != lastOutputPortName;
+            if (! curPortName.empty())
+                lastOutputPortName = curPortName;
 
             const bool formatChanged = std::abs (curRate - sampleRate) > 1.0
+                                       || (curInBuf > 0 && std::abs (curInBuf - bufferSize) > 2)
                                        || curOutCh != outChannels
                                        || curInCh != inChannels;
+            const bool routeOrLatencyChanged = fromRouteChange || formatChanged || portChanged
+                                               || newOutLat != prevOutLat || newInLat != prevInLat;
 
+            bool startedOrRunning = false;
             if (! needReset && ! formatChanged && remoteIo != nullptr)
             {
                 if (! queryUnitRunning (remoteIo) || interruptedFlag.load (std::memory_order_acquire) || ! runningFlag.load (std::memory_order_acquire))
@@ -467,7 +489,7 @@ struct AudioDevice::Impl
                     {
                         if (armWatchdog)
                             scheduleRenderWatchdog();
-                        return;
+                        startedOrRunning = true;
                     }
                     // Existing RemoteIO refused to restart: fall through and recreate it cleanly.
                 }
@@ -475,20 +497,29 @@ struct AudioDevice::Impl
                 {
                     if (armWatchdog)
                         scheduleRenderWatchdog();
-                    return;
+                    startedOrRunning = true;
                 }
             }
 
-            const std::string unitErr = buildAndStartRemoteIoLocked (hasInput, false);
-            if (! unitErr.empty())
+            if (! startedOrRunning)
             {
-                scheduleRetry (true, retriesLeft, 300);
-                return;
+                const std::string unitErr = buildAndStartRemoteIoLocked (hasInput, false);
+                if (! unitErr.empty())
+                {
+                    scheduleRetry (true, retriesLeft, 300);
+                    return;
+                }
+
+                if (armWatchdog)
+                    scheduleRenderWatchdog();
             }
 
-            if (armWatchdog)
-                scheduleRenderWatchdog();
+            if (routeOrLatencyChanged || needReset)
+                routeNotifyCb = callback;
         }
+
+        if (routeNotifyCb != nullptr)
+            routeNotifyCb->audioRouteChanged();
     }
 
     void teardown()
@@ -661,7 +692,7 @@ std::string AudioDevice::open (std::string_view /*outputDeviceId*/,
                     return;
             }
             rawImpl->recoveryEpoch.fetch_add (1, std::memory_order_relaxed);
-            rawImpl->ensureAudioRunning (false, 3, true);
+            rawImpl->ensureAudioRunning (false, 3, true, true);
         });
 
         auto onWake = ^(NSNotification*) {
@@ -682,6 +713,6 @@ double AudioDevice::currentSampleRate() const noexcept { return impl->sampleRate
 int AudioDevice::currentBufferSize() const noexcept    { return impl->bufferSize; }
 int AudioDevice::activeInputChannels() const noexcept  { return impl->inChannels; }
 int AudioDevice::activeOutputChannels() const noexcept { return impl->outChannels; }
-int AudioDevice::inputLatencySamples() const noexcept  { return impl->inLatencySamples; }
-int AudioDevice::outputLatencySamples() const noexcept { return impl->outLatencySamples; }
+int AudioDevice::inputLatencySamples() const noexcept  { return impl->inLatencySamples.load (std::memory_order_acquire); }
+int AudioDevice::outputLatencySamples() const noexcept { return impl->outLatencySamples.load (std::memory_order_acquire); }
 }

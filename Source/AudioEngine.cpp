@@ -439,6 +439,7 @@ void SessionSource::getNextAudioBlock (const torq::AudioSourceChannelInfo& info)
         if (const auto* pat = state->findPattern (patId))
         {
             const auto patLen = torq::jmax ((torq::int64) 1, pat->lengthFrames (state->tempoMap()));
+            patternLength = patLen;
             buffers.loopFrom = 0;
             buffers.loopTo = patLen;
             auto pStart = patternPosition.load();
@@ -969,8 +970,9 @@ void DocumentPlayerProcessor::processBlock (torq::AudioBuffer<float>& buffer, to
     // Live MIDI for the chosen track's instrument this block; while playing a session at the
     // device's rate, its notes are captured at their session frames (or pattern-loop frames in PAT mode).
     const auto liveAny = liveMidi.takeBlock (liveBlock, numFrames);
-    const auto blockFrame = sessionSource.getSoloPattern() != 0 ? sessionSource.getPatternPlayheadFrame()
-                                                                : sessionSource.getNextReadPosition();
+    const auto patId = sessionSource.getSoloPattern();
+    const auto blockFrame = patId != 0 ? sessionSource.getPatternPlayheadFrame()
+                                       : sessionSource.getNextReadPosition();
     inserts.setLiveMidi (liveMidi.getPlayingTrack(), &liveBlock);   // with the editor in front too: an instrument's window may be open over it
 
     const auto atSessionFrames = playing && mode == Mode::session && torq::exactlyEqual (sourceRate, deviceRate);
@@ -986,11 +988,41 @@ void DocumentPlayerProcessor::processBlock (torq::AudioBuffer<float>& buffer, to
             midiOut->playLive (sessionSource.currentState(), liveMidi.getPlayingTrack(), liveBlock);
     }
 
+    // Stamp recorded and remembered MIDI against what the player was actually hearing (backing track
+    // and click), rather than the future frame currently being rendered into the output buffer.
+    torq::int64 captureFrame = blockFrame;
+    if (atSessionFrames)
+    {
+        const auto captureDelay = (torq::int64) outputLatency.load() + (torq::int64) deviceLatency.load();
+        if (captureDelay > 0)
+        {
+            if (patId != 0)
+            {
+                const auto patLen = sessionSource.getPatternLengthFrames();
+                const auto elapsed = playedFrame.load() - playStart.load();
+                if (patLen > 0 && elapsed >= captureDelay)
+                {
+                    captureFrame = (blockFrame - captureDelay) % patLen;
+                    if (captureFrame < 0)
+                        captureFrame += patLen;
+                }
+                else
+                {
+                    captureFrame = torq::jmax ((torq::int64) 0, blockFrame - captureDelay);
+                }
+            }
+            else
+            {
+                captureFrame = getHeardFrame();
+            }
+        }
+    }
+
     if (liveAny && atSessionFrames)
-        liveMidi.captureBlock (liveBlock, blockFrame);
+        liveMidi.captureBlock (liveBlock, captureFrame);
 
     // Kept for Capture MIDI, played or not.
-    liveMidi.rememberBlock (liveBlock, numFrames, atSessionFrames ? blockFrame : -1);
+    liveMidi.rememberBlock (liveBlock, numFrames, atSessionFrames ? captureFrame : -1);
 
     transport.getNextAudioBlock (info);
 
@@ -1282,6 +1314,7 @@ torq::String AudioEngine::openDevice (const torq::XmlElement* savedState)
     deviceOpen = true;
     enableMidiInputs (savedState);
     deviceManager.addMidiInputDeviceCallback ({}, this);
+    refreshDeviceLatency();
     rebuildConnections();
     return error;
 }
@@ -1643,25 +1676,56 @@ void AudioEngine::audioProcessorChanged (torq::AudioProcessor*, const ChangeDeta
         player->setOutputLatency (graph.getLatencySamples());
 }
 
+int AudioEngine::getOutputLatencyOffsetSamples() const
+{
+    const double rate = currentSampleRate() > 0.0 ? currentSampleRate() : 48000.0;
+    return (int) std::llround (outputLatencyOffsetMs * rate / 1000.0);
+}
+
+void AudioEngine::setOutputLatencyOffsetMs (double ms)
+{
+    const double clamped = torq::jlimit (-500.0, 500.0, ms);
+    if (std::abs (clamped - outputLatencyOffsetMs) < 1.0e-6)
+        return;
+
+    outputLatencyOffsetMs = clamped;
+    refreshDeviceLatency();
+    sendChangeMessage();
+}
+
+void AudioEngine::refreshDeviceLatency()
+{
+    auto* device = deviceManager.getCurrentAudioDevice();
+    lastDeviceOutLatency = device != nullptr ? device->getOutputLatencyInSamples() : 0;
+    lastDeviceInLatency  = device != nullptr ? device->getInputLatencyInSamples() : 0;
+
+    if (player == nullptr)
+        return;
+
+    player->setDeviceLatency (deviceOutputDelay());
+    if (device != nullptr)
+        player->setMidiOutDelay (torq::jmax (0, device->getOutputLatencyInSamples() + getOutputLatencyOffsetSamples()));
+    else
+        player->setMidiOutDelay (0);
+}
+
 int AudioEngine::deviceOutputDelay() const
 {
-   #if TORQ_LINUX
     auto* device = deviceManager.getCurrentAudioDevice();
 
     if (device == nullptr)
         return 0;
 
+    int reported = device->getOutputLatencyInSamples();
+   #if TORQ_LINUX
     // JUCE's ALSA device reports three of its four periods. Measured through PipeWire's ALSA plug-in
     // (snd_pcm_delay just after a write), the sound is about five periods behind at every buffer
     // size: the fourth period, and about one more in PipeWire and the resampler. JACK reports its
     // ports' real latency.
-    const auto reported = device->getOutputLatencyInSamples();
-    return device->getTypeName() == "ALSA" ? reported + 2 * device->getCurrentBufferSizeSamples() : reported;
-   #else
-    // On the Mac and Windows the playhead has always been drawn without the device's delay, which
-    // is small there.
-    return 0;
+    if (device->getTypeName() == "ALSA")
+        reported += 2 * device->getCurrentBufferSizeSamples();
    #endif
+    return torq::jmax (0, reported + getOutputLatencyOffsetSamples());
 }
 
 int AudioEngine::getRoundTripLatency() const
@@ -1671,7 +1735,8 @@ int AudioEngine::getRoundTripLatency() const
     if (device == nullptr)
         return 0;
 
-    return device->getInputLatencyInSamples() + device->getOutputLatencyInSamples() + graph.getLatencySamples();
+    const int outLat = torq::jmax (0, device->getOutputLatencyInSamples() + getOutputLatencyOffsetSamples());
+    return torq::jmax (0, device->getInputLatencyInSamples() + outLat + graph.getLatencySamples());
 }
 
 void AudioEngine::setOutputPair (int firstChannel)
@@ -1855,12 +1920,27 @@ void AudioEngine::changeListenerCallback (torq::ChangeBroadcaster* source)
         return;
     }
 
+    // Refresh playhead / MIDI-out latency even when only the route's reported latency changed
+    // (without rebuilding the audio graph or glitching playback).
+    auto* currentDev = deviceManager.getCurrentAudioDevice();
+    const int curOutLat = currentDev != nullptr ? currentDev->getOutputLatencyInSamples() : 0;
+    const int curInLat  = currentDev != nullptr ? currentDev->getInputLatencyInSamples() : 0;
+    const bool latencyChanged = (curOutLat != lastDeviceOutLatency || curInLat != lastDeviceInLatency);
+    if (latencyChanged)
+        refreshDeviceLatency();
+
     // The device manager also tells of changes to the lists of devices, which some plug-ins set off
     // many times a second while they are loaded; only a change to the device in use matters here.
     if (const auto now = deviceSignature(); now == lastDeviceSignature)
+    {
+        if (latencyChanged)
+            sendChangeMessage();
         return;
+    }
     else
+    {
         lastDeviceSignature = now;
+    }
 
     // Device, sample rate, buffer size or active channels changed. If the inputs on are not the
     // ones last set, the track inputs are checked again.
@@ -1879,10 +1959,7 @@ void AudioEngine::changeListenerCallback (torq::ChangeBroadcaster* source)
         updateInsertChannels();
     }
 
-    player->setDeviceLatency (deviceOutputDelay());
-
-    if (auto* device = deviceManager.getCurrentAudioDevice())
-        player->setMidiOutDelay (device->getOutputLatencyInSamples());
+    refreshDeviceLatency();
     rebuildConnections();
     sendChangeMessage();
 }

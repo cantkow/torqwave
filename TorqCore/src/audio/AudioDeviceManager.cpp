@@ -265,4 +265,22 @@ void AudioDeviceManager::audioStopped()
     for (auto* cb : callbacks)
         if (cb) cb->audioStopped();
 }
+
+void AudioDeviceManager::audioRouteChanged()
+{
+    std::vector<AudioCallback*> copy;
+    {
+        std::lock_guard<std::mutex> lock (mu);
+        if (device.isOpen())
+        {
+            setup.sampleRate = device.currentSampleRate();
+            setup.bufferSize = device.currentBufferSize();
+            currentRate = setup.sampleRate;
+        }
+        copy = callbacks;
+    }
+    for (auto* cb : copy)
+        if (cb) cb->audioRouteChanged();
+    sendChangeMessage();
+}
 }

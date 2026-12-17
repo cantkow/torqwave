@@ -34,6 +34,8 @@ namespace tq
                                    float* const* outputChannels, int numOutputChannels,
                                    int numSamples) = 0;
         virtual void audioStopped() = 0;
+        /** Optional notification when the OS audio route, active port name, or reported latency changes. */
+        virtual void audioRouteChanged() {}
     };
 
     /** Clean-room OS-native audio device driver (CoreAudio on macOS, WASAPI/ASIO on Windows, ALSA/JACK on Linux). */
