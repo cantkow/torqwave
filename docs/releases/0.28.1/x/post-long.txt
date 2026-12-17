@@ -1,0 +1,26 @@
+Torqwave 0.28.1 is out.
+
+Following 0.28.0's native iPadOS 17+ port and Console Precision UI redesign, 0.28.1 delivers a focused audio latency alignment update (#175) across macOS, Windows, Linux, and iPadOS:
+
+OS-REPORTED OUTPUT LATENCY ON ALL 4 PLATFORMS
+• AudioEngine::deviceOutputDelay() now honors OS-reported output latency on macOS, iPadOS, and Windows (instead of returning hardcoded 0), keeping the existing Linux ALSA/PipeWire correction.
+• Playhead position, automation writes, hit markers, and auto video sync now align accurately with what you actually hear.
+
+MANUAL OUTPUT LATENCY OFFSET (-500..+500 ms)
+• New persisted Output latency offset slider in Settings > Audio for drivers or outputs that misreport latency (double-click resets to 0).
+• Applied uniformly to deviceOutputDelay(), getRoundTripLatency(), MIDI out delay, live MIDI capture, and the footer latency readout (floored at 0).
+
+LIVE iPadOS ROUTE-CHANGE REFRESH
+• Added tq::AudioCallback::audioRouteChanged() forwarded through AudioDeviceManager and emitted from AudioSessionHalIos whenever the route, output port name, format, or reported latency changes (atomic latency fields, > 2-sample IOBufferDuration rounding tolerance, emitted outside lifecycleMutex).
+• AudioEngine refreshes latency and notifies the UI without rebuilding the audio graph when only latency shifts.
+
+LATENCY-COMPENSATED LIVE MIDI CAPTURE
+• Live MIDI recording and retrospective Capture MIDI now stamp notes against the heard frame (getHeardFrame() in song mode with beat-1 clamping and song loop wrapping, and wrapped by patternLength in PAT mode once elapsed >= captureDelay).
+• finishRecordingNotes() now closes held notes at the heard frame when stopping during playback.
+
+VERIFICATION & HONEST LIMITATIONS
+Backed by 3,384+ checks, 32.87B+ ASan+UBSan parser fuzz runs (12/12 fixed, 0 open), 57,545 LOC zero-JUCE TorqCore, and 100% WaveSynth bit-identity. Public desktop installers remain unsigned / ad-hoc signed, and iPadOS builds remain source-only and unsigned by default (AUv3 only on iPad). Zero telemetry, zero tracking, no account, no subscription (AGPL-3.0).
+
+DOWNLOAD TORQWAVE 0.28.1
+Site & Direct Mirror: https://torqwave.c21r.com/
+GitHub Release: https://github.com/BobClawblaw/torqwave/releases/tag/v0.28.1

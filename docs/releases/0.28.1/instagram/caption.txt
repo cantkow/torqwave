@@ -1,0 +1,12 @@
+Torqwave 0.28.1 is out: a focused audio latency alignment update (#175) across macOS, Windows, Linux, and iPadOS 17+ (build from source).
+
+New in 0.28.1 (175 studio fixes toward 1.0.0):
+• OS-reported output latency honored on macOS, iPadOS & Windows (keeping Linux ALSA/PipeWire correction) for playhead, automation, hit markers & video sync
+• New persisted -500..+500 ms Output latency offset slider in Settings > Audio, applied to playhead, video, MIDI out, MIDI capture, recording alignment & footer readout
+• Live iPadOS route-change refresh (audioRouteChanged()) with atomic latency fields and > 2-sample buffer tolerance, updating latency without rebuilding the audio graph
+• Latency-compensated live MIDI recording & retrospective Capture MIDI stamped against the heard frame (with beat-1 clamping & song/PAT loop-wrap safety)
+
+Zero telemetry. Zero tracking. No account. No subscription. AGPL-3.0.
+Download at torqwave.c21r.com (link in bio).
+
+#torqwave #daw #audioeditor #ipados #musicproduction #midi #sounddesign #opensource #zerotelemetry #privacy #vst3 #clap #producer

@@ -114,7 +114,7 @@ torq::String Turn::after() const
 
 torq::String releaseNotesFor()
 {
-    return "0.28.0";
+    return "0.28.1";
 }
 
 bool asksAboutRelease (const torq::String& request)
@@ -137,7 +137,11 @@ torq::String aboutThisRelease (bool withNotes)
 
     return line + " The user may be asking about the program, not for a change: then answer from these notes in a few lines, make no changes, and "
            "say the full list is the changelog at https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md. "
-           "New in 0.28.0: Native iPadOS 17+ port, Direction A Console Precision UI redesign, and iPadOS sleep/wake audio recovery (#174), continuing studio dogfooding toward 1.0.0. "
+           "New in 0.28.1: Output latency compensation, live iPadOS route-change refresh, and latency-compensated MIDI capture (#175). "
+           "AudioEngine::deviceOutputDelay() now honors OS-reported output latency on macOS, iPadOS, and Windows (keeping the Linux ALSA/PipeWire correction) instead of returning 0, plus a persisted -500..+500 ms manual Output latency offset slider in Settings > Audio (applied to playhead, video sync, MIDI out, MIDI capture, round-trip recording alignment, and the footer latency readout, floored at 0); "
+           "AudioSessionHalIos now notifies AudioEngine via audioRouteChanged() whenever the iPadOS route, port name, format, or reported latency changes (atomic latency fields, > 2-sample buffer rounding tolerance, emitted outside lifecycleMutex, and updating latency without rebuilding the audio graph when only latency changed); "
+           "and live MIDI recording and retrospective Capture MIDI now stamp notes against the heard frame (with beat-1 clamping and song/pattern loop wrapping, and finishRecordingNotes() closing held notes at getHeardFrame()), with regression tests in PlayheadTests. "
+           "0.28.0: Native iPadOS 17+ port, Direction A Console Precision UI redesign, and iPadOS sleep/wake audio recovery (#174), continuing studio dogfooding toward 1.0.0. "
            "Native iPadOS 17+ app (iPad-only, built from source via Scripts/build-ios.sh, unsigned by default, plus native Metal/UIKit rendering, AVAudioSession + RemoteIO audio, AUv3 plug-in hosting, and AVFoundation video/codec support); "
            "native iPadOS multi-touch gestures (two-finger pan with simultaneous pinch-to-zoom, 450 ms long-press right-click with haptic feedback, 34 pt touch menu rows, 36x30 close buttons, and native 1.0x floating window reflow across orientation changes, Split View, and Stage Manager) plus Save a Copy with Audio via the native iPadOS Share / AirDrop sheet (UIActivityViewController); "
            "Direction A: Console Precision visual redesign pass across the entire DAW shell unifying it with Torqwave Synth (deep machined anodized Dark palette, #ff5c1f Hot Orange default accent for new installs, quiet ghost utilities, recessed Dock tab rails with vertical hot-orange active indicators, unified OLED transport deck with green play and red record LEDs, single-row 28 px bottom footer rail at >= 900 px, auto-hidden empty No clip selected bar and Home EditorBar, rotary pan dials with live readouts and clean 0.0 dB gain bars, Mixer printed dB graticules +6/0/-12/-36 with peak-hold caps, tinted scribble wells, and hot-orange Master stripe, and full-bleed Home Launch Hub with 4 QUICK START tiles); "

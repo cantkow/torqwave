@@ -1,0 +1,23 @@
+--- POST 1 / 5 ---
+
+Torqwave 0.28.1 is out: OS-reported output latency on all 4 platforms, a -500..+500 ms manual offset slider, live iPadOS route-change refresh & latency-compensated live MIDI capture (#175).
+
+Free, AGPL-3.0, zero telemetry: https://torqwave.c21r.com/
+
+--- POST 2 / 5 ---
+
+AudioEngine::deviceOutputDelay() previously returned 0 off Linux. In 0.28.1 it honors OS-reported output latency on macOS, iPadOS & Windows too, plus a persisted -500..+500 ms Output latency offset in Settings > Audio for playhead, video, MIDI & recording.
+
+--- POST 3 / 5 ---
+
+On iPadOS, AudioSessionHalIos now emits audioRouteChanged() whenever the route, port name, format or latency changes (atomic latency, >2-sample buffer tolerance). AudioEngine updates latency live without rebuilding the audio graph when only latency shifts.
+
+--- POST 4 / 5 ---
+
+Live MIDI recording & retrospective Capture MIDI now stamp notes against the heard frame (with beat-1 clamping and song/PAT loop-wrap safety), and stopping closes held notes at getHeardFrame(). Zero telemetry, 57,545 LOC TorqCore, 0 open fuzz crashes.
+
+--- POST 5 / 5 ---
+
+Public installers & iPadOS source builds stay unsigned by default (AUv3 only on iPad). Win/Linux GUIs verified headless; ARA 2 remains No.
+
+Download: https://github.com/BobClawblaw/torqwave/releases/tag/v0.28.1

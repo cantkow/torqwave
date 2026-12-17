@@ -140,11 +140,11 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
 <section class="slide" style="--a:#ff5c1f;--a2:#ff9c59;--g1:rgba(255,92,31,.28);--g2:rgba(255,138,61,.18);--glow:rgba(255,92,31,.28)">
  <div class="grid"></div>
  <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">v{escape(ver)} · ROAD TO 1.0.0</div></div>
- <h1 style="top:154px;--hs:88px">Native iPadOS.<br>Console Precision.<br><em>Zero Telemetry.</em></h1>
- <div class="sub" style="top:492px">Native <b>iPadOS 17+ port</b> (Metal/UIKit, RemoteIO, AUv3), <b>Direction A UI redesign</b>, <b>multi-touch, AirDrop</b> &amp; <b>wake recovery</b>.</div>
+ <h1 style="top:154px;--hs:86px">Tighter Latency.<br>Live Route Sync.<br><em>Zero Telemetry.</em></h1>
+ <div class="sub" style="top:492px">OS-reported <b>output latency on all 4 platforms</b>, <b>-500..+500 ms manual offset</b>, <b>iPadOS route refresh</b> &amp; <b>MIDI capture sync</b>.</div>
  <div class="chips" style="top:650px">
-  <div class="chip"><b>iPadOS 17+</b> Build from Source</div>
-  <div class="chip"><b>174</b> Studio Fixes</div>
+  <div class="chip"><b>+/-500 ms</b> Manual Offset</div>
+  <div class="chip"><b>175</b> Studio Fixes</div>
   <div class="chip"><b>0</b> Telemetry / JUCE</div>
  </div>
  <img class="shot" src="{rel_shots}/multitrack.png" style="left:68px;top:816px;width:1360px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
@@ -152,19 +152,19 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
  <div class="foot"><span>macOS · WINDOWS · LINUX · iPadOS</span><div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 2: Native iPadOS 17+ Port -->
+<!-- Slide 2: Latency Alignment (#175) -->
 <section class="slide" style="--a:#f4ca53;--a2:#ff5c1f;--g1:rgba(244,202,83,.24);--g2:rgba(255,92,31,.20);--glow:rgba(255,92,31,.22)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">NATIVE iPadOS 17+</div></div>
- <h1 style="top:150px;--hs:82px">Full Torqwave.<br><em>Built for iPad.</em></h1>
- <div class="sub" style="top:360px">iPad-only native build (<code>Scripts/build-ios.sh</code>, unsigned by default): Metal/UIKit, RemoteIO audio, <b>AUv3</b> hosting &amp; AVFoundation video.</div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">FIX #175 · LATENCY ALIGNMENT</div></div>
+ <h1 style="top:150px;--hs:82px">Every platform.<br><em>Aligned to sound.</em></h1>
+ <div class="sub" style="top:360px">OS-reported output latency on macOS, iPadOS &amp; Windows, plus a manual <b>Output latency offset</b> slider.</div>
  <div class="cards" style="top:502px">
   <div class="card"><h3>{escape(c0_t)}</h3><p>{escape(c0_b)}</p></div>
   <div class="card"><h3>{escape(c2_t)}</h3><p>{escape(c2_b)}</p></div>
  </div>
  <img class="shot" src="{rel_shots}/ipad-multitrack.png" style="left:68px;top:772px;width:944px;transform:none">
  <div class="fade" style="height:180px"></div>
- <div class="foot"><span>METAL · REMOTEIO · AUV3 · AVFOUNDATION</span><div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div></div>
+ <div class="foot"><span>COREAUDIO · REMOTEIO · WASAPI · ALSA</span><div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div></div>
 </section>
 
 <!-- Slide 3: Direction A Console Precision UI -->
@@ -187,28 +187,28 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
 <!-- Slide 4: Multi-Touch, AirDrop & Wake Recovery -->
 <section class="slide" style="--a:#a78bfa;--a2:#38d9f5;--g1:rgba(167,139,250,.28);--g2:rgba(56,217,245,.20);--glow:rgba(167,139,250,.25)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">TOUCH · AIRDROP · FIX #174</div></div>
- <h1 style="top:150px;--hs:82px">Touch gestures.<br><em>Clean wake audio.</em></h1>
- <div class="sub" style="top:364px">Two-finger pan + pinch-to-zoom, 450 ms long-press right-click, Share / AirDrop export &amp; serialized RemoteIO recovery after iPad sleep.</div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">MIDI CAPTURE · iPadOS ROUTES</div></div>
+ <h1 style="top:150px;--hs:82px">Live route refresh.<br><em>MIDI on the beat.</em></h1>
+ <div class="sub" style="top:364px">iPadOS updates latency live without rebuilding the audio graph, and recorded / retrospective MIDI stamps to the heard frame.</div>
  <div class="chips" style="top:524px">
-  <div class="chip"><b>2-Finger</b> Pan + Pinch-Zoom</div>
-  <div class="chip"><b>450 ms</b> Haptic Right-Click</div>
-  <div class="chip"><b>AirDrop</b> Save Copy w/ Audio</div>
-  <div class="chip"><b>320 ms</b> Wake Watchdog (#174)</div>
+  <div class="chip"><b>Zero Glitch</b> Latency-Only Sync</div>
+  <div class="chip"><b>Heard Frame</b> MIDI Capture</div>
+  <div class="chip"><b>Beat-1 Clamp</b> No Early Wrap</div>
+  <div class="chip"><b>PAT + Song</b> Loop Wrap Safe</div>
  </div>
  <img class="shot" src="{rel_shots}/ipad-home.png" style="left:68px;top:736px;width:944px;height:540px;object-fit:cover;object-position:center 52%;transform:none">
  <div class="fade" style="height:170px"></div>
- <div class="foot"><span>SPLIT VIEW · STAGE MANAGER · 174 FIXES</span><div class="dots"><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i></div></div>
+ <div class="foot"><span>SETTINGS &gt; AUDIO · 175 FIXES</span><div class="dots"><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i></div></div>
 </section>
 
 <!-- Slide 5: Hardened TorqCore & 32.87B+ Fuzz Runs -->
 <section class="slide" style="--a:#ff8c5a;--a2:#f4ca53;--g1:rgba(255,140,90,.28);--g2:rgba(244,202,83,.18);--glow:rgba(255,140,90,.24)">
  <div class="grid"></div>
  <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">HARDENED TORQCORE</div></div>
- <h1 style="top:150px;--hs:90px"><em>57,474 LOC.</em><br>Zero JUCE. 0 open.</h1>
- <div class="sub" style="top:372px">10 ASan+UBSan fuzzers across 32.87B+ runs (12/12 fixed), 3,382+ checks, stabilized Win/Linux CI &amp; 25-screen iPadOS Simulator QA.</div>
+ <h1 style="top:150px;--hs:90px"><em>57,545 LOC.</em><br>Zero JUCE. 0 open.</h1>
+ <div class="sub" style="top:372px">10 ASan+UBSan fuzzers across 32.87B+ runs (12/12 fixed), 3,384+ checks, stabilized Win/Linux CI &amp; 25-screen iPadOS Simulator QA.</div>
  <div class="chips" style="top:520px">
-  <div class="chip"><b>57,474</b> Clean-Room C++20 LOC</div>
+  <div class="chip"><b>57,545</b> Clean-Room C++20 LOC</div>
   <div class="chip"><b>32.87B+</b> Fuzz Runs (0 Open)</div>
   <div class="chip"><b>169 / 169</b> Artifacts Verified</div>
   <div class="chip"><b>100%</b> WaveSynth Bit-Identity</div>
