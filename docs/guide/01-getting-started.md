@@ -28,6 +28,15 @@ The `windows-x64.zip` is the same program without an installer, to run from any 
 1. Unpack it.
 2. Run `./install.sh` to install it for you alone in `~/.local`, with an entry in the applications menu. Use `sudo ./install.sh --system` to install it in `/usr/local` for everyone, and `./install.sh --uninstall` to remove it.
 
+**iPadOS** (iPad-only, iPadOS 17 or later): built from source
+
+Public releases do not include a pre-signed `.ipa`. Clone the repository on a Mac with Xcode and CMake 3.22+ and run:
+
+1. `bash Scripts/build-ios.sh --simulator --run-sim` to build and launch in the iPad Pro Simulator.
+2. `bash Scripts/build-ios.sh --device --team <YOUR_APPLE_TEAM_ID>` to build and sign for your own iPad (omit `--team` for an unsigned build).
+
+On iPadOS, Torqwave runs natively on Metal/UIKit with `AVAudioSession` + `RemoteIO`, hosts **AUv3** plug-ins (instead of desktop VST3/VST2/CLAP/LV2), uses AVFoundation for video and media codecs, and supports two-finger pan with simultaneous pinch-to-zoom, 450 ms long-press right-click, and **Save a Copy with Audio...** via the native Share / AirDrop sheet.
+
 Some file types and the Video panel need [ffmpeg](https://ffmpeg.org) installed. On Linux it also does AAC and M4A. See [File formats](../../README.md#file-formats) in the README.
 
 ## The first launch

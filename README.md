@@ -3,30 +3,29 @@
 [![Latest release](https://img.shields.io/github/v/release/BobClawblaw/torqwave?label=release)](https://github.com/BobClawblaw/torqwave/releases/latest)
 [![Licence: AGPL-3.0](https://img.shields.io/github/license/BobClawblaw/torqwave?label=licence)](LICENSE)
 ![Zero telemetry](https://img.shields.io/badge/telemetry-zero%20tracking-ff5c1f)
-![Platforms](https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-native%20C%2B%2B20-555)
+![Platforms](https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20iPadOS-native%20C%2B%2B20-555)
 
 **An audio editor and a multitrack DAW in one free, offline native app.**
 
 Torqwave combines waveform and spectral editing, audio repair, and mastering with a full multitrack DAW, an FL-style Pattern Editor, four built-in instruments, a UCS Sound Library, video-to-picture tools, 3D spatial mixing, and native **64-bit VST2 / VST3 / Audio Unit / CLAP 1.2 / LV2** plug-in hosting. It runs 100% offline with **zero telemetry, zero tracking, no account, and no subscription**.
 
-**[Download Latest Release](https://github.com/BobClawblaw/torqwave/releases/latest)** · **[Website & Audio Demos](https://bobclawblaw.github.io/torqwave/)** · **[User Guide](docs/guide/README.md)** · **[Compare vs 15 Editors/DAWs](docs/compare/README.md)**
+**[Download Latest Release](https://github.com/BobClawblaw/torqwave/releases/latest)** · **[Website & Audio Demos](https://torqwave.c21r.com/)** · **[GitHub Pages](https://bobclawblaw.github.io/torqwave/)** · **[User Guide](docs/guide/README.md)** · **[Compare vs 15 Editors/DAWs](docs/compare/README.md)**
 
-> **Torqwave 0.27.4 (Studio Dogfooding Toward 1.0.0: Hardware Console UI Beautification Across All 10 Themes, Default-On Frame-Accurate Video Sync, Pattern Library Direct Editing, Pattern Editor Key/Pitch UX Polish & 32.87B+ Fuzz Hardening).**
-> Our clean-room, zero-JUCE **TorqCore** C++20 engine has survived **32.87B+ ASan+UBSan parser fuzz runs** across 10 targets (`12/12` remediated, `169/169` artifacts replayed cleanly, `0` open crashes), **3,382+ automated cross-platform checks**, 100% WaveSynth bit-identity verification, and real-world plug-in audits. We continue daily studio dogfooding and polish toward a **1.0.0** release. Please [open an issue](https://github.com/BobClawblaw/torqwave/issues) whenever you hit a snag.
+> **Torqwave 0.28.0 (Native iPadOS 17+ Support, Direction A Console Precision UI Redesign, Multi-Touch & AirDrop Share & Sleep/Wake Audio Recovery).**
+> Our clean-room, zero-JUCE **TorqCore** C++20 engine (**57,474 LOC**) has survived **32.87B+ ASan+UBSan parser fuzz runs** across 10 targets (`12/12` remediated, `169/169` artifacts replayed cleanly, `0` open crashes), **3,382+ automated cross-platform checks**, 100% WaveSynth bit-identity verification, and real-world plug-in audits. We continue daily studio dogfooding and polish toward a **1.0.0** release. Please [open an issue](https://github.com/BobClawblaw/torqwave/issues) whenever you hit a snag.
 
-![Torqwave 0.27.4 Editor: waveform over spectrogram, loaded Effects Rack, and live meters](docs/screenshots/editor.png)
+![Torqwave 0.28.0 Editor: waveform over spectrogram, loaded Effects Rack, and live meters](docs/screenshots/editor.png)
 
 ---
 
-## What's new in 0.27.4
+## What's new in 0.28.0
 
-- **Continuing Studio Dogfooding Toward 1.0.0 (`#169`-`#173`):**
-  - **4-Tier Hardware Console UI Beautification Pass Across All 10 Themes (`#173`):** Machined beveled buttons with connected-edge pill rendering (`M | Ø | S`, `Instrument | ▾`), beveled ComboBoxes, elevated rounded popup menus and tooltips, grouped transport button trays with LED glows, recessed studio OLED clock readout, hover-aware beveled dock tabs with luminous top accent bar, ambient track-stripe washes, gradient clips, Master bay Hot Orange framing, dB-ticked LED-segmented meters, full-bleed `| TORQ WAVE` branded Home screen, and card-grouped Settings with active orange sidebar indicator.
-  - **Default-On Frame-Accurate Video Sync & Display Sync Offset (`#172`):** Wait-free seqlock sub-block audio clock interpolation (`getHeardSecondsPrecise`), macOS `AVPlayer` host-clock anchoring with muted-audio track suppression (`0.0 ms` drift across 5x live soak runs), Windows/Linux `FramePlayer` external audio-clock pacing with smooth inter-frame interpolation, and a `-250..+250 ms` **Video sync offset** slider in **Settings > Playback**.
-  - **Pattern Library Direct Editing (`#171`):** Double-click, press `Enter`, or click the new header **`Edit`** button on any Pattern Library item in the Patterns panel to open and edit it directly in the Pattern Editor in `PAT` mode (plus `Load into <Pattern : Channel>`, `Edit in Sequencer`, `Rename...`, and `Move to Trash`).
-  - **Pattern Editor UX Polish (`#169`):** Toolbar **`Key:`** picker with Major/Minor/Modes/Custom Key and one-click `Transpose Active Pattern`/`Transpose Channel`, pitch-labeled step pads (`A3`, `C4`, ...) with hover highlights and tooltips, direct scroll-wheel pitch/octave/velocity editing without flipping out of Step Pads, `Mini`/`Steps` toggle, and click-to-add steps in `Graph` `Vel`/`Pitch`.
-  - **FUZZ-012 TrueType Compound-Glyph DoS Fix & 32.87B+ Fuzzing Milestone (`#170`):** Bounded compound-glyph expansion (`componentBudget=128`, `pointBudget=16384`; `20,485 ms -> 1 ms`) across all 10 ASan+UBSan fuzz targets (**32.87B+ runs, 12/12 fixed, 169/169 replayed cleanly, 0 open crashes**).
-- **Included from 0.27.0-0.27.3:** Additive multi-solo with folder cascade and Mute/Solo mutual exclusivity, `0.1 dB` `Shift + Scroll` wheel sliders, repo-wide stuck cursor fix, Pattern Library Save-as-New / Overwrite, auto-clearing meter clip lights, plug-in FX slot usability overhaul (in-place `▼` swap dropdowns, mouse drag-to-reorder, Track Inspector `Effects (FX)` & Mixer strip `FX` buttons), clean-room **DAWproject (`.dawproject` v1.0)** import and export (PR #106), Cross-Project Pattern Library tree (PR #107), third-party VST3 legacy `VC2!` decoding & main-thread safety, and styled `Ask Torq` transcripts (PR #108). Remains 100% offline-first, AGPL-3.0, with zero telemetry, zero tracking, no account, and no subscription.
+- **Native iPadOS 17+ Port (iPad-Only, Build from Source):** Full native Torqwave running on **TorqCore** with Metal/UIKit rendering, `AVAudioSession` + `RemoteIO` audio, **AUv3** plug-in hosting, and AVFoundation video/codec support (`Scripts/build-ios.sh`, strictly `UIDeviceFamily=[2]`, unsigned by default). Includes responsive reflow across rotation, Split View, and Stage Manager, native 1.0x floating window reflow, 36x30 close buttons, 34 pt touch menu rows, and automated 25-screen Simulator QA.
+- **iPadOS Multi-Touch Gestures & AirDrop Share:** Simultaneous two-finger pan and pinch-to-zoom, 450 ms long-press right-click with haptic feedback (removing accidental two-finger-tap right-clicks), and **`Save a Copy with Audio...`** via the native iPadOS Share / AirDrop sheet (`UIActivityViewController`).
+- **Direction A: Console Precision Visual Redesign:** Unifies the entire DAW shell with `Torqwave Synth`: deep machined anodized `Dark` palette, `#ff5c1f` Torqwave Hot Orange default accent for new installs, quiet ghost utilities, recessed Dock tab rails with vertical hot-orange active indicators, unified OLED transport deck with green play and red record LEDs, single-row 28 px bottom footer rail at `>= 900 px`, auto-hidden empty `"No clip selected"` bar and Home `EditorBar`, rotary pan dials with live readouts and clean `0.0 dB` gain bars, Mixer printed dB graticules (`+6 / 0 / -12 / -36`) with peak-hold caps, tinted scribble wells, and hot-orange Master stripe, and a full-bleed Home Launch Hub with 4 `QUICK START` tiles.
+- **iPadOS Sleep/Wake Audio Recovery (`#174`):** Serialized `AVAudioSession` / `RemoteIO` lifecycle recovery across foreground/wake, interruption, route-change (with `CategoryChange` loop guard), and `mediaserverd` reset notifications, with automatic `RemoteIO` recreation, transient wake retry, a 320 ms `renderCount` watchdog, and `CADisplayLink` resume on scene activation.
+- **Windows/Linux CI Test Stabilization & 57,474 LOC TorqCore:** Stabilized `SpatialRenderCompliance`, `Mixer`, `SessionScrub`, `SpectralShape`, and `WaveSynth` CI checks while keeping **32.87B+ ASan+UBSan fuzz runs** (`12/12` fixed, `0` open crashes), 100% WaveSynth bit-identity, and **Zero Telemetry & Zero Tracking**.
+- **Included from 0.27.0-0.27.4:** Default-on 60 Hz frame-accurate video sync (`-250..+250 ms` display offset), Pattern Library direct editing & Key/Pitch UX polish, additive multi-solo with folder cascade and Mute/Solo mutual exclusivity, `0.1 dB` `Shift + Scroll` sliders, plug-in FX slot usability overhaul (in-place swap & drag-to-reorder), clean-room **DAWproject (`.dawproject` v1.0)** import/export (PR #106), Cross-Project Pattern Library tree (PR #107), third-party VST3 legacy `VC2!` decoding, and styled `Ask Torq` transcripts (PR #108). Remains 100% offline-first, AGPL-3.0, with zero telemetry, zero tracking, no account, and no subscription.
 
 See [CHANGELOG.md](CHANGELOG.md) for the complete history, [docs/TORQCORE_VERIFICATION.md](docs/TORQCORE_VERIFICATION.md) for the TorqCore verification report and plug-in audit, [docs/verification/ADM-COMPLIANCE.md](docs/verification/ADM-COMPLIANCE.md) for the 83-requirement ADM spatial compliance matrix, [docs/DOGFOODING.md](docs/DOGFOODING.md) for the studio fix log, and [docs/FUZZING.md](docs/FUZZING.md) for the parser fuzzing ledger.
 
@@ -54,6 +53,8 @@ See [CHANGELOG.md](CHANGELOG.md) for the complete history, [docs/TORQCORE_VERIFI
 | ![Parametric EQ with dual-layer thermal heatmap, frosted FFT histogram, and octave mix-band header](docs/screenshots/guide-eq-dialog.png) | ![Grand-staff Score and Notation window with MusicXML export](docs/screenshots/guide-score.png) |
 | **Torqwave Synth (9 Oscillators)** | **Light Theme (10 Themes Included)** |
 | ![Torqwave Synth window](docs/screenshots/guide-synth.png) | ![Light theme editor view](docs/screenshots/theme-light.png) |
+| **Native iPadOS 17+ (Multitrack & Mixer)** | **Native iPadOS 17+ (Home Launch Hub)** |
+| <img src="docs/screenshots/ipad-multitrack.png" alt="Torqwave running natively on iPadOS 17+ showing Multitrack, Mixer, and Direction A Console Precision UI" width="380"> | <img src="docs/screenshots/ipad-home.png" alt="Torqwave running natively on iPadOS 17+ showing the full-bleed Home Launch Hub" width="380"> |
 
 ---
 
@@ -63,6 +64,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the complete history, [docs/TORQCORE_VERIFI
    - **macOS 13+ (Universal Apple Silicon & Intel):** Open `Torqwave-<version>.dmg` and drag to `Applications`. Because the app is signed ad hoc (not notarized yet), open it once and click **Open Anyway** in *System Settings > Privacy & Security*.
    - **Windows 10+ (64-bit):** Run `Torqwave-<version>-windows-x64-setup.exe` or unzip the portable `.zip`. If SmartScreen warns, choose *More info > Run anyway*.
    - **Linux (x86_64):** Unpack `Torqwave-<version>-linux-x86_64.tar.gz` and run `./install.sh` (installs to `~/.local`, or `sudo ./install.sh --system`).
+   - **iPadOS 17+ (iPad-only, build from source):** Public releases do not ship a signed `.ipa`. Build with Xcode via `bash Scripts/build-ios.sh --device --team <YOUR_TEAM_ID>` (or `--simulator --run-sim` to preview in Simulator; unsigned by default when `--team` is omitted). Supports AUv3 plug-ins, multi-touch pan/pinch-zoom, long-press right-click, and Share / AirDrop export.
 2. **Open or drop audio (or an FL Studio `.flp`/`.zip`)** onto the window to edit, or click **Multitrack** (`Cmd-4` / `Ctrl-4`) to start a session.
 3. **Scan your plug-ins** via *Window > Plug-ins... > Scan for Plug-ins* (runs safely out of process in the background).
 4. **Open the built-in User Guide** any time with `F1` (*Help > User Guide*), or browse [docs/guide/](docs/guide/README.md) and [docs/SHORTCUTS.md](docs/SHORTCUTS.md).
@@ -129,6 +131,15 @@ cmake --build build
 build/Torqwave_artefacts/Release/Torqwave
 ```
 
+**iPadOS 17+** (iPad-only, Xcode on macOS + CMake 3.22+, unsigned by default):
+```bash
+# Build & launch in the iPad Pro Simulator:
+bash Scripts/build-ios.sh --simulator --run-sim
+
+# Build for a physical iPad (omit --team for an unsigned build):
+bash Scripts/build-ios.sh --device --team <YOUR_APPLE_TEAM_ID>
+```
+
 <details>
 <summary><strong>Packaging &amp; running the test suite</strong></summary>
 
@@ -150,7 +161,7 @@ Torqwave is **AI-generated code directed by the hands of a retired 20-year video
 
 ## Reporting bugs
 
-Torqwave **0.26.x** is in **Feature Lock** as we dogfood and stabilize toward **1.0.0**, so real-world bug reports and workflow notes are the top priority. Please [open an issue](https://github.com/BobClawblaw/torqwave/issues) with your version (*Torqwave > About Torqwave*), what you did, and your log file (`~/Library/Logs/Torqwave/Torqwave.log` on macOS).
+Torqwave **0.28.x** is in **studio dogfooding and hardening** toward **1.0.0**, so real-world bug reports and workflow notes are the top priority. Please [open an issue](https://github.com/BobClawblaw/torqwave/issues) with your version (*Torqwave > About Torqwave*), what you did, and your log file (`~/Library/Logs/Torqwave/Torqwave.log` on macOS).
 
 ## Contributors
 

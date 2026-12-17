@@ -140,76 +140,76 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
 <section class="slide" style="--a:#ff5c1f;--a2:#ff9c59;--g1:rgba(255,92,31,.28);--g2:rgba(255,138,61,.18);--glow:rgba(255,92,31,.28)">
  <div class="grid"></div>
  <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">v{escape(ver)} · ROAD TO 1.0.0</div></div>
- <h1 style="top:154px;--hs:88px">Hardware Console UI.<br>Frame-Locked Video.<br><em>Zero Telemetry.</em></h1>
- <div class="sub" style="top:492px">4-tier <b>UI beautification across 10 themes</b>, <b>default-on frame-accurate video sync</b>, <b>Pattern Library direct edit</b> &amp; <b>32.87B+ fuzz runs</b>.</div>
+ <h1 style="top:154px;--hs:88px">Native iPadOS.<br>Console Precision.<br><em>Zero Telemetry.</em></h1>
+ <div class="sub" style="top:492px">Native <b>iPadOS 17+ port</b> (Metal/UIKit, RemoteIO, AUv3), <b>Direction A UI redesign</b>, <b>multi-touch, AirDrop</b> &amp; <b>wake recovery</b>.</div>
  <div class="chips" style="top:650px">
-  <div class="chip"><b>173</b> Studio Fixes</div>
-  <div class="chip"><b>32.87B+</b> Fuzz Runs (0 Open)</div>
+  <div class="chip"><b>iPadOS 17+</b> Build from Source</div>
+  <div class="chip"><b>174</b> Studio Fixes</div>
   <div class="chip"><b>0</b> Telemetry / JUCE</div>
  </div>
  <img class="shot" src="{rel_shots}/multitrack.png" style="left:68px;top:816px;width:1360px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
  <div class="fade"></div>
- <div class="foot"><span>macOS · WINDOWS · LINUX</span><div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+ <div class="foot"><span>macOS · WINDOWS · LINUX · iPadOS</span><div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 2: Hardware Console UI Beautification -->
+<!-- Slide 2: Native iPadOS 17+ Port -->
 <section class="slide" style="--a:#f4ca53;--a2:#ff5c1f;--g1:rgba(244,202,83,.24);--g2:rgba(255,92,31,.20);--glow:rgba(255,92,31,.22)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">HARDWARE CONSOLE UI</div></div>
- <h1 style="top:150px;--hs:82px">Machined hardware feel.<br><em>All 10 themes.</em></h1>
- <div class="sub" style="top:360px">Beveled controls &amp; pill banks, OLED clock, glowing dock tabs, gradient clips, LED meters &amp; branded Home.</div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">NATIVE iPadOS 17+</div></div>
+ <h1 style="top:150px;--hs:82px">Full Torqwave.<br><em>Built for iPad.</em></h1>
+ <div class="sub" style="top:360px">iPad-only native build (<code>Scripts/build-ios.sh</code>, unsigned by default): Metal/UIKit, RemoteIO audio, <b>AUv3</b> hosting &amp; AVFoundation video.</div>
  <div class="cards" style="top:502px">
   <div class="card"><h3>{escape(c0_t)}</h3><p>{escape(c0_b)}</p></div>
-  <div class="card"><h3>{escape(c1_t)}</h3><p>{escape(c1_b)}</p></div>
+  <div class="card"><h3>{escape(c2_t)}</h3><p>{escape(c2_b)}</p></div>
  </div>
- <img class="shot" src="{rel_shots}/editor.png" style="left:68px;top:790px;width:1360px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
+ <img class="shot" src="{rel_shots}/ipad-multitrack.png" style="left:68px;top:772px;width:944px;transform:none">
  <div class="fade" style="height:180px"></div>
- <div class="foot"><span>BEVELED CONTROLS · OLED CLOCK · LED METERS</span><div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div></div>
+ <div class="foot"><span>METAL · REMOTEIO · AUV3 · AVFOUNDATION</span><div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 3: Frame-Accurate Video Sync -->
-<section class="slide" style="--a:#34e8a8;--a2:#38d9f5;--g1:rgba(52,232,168,.26);--g2:rgba(56,217,245,.18);--glow:rgba(52,232,168,.24)">
+<!-- Slide 3: Direction A Console Precision UI -->
+<section class="slide" style="--a:#ff5c1f;--a2:#ff9c59;--g1:rgba(255,92,31,.26);--g2:rgba(255,138,61,.18);--glow:rgba(255,92,31,.24)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">FRAME-ACCURATE VIDEO SYNC</div></div>
- <h1 style="top:150px;--hs:84px">Picture locked to sound.<br><em>0.0 ms drift.</em></h1>
- <div class="sub" style="top:368px">60 Hz frame-accurate sync on by default: sub-block audio clock interpolation, host-clock locking &amp; -250..+250 ms display offset.</div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">DIRECTION A · CONSOLE PRECISION</div></div>
+ <h1 style="top:150px;--hs:82px">Unified shell.<br><em>Hot Orange accent.</em></h1>
+ <div class="sub" style="top:368px">Deep machined anodized Dark palette, recessed Dock tab rails, OLED transport deck, rotary pan dials, dB graticules &amp; Home Launch Hub.</div>
  <div class="chips" style="top:524px">
-  <div class="chip"><b>60 Hz</b> Default-On Lock</div>
-  <div class="chip"><b>0.0 ms</b> macOS AVPlayer Soak</div>
-  <div class="chip"><b>+/-250 ms</b> Display / HDMI Offset</div>
-  <div class="chip"><b>Win / Linux</b> External Clock Pacing</div>
+  <div class="chip"><b>#ff5c1f</b> Default Accent</div>
+  <div class="chip"><b>28 px</b> Single-Row Footer</div>
+  <div class="chip"><b>+6 / 0 / -36</b> Mixer Graticules</div>
+  <div class="chip"><b>4 Tiles</b> Quick Start Hub</div>
  </div>
- <img class="shot" src="{rel_shots}/guide-video.png" style="left:48px;top:748px;width:984px;transform:none">
+ <img class="shot" src="{rel_shots}/editor.png" style="left:68px;top:748px;width:1360px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
  <div class="fade" style="height:170px"></div>
- <div class="foot"><span>SEQLOCK AUDIO CLOCK · SETTINGS &gt; PLAYBACK</span><div class="dots"><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i></i></div></div>
+ <div class="foot"><span>UNIFIED WITH TORQWAVE SYNTH · 10 THEMES</span><div class="dots"><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 4: Pattern Editor & Pattern Library Direct Editing -->
+<!-- Slide 4: Multi-Touch, AirDrop & Wake Recovery -->
 <section class="slide" style="--a:#a78bfa;--a2:#38d9f5;--g1:rgba(167,139,250,.28);--g2:rgba(56,217,245,.20);--glow:rgba(167,139,250,.25)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">PATTERN WORKFLOW POLISH</div></div>
- <h1 style="top:150px;--hs:82px">Pitch-labeled pads.<br><em>Direct Library editing.</em></h1>
- <div class="sub" style="top:364px">Double-click or press Enter on Pattern Library items to edit in PAT mode, plus toolbar Key picker, scroll-wheel pitch &amp; Transpose.</div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">TOUCH · AIRDROP · FIX #174</div></div>
+ <h1 style="top:150px;--hs:82px">Touch gestures.<br><em>Clean wake audio.</em></h1>
+ <div class="sub" style="top:364px">Two-finger pan + pinch-to-zoom, 450 ms long-press right-click, Share / AirDrop export &amp; serialized RemoteIO recovery after iPad sleep.</div>
  <div class="chips" style="top:524px">
-  <div class="chip"><b>Key: Picker</b> + One-Click Transpose</div>
-  <div class="chip"><b>Scroll Pitch</b> +/-1 Semi &amp; Alt Octave</div>
-  <div class="chip"><b>Edit Button</b> Direct PAT Mode Open</div>
-  <div class="chip"><b>Rename / Trash</b> Right in Library</div>
+  <div class="chip"><b>2-Finger</b> Pan + Pinch-Zoom</div>
+  <div class="chip"><b>450 ms</b> Haptic Right-Click</div>
+  <div class="chip"><b>AirDrop</b> Save Copy w/ Audio</div>
+  <div class="chip"><b>320 ms</b> Wake Watchdog (#174)</div>
  </div>
- <img class="shot" src="{rel_shots}/guide-pattern-editor.png" style="left:68px;top:748px;width:1180px;transform:perspective(2200px) rotateY(-8deg) rotateX(3deg)">
+ <img class="shot" src="{rel_shots}/ipad-home.png" style="left:68px;top:736px;width:944px;height:540px;object-fit:cover;object-position:center 52%;transform:none">
  <div class="fade" style="height:170px"></div>
- <div class="foot"><span>PATTERN EDITOR · PATTERN LIBRARY · 173 FIXES</span><div class="dots"><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i></div></div>
+ <div class="foot"><span>SPLIT VIEW · STAGE MANAGER · 174 FIXES</span><div class="dots"><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i></div></div>
 </section>
 
 <!-- Slide 5: Hardened TorqCore & 32.87B+ Fuzz Runs -->
 <section class="slide" style="--a:#ff8c5a;--a2:#f4ca53;--g1:rgba(255,140,90,.28);--g2:rgba(244,202,83,.18);--glow:rgba(255,140,90,.24)">
  <div class="grid"></div>
  <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">HARDENED TORQCORE</div></div>
- <h1 style="top:150px;--hs:90px"><em>32.87B+</em> fuzz runs.<br>Zero open crashes.</h1>
- <div class="sub" style="top:372px">10 ASan+UBSan fuzzers (+FUZZ-012 TrueType DoS fixed 20.5 s -&gt; 1 ms), 12/12 fixed &amp; 3,382+ checks.</div>
+ <h1 style="top:150px;--hs:90px"><em>57,474 LOC.</em><br>Zero JUCE. 0 open.</h1>
+ <div class="sub" style="top:372px">10 ASan+UBSan fuzzers across 32.87B+ runs (12/12 fixed), 3,382+ checks, stabilized Win/Linux CI &amp; 25-screen iPadOS Simulator QA.</div>
  <div class="chips" style="top:520px">
-  <div class="chip"><b>10 Targets</b> ASan+UBSan Fuzzing</div>
-  <div class="chip"><b>12 / 12</b> Bugs Fixed (0 Open)</div>
+  <div class="chip"><b>57,474</b> Clean-Room C++20 LOC</div>
+  <div class="chip"><b>32.87B+</b> Fuzz Runs (0 Open)</div>
   <div class="chip"><b>169 / 169</b> Artifacts Verified</div>
   <div class="chip"><b>100%</b> WaveSynth Bit-Identity</div>
  </div>
@@ -229,6 +229,7 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
   <div class="chip"><b>{yes_now} / {total}</b> Matrix Coverage</div>
   <div class="chip"><b>Apple Silicon</b> + Rosetta</div>
   <div class="chip"><b>Win &amp; Linux</b> Headless CI</div>
+  <div class="chip"><b>iPadOS 17+</b> Source Build</div>
  </div>
  <div class="foot"><span>MEASURED AGAINST 15 ALTERNATIVES</span><div class="dots"><i></i><i></i><i></i><i></i><i></i><i class="on"></i><i></i></div></div>
 </section>
@@ -241,10 +242,10 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
  <div class="sub" style="top:556px">100% offline-first native C++20 editor + DAW on zero-JUCE <b>TorqCore</b>. Free forever under AGPL-3.0.</div>
  <div class="list" style="top:730px">
   <div class="list-row"><span>→</span>Zero telemetry, zero tracking, no phone-home</div>
-  <div class="list-row"><span>→</span>macOS (Universal), Windows &amp; Linux · AGPL-3.0</div>
+  <div class="list-row"><span>→</span>macOS, Windows, Linux &amp; iPadOS (source) · AGPL-3.0</div>
   <div class="list-row"><span>→</span>Hit a snag? Report it on GitHub Issues for 1.0.0</div>
  </div>
- <div class="urlbox" style="top:1084px">bobclawblaw.github.io/torqwave</div>
+ <div class="urlbox" style="top:1084px">torqwave.c21r.com</div>
  <div class="foot"><span>LINK IN BIO</span><div class="dots"><i></i><i></i><i></i><i></i><i></i><i></i><i class="on"></i></div></div>
 </section>
 
@@ -292,8 +293,8 @@ def stage_x_graphics(x_dir):
         (GFX_DIR / "3-against-the-daws-1.png", "04-against-the-daws-1.png"),
         (GFX_DIR / "4-against-the-daws-2.png", "05-against-the-daws-2.png"),
         (GFX_DIR / "2-against-the-editors.png", "06-against-the-editors.png"),
-        (SHOTS_DIR / "guide-pattern-editor.png", "07-pattern-editor.png"),
-        (SHOTS_DIR / "guide-eq-dialog.png", "08-eq-heatmap.png"),
+        (SHOTS_DIR / "multitrack.png", "07-console-precision-multitrack.png"),
+        (SHOTS_DIR / "ipad-multitrack.png", "08-ipad-multitrack.png"),
     ]
     staged = []
     for src, dst_name in mapping:

@@ -1,0 +1,25 @@
+--- POST 1 / 5 ---
+
+Torqwave 0.28.0 is out: free, open-source audio editor + DAW for macOS, Windows, Linux & now iPadOS 17+ (build from source).
+
+New: native iPadOS port, Console Precision UI redesign, multi-touch & AirDrop share, plus sleep/wake audio recovery.
+
+https://torqwave.c21r.com/
+
+--- POST 2 / 5 ---
+
+Native iPadOS 17+ (iPad-only, Metal/UIKit, RemoteIO audio, AUv3 hosting, AVFoundation video): 2-finger pan + pinch-to-zoom, 450 ms haptic long-press right-click, 1.0x window reflow across Split View & Stage Manager, and Save a Copy with Audio via AirDrop.
+
+--- POST 3 / 5 ---
+
+Direction A (Console Precision) unifies the whole DAW shell with Torqwave Synth: deep anodized Dark palette, #ff5c1f Hot Orange default accent, recessed Dock rails, OLED transport, 28 px single-row footer, rotary pan dials, printed Mixer dB graticules & 4-tile Home Hub.
+
+--- POST 4 / 5 ---
+
+Fix #174 resolves iPadOS silence after sleep/wake with serialized AVAudioSession/RemoteIO recovery, mediaserverd reset handling, automatic unit rebuild, wake retry & a 320 ms watchdog. Zero-JUCE TorqCore is now 57,474 LOC (32.87B+ fuzz runs, 0 open).
+
+--- POST 5 / 5 ---
+
+Honest status: public installers & iPadOS source builds stay unsigned by default (AUv3 only on iPad; no signed .ipa). Win/Linux GUIs tested headless; ARA 2 stays No. Zero telemetry, zero tracking, AGPL-3.0.
+
+https://github.com/BobClawblaw/torqwave/releases/tag/v0.28.0

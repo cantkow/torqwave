@@ -114,7 +114,7 @@ torq::String Turn::after() const
 
 torq::String releaseNotesFor()
 {
-    return "0.27.4";
+    return "0.28.0";
 }
 
 bool asksAboutRelease (const torq::String& request)
@@ -137,7 +137,13 @@ torq::String aboutThisRelease (bool withNotes)
 
     return line + " The user may be asking about the program, not for a change: then answer from these notes in a few lines, make no changes, and "
            "say the full list is the changelog at https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md. "
-           "New in 0.27.4: Continuing daily studio dogfooding toward a 1.0.0 release. "
+           "New in 0.28.0: Native iPadOS 17+ port, Direction A Console Precision UI redesign, and iPadOS sleep/wake audio recovery (#174), continuing studio dogfooding toward 1.0.0. "
+           "Native iPadOS 17+ app (iPad-only, built from source via Scripts/build-ios.sh, unsigned by default, plus native Metal/UIKit rendering, AVAudioSession + RemoteIO audio, AUv3 plug-in hosting, and AVFoundation video/codec support); "
+           "native iPadOS multi-touch gestures (two-finger pan with simultaneous pinch-to-zoom, 450 ms long-press right-click with haptic feedback, 34 pt touch menu rows, 36x30 close buttons, and native 1.0x floating window reflow across orientation changes, Split View, and Stage Manager) plus Save a Copy with Audio via the native iPadOS Share / AirDrop sheet (UIActivityViewController); "
+           "Direction A: Console Precision visual redesign pass across the entire DAW shell unifying it with Torqwave Synth (deep machined anodized Dark palette, #ff5c1f Hot Orange default accent for new installs, quiet ghost utilities, recessed Dock tab rails with vertical hot-orange active indicators, unified OLED transport deck with green play and red record LEDs, single-row 28 px bottom footer rail at >= 900 px, auto-hidden empty No clip selected bar and Home EditorBar, rotary pan dials with live readouts and clean 0.0 dB gain bars, Mixer printed dB graticules +6/0/-12/-36 with peak-hold caps, tinted scribble wells, and hot-orange Master stripe, and full-bleed Home Launch Hub with 4 QUICK START tiles); "
+           "iPadOS sleep/wake audio recovery (#174) serializing AVAudioSession and RemoteIO lifecycle recovery across foreground/wake, interruption, route-change (with CategoryChange loop guard), and mediaserverd reset notifications, with automatic RemoteIO recreation, transient wake retry, a 320 ms renderCount watchdog, and CADisplayLink resume on scene activation; "
+           "and Windows/Linux CI test stabilization while growing clean-room zero-JUCE TorqCore to 57,474 LOC and keeping 32.87B+ ASan+UBSan fuzz runs (12/12 fixed, 0 open crashes), 100% WaveSynth bit-identity, and Zero Telemetry & Zero Tracking. "
+           "0.27.4: Continuing daily studio dogfooding toward a 1.0.0 release. "
            "Full 4-tier Hardware Console UI beautification pass across all 10 themes (machined beveled buttons with connected-edge pills, beveled ComboBoxes, elevated rounded popup menus and tooltips, grouped transport button trays with LED glows, recessed OLED clock readout, ambient track-stripe washes, gradient clips, fused Mixer M/Phase/S banks, Master bay Hot Orange framing, dB-ticked LED-segmented meters, full-bleed TORQ WAVE Home screen, and card-grouped Settings with active orange sidebar indicator); "
            "default-on 60 Hz Frame-Accurate Video Sync with sub-block seqlock audio clock interpolation, macOS AVPlayer host-clock anchoring (0.0 ms drift) and muted-audio track suppression, Windows/Linux FramePlayer external audio-clock pacing with smooth inter-frame clock interpolation, and a -250..+250 ms Video sync offset slider in Settings > Playback; "
            "Pattern Library direct editing inside the Patterns panel (double-click, Enter, or header Edit button opens and edits directly in Pattern Editor in PAT mode, plus Load into Pattern:Channel, Edit in Sequencer, Rename, and Move to Trash); "

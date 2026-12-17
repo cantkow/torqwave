@@ -2799,7 +2799,7 @@ void saveRelease025Pictures (AudioEngine& engine, const torq::File& folder)
 
     const auto renderEditorShot = [&] (const torq::String& themeName, const torq::String& filename)
     {
-        Theme::apply (Theme::make (themeName, "Blue"));
+        Theme::apply (Theme::make (themeName, "Orange"));
         engine.clearRack();
         auto mixBuf = makeMusicBuffer (8, 128.0, 0);
         const auto lenFrames = (torq::int64) mixBuf.getNumSamples();
@@ -2906,7 +2906,7 @@ void saveRelease025Pictures (AudioEngine& engine, const torq::File& folder)
 
     // 3) Multitrack + Sequence Library (On: Selected Track) + Mixer + Track Inspector (1600 x 990)
     {
-        Theme::apply (Theme::make ("Dark", "Blue"));
+        Theme::apply (Theme::make ("Dark", "Orange"));
         engine.clearTrackEffects();
 
         SessionState s;
@@ -3064,7 +3064,7 @@ void saveRelease025Pictures (AudioEngine& engine, const torq::File& folder)
 
     // 4) Parametric EQ with 0.26.0 dual-layer thermal heatmap + frosted FFT histogram (1440 x 872 @2x)
     {
-        Theme::apply (Theme::make ("Dark", "Blue"));
+        Theme::apply (Theme::make ("Dark", "Orange"));
         auto eqSettings = ParametricEq::defaultSettings();
         eqSettings[0].band.frequency = 98.8;
         eqSettings[0].band.gainDb = 2.6;
@@ -3087,7 +3087,7 @@ void saveRelease025Pictures (AudioEngine& engine, const torq::File& folder)
 
     // 5) Branded Home screen with recent session/audio/project cards (1280 x 720)
     {
-        Theme::apply (Theme::make ("Dark", "Blue"));
+        Theme::apply (Theme::make ("Dark", "Orange"));
         AudioEngine emptyEngine;
         torq::File sharedDemo ("/Users/Shared/Torqwave Demo");
         const bool createdShared = ! sharedDemo.exists() && sharedDemo.createDirectory().wasOk();
@@ -3156,8 +3156,8 @@ void saveRelease025Pictures (AudioEngine& engine, const torq::File& folder)
 
     // 6) Settings window (Look page with card layout and accent sidebar indicator)
     {
-        Theme::apply (Theme::make ("Dark", "Blue"));
-        int themeIdx = 0, accentIdx = 0, waveIdx = 0, timeIdx = 0, showIdx = 0;
+        Theme::apply (Theme::make ("Dark", "Orange"));
+        int themeIdx = 0, accentIdx = 2, waveIdx = 0, timeIdx = 0, showIdx = 0;
         bool autoSync = true;
         double offsetMs = 0.0;
         Settings::Model model;

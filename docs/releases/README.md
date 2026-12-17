@@ -4,7 +4,7 @@ title: "Release Marketing Kits"
 description: "Announcement copy, 1600x900 X graphics, 1080x1350 Instagram carousels, and per-page Open Graph social cards for every Torqwave release."
 section: releases
 card: assets/cards/releases.png
-card_alt: "Torqwave 0.25.1 Release Marketing Kits card: X graphics, Instagram carousels, announcement copy, and per-page social share cards."
+card_alt: "Torqwave 0.28.0 Release Marketing Kits card: X graphics, Instagram carousels, announcement copy, and per-page social share cards."
 ---
 # Release Marketing Kits (`docs/releases/`)
 

@@ -13,13 +13,13 @@
   {%- assign shared_image_alt = page.card_alt | default: "Torqwave social share card on a dark studio background with the white TORQ and hot orange WAVE wordmark." -%}
 {%- elsif section == 'home' -%}
   {%- assign shared_image = 'assets/cards/home.png' -%}
-  {%- assign shared_image_alt = "Torqwave 0.25.1 overview card: audio editor and multitrack DAW on clean-room zero-JUCE TorqCore, looping MIDI fix, 5.1B+ parser fuzzing, and zero telemetry." -%}
+  {%- assign shared_image_alt = "Torqwave overview card: free open-source audio editor and multitrack DAW on clean-room zero-JUCE TorqCore for macOS, Windows, Linux, and iPadOS, with zero telemetry." -%}
 {%- elsif section == 'torqcore' -%}
   {%- assign shared_image = 'assets/cards/torqcore.png' -%}
-  {%- assign shared_image_alt = "TorqCore 0.25 verification card: zero JUCE modules, 51,388 clean-room C++20 LOC, 1,050-plug-in audit, 100% WaveSynth bit-identity, and 29/29 video checks." -%}
+  {%- assign shared_image_alt = "TorqCore verification card: zero JUCE modules, 57,474 clean-room C++20 LOC, 1,050-plug-in audit, 100% WaveSynth bit-identity, and 29/29 video checks." -%}
 {%- elsif section == 'fuzzing' -%}
   {%- assign shared_image = 'assets/cards/fuzzing.png' -%}
-  {%- assign shared_image_alt = "Torqwave parser fuzzing card: 6 coverage-guided ASan and UBSan targets, 5.1B+ executions, and 8 codec, font, and marker bugs fixed." -%}
+  {%- assign shared_image_alt = "Torqwave parser fuzzing card: 10 coverage-guided ASan and UBSan targets, 32.87B+ executions, and 12 codec, font, and marker bugs fixed with 0 open." -%}
 {%- elsif section == 'sounds' -%}
   {%- assign shared_image = 'assets/cards/sounds.png' -%}
   {%- assign shared_image_alt = "Torqwave Sounds card: 1,243 built-in audio demos from Torqwave Synth, Complex patches, Basic Drums, Torqwave Sampler, and StringSwarm." -%}
@@ -34,10 +34,10 @@
   {%- assign shared_image_alt = "Torqwave User Guide card: 14-chapter manual and keyboard shortcuts for editing, spectral repair, mastering, multitrack sessions, instruments, and video." -%}
 {%- elsif section == 'compare' -%}
   {%- assign shared_image = 'assets/cards/compare.png' -%}
-  {%- assign shared_image_alt = "Torqwave 15-product feature comparison matrix card: 48 of 53 documented rows against audio editors and DAWs, listing every gap plainly." -%}
+  {%- assign shared_image_alt = "Torqwave 15-product feature comparison matrix card: 49 of 53 documented rows against audio editors and DAWs, listing every gap plainly." -%}
 {%- elsif section == 'releases' -%}
   {%- assign shared_image = 'assets/cards/releases.png' -%}
-  {%- assign shared_image_alt = "Torqwave 0.25.1 release marketing kit card: looping MIDI and VST3/AU playhead sync fix, 5.1B+ parser fuzzing, and per-page social cards." -%}
+  {%- assign shared_image_alt = "Torqwave release marketing kit card: X graphics, Instagram carousel slides, announcement copy, and per-page social share cards." -%}
 {%- else -%}
   {%- assign shared_image = 'assets/social-card.png' -%}
   {%- assign shared_image_alt = "Torqwave: a ridged waveform drawn in white and hot orange lines over the TORQWAVE wordmark." -%}
@@ -77,7 +77,7 @@
     {% if site.preview_version %}<a class="ver-pill" href="{{ root }}TORQCORE_VERIFICATION.html">v{{ site.preview_version }} Preview</a>{% else %}<a class="ver-pill" href="https://github.com/BobClawblaw/torqwave/releases/latest">v{{ site.version }}</a>{% endif %}
     <nav class="top-nav" aria-label="Site">
       <a href="{{ root }}{% if root == '' %}./{% endif %}"{% if section == 'home' %} aria-current="page"{% endif %}>Overview</a>
-      <a href="{{ root }}TORQCORE_VERIFICATION.html"{% if section == 'torqcore' %} aria-current="page"{% endif %}>TorqCore 0.25</a>
+      <a href="{{ root }}TORQCORE_VERIFICATION.html"{% if section == 'torqcore' %} aria-current="page"{% endif %}>TorqCore</a>
       <a href="{{ root }}sounds/"{% if section == 'sounds' %} aria-current="page"{% endif %}>Sounds</a>
       <a href="{{ root }}quality/"{% if section == 'quality' %} aria-current="page"{% endif %}>Quality</a>
       <a href="{{ root }}verification/"{% if section == 'verification' %} aria-current="page"{% endif %}>Verification</a>

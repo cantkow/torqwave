@@ -1,7 +1,7 @@
 ---
 layout: default
 title: "Torqwave: record, clean up, compose, mix, and master audio"
-description: "Record, repair, compose, mix, and master audio in one free, open-source, zero-telemetry desktop app for macOS, Windows, and Linux."
+description: "Record, repair, compose, mix, and master audio in one free, open-source, zero-telemetry native app for macOS, Windows, Linux, and iPadOS (source build)."
 section: home
 home: true
 wide: true
@@ -9,17 +9,17 @@ wide: true
 <div class="hero">
   <div class="hero-badge">v{{ site.version }} · Free &amp; Open Source (AGPL-3.0) · Zero Telemetry</div>
   <h1>TORQ<span>WAVE</span></h1>
-  <p class="tag">Record, clean up, compose, mix, and master audio in one offline desktop app.</p>
-  <p class="sub">Paint out a cough in a podcast, hit broadcast loudness in one click, program beats and arrange full songs, open existing FL Studio projects, cut sound effects to video, and run the plug-ins you already own. Works 100% offline on macOS, Windows, and Linux with no account, no subscription, and zero tracking.</p>
+  <p class="tag">Record, clean up, compose, mix, and master audio in one offline native app.</p>
+  <p class="sub">Paint out a cough in a podcast, hit broadcast loudness in one click, program beats and arrange full songs, open existing FL Studio projects, cut sound effects to video, and run the plug-ins you already own. Works 100% offline on macOS, Windows, Linux, and iPadOS (source build) with no account, no subscription, and zero tracking.</p>
   <div class="actions">
     <a class="button primary" href="https://github.com/BobClawblaw/torqwave/releases/latest">Download Torqwave {{ site.version }}</a>
     <a class="button plain" href="#hear">Hear What It Makes</a>
     <a class="button plain" href="guide/">User Guide</a>
     <a class="button plain" href="compare/">Compare vs 15 DAWs</a>
   </div>
-  <p class="meta">macOS 13+ (Apple Silicon &amp; Intel Universal) · Windows 10+ (64-bit) · Linux (x86_64) · 100% offline-first.</p>
+  <p class="meta">macOS 13+ (Apple Silicon &amp; Intel Universal) · Windows 10+ (64-bit) · Linux (x86_64) · iPadOS 17+ (iPad-only, build from source) · 100% offline-first.</p>
   <div class="raw-notice">
-    <strong>Pre-1.0 Feature Lock (v{{ site.version }}):</strong> New features are frozen while we dogfood real studio workflows and polish rough edges toward <strong>1.0.0</strong>. Hit a snag? <a href="https://github.com/BobClawblaw/torqwave/issues">File a bug on GitHub</a> or check our <a href="DOGFOODING.html">173-item studio fix log</a>.
+    <strong>Road to 1.0.0 (v{{ site.version }}):</strong> Native iPadOS 17+ support, Direction A Console Precision UI, and iPadOS sleep/wake audio recovery are now out while we dogfood real studio workflows toward <strong>1.0.0</strong>. Hit a snag? <a href="https://github.com/BobClawblaw/torqwave/issues">File a bug on GitHub</a> or check our <a href="DOGFOODING.html">174-item studio fix log</a>.
   </div>
 </div>
 
@@ -155,16 +155,16 @@ wide: true
 
 <section id="new">
   <h2>What improved in {{ site.version }}</h2>
-  <p class="lede">Continuing daily studio dogfooding toward a 1.0.0 release: a 4-tier Hardware Console UI beautification pass across all 10 themes, default-on 60 Hz frame-accurate video sync, Pattern Library direct editing, Pattern Editor Key/Pitch UX polish, and 32.87B+ ASan+UBSan fuzz hardening.</p>
+  <p class="lede">Native iPadOS 17+ support (iPad-only, built from source), the Direction A Console Precision visual redesign across the entire DAW shell, multi-touch gestures &amp; AirDrop share, and iPadOS sleep/wake audio recovery (#174).</p>
   <figure>
-    <img loading="lazy" src="compare/graphics/0-release-hero.png" alt="Torqwave 0.27.4 overview: 4-tier Hardware Console UI beautification across 10 themes, default-on frame-accurate video sync with display offset, Pattern Library direct editing, Pattern Editor Key/Pitch polish, and 32.87B+ fuzz runs with 0 open crashes on the road to 1.0.0" width="1600" height="900">
-    <figcaption>0.27.4 at a glance, continuing studio dogfooding toward 1.0.0. Full details live in the <a href="https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md">Changelog</a> and <a href="DOGFOODING.html">Dogfooding Fix Log</a>.</figcaption>
+    <img loading="lazy" src="compare/graphics/0-release-hero.png" alt="Torqwave 0.28.0 overview: native iPadOS 17+ port, Direction A Console Precision UI redesign, multi-touch pan/pinch-zoom and AirDrop share, iPadOS sleep/wake audio recovery, 57,474 LOC TorqCore, and zero telemetry" width="1600" height="900">
+    <figcaption>0.28.0 at a glance, continuing studio dogfooding toward 1.0.0. Full details live in the <a href="https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md">Changelog</a> and <a href="DOGFOODING.html">Dogfooding Fix Log</a>.</figcaption>
   </figure>
   <div class="grid">
-    <div class="card"><h3>Hardware Console UI Across 10 Themes</h3><p>Machined beveled buttons with connected pill banks (<code>M | Ø | S</code>), grouped transport trays with OLED clock readout, hover-aware beveled dock tabs, gradient clips, LED-segmented meters, full-bleed branded Home screen, and card-grouped Settings.</p><p class="more"><a href="DOGFOODING.html">Read fix #173</a></p></div>
-    <div class="card"><h3>Default-On Frame-Accurate Video Sync</h3><p>Sub-block seqlock audio clock interpolation, macOS <code>AVPlayer</code> host-clock locking (0.0 ms drift), Windows/Linux <code>FramePlayer</code> external clock pacing, and a <code>-250..+250 ms</code> display sync offset slider in <strong>Settings &gt; Playback</strong>.</p><p class="more"><a href="guide/09-video-and-surround.html">Video &amp; spatial guide</a></p></div>
-    <div class="card"><h3>Pattern Editor &amp; Library Direct Editing</h3><p>Double-click, press <code>Enter</code>, or click <strong>Edit</strong> on any Pattern Library item to edit straight in Pattern Editor in <code>PAT</code> mode, plus a toolbar <code>Key:</code> picker, pitch-labeled step pads, scroll-wheel pitch/velocity, and one-click Transpose.</p><p class="more"><a href="guide/07-instruments-and-midi.html#pattern-editor-and-pattern-picker">Patterns guide</a></p></div>
-    <div class="card"><h3>32.87B+ Fuzz Runs &amp; Zero Telemetry</h3><p>Fixed TrueType compound-glyph fan-out DoS (<code>FUZZ-012</code>, 20.5 s to 1 ms) across 10 ASan+UBSan fuzzers (<code>12/12</code> fixed, <code>169/169</code> artifacts verified, <code>0</code> open), backed by 3,382+ checks and 100% Zero Telemetry.</p><p class="more"><a href="FUZZING.html">Parser fuzzing ledger</a></p></div>
+    <div class="card"><h3>Native iPadOS 17+ Port</h3><p>Full iPad-only app built from source (<code>Scripts/build-ios.sh</code>, unsigned by default) on Metal/UIKit, <code>AVAudioSession</code> + <code>RemoteIO</code> audio, <strong>AUv3</strong> plug-in hosting, and AVFoundation video/codecs, with responsive reflow across Split View and Stage Manager.</p><p class="more"><a href="guide/01-getting-started.html">Build &amp; install guide</a></p></div>
+    <div class="card"><h3>Direction A: Console Precision UI</h3><p>Unifies the DAW shell with Torqwave Synth: deep machined anodized Dark palette, <code>#ff5c1f</code> Hot Orange default accent, recessed Dock tab rails, unified OLED transport deck, single-row 28 px footer, rotary pan dials, printed Mixer dB graticules, and 4 <code>QUICK START</code> Home tiles.</p><p class="more"><a href="https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md">Read 0.28.0 notes</a></p></div>
+    <div class="card"><h3>Multi-Touch &amp; AirDrop Share</h3><p>Simultaneous two-finger pan and pinch-to-zoom, 450 ms long-press right-click with haptic feedback, 34 pt touch menu rows, native 1.0x floating window reflow, and <strong>Save a Copy with Audio...</strong> via the native iPadOS Share / AirDrop sheet.</p><p class="more"><a href="guide/06-multitrack-sessions.html">Session workflows</a></p></div>
+    <div class="card"><h3>Sleep/Wake Audio Recovery (#174)</h3><p>Serialized <code>AVAudioSession</code> / <code>RemoteIO</code> recovery across wake, interruption, route-change (with loop guard), and <code>mediaserverd</code> reset events, with automatic unit recreation, wake retry, and a 320 ms render-count watchdog.</p><p class="more"><a href="DOGFOODING.html">Read fix #174</a></p></div>
   </div>
 </section>
 
@@ -173,9 +173,9 @@ wide: true
   <p class="lede">Built by a retired 20-year video game sound designer directing AI-written C++20 code, backed by public measurements, fuzzing logs, and honest limitations instead of hype.</p>
   <ul class="plain">
     <li><b>Why it exists:</b> After two decades shipping game audio, I wanted one fast, offline native app that covers spectral repair, UCS library search, broadcast loudness, video/surround, and full music production with zero subscriptions and zero telemetry.</li>
-    <li><b>Built clean-room in C++20:</b> Runs on our own zero-JUCE <b>TorqCore</b> runtime across macOS, Windows, and Linux, verified by <b>3,382+ automated checks</b>, <b>32.87B+ ASan+UBSan parser fuzz runs</b> across 10 targets (12/12 fixed, 0 open crashes), and 100% WaveSynth bit-identity tests.</li>
-    <li><b>Transparent AI history:</b> <b>Claude Opus</b> and <b>Fable</b> built the early foundation; <b>Google Antigravity (Gemini)</b> drove the synth, FX, notation, clean-room importers, FL-style patterns, DAWproject, 64-bit VST2 hosting, and TorqCore rewrite. Local <b>Qwen3.8-27B</b> was used only on local hardware to test optional Ask Torq.</li>
-    <li><b>Honesty first:</b> Every comparison cell is cited from first-party docs, every DSP claim is measured, and what has not been tested by hand (unsigned installers, extended Windows/Linux desktop hand-testing, third-party DAW DAWproject hand-testing, Dolby Atmos Renderer hand-testing) is stated plainly.</li>
+    <li><b>Built clean-room in C++20:</b> Runs on our own zero-JUCE <b>TorqCore</b> runtime (<b>57,474 LOC</b>) across macOS, Windows, Linux, and iPadOS, verified by <b>3,382+ automated checks</b>, <b>32.87B+ ASan+UBSan parser fuzz runs</b> across 10 targets (12/12 fixed, 0 open crashes), and 100% WaveSynth bit-identity tests.</li>
+    <li><b>Transparent AI history:</b> <b>Claude Opus</b> and <b>Fable</b> built the early foundation; <b>Google Antigravity (Gemini)</b> drove the synth, FX, notation, clean-room importers, FL-style patterns, DAWproject, 64-bit VST2 hosting, TorqCore rewrite, and native iPadOS port. Local <b>Qwen3.8-27B</b> was used only on local hardware to test optional Ask Torq.</li>
+    <li><b>Honesty first:</b> Every comparison cell is cited from first-party docs, every DSP claim is measured, and what has not been tested by hand (unsigned desktop installers, iPadOS built from source / unsigned publicly with AUv3 only, extended Windows/Linux desktop hand-testing, third-party DAW DAWproject hand-testing, Dolby Atmos Renderer hand-testing) is stated plainly.</li>
   </ul>
   <div class="grid" style="margin-top:24px">
     <a class="card" href="TORQCORE_VERIFICATION.html"><div class="count">TorqCore Audit</div><h3>Engine Verification</h3><p>0 JUCE symbols, 100% WaveSynth bit-identity, 1,050-plug-in audit, 83 native-GUI tests, and 29 video checks.</p></a>
@@ -188,12 +188,12 @@ wide: true
 
 <section id="get">
   <h2>Get Torqwave {{ site.version }}</h2>
-  <p class="lede">Free, open source (AGPL-3.0), zero telemetry. <strong>0.27.x</strong> is in <strong>Feature Lock</strong> while we dogfood and polish toward <strong>1.0.0</strong>.</p>
+  <p class="lede">Free, open source (AGPL-3.0), zero telemetry. <strong>0.28.x</strong> continues studio dogfooding and polish toward <strong>1.0.0</strong>.</p>
   <div class="actions">
     <a class="button primary" href="https://github.com/BobClawblaw/torqwave/releases/latest">Download Torqwave {{ site.version }}</a>
     <a class="button plain" href="guide/01-getting-started.html">Getting started</a>
     <a class="button plain" href="https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md">Changelog</a>
     <a class="button plain" href="https://github.com/BobClawblaw/torqwave/issues">Report a bug</a>
   </div>
-  <p class="meta">macOS note: signed ad hoc (not notarized yet), so open it once and choose <em>Open Anyway</em> in System Settings &gt; Privacy &amp; Security.</p>
+  <p class="meta">macOS note: signed ad hoc (not notarized yet), so open it once and choose <em>Open Anyway</em> in System Settings &gt; Privacy &amp; Security. iPadOS 17+ is iPad-only and built from source (unsigned by default) via <code>Scripts/build-ios.sh</code>.</p>
 </section>
