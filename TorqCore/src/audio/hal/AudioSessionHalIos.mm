@@ -4,11 +4,15 @@
 #import <AVFoundation/AVFoundation.h>
 #import <AudioToolbox/AudioToolbox.h>
 #import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
 
 #include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstring>
+#include <memory>
+#include <mutex>
+#include <string>
 #include <vector>
 
 namespace tq
@@ -21,15 +25,42 @@ namespace
     {
         return s ? std::string ([s UTF8String]) : std::string();
     }
+
+    bool queryUnitRunning (AudioUnit unit) noexcept
+    {
+        if (! unit)
+            return false;
+        UInt32 isRunning = 0;
+        UInt32 propSize = sizeof (isRunning);
+        const OSStatus err = AudioUnitGetProperty (unit,
+                                                   kAudioOutputUnitProperty_IsRunning,
+                                                   kAudioUnitScope_Global,
+                                                   0,
+                                                   &isRunning,
+                                                   &propSize);
+        return err == noErr && isRunning != 0;
+    }
 }
 
 struct AudioDevice::Impl
 {
+    std::recursive_mutex lifecycleMutex;
+    std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);
+
     AudioUnit remoteIo = nullptr;
     AudioCallback* callback = nullptr;
 
     std::atomic<bool> openFlag { false };
     std::atomic<bool> runningFlag { false };
+    std::atomic<bool> interruptedFlag { false };
+    std::atomic<bool> mediaResetFlag { false };
+    std::atomic<uint64_t> renderCount { 0 };
+    std::atomic<uint64_t> recoveryEpoch { 0 };
+
+    std::string requestedInputId;
+    double requestedSampleRate = 48000.0;
+    int requestedBufferSize = 256;
+
     double sampleRate = 48000.0;
     int bufferSize = 256;
     int inChannels = 0;
@@ -44,8 +75,7 @@ struct AudioDevice::Impl
     std::vector<float*> outputPtrs;
     std::vector<uint8_t> inputAblMem;
 
-    id interruptionObserver = nil;
-    id routeChangeObserver = nil;
+    NSMutableArray<id>* observers = nil;
 
     static OSStatus renderProc (void* inRefCon,
                                 AudioUnitRenderActionFlags* ioActionFlags,
@@ -66,6 +96,8 @@ struct AudioDevice::Impl
                     std::memset (ioData->mBuffers[b].mData, 0, ioData->mBuffers[b].mDataByteSize);
             return noErr;
         }
+
+        self->renderCount.fetch_add (1, std::memory_order_relaxed);
 
         const int safeFrames = min (frames, kMaxIosBlockFrames);
         const int nIn = self->inChannels;
@@ -128,17 +160,9 @@ struct AudioDevice::Impl
         return noErr;
     }
 
-    void teardown()
+    void disposeRemoteIoLocked()
     {
         runningFlag.store (false, std::memory_order_release);
-
-        @autoreleasepool
-        {
-            NSNotificationCenter* nc = [NSNotificationCenter defaultCenter];
-            if (interruptionObserver) { [nc removeObserver:interruptionObserver]; interruptionObserver = nil; }
-            if (routeChangeObserver)  { [nc removeObserver:routeChangeObserver];  routeChangeObserver = nil; }
-        }
-
         if (remoteIo != nullptr)
         {
             AudioOutputUnitStop (remoteIo);
@@ -146,11 +170,349 @@ struct AudioDevice::Impl
             AudioComponentInstanceDispose (remoteIo);
             remoteIo = nullptr;
         }
+    }
 
-        if (openFlag.exchange (false) && callback != nullptr)
-            callback->audioStopped();
+    void removeObserversLocked()
+    {
+        @autoreleasepool
+        {
+            if (observers != nil)
+            {
+                NSNotificationCenter* nc = [NSNotificationCenter defaultCenter];
+                for (id obs in observers)
+                    [nc removeObserver:obs];
+                [observers removeAllObjects];
+                observers = nil;
+            }
+        }
+    }
 
-        callback = nullptr;
+    std::string configureSessionLocked (bool forceCategory, bool& hasInputOut)
+    {
+        AVAudioSession* session = [AVAudioSession sharedInstance];
+        NSError* nsErr = nil;
+
+        AVAudioSessionCategoryOptions opts = AVAudioSessionCategoryOptionDefaultToSpeaker
+                                           | AVAudioSessionCategoryOptionAllowBluetoothA2DP
+                                           | AVAudioSessionCategoryOptionAllowAirPlay;
+        const bool alreadyConfigured = ! forceCategory
+                                       && [session.category isEqualToString:AVAudioSessionCategoryPlayAndRecord]
+                                       && [session.mode isEqualToString:AVAudioSessionModeMeasurement]
+                                       && ((session.categoryOptions & opts) == opts);
+        BOOL catOk = alreadyConfigured;
+        if (! alreadyConfigured)
+        {
+            catOk = [session setCategory:AVAudioSessionCategoryPlayAndRecord
+                                    mode:AVAudioSessionModeMeasurement
+                                 options:opts
+                                   error:&nsErr];
+        }
+        bool hasInput = catOk && session.isInputAvailable;
+        if (! catOk)
+        {
+            nsErr = nil;
+            hasInput = false;
+            catOk = [session setCategory:AVAudioSessionCategoryPlayback
+                                    mode:AVAudioSessionModeDefault
+                                 options:0
+                                   error:&nsErr];
+            if (! catOk)
+                return "AVAudioSession setCategory failed: " + nsToStd (nsErr.localizedDescription);
+        }
+
+        const double reqRate = requestedSampleRate > 8000.0 ? requestedSampleRate : 48000.0;
+        const int reqBuf = clamp (32, 2048, requestedBufferSize > 0 ? requestedBufferSize : 256);
+
+        (void) [session setPreferredSampleRate:reqRate error:nil];
+        (void) [session setPreferredIOBufferDuration:(static_cast<double> (reqBuf) / reqRate) error:nil];
+
+        if (! requestedInputId.empty() && hasInput)
+        {
+            NSString* wantUid = [NSString stringWithUTF8String:requestedInputId.c_str()];
+            for (AVAudioSessionPortDescription* port in session.availableInputs)
+            {
+                if ([port.UID isEqualToString:wantUid])
+                {
+                    (void) [session setPreferredInput:port error:nil];
+                    break;
+                }
+            }
+        }
+
+        if (session.maximumOutputNumberOfChannels > 2)
+            (void) [session setPreferredOutputNumberOfChannels:min<NSInteger> (16, session.maximumOutputNumberOfChannels) error:nil];
+        if (hasInput && session.maximumInputNumberOfChannels > 2)
+            (void) [session setPreferredInputNumberOfChannels:min<NSInteger> (16, session.maximumInputNumberOfChannels) error:nil];
+
+        nsErr = nil;
+        if (! [session setActive:YES error:&nsErr])
+            return "AVAudioSession setActive failed: " + nsToStd (nsErr.localizedDescription);
+
+        hasInputOut = hasInput;
+        return {};
+    }
+
+    std::string buildAndStartRemoteIoLocked (bool hasInput, bool notifyAboutToStart)
+    {
+        disposeRemoteIoLocked();
+
+        AVAudioSession* session = [AVAudioSession sharedInstance];
+        const double reqRate = requestedSampleRate > 8000.0 ? requestedSampleRate : 48000.0;
+        const int reqBuf = clamp (32, 2048, requestedBufferSize > 0 ? requestedBufferSize : 256);
+        const double actualRate = session.sampleRate > 8000.0 ? session.sampleRate : reqRate;
+        const int actualBuf = clamp (32, kMaxIosBlockFrames,
+                                     static_cast<int> (std::lround (session.IOBufferDuration * actualRate)));
+        const int outCh = clamp (2, 16, static_cast<int> (max<NSInteger> (2, session.outputNumberOfChannels)));
+        const int inCh  = hasInput ? clamp (0, 16, static_cast<int> (session.inputNumberOfChannels)) : 0;
+
+        AudioComponentDescription desc {};
+        desc.componentType         = kAudioUnitType_Output;
+        desc.componentSubType      = kAudioUnitSubType_RemoteIO;
+        desc.componentManufacturer = kAudioUnitManufacturer_Apple;
+
+        AudioComponent comp = AudioComponentFindNext (nullptr, &desc);
+        if (! comp)
+            return "RemoteIO AudioComponent not found";
+
+        AudioUnit unit = nullptr;
+        if (AudioComponentInstanceNew (comp, &unit) != noErr || ! unit)
+            return "AudioComponentInstanceNew(RemoteIO) failed";
+
+        UInt32 one = 1;
+        AudioUnitSetProperty (unit, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Output, 0, &one, sizeof (one));
+        if (inCh > 0)
+            AudioUnitSetProperty (unit, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Input, 1, &one, sizeof (one));
+
+        auto makeStreamFormat = [actualRate] (int channels)
+        {
+            AudioStreamBasicDescription asbd {};
+            asbd.mSampleRate       = actualRate;
+            asbd.mFormatID         = kAudioFormatLinearPCM;
+            asbd.mFormatFlags      = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked | kAudioFormatFlagIsNonInterleaved;
+            asbd.mBytesPerPacket   = sizeof (float);
+            asbd.mFramesPerPacket  = 1;
+            asbd.mBytesPerFrame    = sizeof (float);
+            asbd.mChannelsPerFrame = static_cast<UInt32> (channels);
+            asbd.mBitsPerChannel   = 32;
+            return asbd;
+        };
+
+        AudioStreamBasicDescription outFmt = makeStreamFormat (outCh);
+        OSStatus err = AudioUnitSetProperty (unit, kAudioUnitProperty_StreamFormat,
+                                             kAudioUnitScope_Input, 0, &outFmt, sizeof (outFmt));
+        if (err != noErr)
+        {
+            AudioComponentInstanceDispose (unit);
+            return "RemoteIO output StreamFormat failed (" + std::to_string (static_cast<int> (err)) + ")";
+        }
+
+        int finalInCh = inCh;
+        if (finalInCh > 0)
+        {
+            AudioStreamBasicDescription inFmt = makeStreamFormat (finalInCh);
+            if (AudioUnitSetProperty (unit, kAudioUnitProperty_StreamFormat,
+                                      kAudioUnitScope_Output, 1, &inFmt, sizeof (inFmt)) != noErr)
+            {
+                UInt32 zero = 0;
+                AudioUnitSetProperty (unit, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Input, 1, &zero, sizeof (zero));
+                finalInCh = 0;
+            }
+        }
+
+        UInt32 maxFrames = static_cast<UInt32> (kMaxIosBlockFrames);
+        AudioUnitSetProperty (unit, kAudioUnitProperty_MaximumFramesPerSlice,
+                              kAudioUnitScope_Global, 0, &maxFrames, sizeof (maxFrames));
+
+        const bool formatChanged = std::abs (actualRate - sampleRate) > 1.0
+                                   || (actualBuf > 0 ? actualBuf : reqBuf) != bufferSize
+                                   || outCh != outChannels
+                                   || finalInCh != inChannels;
+
+        remoteIo = unit;
+        sampleRate = actualRate;
+        bufferSize = actualBuf > 0 ? actualBuf : reqBuf;
+        outChannels = outCh;
+        inChannels = finalInCh;
+        outLatencySamples = static_cast<int> (std::lround ((session.outputLatency + session.IOBufferDuration) * actualRate));
+        inLatencySamples  = static_cast<int> (std::lround ((session.inputLatency + session.IOBufferDuration) * actualRate));
+
+        inputBuffers.assign (static_cast<size_t> (finalInCh), std::vector<float> (static_cast<size_t> (kMaxIosBlockFrames), 0.0f));
+        outputBuffers.assign (static_cast<size_t> (outCh), std::vector<float> (static_cast<size_t> (kMaxIosBlockFrames), 0.0f));
+        inputPtrs.resize (static_cast<size_t> (finalInCh));
+        for (int c = 0; c < finalInCh; ++c)
+            inputPtrs[static_cast<size_t> (c)] = inputBuffers[static_cast<size_t> (c)].data();
+        outputPtrs.resize (static_cast<size_t> (outCh));
+        for (int c = 0; c < outCh; ++c)
+            outputPtrs[static_cast<size_t> (c)] = outputBuffers[static_cast<size_t> (c)].data();
+
+        if (finalInCh > 0)
+            inputAblMem.resize (offsetof (AudioBufferList, mBuffers) + sizeof (::AudioBuffer) * static_cast<size_t> (finalInCh));
+        else
+            inputAblMem.clear();
+
+        AURenderCallbackStruct cbStruct {};
+        cbStruct.inputProc = &Impl::renderProc;
+        cbStruct.inputProcRefCon = this;
+        err = AudioUnitSetProperty (unit, kAudioUnitProperty_SetRenderCallback,
+                                    kAudioUnitScope_Input, 0, &cbStruct, sizeof (cbStruct));
+        if (err != noErr)
+        {
+            remoteIo = nullptr;
+            AudioComponentInstanceDispose (unit);
+            return "RemoteIO SetRenderCallback failed";
+        }
+
+        err = AudioUnitInitialize (unit);
+        if (err != noErr)
+        {
+            remoteIo = nullptr;
+            AudioComponentInstanceDispose (unit);
+            return "RemoteIO AudioUnitInitialize failed (" + std::to_string (static_cast<int> (err)) + ")";
+        }
+
+        if (callback != nullptr && (notifyAboutToStart || formatChanged))
+            callback->audioAboutToStart (sampleRate, bufferSize, inChannels, outChannels);
+
+        interruptedFlag.store (false, std::memory_order_release);
+        mediaResetFlag.store (false, std::memory_order_release);
+        runningFlag.store (true, std::memory_order_release);
+
+        err = AudioOutputUnitStart (unit);
+        if (err != noErr)
+        {
+            disposeRemoteIoLocked();
+            return "RemoteIO AudioOutputUnitStart failed (" + std::to_string (static_cast<int> (err)) + ")";
+        }
+
+        return {};
+    }
+
+    void scheduleRetry (bool forceRecreate, int retriesLeft, int delayMs)
+    {
+        if (retriesLeft <= 0)
+            return;
+        auto aliveFlag = alive;
+        const uint64_t epoch = recoveryEpoch.load (std::memory_order_relaxed);
+        Impl* raw = this;
+        dispatch_after (dispatch_time (DISPATCH_TIME_NOW, static_cast<int64_t> (delayMs) * NSEC_PER_MSEC),
+                        dispatch_get_main_queue(), ^{
+            if (! aliveFlag || ! aliveFlag->load (std::memory_order_acquire))
+                return;
+            if (raw->recoveryEpoch.load (std::memory_order_relaxed) != epoch)
+                return;
+            raw->ensureAudioRunning (forceRecreate, retriesLeft - 1, false);
+        });
+    }
+
+    void scheduleRenderWatchdog()
+    {
+        // On some iPadOS wakes from deep sleep, kAudioOutputUnitProperty_IsRunning can still report 1
+        // even after mediaserverd orphaned the RemoteIO unit. Verify renderProc actually advances;
+        // if stalled, dispose and recreate RemoteIO once.
+        auto aliveFlag = alive;
+        const uint64_t before = renderCount.load (std::memory_order_relaxed);
+        const uint64_t epoch = recoveryEpoch.load (std::memory_order_relaxed);
+        Impl* raw = this;
+        dispatch_after (dispatch_time (DISPATCH_TIME_NOW, 320 * NSEC_PER_MSEC),
+                        dispatch_get_main_queue(), ^{
+            if (! aliveFlag || ! aliveFlag->load (std::memory_order_acquire))
+                return;
+            if (raw->recoveryEpoch.load (std::memory_order_relaxed) != epoch)
+                return;
+            if (! raw->openFlag.load (std::memory_order_acquire)
+                || raw->interruptedFlag.load (std::memory_order_acquire))
+                return;
+            if (raw->renderCount.load (std::memory_order_relaxed) == before)
+                raw->ensureAudioRunning (true, 2, false);
+        });
+    }
+
+    void ensureAudioRunning (bool forceRecreate, int retriesLeft, bool armWatchdog)
+    {
+        @autoreleasepool
+        {
+            std::lock_guard<std::recursive_mutex> lock (lifecycleMutex);
+            if (! openFlag.load (std::memory_order_acquire) || ! callback)
+                return;
+
+            const bool needReset = forceRecreate || mediaResetFlag.load (std::memory_order_acquire);
+            bool hasInput = false;
+            const std::string sessErr = configureSessionLocked (needReset, hasInput);
+            if (! sessErr.empty())
+            {
+                // Transient failure right at wake/lock-screen transition: retry shortly.
+                scheduleRetry (true, retriesLeft, 280);
+                return;
+            }
+
+            AVAudioSession* session = [AVAudioSession sharedInstance];
+            const double curRate = session.sampleRate > 8000.0 ? session.sampleRate : sampleRate;
+            const int curOutCh = clamp (2, 16, static_cast<int> (max<NSInteger> (2, session.outputNumberOfChannels)));
+            const int curInCh = hasInput ? clamp (0, 16, static_cast<int> (session.inputNumberOfChannels)) : 0;
+            outLatencySamples = static_cast<int> (std::lround ((session.outputLatency + session.IOBufferDuration) * curRate));
+            inLatencySamples  = static_cast<int> (std::lround ((session.inputLatency + session.IOBufferDuration) * curRate));
+
+            const bool formatChanged = std::abs (curRate - sampleRate) > 1.0
+                                       || curOutCh != outChannels
+                                       || curInCh != inChannels;
+
+            if (! needReset && ! formatChanged && remoteIo != nullptr)
+            {
+                if (! queryUnitRunning (remoteIo) || interruptedFlag.load (std::memory_order_acquire) || ! runningFlag.load (std::memory_order_acquire))
+                {
+                    interruptedFlag.store (false, std::memory_order_release);
+                    runningFlag.store (true, std::memory_order_release);
+                    const OSStatus err = AudioOutputUnitStart (remoteIo);
+                    if (err == noErr && queryUnitRunning (remoteIo))
+                    {
+                        if (armWatchdog)
+                            scheduleRenderWatchdog();
+                        return;
+                    }
+                    // Existing RemoteIO refused to restart: fall through and recreate it cleanly.
+                }
+                else
+                {
+                    if (armWatchdog)
+                        scheduleRenderWatchdog();
+                    return;
+                }
+            }
+
+            const std::string unitErr = buildAndStartRemoteIoLocked (hasInput, false);
+            if (! unitErr.empty())
+            {
+                scheduleRetry (true, retriesLeft, 300);
+                return;
+            }
+
+            if (armWatchdog)
+                scheduleRenderWatchdog();
+        }
+    }
+
+    void teardown()
+    {
+        if (alive)
+            alive->store (false, std::memory_order_release);
+        recoveryEpoch.fetch_add (1, std::memory_order_relaxed);
+
+        AudioCallback* oldCallback = nullptr;
+        bool wasOpen = false;
+        {
+            std::lock_guard<std::recursive_mutex> lock (lifecycleMutex);
+            removeObserversLocked();
+            disposeRemoteIoLocked();
+            wasOpen = openFlag.exchange (false, std::memory_order_acq_rel);
+            interruptedFlag.store (false, std::memory_order_release);
+            mediaResetFlag.store (false, std::memory_order_release);
+            oldCallback = callback;
+            callback = nullptr;
+            alive = std::make_shared<std::atomic<bool>> (true);
+        }
+
+        if (wasOpen && oldCallback != nullptr)
+            oldCallback->audioStopped();
     }
 };
 
@@ -215,211 +577,100 @@ std::string AudioDevice::open (std::string_view /*outputDeviceId*/,
 
     @autoreleasepool
     {
-        AVAudioSession* session = [AVAudioSession sharedInstance];
-        NSError* nsErr = nil;
-
-        const bool wantInput = true;
-        AVAudioSessionCategoryOptions opts = AVAudioSessionCategoryOptionDefaultToSpeaker
-                                           | AVAudioSessionCategoryOptionAllowBluetoothA2DP
-                                           | AVAudioSessionCategoryOptionAllowAirPlay;
-        BOOL catOk = [session setCategory:AVAudioSessionCategoryPlayAndRecord
-                                     mode:AVAudioSessionModeMeasurement
-                                  options:opts
-                                    error:&nsErr];
-        bool hasInput = catOk && session.isInputAvailable;
-        if (! catOk)
-        {
-            nsErr = nil;
-            hasInput = false;
-            catOk = [session setCategory:AVAudioSessionCategoryPlayback
-                                    mode:AVAudioSessionModeDefault
-                                 options:0
-                                   error:&nsErr];
-            if (! catOk)
-                return "AVAudioSession setCategory failed: " + nsToStd (nsErr.localizedDescription);
-        }
-
-        const double reqRate = sampleRate > 8000.0 ? sampleRate : 48000.0;
-        const int reqBuf = clamp (32, 2048, bufferSize > 0 ? bufferSize : 256);
-
-        (void) [session setPreferredSampleRate:reqRate error:nil];
-        (void) [session setPreferredIOBufferDuration:(static_cast<double> (reqBuf) / reqRate) error:nil];
-
-        if (! inputDeviceId.empty() && hasInput)
-        {
-            NSString* wantUid = [NSString stringWithUTF8String:std::string (inputDeviceId).c_str()];
-            for (AVAudioSessionPortDescription* port in session.availableInputs)
-            {
-                if ([port.UID isEqualToString:wantUid])
-                {
-                    (void) [session setPreferredInput:port error:nil];
-                    break;
-                }
-            }
-        }
-
-        if (session.maximumOutputNumberOfChannels > 2)
-            (void) [session setPreferredOutputNumberOfChannels:min<NSInteger> (16, session.maximumOutputNumberOfChannels) error:nil];
-        if (hasInput && session.maximumInputNumberOfChannels > 2)
-            (void) [session setPreferredInputNumberOfChannels:min<NSInteger> (16, session.maximumInputNumberOfChannels) error:nil];
-
-        nsErr = nil;
-        if (! [session setActive:YES error:&nsErr])
-            return "AVAudioSession setActive failed: " + nsToStd (nsErr.localizedDescription);
-
-        const double actualRate = session.sampleRate > 8000.0 ? session.sampleRate : reqRate;
-        const int actualBuf = clamp (32, kMaxIosBlockFrames,
-                                     static_cast<int> (std::lround (session.IOBufferDuration * actualRate)));
-        const int outCh = clamp (2, 16, static_cast<int> (max<NSInteger> (2, session.outputNumberOfChannels)));
-        const int inCh  = (wantInput && hasInput)
-                              ? clamp (0, 16, static_cast<int> (session.inputNumberOfChannels))
-                              : 0;
-
-        AudioComponentDescription desc {};
-        desc.componentType         = kAudioUnitType_Output;
-        desc.componentSubType      = kAudioUnitSubType_RemoteIO;
-        desc.componentManufacturer = kAudioUnitManufacturer_Apple;
-
-        AudioComponent comp = AudioComponentFindNext (nullptr, &desc);
-        if (! comp)
-            return "RemoteIO AudioComponent not found";
-
-        AudioUnit unit = nullptr;
-        if (AudioComponentInstanceNew (comp, &unit) != noErr || ! unit)
-            return "AudioComponentInstanceNew(RemoteIO) failed";
-
-        UInt32 one = 1;
-        AudioUnitSetProperty (unit, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Output, 0, &one, sizeof (one));
-        if (inCh > 0)
-            AudioUnitSetProperty (unit, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Input, 1, &one, sizeof (one));
-
-        auto makeStreamFormat = [actualRate] (int channels)
-        {
-            AudioStreamBasicDescription asbd {};
-            asbd.mSampleRate       = actualRate;
-            asbd.mFormatID         = kAudioFormatLinearPCM;
-            asbd.mFormatFlags      = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked | kAudioFormatFlagIsNonInterleaved;
-            asbd.mBytesPerPacket   = sizeof (float);
-            asbd.mFramesPerPacket  = 1;
-            asbd.mBytesPerFrame    = sizeof (float);
-            asbd.mChannelsPerFrame = static_cast<UInt32> (channels);
-            asbd.mBitsPerChannel   = 32;
-            return asbd;
-        };
-
-        AudioStreamBasicDescription outFmt = makeStreamFormat (outCh);
-        OSStatus err = AudioUnitSetProperty (unit, kAudioUnitProperty_StreamFormat,
-                                             kAudioUnitScope_Input, 0, &outFmt, sizeof (outFmt));
-        if (err != noErr)
-        {
-            AudioComponentInstanceDispose (unit);
-            return "RemoteIO output StreamFormat failed (" + std::to_string (static_cast<int> (err)) + ")";
-        }
-
-        int finalInCh = inCh;
-        if (finalInCh > 0)
-        {
-            AudioStreamBasicDescription inFmt = makeStreamFormat (finalInCh);
-            if (AudioUnitSetProperty (unit, kAudioUnitProperty_StreamFormat,
-                                      kAudioUnitScope_Output, 1, &inFmt, sizeof (inFmt)) != noErr)
-            {
-                UInt32 zero = 0;
-                AudioUnitSetProperty (unit, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Input, 1, &zero, sizeof (zero));
-                finalInCh = 0;
-            }
-        }
-
-        UInt32 maxFrames = static_cast<UInt32> (kMaxIosBlockFrames);
-        AudioUnitSetProperty (unit, kAudioUnitProperty_MaximumFramesPerSlice,
-                              kAudioUnitScope_Global, 0, &maxFrames, sizeof (maxFrames));
-
-        impl->remoteIo = unit;
+        std::lock_guard<std::recursive_mutex> lock (impl->lifecycleMutex);
+        impl->requestedInputId = std::string (inputDeviceId);
+        impl->requestedSampleRate = sampleRate > 8000.0 ? sampleRate : 48000.0;
+        impl->requestedBufferSize = clamp (32, 2048, bufferSize > 0 ? bufferSize : 256);
         impl->callback = callback;
-        impl->sampleRate = actualRate;
-        impl->bufferSize = actualBuf > 0 ? actualBuf : reqBuf;
-        impl->outChannels = outCh;
-        impl->inChannels = finalInCh;
-        impl->outLatencySamples = static_cast<int> (std::lround ((session.outputLatency + session.IOBufferDuration) * actualRate));
-        impl->inLatencySamples  = static_cast<int> (std::lround ((session.inputLatency + session.IOBufferDuration) * actualRate));
+        impl->alive = std::make_shared<std::atomic<bool>> (true);
+        impl->renderCount.store (0, std::memory_order_relaxed);
+        impl->recoveryEpoch.fetch_add (1, std::memory_order_relaxed);
 
-        impl->inputBuffers.assign (static_cast<size_t> (finalInCh), std::vector<float> (static_cast<size_t> (kMaxIosBlockFrames), 0.0f));
-        impl->outputBuffers.assign (static_cast<size_t> (outCh), std::vector<float> (static_cast<size_t> (kMaxIosBlockFrames), 0.0f));
-        impl->inputPtrs.resize (static_cast<size_t> (finalInCh));
-        for (int c = 0; c < finalInCh; ++c)
-            impl->inputPtrs[static_cast<size_t> (c)] = impl->inputBuffers[static_cast<size_t> (c)].data();
-        impl->outputPtrs.resize (static_cast<size_t> (outCh));
-        for (int c = 0; c < outCh; ++c)
-            impl->outputPtrs[static_cast<size_t> (c)] = impl->outputBuffers[static_cast<size_t> (c)].data();
-
-        if (finalInCh > 0)
-            impl->inputAblMem.resize (offsetof (AudioBufferList, mBuffers) + sizeof (::AudioBuffer) * static_cast<size_t> (finalInCh));
-        else
-            impl->inputAblMem.clear();
-
-        AURenderCallbackStruct cbStruct {};
-        cbStruct.inputProc = &Impl::renderProc;
-        cbStruct.inputProcRefCon = impl.get();
-        err = AudioUnitSetProperty (unit, kAudioUnitProperty_SetRenderCallback,
-                                    kAudioUnitScope_Input, 0, &cbStruct, sizeof (cbStruct));
-        if (err != noErr)
+        bool hasInput = false;
+        const std::string sessErr = impl->configureSessionLocked (true, hasInput);
+        if (! sessErr.empty())
         {
-            impl->remoteIo = nullptr;
-            AudioComponentInstanceDispose (unit);
-            return "RemoteIO SetRenderCallback failed";
+            impl->callback = nullptr;
+            return sessErr;
         }
 
-        err = AudioUnitInitialize (unit);
-        if (err != noErr)
+        const std::string unitErr = impl->buildAndStartRemoteIoLocked (hasInput, true);
+        if (! unitErr.empty())
         {
-            impl->remoteIo = nullptr;
-            AudioComponentInstanceDispose (unit);
-            return "RemoteIO AudioUnitInitialize failed (" + std::to_string (static_cast<int> (err)) + ")";
+            impl->callback = nullptr;
+            return unitErr;
         }
-
-        if (callback != nullptr)
-            callback->audioAboutToStart (impl->sampleRate, impl->bufferSize, impl->inChannels, impl->outChannels);
 
         impl->openFlag.store (true, std::memory_order_release);
-        impl->runningFlag.store (true, std::memory_order_release);
 
-        err = AudioOutputUnitStart (unit);
-        if (err != noErr)
-        {
-            impl->teardown();
-            return "RemoteIO AudioOutputUnitStart failed (" + std::to_string (static_cast<int> (err)) + ")";
-        }
-
-        // Handle phone calls / Siri interruptions cleanly so playback resumes on return.
+        // Observe interruptions, mediaserverd resets, route changes, and iPadOS foreground/wake events
+        // so audio (including live synths like WaveSynth) recovers reliably after sleep or app switch.
         Impl* rawImpl = impl.get();
+        auto aliveFlag = impl->alive;
+        AVAudioSession* session = [AVAudioSession sharedInstance];
         NSNotificationCenter* nc = [NSNotificationCenter defaultCenter];
-        impl->interruptionObserver = [nc addObserverForName:AVAudioSessionInterruptionNotification
-                                                     object:session
-                                                      queue:[NSOperationQueue mainQueue]
-                                                 usingBlock:^(NSNotification* note) {
+        impl->observers = [NSMutableArray arrayWithCapacity:7];
+
+        auto addObs = [&] (NSNotificationName name, id obj, void (^handler)(NSNotification*)) {
+            id obs = [nc addObserverForName:name object:obj queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification* note) {
+                if (! aliveFlag || ! aliveFlag->load (std::memory_order_acquire))
+                    return;
+                handler (note);
+            }];
+            if (obs) [impl->observers addObject:obs];
+        };
+
+        addObs (AVAudioSessionInterruptionNotification, session, ^(NSNotification* note) {
             NSNumber* typeNum = note.userInfo[AVAudioSessionInterruptionTypeKey];
-            if (! typeNum || ! rawImpl->remoteIo) return;
+            if (! typeNum) return;
             const auto type = static_cast<AVAudioSessionInterruptionType> (typeNum.unsignedIntegerValue);
             if (type == AVAudioSessionInterruptionTypeBegan)
             {
+                std::lock_guard<std::recursive_mutex> g (rawImpl->lifecycleMutex);
+                rawImpl->interruptedFlag.store (true, std::memory_order_release);
                 rawImpl->runningFlag.store (false, std::memory_order_release);
-                AudioOutputUnitStop (rawImpl->remoteIo);
+                if (rawImpl->remoteIo != nullptr)
+                    AudioOutputUnitStop (rawImpl->remoteIo);
             }
             else if (type == AVAudioSessionInterruptionTypeEnded)
             {
-                (void) [[AVAudioSession sharedInstance] setActive:YES error:nil];
-                rawImpl->runningFlag.store (true, std::memory_order_release);
-                AudioOutputUnitStart (rawImpl->remoteIo);
+                rawImpl->recoveryEpoch.fetch_add (1, std::memory_order_relaxed);
+                rawImpl->ensureAudioRunning (false, 4, true);
             }
-        }];
+        });
 
-        impl->routeChangeObserver = [nc addObserverForName:AVAudioSessionRouteChangeNotification
-                                                    object:session
-                                                     queue:[NSOperationQueue mainQueue]
-                                                usingBlock:^(NSNotification* /*note*/) {
-            AVAudioSession* s = [AVAudioSession sharedInstance];
-            rawImpl->outLatencySamples = static_cast<int> (std::lround ((s.outputLatency + s.IOBufferDuration) * rawImpl->sampleRate));
-            rawImpl->inLatencySamples  = static_cast<int> (std::lround ((s.inputLatency + s.IOBufferDuration) * rawImpl->sampleRate));
-        }];
+        addObs (AVAudioSessionMediaServicesWereLostNotification, session, ^(NSNotification*) {
+            std::lock_guard<std::recursive_mutex> g (rawImpl->lifecycleMutex);
+            rawImpl->mediaResetFlag.store (true, std::memory_order_release);
+            rawImpl->runningFlag.store (false, std::memory_order_release);
+        });
+
+        addObs (AVAudioSessionMediaServicesWereResetNotification, session, ^(NSNotification*) {
+            rawImpl->mediaResetFlag.store (true, std::memory_order_release);
+            rawImpl->recoveryEpoch.fetch_add (1, std::memory_order_relaxed);
+            rawImpl->ensureAudioRunning (true, 4, true);
+        });
+
+        addObs (AVAudioSessionRouteChangeNotification, session, ^(NSNotification* note) {
+            NSNumber* reasonNum = note.userInfo[AVAudioSessionRouteChangeReasonKey];
+            if (reasonNum != nil)
+            {
+                const auto reason = static_cast<AVAudioSessionRouteChangeReason> (reasonNum.unsignedIntegerValue);
+                if (reason == AVAudioSessionRouteChangeReasonCategoryChange
+                    || reason == AVAudioSessionRouteChangeReasonRouteConfigurationChange)
+                    return;
+            }
+            rawImpl->recoveryEpoch.fetch_add (1, std::memory_order_relaxed);
+            rawImpl->ensureAudioRunning (false, 3, true);
+        });
+
+        auto onWake = ^(NSNotification*) {
+            rawImpl->recoveryEpoch.fetch_add (1, std::memory_order_relaxed);
+            rawImpl->ensureAudioRunning (false, 4, true);
+        };
+        addObs (UISceneDidActivateNotification, nil, onWake);
+        addObs (UISceneWillEnterForegroundNotification, nil, onWake);
+        addObs (UIApplicationDidBecomeActiveNotification, nil, onWake);
     }
 
     return {};

@@ -1888,6 +1888,16 @@ namespace
     }
 }
 
+- (void) sceneDidBecomeActive:(UIScene*)scene
+{
+    (void) scene;
+    if (self.displayLink)
+        self.displayLink.paused = NO;
+    for (auto* st : torq::activeIosPeerStates())
+        if (st && st->ownerPeer && st->ownerPeer->getNativeHandle())
+            [(__bridge TorqIosMetalView*) st->ownerPeer->getNativeHandle() markDirty];
+}
+
 - (void) sceneDidDisconnect:(UIScene*)scene
 {
     (void) scene;
