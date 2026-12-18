@@ -1,0 +1,89 @@
+# Syncs and deploys the Cloudflare Workers mirror at https://torqwave.c21r.com
+# (docs website, 1,243 audio demos, 35+ release pages, latest release binaries,
+# wiki mirror, source browser, and static HTTP Git mirrors).
+#
+# Never triggers on pull_request and only runs on cantkow/torqwave so secrets
+# are never exposed to untrusted forks or PRs.
+name: Cloudflare Mirror
+
+on:
+  push:
+    branches: [main]
+  release:
+    types: [published, edited]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Optional release tag override to mirror binaries for (blank uses latest release)
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-mirror
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'cantkow/torqwave'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout mirror tooling
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          sparse-checkout: |
+            .github/cloudflare-mirror
+          sparse-checkout-cone-mode: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Python dependencies
+        run: python3 -m pip install --quiet pyyaml markdown-it-py
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Stage mirror workspace
+        run: |
+          WORK="$RUNNER_TEMP/cf-mirror"
+          rm -rf "$WORK"
+          mkdir -p "$WORK/scripts" "$WORK/workers/torqwave" "$WORK/cache/torqwave"
+          cp .github/cloudflare-mirror/mirror_torqwave.py "$WORK/scripts/mirror_torqwave.py"
+          cp .github/cloudflare-mirror/worker.js "$WORK/workers/torqwave/worker.js"
+          cp .github/cloudflare-mirror/cloudflare.config.ts "$WORK/workers/torqwave/cloudflare.config.ts"
+          cp .github/cloudflare-mirror/releases-seed.json "$WORK/cache/torqwave/releases.json"
+
+      - name: Install Cloudflare CLI (cf)
+        run: npm install --prefix "$RUNNER_TEMP/cf-mirror" --no-save --no-audit --no-fund cf@1.1.0
+
+      - name: Build Torqwave mirror bundle
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_OVERRIDE: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || (github.event_name == 'release' && github.event.release.tag_name || '') }}
+        run: |
+          WORK="$RUNNER_TEMP/cf-mirror"
+          ARGS=(--sync)
+          if [ -n "$TAG_OVERRIDE" ]; then
+            ARGS+=(--tag "$TAG_OVERRIDE")
+          fi
+          python3 "$WORK/scripts/mirror_torqwave.py" "${ARGS[@]}"
+
+      - name: Deploy torqwave-c21r Worker to Cloudflare
+        working-directory: ${{ runner.temp }}/cf-mirror/workers/torqwave
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CI: 'true'
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          "$RUNNER_TEMP/cf-mirror/node_modules/.bin/cf" deploy --prebuilt --force
