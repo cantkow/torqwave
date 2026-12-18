@@ -331,7 +331,7 @@ namespace
             host.host_data = this;
             host.name = "Torqwave";
             host.vendor = "Torqwave";
-            host.url = "https://cantkow.github.io/torqwave/";
+            host.url = "https://torqwave.c21r.com/";
             host.version = "0.25.0";
             host.get_extension = [] (const clap_host_t* h, const char* id) -> const void*
             {

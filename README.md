@@ -9,7 +9,7 @@
 
 Torqwave combines waveform and spectral editing, audio repair, and mastering with a full multitrack DAW, an FL-style Pattern Editor, four built-in instruments, a UCS Sound Library, video-to-picture tools, 3D spatial mixing, and native **64-bit VST2 / VST3 / Audio Unit / CLAP 1.2 / LV2** plug-in hosting. It runs 100% offline with **zero telemetry, zero tracking, no account, and no subscription**.
 
-**[Download Latest Release](https://github.com/cantkow/torqwave/releases/latest)** · **[Website & Audio Demos](https://torqwave.c21r.com/)** · **[GitHub Pages](https://cantkow.github.io/torqwave/)** · **[User Guide](docs/guide/README.md)** · **[Compare vs 15 Editors/DAWs](docs/compare/README.md)**
+**[Download Latest Release](https://github.com/cantkow/torqwave/releases/latest)** · **[Website & Audio Demos](https://torqwave.c21r.com/)** · **[User Guide](docs/guide/README.md)** · **[Compare vs 15 Editors/DAWs](docs/compare/README.md)**
 
 > **Torqwave 0.28.1 (Output Latency Compensation, Manual Offset Slider, Live iPadOS Route-Change Refresh & Latency-Compensated MIDI Capture).**
 > Our clean-room, zero-JUCE **TorqCore** C++20 engine (**57,545 LOC**) has survived **32.87B+ ASan+UBSan parser fuzz runs** across 10 targets (`12/12` remediated, `169/169` artifacts replayed cleanly, `0` open crashes), **3,384+ automated cross-platform checks**, 100% WaveSynth bit-identity verification, and real-world plug-in audits. We continue daily studio dogfooding and polish toward a **1.0.0** release. Please [open an issue](https://github.com/cantkow/torqwave/issues) whenever you hit a snag.

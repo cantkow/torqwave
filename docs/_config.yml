@@ -6,7 +6,7 @@ description: A free, open-source audio editor and DAW in one, for macOS, Windows
 version: "0.28.1"
 repository: cantkow/torqwave
 # Where the site is served, for the links and the picture a shared page shows (Open Graph, X cards).
-address: https://cantkow.github.io/torqwave
+address: https://torqwave.c21r.com
 markdown: kramdown
 kramdown:
   input: GFM
