@@ -628,13 +628,27 @@ public:
 
     void closeButtonPressed() override  { closeCallback (this); }
 
-    /** The window in front or behind: behind, its keys let go of their notes. */
+    /** The window in front or behind: behind, its keys let go of their notes; in front, it
+        restores keyboard focus to the keys holder and routes live MIDI to its instrument. */
     void activeWindowStatusChanged() override
     {
         DocumentWindow::activeWindowStatusChanged();
 
-        if (auto* holder = dynamic_cast<Holder*> (getContentComponent()); holder != nullptr && ! isActiveWindow())
-            holder->strip.allUp();
+        if (auto* holder = dynamic_cast<Holder*> (getContentComponent()))
+        {
+            if (isActiveWindow())
+            {
+                if (! holder->hasKeyboardFocus (true))
+                    holder->grabKeyboardFocus();
+            }
+            else
+            {
+                holder->strip.allUp();
+            }
+        }
+
+        if (isActiveWindow() && onActivated != nullptr)
+            onActivated();
     }
 
     /** The keys strip of an instrument's window; nullptr for an effect's. */
@@ -645,6 +659,7 @@ public:
     }
 
     torq::AudioProcessor& processor;
+    std::function<void()> onActivated;
 
 private:
     /** The plug-in's editor with the keys strip under it. The computer's keys reach it from
@@ -4630,12 +4645,24 @@ void MainComponent::updateInputs()
     engine.setMonitoredTracks (inputMonitoring && multitrackMode ? monitored : std::vector<std::pair<torq::uint32, TrackInput>>());
 }
 
-void MainComponent::routeLiveMidi()
+void MainComponent::routeLiveMidi (const torq::AudioProcessor* preferredInstrument)
 {
     // The selected track when it is an instrument track, else the track of the note clip in the
     // piano roll; a note sounding from the piano roll keeps its own track, and a recording the
     // track it began on.
     const auto state = engine.session.getState();
+    const auto findInstrumentTrack = [&] (const torq::AudioProcessor* proc) -> const SessionTrack*
+    {
+        if (proc == nullptr)
+            return nullptr;
+
+        for (auto& t : state->tracks)
+            if (engine.getTrackEffects().getInstrument (t.id) == proc)
+                return &t;
+
+        return nullptr;
+    };
+
     const SessionTrack* target = nullptr;
 
     if (auditionTrack != 0)
@@ -4652,30 +4679,61 @@ void MainComponent::routeLiveMidi()
             target = &state->tracks[(size_t) where->first];
     }
 
-    // An instrument's window in front: what is played is for that instrument's track, whichever is
-    // selected (not while a recording or a note from the piano roll holds its own), and with the
-    // editor behind it too.
+    // An instrument's window being played, opened, or in front: what is played is for that
+    // instrument's track, whichever is selected (not while a recording or a note from the piano
+    // roll holds its own), and with the editor behind it too.
     if (auditionTrack == 0 && ! recordingNotes)
-        for (auto* w : editorWindows)
-            if (w->getKeys() != nullptr && w->isActiveWindow())
-                for (auto& t : state->tracks)
-                    if (engine.getTrackEffects().getInstrument (t.id) == &w->processor)
-                        target = &t;
+    {
+        if (const auto* preferred = findInstrumentTrack (preferredInstrument))
+        {
+            target = preferred;
+        }
+        else
+        {
+            for (auto* w : editorWindows)
+                if (w->getKeys() != nullptr && w->isActiveWindow())
+                    if (const auto* owned = findInstrumentTrack (&w->processor))
+                        target = owned;
+        }
+    }
 
     engine.getLiveMidi().setTrack (target != nullptr ? target->id : 0u);
 
+    const auto deviceOpen = engine.isDeviceOpen();
+    const auto blockedReasonFor = [&] (const SessionTrack* track) -> torq::String
+    {
+        if (! deviceOpen)
+            return "No audio output device open";
+        if (track == nullptr)
+            return {};
+        if (state->isMuted (*track))
+            return "Track is muted";
+        if (state->isSilencedBySolo (*track))
+            return "Silenced by another track's solo";
+        return {};
+    };
+
     // An instrument's window open: it may sound from its own keys, so the instruments keep running.
     for (auto* w : editorWindows)
+    {
         if (auto* p = dynamic_cast<torq::AudioPluginInstance*> (&w->processor); p != nullptr && TrackEffects::isInstrument (*p))
             engine.getLiveMidi().keepSounding();
+
+        if (auto* keys = w->getKeys())
+            keys->setBlockedReason (blockedReasonFor (findInstrumentTrack (&w->processor)));
+    }
 
     // The keyboard says what it plays, or why nothing.
     if (auto it = madePanels.find (Panels::keyboard); it != madePanels.end())
         if (auto* keyboard = dynamic_cast<MidiIn::KeyboardPanel*> (it->second.get()))
+        {
             keyboard->setStatus (! multitrackMode && target == nullptr ? torq::String ("Instruments play in the Multitrack view, or from their own windows.")
                                  : target == nullptr ? torq::String ("Select an instrument track to play its instrument.")
                                  : engine.getTrackEffects().getInstrument (target->id) == nullptr ? target->name + " has no instrument yet."
                                  : "Plays " + target->name + "'s instrument.");
+            keyboard->keys().setBlockedReason (target != nullptr ? blockedReasonFor (target)
+                                                                 : (! deviceOpen ? torq::String ("No audio output device open") : torq::String()));
+        }
 
     if (sequencePreview != nullptr)
         sequencePreview->refreshTarget();
@@ -19320,6 +19378,8 @@ void MainComponent::showEditor (torq::AudioProcessor& p)
         if (&w->processor == plugin)
         {
             w->toFront (true);
+            if (w->getKeys() != nullptr)
+                routeLiveMidi (plugin);
             return;
         }
     }
@@ -19387,12 +19447,42 @@ void MainComponent::showEditor (torq::AudioProcessor& p)
     playable ? std::function<bool (const torq::KeyPress&)> ([this] (const torq::KeyPress& k) { return commands.getKeyMappings()->keyPressed (k, this); }) : nullptr,
     playable ? std::function<bool()> ([this] { return engine.getPlayer().isPlaying() || isRecording(); }) : nullptr));
 
-    if (auto* keys = editorWindows.getLast()->getKeys())
-        keys->aboutToPlay = [this] { routeLiveMidi(); };
+    auto* window = editorWindows.getLast();
+
+    if (playable)
+    {
+        window->onActivated = [this, safe = torq::Component::SafePointer<PluginEditorWindow> (window)]
+        {
+            if (safe != nullptr)
+                routeLiveMidi (&safe->processor);
+        };
+    }
+
+    if (auto* keys = window->getKeys())
+    {
+        keys->aboutToPlay = [this, safe = torq::Component::SafePointer<PluginEditorWindow> (window)]
+        {
+            if (safe == nullptr)
+                return;
+
+            // Playing an instrument window's own strip overrides any stale piano-roll or pattern
+            // audition latch and routes straight to this window's instrument even before focus settles.
+            if (! recordingNotes)
+                auditionTrack = 0;
+
+            routeLiveMidi (&safe->processor);
+        };
+    }
 
     const auto* instance = dynamic_cast<torq::AudioPluginInstance*> (plugin);
-    places->watch (*editorWindows.getLast(), "Plug-in " + (instance != nullptr ? instance->getPluginDescription().createIdentifierString()
-                                                                                : plugin->getName()), true);
+    places->watch (*window, "Plug-in " + (instance != nullptr ? instance->getPluginDescription().createIdentifierString()
+                                                              : plugin->getName()), true);
+
+    if (playable)
+    {
+        window->toFront (true);
+        routeLiveMidi (plugin);
+    }
 }
 
 void MainComponent::closeEditorFor (torq::AudioProcessor* processor)
@@ -19760,7 +19850,11 @@ torq::Component* MainComponent::getPanel (const torq::String& id)
         made = std::move (panel);
     }
     else if (id == Panels::keyboard)
-        made = std::make_unique<MidiIn::KeyboardPanel> (engine.getLiveMidi());
+    {
+        auto panel = std::make_unique<MidiIn::KeyboardPanel> (engine.getLiveMidi());
+        panel->keys().aboutToPlay = [this] { routeLiveMidi(); };
+        made = std::move (panel);
+    }
     else if (id == Panels::spatial)
     {
         auto panel = std::make_unique<SpatialMonitorView> (engine, [this]() -> torq::uint32

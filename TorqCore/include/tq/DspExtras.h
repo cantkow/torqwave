@@ -331,6 +331,7 @@ namespace tq
             rate = max (1.0, sampleRate);
             pending.clear();
             lastCallbackTime = 0.0;
+            hasCallbackTime = false;
         }
 
         void addMessageToQueue (const MidiMessage& msg)
@@ -342,21 +343,63 @@ namespace tq
         void removeNextBlockOfMessages (MidiBuffer& dest, int numSamples)
         {
             std::lock_guard<std::mutex> lk (mu);
-            if (pending.empty()) return;
+            if (numSamples <= 0) return;
+            const double blockSeconds = static_cast<double> (numSamples) / rate;
+            if (pending.empty())
+            {
+                if (hasCallbackTime)
+                    lastCallbackTime += blockSeconds;
+                return;
+            }
+
+            const int maxOffset = max (0, numSamples - 1);
+            const double maxSpanOffset = static_cast<double> (maxOffset) / rate;
+            double earliest = pending.front().getTimeStamp();
+            double latest = earliest;
             for (const auto& m : pending)
             {
-                const int sampleOffset = clamp (0, max (0, numSamples - 1),
-                                                roundToInt (static_cast<float> ((m.getTimeStamp() - lastCallbackTime) * rate)));
+                const double ts = m.getTimeStamp();
+                if (std::isfinite (ts))
+                {
+                    if (! std::isfinite (earliest) || ts < earliest) earliest = ts;
+                    if (! std::isfinite (latest) || ts > latest) latest = ts;
+                }
+            }
+
+            if (std::isfinite (earliest))
+            {
+                // Keep 0-based timestamps inside the first block intact, while anchoring high
+                // uptime timestamps and re-anchoring after idle gaps or clock drift so events in
+                // the same block keep their relative offsets instead of collapsing to an edge.
+                if (! hasCallbackTime)
+                {
+                    lastCallbackTime = (earliest >= 0.0 && latest <= maxSpanOffset) ? 0.0 : earliest;
+                    hasCallbackTime = true;
+                }
+                else if (earliest > lastCallbackTime + maxSpanOffset || latest < lastCallbackTime
+                         || (latest > earliest && (latest > lastCallbackTime + maxSpanOffset || earliest < lastCallbackTime)))
+                {
+                    lastCallbackTime = earliest;
+                }
+            }
+
+            for (const auto& m : pending)
+            {
+                const double raw = (m.getTimeStamp() - lastCallbackTime) * rate;
+                const int sampleOffset = (! std::isfinite (raw) || raw <= 0.0) ? 0
+                                       : raw >= static_cast<double> (maxOffset) ? maxOffset
+                                       : static_cast<int> (std::llround (raw));
                 dest.addEvent (m, sampleOffset);
             }
             pending.clear();
-            lastCallbackTime += static_cast<double> (numSamples) / rate;
+            lastCallbackTime += blockSeconds;
         }
 
     private:
         std::mutex mu;
         double rate = 48000.0;
         double lastCallbackTime = 0.0;
+        bool hasCallbackTime = false;
         std::vector<MidiMessage> pending;
     };
 }

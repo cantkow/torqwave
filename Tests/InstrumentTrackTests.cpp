@@ -922,6 +922,54 @@ namespace
         check (before == 0.0f && held > 0.5f,
                "instrument tracks: a note played live with the session stopped sounds through the chosen track's instrument (peak "
                    + torq::String (held, 3) + ")");
+
+        // Also verify a freshly prepared player (prepareToPlay before setMode, state applied after
+        // add) sounds a brief mouse tap (noteOn + noteOff 4 ms apart) inside one 512-sample block
+        // before play() has ever been called.
+        {
+            auto tapSynth = engine.pluginFormatManager.createPluginInstance (synthDescription, rate, 512, error);
+            if (tapSynth != nullptr)
+            {
+                torq::MemoryBlock saved;
+                if (auto* basic = dynamic_cast<BuiltInEffects::BasicSynthProcessor*> (tapSynth.get()))
+                    basic->loadPatch ("Industrial Whistle");
+                tapSynth->getStateInformation (saved);
+                auto* rawSynth = tapSynth.get();
+
+                SessionState ts;
+                ts.sampleRate = rate;
+                const auto tid = ts.addInstrumentTrack().id;
+                AudioDocument td;
+                Session tSession;
+                tSession.reset (ts, {});
+                TrackEffects tFx;
+                tFx.prepare (44100.0);
+                tFx.add (tid, std::move (tapSynth));
+                rawSynth->setStateInformation (saved.getData(), (int) saved.getSize());
+                tFx.prepare (44100.0);
+
+                MidiIn::Live tLive;
+                DocumentPlayerProcessor tPlayer (td, tSession, tFx, &tLive);
+                tPlayer.prepareToPlay (44100.0, 512);
+                tPlayer.setMode (DocumentPlayerProcessor::Mode::session);
+                tLive.setTrack (tid);
+                tLive.keepSounding();
+
+                const double tNow = 150000.0;
+                tLive.addMessage (torq::MidiMessage::noteOn (1, 60, 0.8f).withTimeStamp (tNow));
+                tLive.addMessage (torq::MidiMessage::noteOff (1, 60).withTimeStamp (tNow + 0.004));
+
+                float tapPeak = 0.0f;
+                for (int i = 0; i < 6; ++i)
+                {
+                    tPlayer.processBlock (block, midi);
+                    tapPeak = torq::jmax (tapPeak, block.getMagnitude (0, 512));
+                }
+                check (tapPeak > 0.01f,
+                       "instrument tracks: a brief 4 ms tap before play() with uptime timestamps still sounds Torqwave Synth (peak "
+                           + torq::String (tapPeak, 4) + ")");
+            }
+        }
     }
 
     void testLiveThroughLock()

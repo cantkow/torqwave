@@ -111,6 +111,7 @@ namespace MidiIn
         std::atomic<torq::uint32> track { 0 }, playing { 0 }, notesIn { 0 };
         std::atomic<int> lastNoteIn { -1 };
         std::bitset<128> sounded;                         // the audio thread's: pitches taken on and not yet off
+        torq::int64 noteQuietFrames = 0;                  // the audio thread's: frames since the last note event
         std::atomic<bool> capturing { false };
         std::atomic<torq::int64> sounding { 0 };
 

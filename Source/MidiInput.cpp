@@ -13,9 +13,10 @@ namespace MidiIn
 
     void Live::prepare (double sampleRate)
     {
-        rate = sampleRate;
-        collector.reset (sampleRate);
+        rate = torq::jmax (1.0, sampleRate);
+        collector.reset (rate);
         sounded.reset();
+        noteQuietFrames = 0;
         playing = track.load();
     }
 
@@ -37,34 +38,63 @@ namespace MidiIn
 
     bool Live::takeBlock (torq::MidiBuffer& into, int numFrames)
     {
-        // A new track takes over only between notes.
-        if (sounded.none())
+        // A new track takes over between notes, or at once when no track (0) is latched.
+        if (sounded.none() || playing.load() == 0)
+        {
+            if (playing.load() == 0)
+                sounded.reset();
             playing = track.load();
+        }
 
         into.clear();
         collector.removeNextBlockOfMessages (into, numFrames);
         const auto any = ! into.isEmpty();
+        bool anyNote = false;
 
         for (const auto meta : into)
         {
             const auto m = meta.getMessage();
 
             if (m.isNoteOn())
+            {
                 sounded.set ((size_t) m.getNoteNumber());
+                anyNote = true;
+            }
             else if (m.isNoteOff())
+            {
                 sounded.reset ((size_t) m.getNoteNumber());
+                anyNote = true;
+            }
             else if (m.isAllNotesOff() || m.isAllSoundOff())
+            {
                 sounded.reset();
+                anyNote = true;
+            }
         }
 
+        const auto tailFrames = (torq::int64) (tailSeconds * rate);
+
         if (any)
-            sounding = (torq::int64) (tailSeconds * rate);
+            sounding = tailFrames;
         else if (sounding > 0)
             sounding = torq::jmax ((torq::int64) 0, sounding.load() - numFrames);
 
         // A note whose off never came (a device unplugged) stops holding the track after the tail.
-        if (sounding == 0)
-            sounded.reset();
+        // Track note quiet time separately from `sounding` so keepSounding() while an instrument
+        // window is open cannot trap `playing` on a stale track indefinitely.
+        if (anyNote || sounded.none())
+        {
+            noteQuietFrames = 0;
+        }
+        else
+        {
+            noteQuietFrames += torq::jmax (0, numFrames);
+            if (noteQuietFrames >= tailFrames)
+            {
+                sounded.reset();
+                noteQuietFrames = 0;
+            }
+        }
 
         return any;
     }

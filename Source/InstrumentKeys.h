@@ -193,6 +193,12 @@ namespace InstrumentKeys
         void setOctave (int);
         void setVelocity (int);
 
+        /** Optional warning shown in place of the octave/velocity readout when playback cannot be
+            heard (for example, the track is muted, silenced by another track's solo, or no output
+            device is open). Pass empty text to restore the normal readout. */
+        void setBlockedReason (const torq::String& reason);
+        const torq::String& getBlockedReason() const noexcept { return blockedReason; }
+
         void resized() override;
         void paint (torq::Graphics&) override;
 
@@ -205,8 +211,9 @@ namespace InstrumentKeys
         std::function<void (const torq::MidiMessage&)> sendMessage;
         torq::MidiKeyboardState state;
         torq::MidiKeyboardComponent keyboard { state, torq::MidiKeyboardComponent::horizontalKeyboard };
-        torq::Label settings, hint;
+        torq::Label settings, blocked, hint;
         torq::TextButton layoutButton;
+        torq::String blockedReason;
         Auditioner auditioner;
         std::vector<PhraseNote> phrase;         // the last phrase as written, before the octave moves it
         bool phraseFollows = true;

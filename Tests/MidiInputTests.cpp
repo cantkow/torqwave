@@ -64,6 +64,54 @@ namespace
                    "live MIDI: a new track takes over once the held note is off, which still goes to the track that played it");
         }
 
+        // Fast taps inside one 512-sample block keep distinct sample offsets, track 0 never traps
+        // a latched note, prepare(0.0) clamps safely, and keepSounding() does not prevent a lost
+        // note-off from expiring after tailSeconds.
+        {
+            MidiIn::Live fast;
+            fast.prepare (0.0);
+            fast.keepSounding();
+            const auto safeSounding = fast.getSoundingFrames() > 0;
+            fast.prepare (rate);
+            const auto t0 = 123456.25;
+            fast.setTrack (0);
+            fast.addMessage (torq::MidiMessage::noteOn (1, 60, 0.8f).withTimeStamp (t0));
+            torq::MidiBuffer b;
+            fast.takeBlock (b, 512);
+            fast.setTrack (3);
+            fast.addMessage (torq::MidiMessage::noteOn (1, 62, 0.8f).withTimeStamp (t0 + 0.02));
+            fast.addMessage (torq::MidiMessage::noteOff (1, 62).withTimeStamp (t0 + 0.024));
+            fast.takeBlock (b, 512);
+            const auto escapedZero = fast.getPlayingTrack() == 3;
+            int onPos = -1, offPos = -1;
+            for (const auto meta : b)
+            {
+                if (meta.getMessage().isNoteOn()) onPos = meta.samplePosition;
+                if (meta.getMessage().isNoteOff()) offPos = meta.samplePosition;
+            }
+            const auto separated = onPos >= 0 && offPos > onPos && offPos < 512;
+
+            // Leave a note stuck on track 3 while keepSounding() runs every block (open instrument window).
+            fast.addMessage (torq::MidiMessage::noteOn (1, 67, 0.8f).withTimeStamp (t0 + 0.05));
+            fast.takeBlock (b, 512);
+            fast.setTrack (4);
+            fast.keepSounding();
+            fast.takeBlock (b, 512);
+            const auto stillHeldEarly = fast.getPlayingTrack() == 3;
+            const auto totalBlocks = (int) ((MidiIn::Live::tailSeconds * rate) / 4096.0) + 2;
+            for (int i = 0; i < totalBlocks; ++i)
+            {
+                fast.keepSounding();
+                fast.takeBlock (b, 4096);
+            }
+            fast.takeBlock (b, 512);
+            const auto expiredToFour = fast.getPlayingTrack() == 4 && fast.getSoundingFrames() > 0;
+
+            check (safeSounding && escapedZero && separated && stillHeldEarly && expiredToFour,
+                   "live MIDI: prepare clamps rate, track 0 does not latch, fast taps keep separate offsets, "
+                   "and keepSounding() does not stop a stale note-on from releasing the track after the tail");
+        }
+
         // A capture keeps a block's notes at their session frames; a note still held ends at the stop.
         live.startCapture();
         torq::MidiBuffer played;

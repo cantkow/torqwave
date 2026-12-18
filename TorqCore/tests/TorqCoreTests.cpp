@@ -1750,6 +1750,40 @@ namespace
         for (const auto& ev : mb) { ++evCount; if (firstSample < 0) firstSample = ev.samplePosition; }
         check (evCount == 1 && firstSample == 96, "dsp: MidiMessageCollector maps timestamp to sample offset");
 
+        // High uptime timestamps (and re-anchoring after an idle jump) preserve sub-block offsets
+        // without overflowing into a single collapsed sample at numSamples - 1.
+        {
+            tq::MidiMessageCollector hi;
+            hi.reset (48000.0);
+            hi.addMessageToQueue (tq::MidiMessage::noteOn (1, 60, uint8_t (100)).withTimeStamp (100000.0));
+            hi.addMessageToQueue (tq::MidiMessage::noteOff (1, 60, uint8_t (0)).withTimeStamp (100000.005));
+            tq::MidiBuffer out1;
+            hi.removeNextBlockOfMessages (out1, 512);
+            int sOn1 = -1, sOff1 = -1;
+            for (const auto& ev : out1)
+            {
+                if (ev.getMessage().isNoteOn()) sOn1 = ev.samplePosition;
+                if (ev.getMessage().isNoteOff()) sOff1 = ev.samplePosition;
+            }
+            for (int i = 0; i < 8; ++i)
+            {
+                tq::MidiBuffer empty;
+                hi.removeNextBlockOfMessages (empty, 512);
+            }
+            hi.addMessageToQueue (tq::MidiMessage::noteOn (1, 64, uint8_t (100)).withTimeStamp (200000.0));
+            hi.addMessageToQueue (tq::MidiMessage::noteOff (1, 64, uint8_t (0)).withTimeStamp (200000.002));
+            tq::MidiBuffer out2;
+            hi.removeNextBlockOfMessages (out2, 512);
+            int sOn2 = -1, sOff2 = -1;
+            for (const auto& ev : out2)
+            {
+                if (ev.getMessage().isNoteOn()) sOn2 = ev.samplePosition;
+                if (ev.getMessage().isNoteOff()) sOff2 = ev.samplePosition;
+            }
+            check (sOn1 == 0 && sOff1 == 240 && sOn2 == 0 && sOff2 == 96,
+                   "dsp: MidiMessageCollector preserves sub-block spacing for high uptime timestamps and after gaps");
+        }
+
         // AudioDeviceManager XML state round-trip
         tq::AudioDeviceManager adm;
         auto stateXml = adm.createStateXml();

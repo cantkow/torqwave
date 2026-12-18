@@ -90,6 +90,29 @@ void runInstrumentKeysTests()
     strip.keyUp ('a');
     check (ons == 2 && offs == 2 && sent.size() == 4, "instrument keys: letting go of everything ends both notes held, once each");
 
+    // Blocked playback status (muted, solo-silenced, or no device) replaces the octave/velocity
+    // label while set and restores it cleanly when cleared.
+    {
+        strip.setBounds (0, 0, 800, Strip::height);
+        const auto visibleTextContaining = [&strip] (const torq::String& needle)
+        {
+            for (auto* child : strip.getChildren())
+                if (auto* label = dynamic_cast<torq::Label*> (child); label != nullptr && label->isVisible() && label->getText().contains (needle))
+                    return true;
+            return false;
+        };
+        const auto defaultShown = strip.getBlockedReason().isEmpty() && visibleTextContaining ("Keys play from C");
+        strip.setBlockedReason ("Silenced by another track's solo");
+        const auto blockedShown = strip.getBlockedReason() == "Silenced by another track's solo"
+                                      && visibleTextContaining ("Silenced by another track's solo")
+                                      && ! visibleTextContaining ("Keys play from C");
+        strip.setBlockedReason ({});
+        const auto restored = strip.getBlockedReason().isEmpty() && visibleTextContaining ("Keys play from C")
+                                  && ! visibleTextContaining ("Silenced by another track's solo");
+        check (defaultShown && blockedShown && restored,
+               "instrument keys: setBlockedReason displays the warning while set and restores the normal readout when cleared");
+    }
+
     // The next and previous sound. Torqwave Synth: its factory patches in their order, round the ends.
     {
         BuiltInEffects::BasicSynthProcessor synth;

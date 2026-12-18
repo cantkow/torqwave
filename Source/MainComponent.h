@@ -740,7 +740,7 @@ private:
     void captureMidi();
     bool recordingNotes = false;
     torq::uint32 auditionTrack = 0;   // the track a note from the piano roll is sounding on, or 0
-    void routeLiveMidi();
+    void routeLiveMidi (const torq::AudioProcessor* preferredInstrument = nullptr);
     torq::int64 noteRecordStart = 0;
     torq::uint32 noteRecordPatternId = 0;   // non-zero: recording live MIDI directly into this SessionPattern in PAT mode
 

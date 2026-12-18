@@ -347,7 +347,7 @@ Strip::Strip (std::function<void (const torq::MidiMessage&)> send) : sendMessage
     state.addListener (this);
     addAndMakeVisible (keyboard);
 
-    for (auto* l : { &settings, &hint })
+    for (auto* l : { &settings, &blocked, &hint })
     {
         l->setFont (torq::Font (torq::FontOptions (11.5f)));
         l->setInterceptsMouseClicks (false, false);
@@ -355,6 +355,7 @@ Strip::Strip (std::function<void (const torq::MidiMessage&)> send) : sendMessage
     }
 
     Theme::follow (settings, torq::Label::textColourId, Theme::text);
+    Theme::follow (blocked, torq::Label::textColourId, Theme::warn);
     Theme::follow (hint, torq::Label::textColourId, Theme::dimText);
     hint.setJustificationType (torq::Justification::centredRight);
     layoutButton.setTooltip ("Which of the computer's keys play: the Q row (Q W E R T Y U I, with 2 3 5 6 7 for the black keys) or the A row (A S D F G H J K L, with W E T Y U)");
@@ -381,10 +382,24 @@ Strip::~Strip()
     state.removeListener (this);
 }
 
+void Strip::setBlockedReason (const torq::String& reason)
+{
+    if (blockedReason == reason)
+        return;
+
+    blockedReason = reason;
+    showSettings();
+    resized();
+}
+
 void Strip::showSettings()
 {
     const auto q = getLayout() == Layout::qRow;
+    const auto isBlocked = blockedReason.isNotEmpty();
     settings.setText ("Keys play from C" + torq::String (octave) + " at velocity " + torq::String (velocity), torq::dontSendNotification);
+    settings.setVisible (! isBlocked);
+    blocked.setText (blockedReason, torq::dontSendNotification);
+    blocked.setVisible (isBlocked);
     layoutButton.setButtonText (q ? "Q row" : "A row");
     hint.setText (torq::String (q ? "Play: Q to P, 2 3 5 6 7 9 0" : "Play: A to ', W E T Y U O P")
                       + torq::String::fromUTF8 ("   Octave: Z X   Velocity: C V   Sound: \xe2\x86\x90 \xe2\x86\x92"), torq::dontSendNotification);
@@ -565,7 +580,11 @@ void Strip::resized()
 {
     auto area = getLocalBounds().reduced (6, 2);
     auto top = area.removeFromTop (18);
-    settings.setBounds (top.removeFromLeft (torq::jmin (220, top.getWidth() / 2)));
+    const auto statusWidth = blockedReason.isNotEmpty() ? torq::jmin (280, top.getWidth() / 2)
+                                                        : torq::jmin (220, top.getWidth() / 2);
+    const auto statusArea = top.removeFromLeft (statusWidth);
+    settings.setBounds (statusArea);
+    blocked.setBounds (statusArea);
     layoutButton.setBounds (top.removeFromLeft (52).reduced (0, 1));
     top.removeFromLeft (10);
     hint.setBounds (top);
