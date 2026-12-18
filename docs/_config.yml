@@ -3,7 +3,7 @@
 title: Torqwave
 description: A free, open-source audio editor and DAW in one, for macOS, Windows, Linux, and iPadOS (source build).
 # The release the download buttons name. Change it when a release is published.
-version: "0.28.1"
+version: "0.28.2"
 repository: cantkow/torqwave
 # Where the site is served, for the links and the picture a shared page shows (Open Graph, X cards).
 address: https://torqwave.c21r.com

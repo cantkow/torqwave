@@ -1,0 +1,13 @@
+Torqwave 0.28.2 is out: studio synth UX and live MIDI polish (#176, #177), ownership cleanup, and automated mirror sync across macOS, Windows, Linux, and iPadOS 17+ (build from source).
+
+New in 0.28.2 (177 studio fixes toward 1.0.0):
+• Dedicated 36 px Torqwave Synth utility row with USER PRESETS (260 px labeled dropdown, Save, Delete) on the left and AUDITION controls on the right (#176)
+• Fixed MidiMessageCollector uptime-timestamp overflow in double precision so brief mouse clicks inside one 512-sample block do not collapse to zero length (#177)
+• Immediate instrument-window MIDI routing and focus on open/activation/click, clearing stale auditionTrack latches
+• Independent noteQuietFrames latch expiry, instant track-0 release, and amber mute/solo/no-device warnings on the keyboard strip
+• Updated cantkow/torqwave links, copyright notices, About Torqwave (zero-JUCE TorqCore), and automated torqwave.c21r.com CI sync
+
+Zero telemetry. Zero tracking. No account. No subscription. AGPL-3.0.
+Download at torqwave.c21r.com (link in bio).
+
+#torqwave #daw #audioeditor #ipados #musicproduction #midi #sounddesign #opensource #zerotelemetry #privacy #vst3 #clap #producer

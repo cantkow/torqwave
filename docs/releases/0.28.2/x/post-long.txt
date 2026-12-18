@@ -1,0 +1,24 @@
+Torqwave 0.28.2 is out.
+
+Following 0.28.1's audio latency alignment and 0.28.0's native iPadOS 17+ port, 0.28.2 ships two studio dogfooding fixes (#176, #177), ownership and metadata cleanup, and automated mirror deployment across macOS, Windows, Linux, and iPadOS:
+
+TORQWAVE SYNTH UTILITY ROW (#176)
+• WaveSynthEditor now splits USER PRESETS (left: 260 px labeled dropdown, arrows, Save..., Delete) and AUDITION (right: Audition, Loop, Stop, full-name pattern picker) onto a dedicated 36 px second utility row (designHeight 808 -> 852) below the wider 460 px PATCH browser.
+• No more 10 px crushed user-presets box; EffectPresets::Bar groups preset and audition controls cleanly with tooltips.
+
+LIVE MIDI TIMING, ROUTING & STRIP STATUS (#177)
+• tq::MidiMessageCollector now anchors high uptime timestamps and re-anchors across idle gaps or drift using finite double math before clamping, so brief mouse taps inside one 512-sample block no longer collapse to a zero-length note at sample 511.
+• MainComponent::showEditor() and PluginEditorWindow route and focus instrument windows immediately on open, reuse, or activation, and clicking a window's keys strip clears any stale auditionTrack latch and targets that window directly.
+• MidiIn::Live tracks noteQuietFrames separately from keepSounding() (so a lost note-off cannot trap a track indefinitely) and releases track-0 latches immediately.
+• InstrumentKeys::Strip displays an amber warning when a track is muted, silenced by another track's solo, or has no open audio output device.
+
+OWNERSHIP CLEANUP & AUTOMATED MIRROR SYNC
+• Updated repository links, copyright notices (macOS, Windows, iPadOS Info-iOS.plist.in, and About Torqwave, replacing the stale JUCE reference with clean-room TorqCore), and canonical torqwave.c21r.com site endpoints for cantkow/torqwave.
+• Added .github/workflows/cloudflare-mirror.yml to automatically sync and deploy the torqwave.c21r.com Cloudflare Workers mirror (docs, 35+ release pages, binaries, wiki, source browser, and static HTTP Git mirror) on every push to main and release publish/edit.
+
+VERIFICATION & HONEST LIMITATIONS
+Backed by 3,388+ checks, 32.87B+ ASan+UBSan parser fuzz runs (12/12 fixed, 0 open), 57,588 LOC zero-JUCE TorqCore, and 100% WaveSynth bit-identity. Public desktop installers remain unsigned / ad-hoc signed, and iPadOS builds remain source-only and unsigned by default (AUv3 only on iPad). Zero telemetry, zero tracking, no account, no subscription (AGPL-3.0).
+
+DOWNLOAD TORQWAVE 0.28.2
+Site & Direct Mirror: https://torqwave.c21r.com/
+GitHub Release: https://github.com/cantkow/torqwave/releases/tag/v0.28.2

@@ -1,0 +1,23 @@
+--- POST 1 / 5 ---
+
+Torqwave 0.28.2 is out: dedicated Torqwave Synth User Presets & Audition row (#176), live MIDI timing, routing & mute/solo strip warnings (#177), ownership cleanup & automated torqwave.c21r.com mirror sync.
+
+Free, AGPL-3.0, zero telemetry: https://torqwave.c21r.com/
+
+--- POST 2 / 5 ---
+
+Fix #176: Torqwave Synth's user-presets box used to get crushed to 10 px beside Audition buttons. 0.28.2 adds a dedicated 36 px second utility row: USER PRESETS (260 px labeled menu, Save, Delete) on the left, AUDITION on the right, below a wider 460 px PATCH browser.
+
+--- POST 3 / 5 ---
+
+Fix #177: MidiMessageCollector now anchors high uptime timestamps in double precision so fast mouse clicks inside one 512-sample block no longer collapse to zero length. Opening or clicking a synth window routes and focuses it immediately.
+
+--- POST 4 / 5 ---
+
+MidiIn::Live now expires stale note-ons even while keepSounding() runs and releases track-0 latches at once. InstrumentKeys::Strip shows amber warnings when muted, silenced by solo, or when no audio device is open. 177 fixes shipped, 57,588 LOC TorqCore, 0 open fuzz crashes.
+
+--- POST 5 / 5 ---
+
+Public installers & iPadOS source builds stay unsigned by default (AUv3 only on iPad). Win/Linux GUIs verified headless; ARA 2 remains No.
+
+Download: https://github.com/cantkow/torqwave/releases/tag/v0.28.2

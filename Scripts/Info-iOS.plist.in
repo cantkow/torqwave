@@ -20,6 +20,8 @@
     <string>@PROJECT_VERSION@</string>
     <key>CFBundleVersion</key>
     <string>@PROJECT_VERSION@</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>Copyright (C) 2026 Christian Antkow. Licensed under the GNU AGPLv3.</string>
     <key>CFBundleIconFiles</key>
     <array>
         <string>torqwave-icon.png</string>

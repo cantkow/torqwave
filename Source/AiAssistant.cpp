@@ -114,7 +114,7 @@ torq::String Turn::after() const
 
 torq::String releaseNotesFor()
 {
-    return "0.28.1";
+    return "0.28.2";
 }
 
 bool asksAboutRelease (const torq::String& request)
@@ -137,7 +137,11 @@ torq::String aboutThisRelease (bool withNotes)
 
     return line + " The user may be asking about the program, not for a change: then answer from these notes in a few lines, make no changes, and "
            "say the full list is the changelog at https://github.com/cantkow/torqwave/blob/main/CHANGELOG.md. "
-           "New in 0.28.1: Output latency compensation, live iPadOS route-change refresh, and latency-compensated MIDI capture (#175). "
+           "New in 0.28.2: Torqwave Synth utility row, live MIDI routing and timestamp fixes, and ownership/mirror updates (#176, #177). "
+           "WaveSynthEditor now splits User Presets (left) and Audition controls (right) into a dedicated 36 px second utility row (designHeight 808 -> 852) so the user-presets dropdown is wide and clearly labeled instead of crushed to 10 px, while EffectPresets::Bar groups preset controls and audition controls cleanly with tooltips (#176); "
+           "tq::MidiMessageCollector now anchors high uptime timestamps and re-anchors across idle gaps or clock drift in double precision so brief mouse clicks inside one 512-sample block do not collapse to a zero-length note at sample 511, MainComponent::showEditor() and PluginEditorWindow route and focus instrument windows immediately (clearing stale auditionTrack on strip clicks and routing directly to the clicked window), MidiIn::Live tracks noteQuietFrames separately from keepSounding() and releases track-0 latches immediately, and InstrumentKeys::Strip shows an amber warning when a track is muted, silenced by another track's solo, or has no open audio output device (#177); "
+           "repository URLs, copyright notices (macOS, Windows, iPadOS, and About Torqwave, plus removing the stale JUCE reference from About Torqwave), and canonical torqwave.c21r.com site endpoints are updated for cantkow/torqwave, with automated Cloudflare Workers mirror deployment on push and release (.github/workflows/cloudflare-mirror.yml). "
+           "0.28.1: Output latency compensation, live iPadOS route-change refresh, and latency-compensated MIDI capture (#175). "
            "AudioEngine::deviceOutputDelay() now honors OS-reported output latency on macOS, iPadOS, and Windows (keeping the Linux ALSA/PipeWire correction) instead of returning 0, plus a persisted -500..+500 ms manual Output latency offset slider in Settings > Audio (applied to playhead, video sync, MIDI out, MIDI capture, round-trip recording alignment, and the footer latency readout, floored at 0); "
            "AudioSessionHalIos now notifies AudioEngine via audioRouteChanged() whenever the iPadOS route, port name, format, or reported latency changes (atomic latency fields, > 2-sample buffer rounding tolerance, emitted outside lifecycleMutex, and updating latency without rebuilding the audio graph when only latency changed); "
            "and live MIDI recording and retrospective Capture MIDI now stamp notes against the heard frame (with beat-1 clamping and song/pattern loop wrapping, and finishRecordingNotes() closing held notes at getHeardFrame()), with regression tests in PlayheadTests. "

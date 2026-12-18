@@ -16328,7 +16328,7 @@ void MainComponent::showAbout()
     const torq::String address ("bc1qtxtm7jquj97c9lcsvcm47kfcfszya47f6vueu5");
     auto* text = new CopyLine ("Torqwave " + version + "\n"
               "Copyright (C) 2026 Christian Antkow\n\n"
-              "An audio editor for macOS 13 or later (Apple silicon and Intel), 64-bit Windows 10 or later and 64-bit Linux.\n\n"
+              "An audio editor and multitrack DAW for macOS 13 or later (Apple silicon and Intel), 64-bit Windows 10 or later, 64-bit Linux, and iPadOS 17 or later (source build).\n\n"
               "This program is free software: you can redistribute it and/or modify it under the terms of the "
               "GNU Affero General Public License, version 3, as published by the Free Software Foundation.\n\n"
               "It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied "
@@ -16337,12 +16337,14 @@ void MainComponent::showAbout()
               "LICENSE.txt beside Torqwave.exe, or https://www.gnu.org/licenses/agpl-3.0.html\n\n"
              #elif TORQ_LINUX
               "LICENSE.txt beside the Torqwave program, or https://www.gnu.org/licenses/agpl-3.0.html\n\n"
+             #elif TORQ_IOS
+              "LICENSE in the source repository, or https://www.gnu.org/licenses/agpl-3.0.html\n\n"
              #else
               "LICENSE.txt in the disk image, or https://www.gnu.org/licenses/agpl-3.0.html\n\n"
              #endif
               "Source code: https://github.com/cantkow/torqwave\n\n"
-              "Built with JUCE (under the AGPLv3), the LAME MP3 encoder (LGPL 2 or later), Signalsmith Stretch and Signalsmith Linear "
-              "(MIT licence), and the Universal Category System's list, v8.2.1 (public domain).\n\n"
+              "Built on clean-room TorqCore (AGPLv3), the LAME MP3 encoder (LGPL 2 or later), Signalsmith Stretch and Signalsmith Linear "
+              "(MIT licence), CLAP 1.2 headers (MIT licence), and the Universal Category System's list, v8.2.1 (public domain).\n\n"
               "If Torqwave proves useful in your work, a Bitcoin donation is appreciated:", address, 480);
     box->addCustomComponent (text);
     box->addButton ("OK", 0, torq::KeyPress (torq::KeyPress::returnKey));
