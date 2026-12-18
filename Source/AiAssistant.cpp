@@ -136,7 +136,7 @@ torq::String aboutThisRelease (bool withNotes)
         return line;
 
     return line + " The user may be asking about the program, not for a change: then answer from these notes in a few lines, make no changes, and "
-           "say the full list is the changelog at https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md. "
+           "say the full list is the changelog at https://github.com/cantkow/torqwave/blob/main/CHANGELOG.md. "
            "New in 0.28.1: Output latency compensation, live iPadOS route-change refresh, and latency-compensated MIDI capture (#175). "
            "AudioEngine::deviceOutputDelay() now honors OS-reported output latency on macOS, iPadOS, and Windows (keeping the Linux ALSA/PipeWire correction) instead of returning 0, plus a persisted -500..+500 ms manual Output latency offset slider in Settings > Audio (applied to playhead, video sync, MIDI out, MIDI capture, round-trip recording alignment, and the footer latency readout, floored at 0); "
            "AudioSessionHalIos now notifies AudioEngine via audioRouteChanged() whenever the iPadOS route, port name, format, or reported latency changes (atomic latency fields, > 2-sample buffer rounding tolerance, emitted outside lifecycleMutex, and updating latency without rebuilding the audio graph when only latency changed); "

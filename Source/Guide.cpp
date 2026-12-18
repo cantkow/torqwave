@@ -413,6 +413,6 @@ torq::URL onGitHub (const torq::String& path)
     auto* app = torq::TorqApplication::getInstance();
     const auto version = app != nullptr ? app->getApplicationVersion() : torq::String();
     const auto ref = TORQWAVE_BUILD_RELEASE != 0 && version.isNotEmpty() ? "v" + version : torq::String ("main");
-    return torq::URL ("https://github.com/BobClawblaw/torqwave/blob/" + ref + "/" + path);
+    return torq::URL ("https://github.com/cantkow/torqwave/blob/" + ref + "/" + path);
 }
 }

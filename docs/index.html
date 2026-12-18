@@ -12,14 +12,14 @@ wide: true
   <p class="tag">Record, clean up, compose, mix, and master audio in one offline native app.</p>
   <p class="sub">Paint out a cough in a podcast, hit broadcast loudness in one click, program beats and arrange full songs, open existing FL Studio projects, cut sound effects to video, and run the plug-ins you already own. Works 100% offline on macOS, Windows, Linux, and iPadOS (source build) with no account, no subscription, and zero tracking.</p>
   <div class="actions">
-    <a class="button primary" href="https://github.com/BobClawblaw/torqwave/releases/latest">Download Torqwave {{ site.version }}</a>
+    <a class="button primary" href="https://github.com/cantkow/torqwave/releases/latest">Download Torqwave {{ site.version }}</a>
     <a class="button plain" href="#hear">Hear What It Makes</a>
     <a class="button plain" href="guide/">User Guide</a>
     <a class="button plain" href="compare/">Compare vs 15 DAWs</a>
   </div>
   <p class="meta">macOS 13+ (Apple Silicon &amp; Intel Universal) · Windows 10+ (64-bit) · Linux (x86_64) · iPadOS 17+ (iPad-only, build from source) · 100% offline-first.</p>
   <div class="raw-notice">
-    <strong>Road to 1.0.0 (v{{ site.version }}):</strong> Output latency compensation, a manual offset slider, live iPadOS route-change refresh, and latency-compensated MIDI capture are now out on top of the native iPadOS 17+ port and Console Precision UI. Hit a snag? <a href="https://github.com/BobClawblaw/torqwave/issues">File a bug on GitHub</a> or check our <a href="DOGFOODING.html">175-item studio fix log</a>.
+    <strong>Road to 1.0.0 (v{{ site.version }}):</strong> Output latency compensation, a manual offset slider, live iPadOS route-change refresh, and latency-compensated MIDI capture are now out on top of the native iPadOS 17+ port and Console Precision UI. Hit a snag? <a href="https://github.com/cantkow/torqwave/issues">File a bug on GitHub</a> or check our <a href="DOGFOODING.html">175-item studio fix log</a>.
   </div>
 </div>
 
@@ -158,13 +158,13 @@ wide: true
   <p class="lede">Audio latency alignment across all four platforms (#175): OS-reported output latency on macOS/iPadOS/Windows, a manual -500..+500 ms offset slider in Settings &gt; Audio, live iPadOS route-change refresh, and latency-compensated live MIDI capture, building on 0.28.0's native iPadOS 17+ port and Console Precision UI.</p>
   <figure>
     <img loading="lazy" src="compare/graphics/0-release-hero.png" alt="Torqwave 0.28.1 overview: OS-reported output latency on all platforms, manual -500..+500 ms offset slider, live iPadOS route-change refresh, latency-compensated MIDI capture, native iPadOS 17+ and Console Precision UI, and zero telemetry" width="1600" height="900">
-    <figcaption>0.28.1 at a glance, continuing studio dogfooding toward 1.0.0. Full details live in the <a href="https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md">Changelog</a> and <a href="DOGFOODING.html">Dogfooding Fix Log</a>.</figcaption>
+    <figcaption>0.28.1 at a glance, continuing studio dogfooding toward 1.0.0. Full details live in the <a href="https://github.com/cantkow/torqwave/blob/main/CHANGELOG.md">Changelog</a> and <a href="DOGFOODING.html">Dogfooding Fix Log</a>.</figcaption>
   </figure>
   <div class="grid">
     <div class="card"><h3>OS Output Latency &amp; Manual Offset</h3><p><code>deviceOutputDelay()</code> now reads OS-reported output latency on macOS, iPadOS, and Windows (keeping Linux ALSA/PipeWire correction), plus a persisted <code>-500..+500 ms</code> <strong>Output latency offset</strong> slider in <strong>Settings &gt; Audio</strong> synced to playhead, video, MIDI out, and recording.</p><p class="more"><a href="DOGFOODING.html">Read fix #175</a></p></div>
     <div class="card"><h3>Live iPadOS Route-Change Refresh</h3><p><code>AudioSessionHalIos</code> now emits <code>audioRouteChanged()</code> (atomic latency fields, <code>&gt; 2</code>-sample buffer tolerance, outside <code>lifecycleMutex</code>) whenever route, port name, format, or latency changes, updating <code>AudioEngine</code> without rebuilding the graph when only latency shifts.</p><p class="more"><a href="guide/01-getting-started.html">iPadOS guide</a></p></div>
     <div class="card"><h3>Latency-Compensated MIDI Capture</h3><p>Live MIDI recording and retrospective <strong>Capture MIDI</strong> now stamp notes against the heard frame (<code>getHeardFrame()</code> in song mode with beat-1 clamping and loop wrap, and wrapped by <code>patternLength</code> in PAT mode), closing held notes at the heard frame on stop.</p><p class="more"><a href="guide/08-recording.html">Recording guide</a></p></div>
-    <div class="card"><h3>Native iPadOS 17+ &amp; Console Precision</h3><p>Includes everything from 0.28.0: iPad-only Metal/UIKit/RemoteIO/AUv3 build from source, two-finger pan + pinch-to-zoom, AirDrop share, sleep/wake audio recovery (#174), and the Direction A dark console UI with <code>#ff5c1f</code> Hot Orange default accent.</p><p class="more"><a href="https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md">Read full notes</a></p></div>
+    <div class="card"><h3>Native iPadOS 17+ &amp; Console Precision</h3><p>Includes everything from 0.28.0: iPad-only Metal/UIKit/RemoteIO/AUv3 build from source, two-finger pan + pinch-to-zoom, AirDrop share, sleep/wake audio recovery (#174), and the Direction A dark console UI with <code>#ff5c1f</code> Hot Orange default accent.</p><p class="more"><a href="https://github.com/cantkow/torqwave/blob/main/CHANGELOG.md">Read full notes</a></p></div>
   </div>
 </section>
 
@@ -190,10 +190,10 @@ wide: true
   <h2>Get Torqwave {{ site.version }}</h2>
   <p class="lede">Free, open source (AGPL-3.0), zero telemetry. <strong>0.28.x</strong> continues studio dogfooding and polish toward <strong>1.0.0</strong>.</p>
   <div class="actions">
-    <a class="button primary" href="https://github.com/BobClawblaw/torqwave/releases/latest">Download Torqwave {{ site.version }}</a>
+    <a class="button primary" href="https://github.com/cantkow/torqwave/releases/latest">Download Torqwave {{ site.version }}</a>
     <a class="button plain" href="guide/01-getting-started.html">Getting started</a>
-    <a class="button plain" href="https://github.com/BobClawblaw/torqwave/blob/main/CHANGELOG.md">Changelog</a>
-    <a class="button plain" href="https://github.com/BobClawblaw/torqwave/issues">Report a bug</a>
+    <a class="button plain" href="https://github.com/cantkow/torqwave/blob/main/CHANGELOG.md">Changelog</a>
+    <a class="button plain" href="https://github.com/cantkow/torqwave/issues">Report a bug</a>
   </div>
   <p class="meta">macOS note: signed ad hoc (not notarized yet), so open it once and choose <em>Open Anyway</em> in System Settings &gt; Privacy &amp; Security. iPadOS 17+ is iPad-only and built from source (unsigned by default) via <code>Scripts/build-ios.sh</code>.</p>
 </section>

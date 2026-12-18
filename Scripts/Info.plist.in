@@ -27,7 +27,7 @@
     <key>LSMinimumSystemVersion</key>
     <string>@CMAKE_OSX_DEPLOYMENT_TARGET@</string>
     <key>NSHumanReadableCopyright</key>
-    <string>Copyright (C) 2026 BobClawblaw. Licensed under the GNU AGPLv3.</string>
+    <string>Copyright (C) 2026 Christian Antkow. Licensed under the GNU AGPLv3.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSMicrophoneUsageDescription</key>

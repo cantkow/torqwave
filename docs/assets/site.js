@@ -16,7 +16,7 @@
   // Links in the Markdown pages that leave the site's folder (the README, the changelog, the source)
   // go to the same file on GitHub.
   const root = new URL(window.torqwaveRoot || "./", location.href);
-  const repo = "https://github.com/BobClawblaw/torqwave/blob/main/";
+  const repo = "https://github.com/cantkow/torqwave/blob/main/";
   for (const a of document.querySelectorAll(".doc a[href]")) {
     const to = new URL(a.getAttribute("href"), location.href);
     if (to.origin !== location.origin || to.pathname.startsWith(root.pathname)) continue;

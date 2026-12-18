@@ -20,7 +20,7 @@ BEGIN
             VALUE "FileDescription", "Torqwave Audio Editor & Multitrack DAW\0"
             VALUE "FileVersion", "@PROJECT_VERSION@\0"
             VALUE "InternalName", "Torqwave\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 BobClawblaw. Licensed under GNU AGPLv3.\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Christian Antkow. Licensed under GNU AGPLv3.\0"
             VALUE "OriginalFilename", "Torqwave.exe\0"
             VALUE "ProductName", "Torqwave\0"
             VALUE "ProductVersion", "@PROJECT_VERSION@\0"

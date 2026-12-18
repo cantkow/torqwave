@@ -116,7 +116,7 @@ namespace
         check (problems.isEmpty(), "every page's images and links are good" + (problems.isEmpty() ? torq::String() : ": " + problems.joinIntoString ("; ")));
 
         const auto out = Guide::resolve ("docs/guide/README.md", "../../README.md#install");
-        check (out.page.isEmpty() && out.url.startsWith ("https://github.com/BobClawblaw/torqwave/blob/") && out.url.endsWith ("/README.md#install"),
+        check (out.page.isEmpty() && out.url.startsWith ("https://github.com/cantkow/torqwave/blob/") && out.url.endsWith ("/README.md#install"),
                "a link to a file the app doesn't carry opens it on GitHub");
         check (Guide::resolve ("docs/guide/README.md", "../SHORTCUTS.md").page == "docs/SHORTCUTS.md", "a link to the shortcut list opens it here");
     }

@@ -6,7 +6,7 @@ This page gets Torqwave installed and running, takes you round the window, and s
 
 ## Install it
 
-Download the newest build from [Releases > Latest](https://github.com/BobClawblaw/torqwave/releases/latest). Each file has a `.sha256` beside it, so you can check the download.
+Download the newest build from [Releases > Latest](https://github.com/cantkow/torqwave/releases/latest). Each file has a `.sha256` beside it, so you can check the download.
 
 **Mac** (Apple silicon or Intel, macOS 13 or later): `Torqwave-<version>.dmg`
 

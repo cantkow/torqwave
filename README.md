@@ -1,7 +1,7 @@
 # Torqwave
 
-[![Latest release](https://img.shields.io/github/v/release/BobClawblaw/torqwave?label=release)](https://github.com/BobClawblaw/torqwave/releases/latest)
-[![Licence: AGPL-3.0](https://img.shields.io/github/license/BobClawblaw/torqwave?label=licence)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/cantkow/torqwave?label=release)](https://github.com/cantkow/torqwave/releases/latest)
+[![Licence: AGPL-3.0](https://img.shields.io/github/license/cantkow/torqwave?label=licence)](LICENSE)
 ![Zero telemetry](https://img.shields.io/badge/telemetry-zero%20tracking-ff5c1f)
 ![Platforms](https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20iPadOS-native%20C%2B%2B20-555)
 
@@ -9,10 +9,10 @@
 
 Torqwave combines waveform and spectral editing, audio repair, and mastering with a full multitrack DAW, an FL-style Pattern Editor, four built-in instruments, a UCS Sound Library, video-to-picture tools, 3D spatial mixing, and native **64-bit VST2 / VST3 / Audio Unit / CLAP 1.2 / LV2** plug-in hosting. It runs 100% offline with **zero telemetry, zero tracking, no account, and no subscription**.
 
-**[Download Latest Release](https://github.com/BobClawblaw/torqwave/releases/latest)** · **[Website & Audio Demos](https://torqwave.c21r.com/)** · **[GitHub Pages](https://bobclawblaw.github.io/torqwave/)** · **[User Guide](docs/guide/README.md)** · **[Compare vs 15 Editors/DAWs](docs/compare/README.md)**
+**[Download Latest Release](https://github.com/cantkow/torqwave/releases/latest)** · **[Website & Audio Demos](https://torqwave.c21r.com/)** · **[GitHub Pages](https://cantkow.github.io/torqwave/)** · **[User Guide](docs/guide/README.md)** · **[Compare vs 15 Editors/DAWs](docs/compare/README.md)**
 
 > **Torqwave 0.28.1 (Output Latency Compensation, Manual Offset Slider, Live iPadOS Route-Change Refresh & Latency-Compensated MIDI Capture).**
-> Our clean-room, zero-JUCE **TorqCore** C++20 engine (**57,545 LOC**) has survived **32.87B+ ASan+UBSan parser fuzz runs** across 10 targets (`12/12` remediated, `169/169` artifacts replayed cleanly, `0` open crashes), **3,384+ automated cross-platform checks**, 100% WaveSynth bit-identity verification, and real-world plug-in audits. We continue daily studio dogfooding and polish toward a **1.0.0** release. Please [open an issue](https://github.com/BobClawblaw/torqwave/issues) whenever you hit a snag.
+> Our clean-room, zero-JUCE **TorqCore** C++20 engine (**57,545 LOC**) has survived **32.87B+ ASan+UBSan parser fuzz runs** across 10 targets (`12/12` remediated, `169/169` artifacts replayed cleanly, `0` open crashes), **3,384+ automated cross-platform checks**, 100% WaveSynth bit-identity verification, and real-world plug-in audits. We continue daily studio dogfooding and polish toward a **1.0.0** release. Please [open an issue](https://github.com/cantkow/torqwave/issues) whenever you hit a snag.
 
 ![Torqwave 0.28.1 Editor: waveform over spectrogram, loaded Effects Rack, and live meters](docs/screenshots/editor.png)
 
@@ -58,7 +58,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the complete history, [docs/TORQCORE_VERIFI
 
 ## Quick start
 
-1. **Download** the package for your OS from [GitHub Releases](https://github.com/BobClawblaw/torqwave/releases/latest):
+1. **Download** the package for your OS from [GitHub Releases](https://github.com/cantkow/torqwave/releases/latest):
    - **macOS 13+ (Universal Apple Silicon & Intel):** Open `Torqwave-<version>.dmg` and drag to `Applications`. Because the app is signed ad hoc (not notarized yet), open it once and click **Open Anyway** in *System Settings > Privacy & Security*.
    - **Windows 10+ (64-bit):** Run `Torqwave-<version>-windows-x64-setup.exe` or unzip the portable `.zip`. If SmartScreen warns, choose *More info > Run anyway*.
    - **Linux (x86_64):** Unpack `Torqwave-<version>-linux-x86_64.tar.gz` and run `./install.sh` (installs to `~/.local`, or `sudo ./install.sh --system`).
@@ -159,13 +159,13 @@ Torqwave is **AI-generated code directed by the hands of a retired 20-year video
 
 ## Reporting bugs
 
-Torqwave **0.28.x** is in **studio dogfooding and hardening** toward **1.0.0**, so real-world bug reports and workflow notes are the top priority. Please [open an issue](https://github.com/BobClawblaw/torqwave/issues) with your version (*Torqwave > About Torqwave*), what you did, and your log file (`~/Library/Logs/Torqwave/Torqwave.log` on macOS).
+Torqwave **0.28.x** is in **studio dogfooding and hardening** toward **1.0.0**, so real-world bug reports and workflow notes are the top priority. Please [open an issue](https://github.com/cantkow/torqwave/issues) with your version (*Torqwave > About Torqwave*), what you did, and your log file (`~/Library/Logs/Torqwave/Torqwave.log` on macOS).
 
 ## Contributors
 
 Community contributions are always welcome. Thank you to everyone who has helped build Torqwave:
 
-- **Cesare Ferrari ([@cesaref](https://github.com/cesaref))** - CLAP custom UI hosting, per-instance host extensions (`clap.gui`, `clap.params`, `clap.timer-support`, `clap.posix-fd-support`), and plug-in UI parameter gesture forwarding ([#96](https://github.com/BobClawblaw/torqwave/pull/96)).
+- **Cesare Ferrari ([@cesaref](https://github.com/cesaref))** - CLAP custom UI hosting, per-instance host extensions (`clap.gui`, `clap.params`, `clap.timer-support`, `clap.posix-fd-support`), and plug-in UI parameter gesture forwarding (PR #96, pre-migration).
 
 ## Licence & support
 

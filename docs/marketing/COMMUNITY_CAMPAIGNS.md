@@ -49,7 +49,7 @@ Communities report different metrics, so a single cross-site ranking would not b
 
 | Area | Verified claim | Evidence |
 |---|---|---|
-| Pillars | Free, open source (AGPL-3.0), no account, no subscription | [LICENSE](https://github.com/BobClawblaw/torqwave/blob/main/LICENSE), [README](https://github.com/BobClawblaw/torqwave/blob/main/README.md) |
+| Pillars | Free, open source (AGPL-3.0), no account, no subscription | [LICENSE](https://github.com/cantkow/torqwave/blob/main/LICENSE), [README](https://github.com/cantkow/torqwave/blob/main/README.md) |
 | Zero telemetry | Network code is used only by the optional Ask Torq client, which is off by default (`enabled = false`), and by links the user clicks. No update checks, telemetry, or downloads. | `Source/AiClient.h`, `Source/AiClient.cpp`, `Source/GuideView.cpp` |
 | Spectral repair | Heal (box, lasso, brush), Remove Hum (50/60 Hz plus harmonics), Click and Pop Repair, Repair Clipping, Reduce Reverb, Noise Reduction (print-based), Adaptive Noise Reduction (no noise print), Dialogue Isolation (classic DSP, not machine learning), Mouth De-click, De-crackle, Wow and Flutter, De-plosive, Breath Control | `Source/MainComponent.cpp` menus; restoration test suites |
 | Delivery | Meet Delivery Spec: EBU R128 (-23 LUFS ±0.5, -1 dBTP), ATSC A/85 (-24 LUFS ±2, -2 dBTP), Online -16 and -14, or a custom spec; adds a true-peak limiter only when gain alone would exceed the ceiling | `Source/Delivery.cpp`, `Source/Delivery.h` |
@@ -204,7 +204,7 @@ flowchart LR
 
 | Signal | Source | 90-day goal |
 |---|---|---|
-| Downloads per release | `gh api repos/BobClawblaw/torqwave/releases` | 10x the current 9 to 22 per release |
+| Downloads per release | `gh api repos/cantkow/torqwave/releases` | 10x the current 9 to 22 per release |
 | Referring sites | GitHub Insights > Traffic (14-day window; take a snapshot weekly) | 5 or more audio communities among the top 10 referrers |
 | Stars | GitHub | 74 → 500 |
 | Actionable reports | New issues naming a plug-in or OS | 30 or more |

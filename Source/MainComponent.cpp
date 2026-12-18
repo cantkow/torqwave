@@ -16327,7 +16327,7 @@ void MainComponent::showAbout()
     auto* box = new torq::AlertWindow ("About Torqwave", {}, torq::MessageBoxIconType::NoIcon, this);
     const torq::String address ("bc1qtxtm7jquj97c9lcsvcm47kfcfszya47f6vueu5");
     auto* text = new CopyLine ("Torqwave " + version + "\n"
-              "Copyright (C) 2026 BobClawblaw\n\n"
+              "Copyright (C) 2026 Christian Antkow\n\n"
               "An audio editor for macOS 13 or later (Apple silicon and Intel), 64-bit Windows 10 or later and 64-bit Linux.\n\n"
               "This program is free software: you can redistribute it and/or modify it under the terms of the "
               "GNU Affero General Public License, version 3, as published by the Free Software Foundation.\n\n"
@@ -16340,7 +16340,7 @@ void MainComponent::showAbout()
              #else
               "LICENSE.txt in the disk image, or https://www.gnu.org/licenses/agpl-3.0.html\n\n"
              #endif
-              "Source code: https://github.com/BobClawblaw/torqwave\n\n"
+              "Source code: https://github.com/cantkow/torqwave\n\n"
               "Built with JUCE (under the AGPLv3), the LAME MP3 encoder (LGPL 2 or later), Signalsmith Stretch and Signalsmith Linear "
               "(MIT licence), and the Universal Category System's list, v8.2.1 (public domain).\n\n"
               "If Torqwave proves useful in your work, a Bitcoin donation is appreciated:", address, 480);

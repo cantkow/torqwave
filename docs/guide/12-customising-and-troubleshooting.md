@@ -135,7 +135,7 @@ The log records:
 
 ## Reporting a problem
 
-[Open an issue](https://github.com/BobClawblaw/torqwave/issues) with:
+[Open an issue](https://github.com/cantkow/torqwave/issues) with:
 
 - the version (Torqwave > About Torqwave on the Mac, Help > About elsewhere; a test build shows its build time and commit there too);
 - what you did, what happened, and what you expected;

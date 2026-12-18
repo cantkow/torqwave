@@ -21,4 +21,4 @@ Keys are written for the Mac. On Windows and Linux, read Ctrl for Cmd and Alt fo
 13. [Ask Torq 🐶 (experimental)](13-ask-torq.md): edits from a sentence, planned by a language model you run yourself.
 14. [Styles](14-styles.md): the 37 styles the factory presets are written in (techno, industrial, the styles around them and game audio), and the rules every preset keeps.
 
-Something here wrong, or missing? [Open an issue](https://github.com/BobClawblaw/torqwave/issues).
+Something here wrong, or missing? [Open an issue](https://github.com/cantkow/torqwave/issues).

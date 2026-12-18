@@ -1,6 +1,6 @@
 # Ask Torq 🐶 (experimental)
 
-**Experimental.** Ask Torq is new in 0.17.0 and is a test of the idea. It can misread what you ask, pick settings you wouldn't, or stop partway. Read every plan before you apply it, listen afterwards, and [tell us](https://github.com/BobClawblaw/torqwave/issues) what it got wrong.
+**Experimental.** Ask Torq is new in 0.17.0 and is a test of the idea. It can misread what you ask, pick settings you wouldn't, or stop partway. Read every plan before you apply it, listen afterwards, and [tell us](https://github.com/cantkow/torqwave/issues) what it got wrong.
 
 Ask Torq turns a sentence into edits: "trim the silence at both ends, bring it to -16 LUFS and fade out the last second". A language model reads your sentence, looks at the file through Torqwave's measurements, and makes a plan with Torqwave's own edits. Nothing changes until you read the plan and press Apply, and Apply is one undo step.
 

@@ -516,7 +516,7 @@ def sounds_index():
             'from each StringSwarm category, the first preset and two more; every Basic Drums kit and each of its 24 sources, every sampler preset and every kit of the Sequence Library; '
             'and of the sequences, only figures that one style alone has, each once, the one that does the most by measure where there are several.</li>'
             '<li><b>Played as the app plays them:</b> patches and presets on the audition phrases Torqwave plays when you choose a sound; kits and sequences through the Sequence Library\'s own preview, at the tempo they were written at.</li>'
-            '<li><b>Not listened to one by one.</b> The 40 chosen by ear were; the rest were rendered and checked by measurement only (each has sound, none reaches full scale). If one is wrong, <a href="https://github.com/BobClawblaw/torqwave/issues">say so</a>.</li>'
+            '<li><b>Not listened to one by one.</b> The 40 chosen by ear were; the rest were rendered and checked by measurement only (each has sound, none reaches full scale). If one is wrong, <a href="https://github.com/cantkow/torqwave/issues">say so</a>.</li>'
             '<li><b>MP3s</b> at a variable bit rate (LAME V4), stereo, 48 kHz, written by Torqwave\'s own exporter. The app plays the instruments themselves, not these files.</li>'
             '</ul>']
     page("sounds/index.html", "Hear Torqwave",

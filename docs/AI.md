@@ -7,7 +7,7 @@ card_alt: "Ask Torq card: optional local LLM assistant, off by default, one-step
 ---
 # AI assistance: the plan
 
-**Experimental, in Torqwave since 0.17.0.** This is what Torqwave does, or will do, with a language model, in the order it is being built. It is on the [roadmap](../ROADMAP.md). The first version is a test: expect rough edges, check every plan before you apply it, and [tell us](https://github.com/BobClawblaw/torqwave/issues) what it got wrong.
+**Experimental, in Torqwave since 0.17.0.** This is what Torqwave does, or will do, with a language model, in the order it is being built. It is on the [roadmap](../ROADMAP.md). The first version is a test: expect rough edges, check every plan before you apply it, and [tell us](https://github.com/cantkow/torqwave/issues) what it got wrong.
 
 ## The first step: a language model you run yourself
 

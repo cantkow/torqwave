@@ -369,11 +369,11 @@ WHAT IT STILL DOESN'T DO
 No Dolby Atmos, no ARA 2, no notation editor, no full neural stem export, and installers aren't notarized with a Developer ID yet (so macOS asks on first launch). Our 15-product feature comparison lists every gap as plainly as what's built.
 
 HEAR 1,243 BUILT-IN CLIPS & COMPARE
-Site: https://bobclawblaw.github.io/torqwave/
-Full 15-product matrix: https://github.com/BobClawblaw/torqwave/blob/main/docs/compare/MATRIX.md
+Site: https://cantkow.github.io/torqwave/
+Full 15-product matrix: https://github.com/cantkow/torqwave/blob/main/docs/compare/MATRIX.md
 
 GET TORQWAVE {ver} (FREE, AGPL-3.0)
-Download: https://github.com/BobClawblaw/torqwave/releases/tag/v{ver}
+Download: https://github.com/cantkow/torqwave/releases/tag/v{ver}
 ```
 
 ## X.com Short Thread (verified <= 280 chars per post)
@@ -385,7 +385,7 @@ Torqwave {ver} is out: free, open-source audio editor + DAW for macOS, Windows &
 
 New: 6 Live Creative FX, 4 MIDI FX, Audio to MIDI, CLAP 1.2, Synth Arp + 4 scenes + Curve LFO, Sampler SFZ + Warp, Drums 8-bus out & Track Modulators.
 
-https://github.com/BobClawblaw/torqwave/releases/tag/v{ver}
+https://github.com/cantkow/torqwave/releases/tag/v{ver}
 ```
 
 **Post 2  -  attach `x/03-where-torqwave-stands.png`:**
@@ -393,7 +393,7 @@ https://github.com/BobClawblaw/torqwave/releases/tag/v{ver}
 ```text
 In our feature comparison against 15 editors and DAWs (read from each product's own docs), {ver} moves Torqwave from {yes_prev} to {yes_now} of {total} rows with native CLAP 1.2 hosting and Audio to MIDI (melody via YIN + 3-band drum extraction).
 
-Matrix: https://github.com/BobClawblaw/torqwave/blob/main/docs/compare/MATRIX.md
+Matrix: https://github.com/cantkow/torqwave/blob/main/docs/compare/MATRIX.md
 ```
 
 **Post 3  -  attach `x/04-against-the-daws-1.png` & `x/05-against-the-daws-2.png`:**
@@ -411,7 +411,7 @@ Plus Piano Roll ratchets, micro-timing, grooves & ghost notes.
 ```text
 Torqwave Synth keeps 100% sample-for-sample identity on all 3,627 prior patches while adding LFOs 3-4, 24 mod slots, Slot Depth modulation, 16-node Curve LFOs, a built-in Arp, 4-scene Evolve morphing & Complex Decrypt.
 
-Hear 1,243 clips: https://bobclawblaw.github.io/torqwave/
+Hear 1,243 clips: https://cantkow.github.io/torqwave/
 ```
 
 **Post 5:**
@@ -435,7 +435,7 @@ New in {ver}:
 • Torqwave Sampler SFZ import, round-robin groups & tempo Warp + Basic Drums 8-bus multi-out
 • Track-level Modulators & native CLAP 1.2 hosting ({yes_now} of {total} matrix rows)
 
-Zero telemetry. Zero tracking. No account. No subscription. Hear 1,243 built-in clips at bobclawblaw.github.io/torqwave  -  link in bio.
+Zero telemetry. Zero tracking. No account. No subscription. Hear 1,243 built-in clips at cantkow.github.io/torqwave  -  link in bio.
 
 #torqwave #daw #audioeditor #musicproduction #sounddesign #synth #wavetablesynth #opensource #zerotelemetry #privacy #clap #vst3 #electronicmusic #producer
 ```
@@ -507,10 +507,10 @@ def update_manifest(ver, defs, snap, rel_dir, x_files, ig_files, card_files, txt
     channels = existing.get("channels", {})
     channels.setdefault("github_release", {
         "published": True,
-        "url": f"https://github.com/BobClawblaw/torqwave/releases/tag/v{ver}",
+        "url": f"https://github.com/cantkow/torqwave/releases/tag/v{ver}",
     })
     channels.setdefault("site", {
-        "url": "https://bobclawblaw.github.io/torqwave/",
+        "url": "https://cantkow.github.io/torqwave/",
     })
     channels.setdefault("x", {
         "posted": False,

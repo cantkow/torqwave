@@ -25,9 +25,9 @@ AppName=Torqwave
 AppVersion={#AppVersion}
 AppVerName=Torqwave {#AppVersion}
 AppPublisher=Torqwave
-AppPublisherURL=https://github.com/BobClawblaw/torqwave
-AppSupportURL=https://github.com/BobClawblaw/torqwave/issues
-AppUpdatesURL=https://github.com/BobClawblaw/torqwave/releases
+AppPublisherURL=https://github.com/cantkow/torqwave
+AppSupportURL=https://github.com/cantkow/torqwave/issues
+AppUpdatesURL=https://github.com/cantkow/torqwave/releases
 DefaultDirName={autopf}\Torqwave
 ; The app was called SpectraBlade up to 0.15.10 and keeps its AppId: an upgrade goes in Torqwave's
 ; folder, not the old one, which [InstallDelete] removes.
