@@ -23,7 +23,7 @@ public:
     explicit WaveSynthEditor (BuiltInEffects::BasicSynthProcessor&);
     ~WaveSynthEditor() override;
 
-    static constexpr int designWidth = 1240, designHeight = 808;
+    static constexpr int designWidth = 1240, designHeight = 852;
 
     void paint (torq::Graphics&) override;
     void resized() override;

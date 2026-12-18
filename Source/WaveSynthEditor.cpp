@@ -1753,6 +1753,9 @@ struct WaveSynthEditor::Content final : public torq::Component
         addAndMakeVisible (browser);
         addAndMakeVisible (presets);
         presets.carryTexts ([&s] { return s.getPresetTexts(); }, [&s] (const EffectPresets::Texts& t) { s.setPresetTexts (t); });
+        presets.setEmptyText ("User presets", "No user presets saved");
+        presets.setListTooltip ("Your saved Torqwave Synth presets and Decrypted patches (separate from the factory patch browser above). Choose one to load, use the arrows to step through them, or click Save... to store the current sound.");
+        presets.setMaxListWidth (260);
 
         // The oscillators: all nine, three at a time in the panels, the strip above choosing which.
         addAndMakeVisible (strip);
@@ -2258,6 +2261,45 @@ struct WaveSynthEditor::Content final : public torq::Component
         g.setColour (sounding > 0 ? Theme::accentLight : Theme::faintText);
         g.setFont (bold (10.0f));
         g.drawText (torq::String (sounding) + (sounding == 1 ? " VOICE" : " VOICES"), right, torq::Justification::centredRight);
+
+        const auto drawBadge = [&] (float x, float centreY, const torq::String& text)
+        {
+            g.setColour (Theme::accent);
+            g.fillRoundedRectangle (x, centreY - 5.0f, 3.0f, 10.0f, 1.5f);
+            g.setColour (Theme::text);
+            auto badgeFont = bold (10.5f).withExtraKerningFactor (0.12f);
+            torq::GlyphArrangement glyphs;
+            glyphs.addLineOfText (badgeFont, text, x + 8.0f, centreY + badgeFont.getAscent() * 0.5f - 1.0f);
+            glyphs.draw (g);
+        };
+
+        if (! patchLabelArea.isEmpty())
+            drawBadge ((float) patchLabelArea.getX(), (float) patchLabelArea.getCentreY(), "PATCH");
+
+        // Second header row: USER PRESETS (left) and AUDITION (right, when hosted in an instrument window).
+        if (! utilityArea.isEmpty())
+        {
+            auto bar = utilityArea.toFloat().reduced (0.5f);
+            constexpr float corner = 7.0f;
+            g.setColour (torq::Colours::black.withAlpha (light ? 0.06f : 0.3f));
+            g.fillRoundedRectangle (bar.translated (0.0f, 1.5f), corner);
+            g.setGradientFill (torq::ColourGradient (Theme::surface.brighter (light ? 0.0f : 0.04f), 0.0f, bar.getY(),
+                                                     Theme::surface.darker (light ? 0.03f : 0.12f), 0.0f, bar.getBottom(), false));
+            g.fillRoundedRectangle (bar, corner);
+            g.setColour (Theme::line);
+            g.drawRoundedRectangle (bar, corner, 1.0f);
+            drawBadge (bar.getX() + 9.0f, bar.getCentreY(), "USER PRESETS");
+
+            if (presets.isAuditionVisible())
+            {
+                auto badgeFont = bold (10.5f).withExtraKerningFactor (0.12f);
+                torq::GlyphArrangement glyphs;
+                glyphs.addLineOfText (badgeFont, "AUDITION", 0.0f, 0.0f);
+                const float badgeW = 8.0f + glyphs.getBoundingBox (0, -1, true).getWidth();
+                const float audX = (float) (presets.getX() + presets.getAuditionX()) - badgeW - 10.0f;
+                drawBadge (audX, bar.getCentreY(), "AUDITION");
+            }
+        }
     }
 
     void resized() override
@@ -2267,11 +2309,20 @@ struct WaveSynthEditor::Content final : public torq::Component
         auto header = r.removeFromTop (headerHeight);
         header.removeFromLeft (210);
         header.removeFromRight (100);
-        browser.setBounds (header.removeFromLeft (340).withSizeKeepingCentre (340, 32));   // a little narrower than it was, for the third page in the switch
-        header.removeFromLeft (gap * 2);
         viewPages.setBounds (header.removeFromRight (216).withSizeKeepingCentre (216, 24));
         header.removeFromRight (gap * 2);
-        presets.setBounds (header.withSizeKeepingCentre (header.getWidth(), 28));
+
+        constexpr int patchLabelW = 60, browserW = 460;
+        auto patchGroup = header.withSizeKeepingCentre (torq::jmin (header.getWidth(), patchLabelW + browserW), 32);
+        patchLabelArea = patchGroup.removeFromLeft (patchLabelW);
+        browser.setBounds (patchGroup);
+
+        utilityArea = r.removeFromTop (utilityHeight);
+        auto util = utilityArea.reduced (8, 0);
+        util.removeFromLeft (118);   // room for the "USER PRESETS" accent badge
+        presets.setBounds (util.withSizeKeepingCentre (util.getWidth(), 26));
+        r.removeFromTop (gap);
+
         r.removeFromBottom (margin);
         consoleView->setBounds (r);
         decryptView->setBounds (r);
@@ -2565,7 +2616,8 @@ struct WaveSynthEditor::Content final : public torq::Component
     }
 
     //==========================================================================
-    static constexpr int headerHeight = 52, stripHeight = 40;
+    static constexpr int headerHeight = 52, utilityHeight = 36, stripHeight = 40;
+    torq::Rectangle<int> utilityArea, patchLabelArea;
 
     Synth& synth;
     EffectPresets::Bar presets;

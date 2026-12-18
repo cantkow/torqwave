@@ -111,9 +111,22 @@ namespace EffectPresets
         /** Sets the audition toggle, Loop, and whether Stop has anything to stop. */
         void setAuditionState (bool on, bool loop, bool playing);
 
+        /** Overrides the menu's placeholder labels when nothing is chosen and when no presets exist. */
+        void setEmptyText (const torq::String& whenNothingSelected, const torq::String& whenNoChoices);
+
+        /** Overrides the preset menu's tooltip. */
+        void setListTooltip (const torq::String& tooltip);
+
+        /** Caps the preset menu's width in wide bars so Save... and Delete stay beside it (0 fills). */
+        void setMaxListWidth (int pixels);
+
+        bool isAuditionVisible() const noexcept     { return audition.isVisible(); }
+        int getAuditionX() const noexcept           { return audition.getX(); }
+
         /** The chosen preset's name; empty with none chosen. */
         torq::String getChosen() const              { return list.getSelectedId() > 0 ? list.getText() : torq::String(); }
 
+        void paint (torq::Graphics&) override;
         void resized() override;
         bool keyPressed (const torq::KeyPress&) override;
         void mouseWheelMove (const torq::MouseEvent&, const torq::MouseWheelDetails&) override;
@@ -144,6 +157,8 @@ namespace EffectPresets
         std::function<void()> stopNow;
         torq::TextButton previous { torq::String::fromUTF8 ("\xe2\x80\xb9") }, next { torq::String::fromUTF8 ("\xe2\x80\xba") };
         float wheel = 0.0f;
+        int maxListWidth = 0;
+        int dividerX = -1;
 
         TORQ_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Bar)
     };

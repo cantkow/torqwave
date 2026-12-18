@@ -1,5 +1,6 @@
 #include "EffectPresets.h"
 #include "PreviousName.h"
+#include "Theme.h"
 
 #include <sstream>
 
@@ -158,6 +159,7 @@ Bar::Bar (Store& s, torq::String effectKey, std::function<Values()> current, std
 {
     list.setTextWhenNothingSelected ("Presets");
     list.setTextWhenNoChoicesAvailable ("No presets saved");
+    list.setTooltip ("Saved presets: click to choose one, or use the arrows or scroll wheel to step through them");
     list.onChange = [this]
     {
         const auto id = list.getSelectedId();
@@ -189,6 +191,8 @@ Bar::Bar (Store& s, torq::String effectKey, std::function<Values()> current, std
         if (id > 0 && onChosen != nullptr)
             onChosen();
     };
+    save.setTooltip ("Save the current settings as a named user preset");
+    remove.setTooltip ("Delete the selected user preset");
     save.onClick = [this] { saveAs(); };
     remove.onClick = [this] { removeChosen(); };
     addAndMakeVisible (list);
@@ -325,6 +329,8 @@ void Bar::showAudition (bool on, std::function<void (bool)> changed)
     audition.setToggleState (on, torq::dontSendNotification);
     audition.setVisible (true);
     resized();
+    if (auto* p = getParentComponent())
+        p->repaint();
 }
 
 void Bar::showAuditionLoop (bool on, std::function<void (bool)> changed, std::function<void()> stopping)
@@ -336,6 +342,8 @@ void Bar::showAuditionLoop (bool on, std::function<void (bool)> changed, std::fu
     stop.setVisible (true);
     stop.setEnabled (false);
     resized();
+    if (auto* p = getParentComponent())
+        p->repaint();
 }
 
 void Bar::showPatterns (std::function<torq::StringArray()> names, std::function<int()> chosen, std::function<void (int)> choose)
@@ -346,6 +354,8 @@ void Bar::showPatterns (std::function<torq::StringArray()> names, std::function<
     pattern.setVisible (true);
     showPatternName();
     resized();
+    if (auto* p = getParentComponent())
+        p->repaint();
 }
 
 void Bar::showPatternName()
@@ -368,6 +378,24 @@ void Bar::setAuditionState (bool on, bool looping, bool playing)
     audition.setToggleState (on, torq::dontSendNotification);
     loop.setToggleState (looping, torq::dontSendNotification);
     stop.setEnabled (playing);
+}
+
+void Bar::setEmptyText (const torq::String& whenNothingSelected, const torq::String& whenNoChoices)
+{
+    list.setTextWhenNothingSelected (whenNothingSelected);
+    list.setTextWhenNoChoicesAvailable (whenNoChoices);
+    list.repaint();
+}
+
+void Bar::setListTooltip (const torq::String& tooltip)
+{
+    list.setTooltip (tooltip);
+}
+
+void Bar::setMaxListWidth (int pixels)
+{
+    maxListWidth = torq::jmax (0, pixels);
+    resized();
 }
 
 std::vector<int> Bar::orderedIds() const
@@ -495,50 +523,84 @@ void Bar::removeChosen()
     }));
 }
 
+void Bar::paint (torq::Graphics& g)
+{
+    if (dividerX >= 0)
+    {
+        g.setColour (Theme::line.withAlpha (0.85f));
+        g.fillRect (dividerX, 4, 1, torq::jmax (0, getHeight() - 8));
+    }
+}
+
 void Bar::resized()
 {
     auto r = getLocalBounds();
-    remove.setBounds (r.removeFromRight (64));
-    r.removeFromRight (4);
-    save.setBounds (r.removeFromRight (70));
-    r.removeFromRight (6);
-    previous.setBounds (r.removeFromLeft (24));
-    r.removeFromLeft (2);
-    next.setBounds (r.removeFromLeft (24));
+    dividerX = -1;
 
+    constexpr int arrowW = 24, arrowGap = 2, afterArrows = 4;
+    constexpr int beforeSave = 6, saveW = 70, saveGap = 4, removeW = 64;
+    constexpr int presetsFixed = arrowW + arrowGap + arrowW + afterArrows + beforeSave + saveW + saveGap + removeW;
+    constexpr int menuRoom = 180;
+    constexpr int divGap = 12;
+
+    // Keep the preset controls (< > [list] Save... Delete) together on the left, and the
+    // audition transport (Audition, Loop, Stop, pattern) grouped together on the right.
     if (audition.isVisible())
     {
-        // The buttons by name only while the preset menu keeps room for a long name (Loop, Stop and
-        // the pattern's name go to their signs first, then Audition): a fixed width would leave the
-        // menu showing "..." in a narrow bar such as StringSwarm's.
-        constexpr int menuRoom = 180;
-        const auto room = r.getWidth() - 6;
-        const auto rest = [this] (bool words) { return (loop.isVisible() ? (words ? 94 : 56) : 0) + (pattern.isVisible() ? (words ? 122 : 24) : 0); };
-        const auto words = room - 86 - rest (true) >= menuRoom;
-        const auto named = room - 86 - rest (words) >= menuRoom;
+        // Show full labels only while the preset menu keeps room for a long name (Loop, Stop and
+        // the pattern's name drop to icons first, then Audition): a fixed width would leave the
+        // menu showing "..." in a narrower bar such as StringSwarm's.
+        const auto audWidth = [this] (bool named, bool words)
+        {
+            return (named ? 86 : 26)
+                 + (loop.isVisible() ? (words ? (2 + 46 + 2 + 44) : (2 + 26 + 2 + 26)) : 0)
+                 + (pattern.isVisible() ? (words ? (2 + 144) : (2 + 24)) : 0);
+        };
+
+        const auto avail = r.getWidth() - presetsFixed - divGap;
+        const auto words = avail - audWidth (true, true) >= menuRoom;
+        const auto named = avail - audWidth (true, words) >= menuRoom;
+        auto right = r.removeFromRight (audWidth (named, words));
+        r.removeFromRight (divGap);
+
         audition.setButtonText (named ? torq::String::fromUTF8 ("\xe2\x99\xaa Audition") : torq::String::fromUTF8 ("\xe2\x99\xaa"));
-        r.removeFromLeft (2);
-        audition.setBounds (r.removeFromLeft (named ? 84 : 26));
+        audition.setBounds (right.removeFromLeft (named ? 86 : 26));
 
         if (loop.isVisible())
         {
             loop.setButtonText (words ? torq::String ("Loop") : torq::String::fromUTF8 ("\xe2\x86\xbb"));
             stop.setButtonText (words ? torq::String ("Stop") : torq::String::fromUTF8 ("\xe2\x96\xa0"));
-            r.removeFromLeft (2);
-            loop.setBounds (r.removeFromLeft (words ? 46 : 26));
-            r.removeFromLeft (2);
-            stop.setBounds (r.removeFromLeft (words ? 44 : 26));
+            right.removeFromLeft (2);
+            loop.setBounds (right.removeFromLeft (words ? 46 : 26));
+            right.removeFromLeft (2);
+            stop.setBounds (right.removeFromLeft (words ? 44 : 26));
         }
 
         if (pattern.isVisible())
         {
-            r.removeFromLeft (2);
-            pattern.setBounds (r.removeFromLeft (words ? 120 : 22));
+            right.removeFromLeft (2);
+            pattern.setBounds (right.removeFromLeft (words ? 144 : 24));
             showPatternName();
         }
     }
 
-    r.removeFromLeft (6);
-    list.setBounds (r);
+    previous.setBounds (r.removeFromLeft (arrowW));
+    r.removeFromLeft (arrowGap);
+    next.setBounds (r.removeFromLeft (arrowW));
+    r.removeFromLeft (afterArrows);
+
+    const auto actionsW = beforeSave + saveW + saveGap + removeW;
+    const auto rawListW = torq::jmax (0, r.getWidth() - actionsW);
+    const auto listW = maxListWidth > 0 ? torq::jmin (rawListW, maxListWidth) : rawListW;
+    list.setBounds (r.removeFromLeft (listW));
+    r.removeFromLeft (beforeSave);
+    save.setBounds (r.removeFromLeft (saveW));
+    r.removeFromLeft (saveGap);
+    remove.setBounds (r.removeFromLeft (removeW));
+
+    if (audition.isVisible() && audition.getX() - remove.getRight() < 40)
+        dividerX = remove.getRight() + (audition.getX() - remove.getRight()) / 2;
+
+    repaint();
 }
 }

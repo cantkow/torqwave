@@ -2,6 +2,8 @@
 #include <tq/Fft.h>
 #include "../Source/AudioEngine.h"
 #include "../Source/BuiltInEffects.h"
+#include "../Source/EffectPresets.h"
+#include "../Source/InstrumentKeys.h"
 #include "../Source/WaveSynth.h"
 #include "../Source/WaveSynthEditor.h"
 #include "../Source/WaveTables.h"
@@ -423,6 +425,63 @@ namespace
 
         if (window == nullptr)
             return;
+
+        // With everything PluginEditorWindow adds to the presets row (Audition, Loop, Stop and the pattern menu),
+        // the User Presets menu stays wide enough to read and the audition buttons stay grouped with full labels
+        // and no overlap (fix log 176: the single header row used to squeeze the ComboBox down to 10 px).
+        {
+            int menuWidth = 0;
+            int patternWidth = 0;
+            int audX = 0, deleteRight = 0;
+            bool overlaps = false;
+            bool clipped = false;
+            int visibleCount = 0;
+
+            if (auto* row = InstrumentKeys::presetsRow (*window))
+            {
+                row->showAudition (true, [] (bool) {});
+                row->showAuditionLoop (false, [] (bool) {}, [] {});
+                row->showPatterns ([] { return torq::StringArray { "Low Riff", "Octave Run" }; }, [] { return 0; }, [] (int) {});
+                window->resized();
+
+                std::vector<torq::Rectangle<int>> boxes;
+                const auto rowBounds = row->getLocalBounds();
+
+                for (auto* c : row->getChildren())
+                {
+                    if (! c->isVisible())
+                        continue;
+
+                    ++visibleCount;
+                    const auto b = c->getBounds();
+
+                    if (b.isEmpty() || ! rowBounds.contains (b))
+                        clipped = true;
+
+                    for (const auto& prev : boxes)
+                        if (prev.intersects (b))
+                            overlaps = true;
+
+                    boxes.push_back (b);
+
+                    if (auto* menu = dynamic_cast<torq::ComboBox*> (c))
+                        menuWidth = b.getWidth();
+                    else if (auto* btn = dynamic_cast<torq::TextButton*> (c))
+                    {
+                        if (btn->getButtonText().contains ("Low Riff"))
+                            patternWidth = b.getWidth();
+                        else if (btn->getButtonText().contains ("Audition"))
+                            audX = b.getX();
+                        else if (btn->getButtonText() == "Delete")
+                            deleteRight = b.getRight();
+                    }
+                }
+            }
+
+            check (visibleCount == 9 && menuWidth >= 180 && patternWidth >= 100 && audX > deleteRight && ! overlaps && ! clipped,
+                   "synth window: with Audition, Loop, Stop and the pattern menu showing, all 9 presets-bar controls fit without overlap (user presets menu "
+                       + torq::String (menuWidth) + " px, pattern button " + torq::String (patternWidth) + " px)");
+        }
 
         // An LFO dropped on the cutoff knob routes it there, and the knob shows the ring.
         auto* cutoff = window->knobFor ("filter1Cutoff");
@@ -2174,6 +2233,20 @@ void saveSynthWindow (const torq::File& folder)
     set (synth, "osc5FmFrom", 1.0f);
     set (synth, "osc5Volume", 25.0f);
     play (synth, { { 0, torq::MidiMessage::noteOn (1, 36, 0.8f) } }, (int) (0.6 * rate));
+    Theme::apply (Theme::make ("Dark", "Orange"));
+    if (auto* row = InstrumentKeys::presetsRow (*window))
+    {
+        row->showAudition (true, [] (bool) {});
+        row->showAuditionLoop (false, [] (bool) {}, [] {});
+        row->showPatterns ([]
+        {
+            torq::StringArray names;
+            for (const auto& p : InstrumentKeys::patternsFor (InstrumentKeys::Kind::bass))
+                names.add (p.name);
+            return names;
+        }, [] { return 0; }, [] (int) {});
+    }
+    window->resized();
     window->showOscillatorPage (0);
     window->refresh();
     {
