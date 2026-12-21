@@ -11,9 +11,11 @@
 #include <tq/Deflate.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <filesystem>
 #include <limits>
 #include <map>
 #include <set>
@@ -133,13 +135,15 @@ namespace
             return false;
         if (raw.size() >= 2 && std::isalpha (static_cast<unsigned char> (raw[0])) && raw[1] == ':')
             return false;
+        for (const char ch : raw)
+        {
+            if (static_cast<unsigned char> (ch) < 0x20u)
+                return false;
+        }
 
         size_t pos = 0;
         while (pos < raw.size())
         {
-            const char c = raw[pos];
-            if (static_cast<unsigned char> (c) < 0x20u)
-                return false;
             size_t next = raw.find_first_of ("/\\", pos);
             const auto seg = (next == std::string_view::npos) ? raw.substr (pos) : raw.substr (pos, next - pos);
             if (seg == "..")
@@ -159,6 +163,38 @@ namespace
         while (p.startsWith ("/"))
             p = p.substring (1);
         return p;
+    }
+
+    torq::File resolveContainedChild (const torq::File& root, const torq::String& rawPath)
+    {
+        if (root == torq::File())
+            return {};
+        const auto trimmed = rawPath.trim();
+        const auto rawUtf8 = trimmed.toStdString();
+        if (! isSafeRelativeArchivePath (rawUtf8))
+            return {};
+        const auto norm = normalizeArchivePath (trimmed);
+        if (norm.isEmpty())
+            return {};
+        const auto candidate = root.getChildFile (norm);
+        if (! candidate.isAChildOf (root))
+            return {};
+
+        // Fail-closed canonical symlink containment check
+        std::error_code ec;
+        const auto canonRoot = std::filesystem::weakly_canonical (root.rawFile().nativePath(), ec);
+        if (ec || canonRoot.empty())
+            return {};
+        const auto canonCand = std::filesystem::weakly_canonical (candidate.rawFile().nativePath(), ec);
+        if (ec || canonCand.empty() || canonCand == canonRoot)
+            return {};
+        auto rIt = canonRoot.begin(), cIt = canonCand.begin();
+        for (; rIt != canonRoot.end(); ++rIt, ++cIt)
+        {
+            if (cIt == canonCand.end() || *rIt != *cIt)
+                return {};
+        }
+        return candidate;
     }
 
     int nearestTrackColour (const torq::String& hexStr)
@@ -1320,12 +1356,13 @@ ParseResult parseArchiveBuffer (std::span<const uint8_t> zipBytes)
             result.error = "Unsafe path inside .dawproject archive: " + torq::String (e.name);
             return result;
         }
-        if (totalUncompressed > maxZipTotalBytes - e.uncompressedSize)
+        const uint64_t entrySize = static_cast<uint64_t> (e.uncompressedSize);
+        if (entrySize > maxZipTotalBytes || totalUncompressed > maxZipTotalBytes - entrySize)
         {
             result.error = "DAWproject archive exceeds uncompressed size safety limit.";
             return result;
         }
-        totalUncompressed += e.uncompressedSize;
+        totalUncompressed += entrySize;
 
         const auto norm = normalizeArchivePath (torq::String (e.name));
         if (norm.equalsIgnoreCase ("project.xml") && projectXmlIndex < 0)
@@ -1656,7 +1693,7 @@ Result buildSession (const DawProjectData& project,
                             ref.rawState = it->second;
                         else if (extractedDir != torq::File())
                         {
-                            const auto f = extractedDir.getChildFile (dev.statePath);
+                            const auto f = resolveContainedChild (extractedDir, dev.statePath);
                             if (f.existsAsFile() && f.getSize() <= static_cast<torq::int64> (maxStateBytes))
                             {
                                 torq::MemoryBlock mb;
@@ -2015,7 +2052,7 @@ Result buildSession (const DawProjectData& project,
         {
             if (extractedDir != torq::File())
             {
-                const auto candidate = extractedDir.getChildFile (path);
+                const auto candidate = resolveContainedChild (extractedDir, path);
                 if (candidate.existsAsFile())
                     return candidate;
             }
@@ -2459,10 +2496,11 @@ Result importFile (const torq::File& file,
         if (auto archive = tq::ZipArchive::open (zipSpan, &err))
         {
             const auto& entries = archive->entries();
+            uint64_t extractedTotal = 0;
             for (size_t i = 0; i < entries.size(); ++i)
             {
                 const auto& e = entries[i];
-                if (e.name.empty() || e.name.back() == '/')
+                if (e.isSymbolicLink || e.name.empty() || e.name.back() == '/')
                     continue;
                 if (! isSafeRelativeArchivePath (e.name))
                     continue;
@@ -2472,7 +2510,13 @@ Result importFile (const torq::File& file,
 
                 if (auto data = archive->extract (i, &err))
                 {
-                    const auto target = extractDir.getChildFile (norm);
+                    const uint64_t sz = static_cast<uint64_t> (data->size());
+                    if (sz > maxZipTotalBytes || extractedTotal > maxZipTotalBytes - sz)
+                        break;
+                    extractedTotal += sz;
+                    const auto target = resolveContainedChild (extractDir, norm);
+                    if (target == torq::File())
+                        continue;
                     target.getParentDirectory().createDirectory();
                     target.replaceWithData (data->data(), data->size());
                 }

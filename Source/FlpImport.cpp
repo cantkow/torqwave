@@ -1511,7 +1511,8 @@ namespace
                         bool allowHostFlScan)
             : zipDir (extractedZipDir),
               sourceDir (flpSourceDir),
-              extraDir (extraFolder)
+              extraDir (extraFolder),
+              allowHostDisk (allowHostFlScan)
         {
             auto isBlockedSystemRoot = [] (const torq::File& dir) -> bool
             {
@@ -1597,22 +1598,33 @@ namespace
                     return found;
             }
 
-            // 3. Exact path on disk
-            if (! isFactoryMacro && ! isUserMacro && torq::File::isAbsolutePath (norm))
+            // 3. Exact path on disk (only when host disk scan is explicitly authorized)
+            if (allowHostDisk && ! isFactoryMacro && ! isUserMacro && torq::File::isAbsolutePath (norm))
             {
                 torq::File exact (norm);
                 if (exact.existsAsFile())
                     return exact;
             }
 
-            // 4. Auto-detected local FL Studio installation and user data directories
+            // 4. Auto-detected local FL Studio installation and user data directories (strictly contained)
+            auto containedLookup = [] (const torq::File& baseDir, const torq::String& rel) -> torq::File
+            {
+                torq::String safeRel;
+                if (! isSafeZipRelativePath (rel, safeRel))
+                    return {};
+                const auto f = baseDir.getChildFile (safeRel);
+                if (f.existsAsFile() && f.isAChildOf (baseDir))
+                    return f;
+                return {};
+            };
+
             if (isFactoryMacro)
             {
                 for (const auto& dir : flFactoryDirs)
                 {
-                    if (auto f = dir.getChildFile (macroSuffix); f.existsAsFile())
+                    if (auto f = containedLookup (dir, macroSuffix); f.existsAsFile())
                         return f;
-                    if (auto f = dir.getChildFile ("Patches").getChildFile (macroSuffix); f.existsAsFile())
+                    if (auto f = containedLookup (dir.getChildFile ("Patches"), macroSuffix); f.existsAsFile())
                         return f;
                 }
             }
@@ -1620,17 +1632,17 @@ namespace
             {
                 for (const auto& dir : flUserDirs)
                 {
-                    if (auto f = dir.getChildFile (macroSuffix); f.existsAsFile())
+                    if (auto f = containedLookup (dir, macroSuffix); f.existsAsFile())
                         return f;
                 }
             }
             else
             {
                 for (const auto& dir : flUserDirs)
-                    if (auto f = dir.getChildFile (relCandidate); f.existsAsFile())
+                    if (auto f = containedLookup (dir, relCandidate); f.existsAsFile())
                         return f;
                 for (const auto& dir : flFactoryDirs)
-                    if (auto f = dir.getChildFile (relCandidate); f.existsAsFile())
+                    if (auto f = containedLookup (dir, relCandidate); f.existsAsFile())
                         return f;
             }
 
@@ -1798,6 +1810,7 @@ namespace
         torq::File sourceDir;
         torq::File dataPathDir;
         torq::File extraDir;
+        bool allowHostDisk = false;
         FolderIndex zipIndex;
         FolderIndex sourceIndex;
         FolderIndex dataPathIndex;
@@ -4685,7 +4698,7 @@ Result importFile (const torq::File& file,
                     break;
 
                 const uint64_t ugot = static_cast<uint64_t> (got);
-                if (extractedBytes > maxZipTotalBytes - ugot)
+                if (ugot > maxZipTotalBytes || extractedBytes > maxZipTotalBytes - ugot)
                 {
                     result.loaded.error = "ZIP archive exceeded maximum extracted size limit (2 GiB) while decompressing.";
                     return result;

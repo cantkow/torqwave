@@ -3,6 +3,7 @@ build-release/
 build-debug/
 build-asan/
 build-fuzz/
+build-secgate/
 build-torqcore/
 build-universal/
 dist/

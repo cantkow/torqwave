@@ -69,3 +69,13 @@ target_link_options(torqwave_fuzz_seeds PRIVATE -fsanitize=address,undefined -fn
 target_link_libraries(torqwave_fuzz_seeds PRIVATE TorqwaveLib)
 set_target_properties(torqwave_fuzz_seeds PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/fuzz_bin")
+
+# Fast deterministic ASan + UBSan security invariant regression suite
+add_executable(torqwave_security_invariants "${CMAKE_CURRENT_SOURCE_DIR}/SecurityInvariantTests.cpp")
+target_compile_features(torqwave_security_invariants PRIVATE cxx_std_20)
+target_include_directories(torqwave_security_invariants PRIVATE "${CMAKE_SOURCE_DIR}/Source")
+target_compile_options(torqwave_security_invariants PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer -g)
+target_link_options(torqwave_security_invariants PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+target_link_libraries(torqwave_security_invariants PRIVATE TorqwaveLib)
+set_target_properties(torqwave_security_invariants PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/fuzz_bin")

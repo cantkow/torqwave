@@ -1,9 +1,58 @@
 #include "SfzImport.h"
 
+#include <cctype>
+#include <filesystem>
+
 namespace SfzImport
 {
 namespace
 {
+    bool isSafeRelativeSamplePath (const torq::String& raw)
+    {
+        const auto s = raw.trim().toStdString();
+        if (s.empty() || s.size() > 1024u)
+            return false;
+        if (s.front() == '/' || s.front() == '\\')
+            return false;
+        if (s.size() >= 2 && std::isalpha (static_cast<unsigned char> (s[0])) && s[1] == ':')
+            return false;
+        for (const char ch : s)
+            if (static_cast<unsigned char> (ch) < 0x20u)
+                return false;
+        size_t pos = 0;
+        while (pos < s.size())
+        {
+            const size_t next = s.find_first_of ("/\\", pos);
+            const auto seg = (next == std::string::npos) ? s.substr (pos) : s.substr (pos, next - pos);
+            if (seg == "..")
+                return false;
+            if (next == std::string::npos)
+                break;
+            pos = next + 1;
+        }
+        return true;
+    }
+
+    torq::File resolveContainedChild (const torq::File& baseFolder, const torq::String& rel)
+    {
+        if (baseFolder == torq::File() || ! isSafeRelativeSamplePath (rel))
+            return {};
+        const auto candidate = baseFolder.getChildFile (rel);
+        if (! candidate.isAChildOf (baseFolder))
+            return {};
+        std::error_code ec;
+        const auto canonBase = std::filesystem::weakly_canonical (baseFolder.rawFile().nativePath(), ec);
+        if (ec || canonBase.empty())
+            return {};
+        const auto canonCand = std::filesystem::weakly_canonical (candidate.rawFile().nativePath(), ec);
+        if (ec || canonCand.empty() || canonCand == canonBase)
+            return {};
+        auto bIt = canonBase.begin(), cIt = canonCand.begin();
+        for (; bIt != canonBase.end(); ++bIt, ++cIt)
+            if (cIt == canonCand.end() || *bIt != *cIt)
+                return {};
+        return candidate;
+    }
     using Opcodes = std::map<torq::String, torq::String>;
 
     torq::String stripComments (const torq::String& text)
@@ -212,7 +261,7 @@ Result parse (const torq::String& sfzText, const torq::File& baseFolder)
                     rel = defaultPath + rel;
             }
 
-            const auto sampleFile = baseFolder.getChildFile (rel);
+            const auto sampleFile = resolveContainedChild (baseFolder, rel);
             torq::String loadErr;
             auto samplePtr = sampleFile.existsAsFile() ? Sampler::sharedSample (sampleFile, loadErr) : Sampler::SamplePtr {};
             if (samplePtr == nullptr)
