@@ -14,6 +14,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 
 namespace
 {
@@ -679,6 +680,86 @@ namespace
             check (b.ok() && std::isfinite (b.loaded.state.tempo) && b.loaded.state.tracks.size() == 1u
                    && b.loaded.state.tracks[0].outputBusId == 0,
                    "dawproject sec: self-cycle blocked and NaN/inf sanitized");
+        }
+
+        // 5) 3 GiB uint32_t ZIP uncompressedSize must not underflow (maxZipTotalBytes - sz)
+        {
+            const std::string xml = "<?xml version=\"1.0\"?><Project version=\"1.0\"><Structure/><Arrangement/></Project>";
+            tq::ZipArchive::Builder zb;
+            zb.addEntry ("project.xml",
+                         std::span<const uint8_t> (reinterpret_cast<const uint8_t*> (xml.data()), xml.size()), false);
+            const std::string dummy = "audio";
+            zb.addEntry ("audio/kick.wav",
+                         std::span<const uint8_t> (reinterpret_cast<const uint8_t*> (dummy.data()), dummy.size()), false);
+            auto zip = zb.build();
+            for (size_t i = 0; i + 46 < zip.size(); ++i)
+            {
+                if (zip[i] == 0x50 && zip[i + 1] == 0x4b && zip[i + 2] == 0x01 && zip[i + 3] == 0x02)
+                {
+                    const uint16_t nameLen = static_cast<uint16_t> (zip[i + 28]) | (static_cast<uint16_t> (zip[i + 29]) << 8);
+                    if (i + 46 + nameLen <= zip.size()
+                        && std::string (reinterpret_cast<const char*> (zip.data() + i + 46), nameLen) == "audio/kick.wav")
+                    {
+                        const uint32_t threeGiB = 0xC0000000u;
+                        std::memcpy (zip.data() + i + 24, &threeGiB, 4);
+                    }
+                }
+            }
+            const auto parsed = DawProjectImport::parseArchiveBuffer (zip);
+            check (! parsed.ok() && parsed.error.containsIgnoreCase ("uncompressed size"),
+                   "dawproject sec: 3 GiB uint32 ZIP entry rejected without uint64 underflow");
+        }
+
+        // 6) Non-external audio paths must stay strictly inside extractedDir (no .., absolute, or symlink escape)
+        {
+            const auto root = torq::File::getSpecialLocation (torq::File::tempDirectory)
+                                  .getChildFile ("Torqwave_DawSec_" + torq::String::toHexString (torq::Random::getSystemRandom().nextInt()));
+            const auto extractDir = root.getChildFile ("extract");
+            extractDir.createDirectory();
+            const auto outsideWav = writeTestWav (engine.formatManager, root, "outside.wav", 48000.0, 256);
+            writeTestWav (engine.formatManager, extractDir, "legit.wav", 48000.0, 256);
+            std::error_code ec;
+            std::filesystem::create_symlink (outsideWav.rawFile().nativePath(),
+                                             extractDir.getChildFile ("escape_link.wav").rawFile().nativePath(), ec);
+
+            DawProjectImport::DawProjectData proj;
+            proj.tempo = 120.0;
+            DawProjectImport::DawTrack tr;
+            tr.id = "t1";
+            tr.name = "Audio";
+            tr.hasAudioContent = true;
+            tr.hasChannel = true;
+            tr.channel.id = "c1";
+            tr.channel.role = DawProjectImport::MixerRole::regular;
+            proj.tracks.push_back (tr);
+
+            auto addClip = [&] (const torq::String& name, const torq::String& p)
+            {
+                DawProjectImport::DawClip c;
+                c.trackId = "t1";
+                c.name = name;
+                c.isAudio = true;
+                c.audioPath = p;
+                c.audioExternal = false;
+                c.duration = 1.0;
+                c.hasDuration = true;
+                proj.clips.push_back (c);
+            };
+            addClip ("trav", "../outside.wav");
+            addClip ("abs", outsideWav.getFullPathName());
+            addClip ("legit", "legit.wav");
+            const bool symlinkCreated = ! ec;
+            if (symlinkCreated)
+                addClip ("sym", "escape_link.wav");
+
+            DawProjectImport::Options opts;
+            opts.sampleRate = 48000.0;
+            opts.allowExternalDiskPaths = false;
+            const auto built = DawProjectImport::buildSession (proj, {}, extractDir, torq::File(), engine.formatManager, opts);
+            const int expectedMissing = symlinkCreated ? 3 : 2;
+            check (built.report.audioClipsPlaced == 1 && built.report.missingSamples.size() == expectedMissing,
+                   "dawproject sec: non-external traversal, absolute path, and symlink blocked");
+            root.deleteRecursively();
         }
     }
 } // namespace

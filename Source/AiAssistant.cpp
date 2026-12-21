@@ -114,7 +114,7 @@ torq::String Turn::after() const
 
 torq::String releaseNotesFor()
 {
-    return "0.28.2";
+    return "0.28.3";
 }
 
 bool asksAboutRelease (const torq::String& request)
@@ -137,7 +137,11 @@ torq::String aboutThisRelease (bool withNotes)
 
     return line + " The user may be asking about the program, not for a change: then answer from these notes in a few lines, make no changes, and "
            "say the full list is the changelog at https://github.com/cantkow/torqwave/blob/main/CHANGELOG.md. "
-           "New in 0.28.2: Torqwave Synth utility row, live MIDI routing and timestamp fixes, and ownership/mirror updates (#176, #177). "
+           "New in 0.28.3: Verification-by-Design security gate and importer hardening (#178). "
+           "Fixed a uint64_t unsigned subtraction underflow in DawProjectImport::parseArchiveBuffer (and its streaming sibling in FlpImport) that bypassed the 2 GiB ZIP bomb cap on 3 GiB uint32_t entries, "
+           "enforced fail-closed relative plus canonical symlink containment (resolveContainedChild) on non-external DAWproject plugin states and audio clips, gated absolute host path reads in FlpImport::SampleResolver on allowHostFlScan and contained FL macro lookups, and contained SFZ sample= paths inside baseFolder; "
+           "added Scripts/variant_hunt.py (546 C/C++ files, 0 findings), Fuzz/SecurityInvariantTests.cpp, Scripts/verify_security.sh, and .github/workflows/security-gate.yml. "
+           "0.28.2: Torqwave Synth utility row, live MIDI routing and timestamp fixes, and ownership/mirror updates (#176, #177). "
            "WaveSynthEditor now splits User Presets (left) and Audition controls (right) into a dedicated 36 px second utility row (designHeight 808 -> 852) so the user-presets dropdown is wide and clearly labeled instead of crushed to 10 px, while EffectPresets::Bar groups preset controls and audition controls cleanly with tooltips (#176); "
            "tq::MidiMessageCollector now anchors high uptime timestamps and re-anchors across idle gaps or clock drift in double precision so brief mouse clicks inside one 512-sample block do not collapse to a zero-length note at sample 511, MainComponent::showEditor() and PluginEditorWindow route and focus instrument windows immediately (clearing stale auditionTrack on strip clicks and routing directly to the clicked window), MidiIn::Live tracks noteQuietFrames separately from keepSounding() and releases track-0 latches immediately, and InstrumentKeys::Strip shows an amber warning when a track is muted, silenced by another track's solo, or has no open audio output device (#177); "
            "repository URLs, copyright notices (macOS, Windows, iPadOS, and About Torqwave, plus removing the stale JUCE reference from About Torqwave), and canonical torqwave.c21r.com site endpoints are updated for cantkow/torqwave, with automated Cloudflare Workers mirror deployment on push and release (.github/workflows/cloudflare-mirror.yml). "

@@ -15,10 +15,12 @@
 #include "../Source/DrumMachine.h"
 #include "../Source/Session.h"
 #include "../Source/SessionCollect.h"
+#include "../Source/SfzImport.h"
 #include "../Source/WaveSynth.h"
 #include "TestUtils.h"
 #include "SamplerTests.h"
 #include "ClickCheck.h"
+#include <filesystem>
 
 namespace
 {
@@ -2711,6 +2713,44 @@ void runSamplerTests (AudioEngine& engine)
     testWindow (*sampler);
     testGettingSoundIn (engine, *sampler);
     testFactory (*sampler);
+
+    // SFZ security containment: block ../ traversal, absolute paths, and symlink escapes
+    {
+        const auto root = torq::File::getSpecialLocation (torq::File::tempDirectory)
+                              .getChildFile ("Torqwave_SfzSec_" + torq::String::toHexString (torq::Random::getSystemRandom().nextInt()));
+        const auto sfzDir = root.getChildFile ("kit");
+        sfzDir.createDirectory();
+        const auto writeMinWav = [] (const torq::File& f)
+        {
+            torq::AudioBuffer<float> b (1, 128);
+            b.clear();
+            torq::WavAudioFormat wav;
+            if (auto out = f.createOutputStream())
+            {
+                std::unique_ptr<torq::AudioFormatWriter> w (wav.createWriterFor (out.get(), 48000.0, 1, 16, {}, 0));
+                if (w != nullptr) { out.release(); w->writeFromAudioSampleBuffer (b, 0, 128); }
+            }
+        };
+        const auto outside = root.getChildFile ("outside.wav");
+        writeMinWav (outside);
+        writeMinWav (sfzDir.getChildFile ("kick.wav"));
+        std::error_code ec;
+        std::filesystem::create_symlink (outside.rawFile().nativePath(),
+                                         sfzDir.getChildFile ("sym_escape.wav").rawFile().nativePath(), ec);
+        const bool symOk = ! ec;
+
+        torq::String sfz = "<region> key=60 sample=../outside.wav\n"
+                           "<region> key=61 sample=" + outside.getFullPathName() + "\n"
+                           "<region> key=63 sample=kick.wav\n";
+        if (symOk)
+            sfz += "<region> key=62 sample=sym_escape.wav\n";
+
+        const auto res = SfzImport::parse (sfz, sfzDir);
+        const int expectedMissing = symOk ? 3 : 2;
+        check (res.zones.size() == 1u && res.missingSamples == expectedMissing,
+               "sfz sec: path traversal, absolute path, and symlink escape blocked");
+        root.deleteRecursively();
+    }
 
     defaults (*sampler);
     sampler->setZones ({});

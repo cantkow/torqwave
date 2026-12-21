@@ -2334,6 +2334,40 @@ namespace
         engine.clearTrackEffects();
         workDir.deleteRecursively();
     }
+
+    void testUntrustedAbsoluteHostPathBlocked (AudioEngine& engine)
+    {
+        const auto root = torq::File::getSpecialLocation (torq::File::tempDirectory)
+                              .getChildFile ("Torqwave_FlpSec_" + torq::String::toHexString (torq::Random::getSystemRandom().nextInt()));
+        root.createDirectory();
+        const auto outsideWav = root.getChildFile ("outside.wav");
+        {
+            torq::AudioBuffer<float> buf (1, 128);
+            buf.clear();
+            torq::WavAudioFormat wav;
+            if (auto out = outsideWav.createOutputStream())
+            {
+                std::unique_ptr<torq::AudioFormatWriter> w (wav.createWriterFor (out.get(), 48000.0, 1, 16, {}, 0));
+                if (w != nullptr) { out.release(); w->writeFromAudioSampleBuffer (buf, 0, 128); }
+            }
+        }
+
+        FlpImport::FlpProject proj;
+        proj.tempo = 128.0;
+        FlpImport::FlpChannel ch;
+        ch.index = 0;
+        ch.type = FlpImport::ChannelType::sampler;
+        ch.name = "AttackSample";
+        ch.samplePath = outsideWav.getFullPathName();
+        proj.channels.push_back (ch);
+
+        FlpImport::Options opts;
+        opts.sampleRate = 48000.0;
+        const auto built = FlpImport::buildSession (proj, torq::File(), engine.formatManager, opts);
+        check (built.report.samplesResolved == 0 && ! built.report.missingSamples.isEmpty(),
+               "flp sec: buildSession with allowHostFlScan=false refuses absolute host path");
+        root.deleteRecursively();
+    }
 } // namespace
 
 void runFlpImportTests (AudioEngine& engine)
@@ -2354,4 +2388,5 @@ void runFlpImportTests (AudioEngine& engine)
     testMonophonicAndPolyphonicSlideNotes (engine);
     testMissingSampleRelinker (engine);
     testSpecializedGenerators3xOscFpcSlicex (engine);
+    testUntrustedAbsoluteHostPathBlocked (engine);
 }

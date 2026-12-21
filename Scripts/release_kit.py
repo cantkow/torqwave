@@ -140,11 +140,11 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
 <section class="slide" style="--a:#ff5c1f;--a2:#ff9c59;--g1:rgba(255,92,31,.28);--g2:rgba(255,138,61,.18);--glow:rgba(255,92,31,.28)">
  <div class="grid"></div>
  <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">v{escape(ver)} · ROAD TO 1.0.0</div></div>
- <h1 style="top:154px;--hs:86px">Cleaner Synth.<br>Tighter Live MIDI.<br><em>Zero Telemetry.</em></h1>
- <div class="sub" style="top:492px">Dedicated <b>User Presets &amp; Audition row</b> (#176), fixed <b>live MIDI timing, routing &amp; strip warnings</b> (#177), clean ownership &amp; <b>auto mirror sync</b>.</div>
+ <h1 style="top:154px;--hs:86px">Hardened Importers.<br>Variant Gate.<br><em>Zero Telemetry.</em></h1>
+ <div class="sub" style="top:492px">Fixed <b>ZIP-bomb underflow</b> &amp; <b>path/symlink escapes</b> across DAWproject, FLP &amp; SFZ (#178), backed by a <b>546-file variant gate</b> &amp; ASan/UBSan contracts.</div>
  <div class="chips" style="top:650px">
-  <div class="chip"><b>177</b> Studio Fixes</div>
-  <div class="chip"><b>57,588</b> Zero-JUCE LOC</div>
+  <div class="chip"><b>178</b> Studio &amp; Sec Fixes</div>
+  <div class="chip"><b>0 / 546</b> Variant Findings</div>
   <div class="chip"><b>0</b> Telemetry / JUCE</div>
  </div>
  <img class="shot" src="{rel_shots}/multitrack.png" style="left:68px;top:816px;width:1360px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
@@ -155,16 +155,16 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
 <!-- Slide 2: Synth Utility Row (#176) -->
 <section class="slide" style="--a:#f4ca53;--a2:#ff5c1f;--g1:rgba(244,202,83,.24);--g2:rgba(255,92,31,.20);--glow:rgba(255,92,31,.22)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">FIX #176 · TORQWAVE SYNTH</div></div>
- <h1 style="top:150px;--hs:82px">User presets.<br><em>Room to breathe.</em></h1>
- <div class="sub" style="top:360px">Dedicated 36 px utility row splits <b>USER PRESETS</b> and <b>AUDITION</b> below the wider 460 px patch browser.</div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">FIX #178 · VERIFICATION BY DESIGN</div></div>
+ <h1 style="top:150px;--hs:82px">Importers locked.<br><em>Variants caught.</em></h1>
+ <div class="sub" style="top:360px">Guarded <b>uint64_t ZIP size caps</b> and enforced canonical <b>resolveContainedChild()</b> path containment across DAWproject, FLP &amp; SFZ.</div>
  <div class="cards" style="top:502px">
   <div class="card"><h3>{escape(c0_t)}</h3><p>{escape(c0_b)}</p></div>
   <div class="card"><h3>{escape(c1_t)}</h3><p>{escape(c1_b)}</p></div>
  </div>
  <img class="shot" src="{rel_shots}/guide-synth.png" style="left:68px;top:772px;width:944px;transform:none">
  <div class="fade" style="height:180px"></div>
- <div class="foot"><span>260 PX PRESET MENU · FULL-NAME AUDITION</span><div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div></div>
+ <div class="foot"><span>DAWPROJECT · FLP · SFZ · 0 VARIANT HITS</span><div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div></div>
 </section>
 
 <!-- Slide 3: Direction A Console Precision UI -->
@@ -206,7 +206,7 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
  <div class="grid"></div>
  <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">HARDENED TORQCORE</div></div>
  <h1 style="top:150px;--hs:90px"><em>57,588 LOC.</em><br>Zero JUCE. 0 open.</h1>
- <div class="sub" style="top:372px">10 ASan+UBSan fuzzers across 32.87B+ runs (12/12 fixed), 3,388+ checks, stabilized Win/Linux CI &amp; 25-screen iPadOS Simulator QA.</div>
+ <div class="sub" style="top:372px">10 ASan+UBSan fuzzers across 32.87B+ runs (12/12 fixed), 3,392+ checks, 546-file variant hunter (0 hits) &amp; SHA-pinned security CI gate.</div>
  <div class="chips" style="top:520px">
   <div class="chip"><b>57,588</b> Clean-Room C++20 LOC</div>
   <div class="chip"><b>32.87B+</b> Fuzz Runs (0 Open)</div>
