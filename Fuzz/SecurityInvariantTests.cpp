@@ -1,8 +1,11 @@
 #include "DawProjectImport.h"
 #include "FlpImport.h"
+#include "PluginImportHelper.h"
 #include "SfzImport.h"
 
 #include <tq/Deflate.h>
+#include <tq/Midi.h>
+#include <tq/WireFormat.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -243,6 +246,55 @@ namespace
                "zones=" + std::to_string (res.zones.size())
                + " missing=" + std::to_string (res.missingSamples));
     }
+
+    void testVst2PackU32WrapRejected()
+    {
+        // Crafted TQ2C header with payloadLen = 0xFFFFFFFE:
+        // Previously 24u + payloadLen wrapped modulo 2^32 to 22 <= 24 and attempted a 4 GiB over-read/OOM.
+        std::vector<uint8_t> crafted (24, 0);
+        std::memcpy (crafted.data(), "TQ2C", 4);
+        const uint32_t one = 1u;
+        const uint32_t badLen = 0xFFFFFFFEu;
+        std::memcpy (crafted.data() + 16, &one, 4);
+        std::memcpy (crafted.data() + 20, &badLen, 4);
+
+        torq::PluginDescription desc;
+        desc.pluginFormatName = "VST2";
+        desc.uniqueId = 0x54515632;
+
+        const auto out = PluginImportHelper::packVst2FxbOrFxp (desc, crafted);
+        check (out.size() == crafted.size() && std::memcmp (out.data(), "TQ2C", 4) == 0,
+               "plugin_import_tq2c_u32_wrap_rejected",
+               "out.size=" + std::to_string (out.size()));
+    }
+
+    void testMidiU32WrapRejected()
+    {
+        // Crafted MThd with hdrLen = 0xFFFFFFFA (8 + hdrLen wrapped to 2 in uint32_t)
+        const std::vector<uint8_t> badHdr = {
+            'M', 'T', 'h', 'd', 0xFF, 0xFF, 0xFF, 0xFA,
+            0x00, 0x01, 0x00, 0x01, 0x01, 0xE0
+        };
+        tq::MidiFile mf;
+        check (! mf.readFromMemory (badHdr), "midi_u32_hdrlen_wrap_rejected");
+
+        // Valid MThd followed by unknown chunk with skip = 0xFFFFFFF8 (8 + skip wrapped to 0 in uint32_t)
+        const std::vector<uint8_t> badSkip = {
+            'M', 'T', 'h', 'd', 0x00, 0x00, 0x00, 0x06,
+            0x00, 0x01, 0x00, 0x02, 0x01, 0xE0,
+            'X', 'X', 'X', 'X', 0xFF, 0xFF, 0xFF, 0xF8
+        };
+        tq::MidiFile mf2;
+        check (! mf2.readFromMemory (badSkip) && mf2.tracks.empty(),
+               "midi_u32_skip_wrap_bounded");
+    }
+
+    void testWireFormatLegacyB64OomPrefixRejected()
+    {
+        // Malformed size prefix claiming 256 MiB from a 4-char payload must fail before allocating.
+        const auto dec = tq::WireFormat::decodeLegacyBase64 ("268435456.AAAA");
+        check (! dec.has_value(), "wireformat_legacy_b64_oom_prefix_rejected");
+    }
 }
 
 int main()
@@ -257,6 +309,9 @@ int main()
     testDawProjectTraversalAndSymlinkBlocked (tmp);
     testFlpUntrustedAbsolutePathBlocked (tmp);
     testSfzTraversalAbsoluteAndSymlinkBlocked (tmp);
+    testVst2PackU32WrapRejected();
+    testMidiU32WrapRejected();
+    testWireFormatLegacyB64OomPrefixRejected();
 
     std::filesystem::remove_all (tmp, ec);
 

@@ -150,6 +150,29 @@ namespace
             const auto unpacked = tq::WireFormat::unpackVst3State (compPayload);
             check (unpacked.component == compPayload && ! unpacked.hasController, "wire: unpackVst3State raw passthrough");
         }
+        // Reject oversized legacy base64 length prefix before allocating
+        {
+            const auto bad = tq::WireFormat::decodeLegacyBase64 ("268435456.AAAA");
+            check (! bad.has_value(), "wire: decodeLegacyBase64 rejects absurd length prefix");
+        }
+        // Reject 32-bit unsigned wraparound in MIDI MThd header length and unknown chunk skip
+        {
+            const std::vector<uint8_t> badHdr = {
+                'M', 'T', 'h', 'd', 0xFF, 0xFF, 0xFF, 0xFA,
+                0x00, 0x01, 0x00, 0x01, 0x01, 0xE0
+            };
+            tq::MidiFile mf;
+            check (! mf.readFromMemory (badHdr), "midi: reject 32-bit wraparound MThd hdrLen");
+
+            const std::vector<uint8_t> badSkip = {
+                'M', 'T', 'h', 'd', 0x00, 0x00, 0x00, 0x06,
+                0x00, 0x01, 0x00, 0x02, 0x01, 0xE0,
+                'X', 'X', 'X', 'X', 0xFF, 0xFF, 0xFF, 0xF8
+            };
+            tq::MidiFile mf2;
+            check (! mf2.readFromMemory (badSkip) && mf2.tracks.empty(),
+                   "midi: bound 32-bit wraparound unknown chunk skip");
+        }
     }
 
     void testXmlAndRealSessionFixtures()

@@ -4,12 +4,14 @@
 Catches entire vulnerability classes across Source/ and TorqCore/ so fixing a
 single bug eliminates every sibling variant automatically:
   1. UNSIGNED_SUB_UNDERFLOW: `a > LIMIT - b` without prior `b > LIMIT` guard.
-  2. UNCONTAINED_IMPORTER_CHILD_PATH: `getChildFile(...)` in `*Import*.cpp`
+  2. UNSIGNED_U32_ADD_WRAP: `<const>u? + <uint32_var>` in bounds checks, reserves,
+     or pointer advances that wraps modulo 2^32 on 64-bit platforms.
+  3. UNCONTAINED_IMPORTER_CHILD_PATH: `getChildFile(...)` in `*Import*.cpp`
      without explicit containment guard (`isAChildOf`, `isSafeRelativeArchivePath`,
      `isSafeZipRelativePath`, or `resolveContainedChild`).
-  3. FORBIDDEN_UNSAFE_C_API: raw `strcpy`, `strcat`, `sprintf`, `vsprintf`, `gets`.
-  4. UNSAFE_SHELL_EXEC: raw `std::system(` / `popen(`.
-  5. HARDCODED_SECRET: static PATs, API keys, or private key PEM headers.
+  4. FORBIDDEN_UNSAFE_C_API: raw `strcpy`, `strcat`, `sprintf`, `vsprintf`, `gets`.
+  5. UNSAFE_SHELL_EXEC: raw `std::system(` / `popen(`.
+  6. HARDCODED_SECRET: static PATs, API keys, or private key PEM headers.
 """
 
 from __future__ import annotations
@@ -46,6 +48,8 @@ CONTAINMENT_MARKERS = (
 # Pure constant literal argument inside getChildFile("...") is safe
 RE_LITERAL_ONLY = re.compile(r'^\s*"[^"\\]*"\s*$')
 RE_CONST_POPEN = re.compile(r'\bpopen\s*\(\s*"[^"]*"')
+RE_U32_DECL = re.compile(r"\buint32_t\s+([A-Za-z_]\w*)")
+RE_LIT_ADD_VAR = re.compile(r"\b(\d+u?)\s*\+\s*([A-Za-z_]\w*)\b")
 
 
 def scan_file(path: Path, rel: str) -> list[dict]:
@@ -53,6 +57,7 @@ def scan_file(path: Path, rel: str) -> list[dict]:
     text = path.read_text(encoding="utf-8", errors="replace")
     lines = text.splitlines()
     is_importer = "Import" in path.name and path.suffix in (".cpp", ".h", ".hpp")
+    u32_vars = set(RE_U32_DECL.findall(text))
 
     for idx, line in enumerate(lines):
         stripped = line.strip()
@@ -77,6 +82,30 @@ def scan_file(path: Path, rel: str) -> list[dict]:
                         "snippet": stripped[:140],
                         "fix": f"Guard `{rhs} > limit || ...` before subtracting `{rhs}` from unsigned limit.",
                     })
+
+        # Rule 1b: 32-bit unsigned literal + uint32_t wraparound in bounds checks / reserves / advances
+        if u32_vars and any(tok in line for tok in ("size()", "reserve (", "reserve(", "+=")):
+            for m_u32 in RE_LIT_ADD_VAR.finditer(line):
+                lit_s, var = m_u32.group(1), m_u32.group(2)
+                if var not in u32_vars or "ul" in lit_s.lower():
+                    continue
+                if var in ("i", "j", "k", "x", "y"):
+                    continue
+                prefix = line[: m_u32.start()]
+                if re.search(r"(?:size_t|uint64_t|int64_t|ptrdiff_t|data\(\)\s*\+|begin\(\)\s*\+|pos\s*\+)\s*$", prefix):
+                    continue
+                # Check that the variable is actually uint32_t in local context (not a shadowed size_t)
+                local_ctx = "\n".join(lines[max(0, idx - 25) : idx + 1])
+                if not re.search(rf"\buint32_t\s+{re.escape(var)}\b", local_ctx):
+                    continue
+                findings.append({
+                    "rule": "UNSIGNED_U32_ADD_WRAP",
+                    "severity": "high",
+                    "file": rel,
+                    "line": lineno,
+                    "snippet": stripped[:140],
+                    "fix": f"Widen `{var}` to `size_t` or rewrite as subtraction (`static_cast<size_t>({var}) <= size - {lit_s}`).",
+                })
 
         # Rule 2: Uncontained getChildFile in untrusted importer files
         if is_importer:

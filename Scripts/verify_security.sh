@@ -18,7 +18,15 @@ echo "=== [1/4] Variant Hunter (Source/ + TorqCore/) ==="
 python3 "${ROOT}/Scripts/variant_hunt.py" --root "${ROOT}"
 
 echo "=== [2/4] Build & Run ASan + UBSan Security Invariant Suite ==="
+GEN_ARGS=()
+if command -v ninja >/dev/null 2>&1; then
+  GEN_ARGS+=(-G Ninja)
+fi
+if command -v ccache >/dev/null 2>&1; then
+  GEN_ARGS+=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
+fi
 cmake -S "${ROOT}" -B "${BUILD_DIR}" \
+  ${GEN_ARGS[@]+"${GEN_ARGS[@]}"} \
   -DCMAKE_BUILD_TYPE=RelWithDebInfo \
   -DTORQWAVE_BUILD_FUZZERS=ON \
   -DTORQWAVE_BUILD_TESTS=OFF >/dev/null
@@ -43,12 +51,14 @@ if [ "${SKIP_FUZZ}" -eq 0 ]; then
   for tgt in fuzz_dawproject fuzz_flp_import fuzz_sampler_importers fuzz_adm_bwf; do
     echo "  -> fuzzing ${tgt} for ${FUZZ_TIME}s..."
     mkdir -p "${CORPUS_DIR}/${tgt}"
-    ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 \
-    UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
-      "${BUILD_DIR}/fuzz_bin/${tgt}" "${CORPUS_DIR}/${tgt}" -max_total_time="${FUZZ_TIME}" -print_final_stats=1 >/dev/null 2>&1 || {
-        echo "FUZZ FAILURE in ${tgt}" >&2
-        exit 1
-      }
+    LOG_FILE="${BUILD_DIR}/fuzz_${tgt}.log"
+    if ! ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 \
+         UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
+           "${BUILD_DIR}/fuzz_bin/${tgt}" "${CORPUS_DIR}/${tgt}" -max_total_time="${FUZZ_TIME}" -print_final_stats=1 >"${LOG_FILE}" 2>&1; then
+      echo "FUZZ FAILURE in ${tgt}" >&2
+      tail -n 100 "${LOG_FILE}" >&2 || true
+      exit 1
+    fi
   done
   echo "Fuzz smoke pass: 0 crashes across 4 untrusted importer targets"
 else

@@ -708,7 +708,7 @@ namespace
 
             // Parameter-array state fallback
             const uint32_t nParams = static_cast<uint32_t> (vstParams.size());
-            out.reserve (20 + nParams * 4);
+            out.reserve (20u + static_cast<size_t> (nParams) * 4u);
             out.insert (out.end(), { 'T', 'Q', '2', 'P' });
             appendLE32 (out, 1u);
             appendLE32 (out, static_cast<uint32_t> (effect->uniqueID));
@@ -735,7 +735,7 @@ namespace
                 const int32_t prog = static_cast<int32_t> (readLE32 (data.data() + 12));
                 const int32_t isPreset = static_cast<int32_t> (readLE32 (data.data() + 16));
                 const uint32_t payloadLen = readLE32 (data.data() + 20);
-                if (24u + payloadLen > data.size())
+                if (static_cast<size_t> (payloadLen) > data.size() - 24u)
                     return false;
 
                 if (effect->numPrograms > 0 && prog >= 0 && prog < effect->numPrograms)
@@ -745,7 +745,8 @@ namespace
                     dispatch (effect, kEffEndSetProgram);
                 }
 
-                std::vector<uint8_t> mutableCopy (data.begin() + 24, data.begin() + 24 + payloadLen);
+                std::vector<uint8_t> mutableCopy (data.begin() + 24,
+                                                  data.begin() + 24 + static_cast<std::ptrdiff_t> (payloadLen));
                 dispatch (effect, kEffSetChunk, isPreset != 0 ? 1 : 0, static_cast<IntPtr> (mutableCopy.size()), mutableCopy.data(), 0.0f);
                 syncAllParamsFromPlugin();
                 return true;
@@ -789,9 +790,10 @@ namespace
                 if (fxMagic == kFBCh && data.size() >= 160)
                 {
                     const uint32_t chunkLen = readBE32 (data.data() + 156);
-                    if (160u + chunkLen <= data.size())
+                    if (static_cast<size_t> (chunkLen) <= data.size() - 160u)
                     {
-                        std::vector<uint8_t> mutableCopy (data.begin() + 160, data.begin() + 160 + chunkLen);
+                        std::vector<uint8_t> mutableCopy (data.begin() + 160,
+                                                          data.begin() + 160 + static_cast<std::ptrdiff_t> (chunkLen));
                         dispatch (effect, kEffSetChunk, 0, static_cast<IntPtr> (mutableCopy.size()), mutableCopy.data(), 0.0f);
                         syncAllParamsFromPlugin();
                         return true;
@@ -800,9 +802,10 @@ namespace
                 else if (fxMagic == kFPCh && data.size() >= 60)
                 {
                     const uint32_t chunkLen = readBE32 (data.data() + 56);
-                    if (60u + chunkLen <= data.size())
+                    if (static_cast<size_t> (chunkLen) <= data.size() - 60u)
                     {
-                        std::vector<uint8_t> mutableCopy (data.begin() + 60, data.begin() + 60 + chunkLen);
+                        std::vector<uint8_t> mutableCopy (data.begin() + 60,
+                                                          data.begin() + 60 + static_cast<std::ptrdiff_t> (chunkLen));
                         dispatch (effect, kEffSetChunk, 1, static_cast<IntPtr> (mutableCopy.size()), mutableCopy.data(), 0.0f);
                         syncAllParamsFromPlugin();
                         return true;

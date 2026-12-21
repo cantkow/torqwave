@@ -749,7 +749,7 @@ namespace
                                    | (static_cast<uint32_t> (bytes[pos + 2]) << 8)
                                    | static_cast<uint32_t> (bytes[pos + 3]);
                 pos += 4;
-                if (pos + len > bytes.size())
+                if (static_cast<size_t> (len) > bytes.size() - pos)
                     return nullptr;
 
                 if (type == 0 && len >= 34) // STREAMINFO
@@ -767,23 +767,25 @@ namespace
                 else if (type == 4 && len >= 8) // VORBIS_COMMENT
                 {
                     const uint8_t* p = bytes.data() + pos;
-                    size_t vp = 0;
                     const uint32_t vendorLen = ByteOrder::readLE32 (p);
-                    vp += 4 + vendorLen;
-                    if (vp + 4 <= len)
+                    if (static_cast<size_t> (vendorLen) <= static_cast<size_t> (len) - 4u)
                     {
-                        const uint32_t count = ByteOrder::readLE32 (p + vp);
-                        vp += 4;
-                        for (uint32_t i = 0; i < count && vp + 4 <= len; ++i)
+                        size_t vp = 4u + static_cast<size_t> (vendorLen);
+                        if (vp + 4u <= static_cast<size_t> (len))
                         {
-                            const uint32_t clen = ByteOrder::readLE32 (p + vp);
-                            vp += 4;
-                            if (vp + clen > len) break;
-                            std::string_view entry (reinterpret_cast<const char*> (p + vp), clen);
-                            const size_t eq = entry.find ('=');
-                            if (eq != std::string_view::npos)
-                                meta[std::string (entry.substr (0, eq))] = std::string (entry.substr (eq + 1));
-                            vp += clen;
+                            const uint32_t count = ByteOrder::readLE32 (p + vp);
+                            vp += 4u;
+                            for (uint32_t i = 0; i < count && vp + 4u <= static_cast<size_t> (len); ++i)
+                            {
+                                const uint32_t clen = ByteOrder::readLE32 (p + vp);
+                                vp += 4u;
+                                if (static_cast<size_t> (clen) > static_cast<size_t> (len) - vp) break;
+                                std::string_view entry (reinterpret_cast<const char*> (p + vp), clen);
+                                const size_t eq = entry.find ('=');
+                                if (eq != std::string_view::npos)
+                                    meta[std::string (entry.substr (0, eq))] = std::string (entry.substr (eq + 1));
+                                vp += clen;
+                            }
                         }
                     }
                 }

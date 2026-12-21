@@ -75,8 +75,12 @@ std::optional<std::vector<uint8_t>> decodeLegacyBase64 (std::string_view encoded
         expectedLen = expectedLen * 10 + digit;
     }
 
-    // Guard against absurdly malformed size prefixes (> 256 MiB)
-    if (expectedLen > (256u * 1024u * 1024u))
+    // Guard against absurdly malformed size prefixes (> 256 MiB or larger than payload can encode)
+    const size_t remainingChars = encoded.size() - (dot + 1u);
+    const size_t maxPossibleBytes = (remainingChars <= (std::numeric_limits<size_t>::max() / 6u))
+        ? ((remainingChars * 6u) / 8u)
+        : (256u * 1024u * 1024u);
+    if (expectedLen > (256u * 1024u * 1024u) || expectedLen > maxPossibleBytes)
         return std::nullopt;
 
     std::vector<uint8_t> out;
@@ -229,7 +233,7 @@ Vst3StateParts unpackVst3State (std::span<const uint8_t> blob)
     {
         int64_t listOffset = 0;
         std::memcpy (&listOffset, blob.data() + 40, 8);
-        if (listOffset >= 48 && static_cast<size_t> (listOffset) + 8 <= blob.size()
+        if (listOffset >= 48 && static_cast<size_t> (listOffset) <= blob.size() - 8u
             && std::memcmp (blob.data() + listOffset, "List", 4) == 0)
         {
             int32_t count = 0;
@@ -245,7 +249,9 @@ Vst3StateParts unpackVst3State (std::span<const uint8_t> blob)
                     int64_t off = 0, sz = 0;
                     std::memcpy (&off, blob.data() + pos + 4, 8);
                     std::memcpy (&sz, blob.data() + pos + 12, 8);
-                    if (off < 0 || sz < 0 || static_cast<size_t> (off) + static_cast<size_t> (sz) > blob.size())
+                    if (off < 0 || sz < 0
+                        || static_cast<size_t> (off) > blob.size()
+                        || static_cast<size_t> (sz) > blob.size() - static_cast<size_t> (off))
                         continue;
                     if (std::memcmp (id, "Comp", 4) == 0)
                     {

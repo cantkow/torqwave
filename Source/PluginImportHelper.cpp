@@ -527,7 +527,7 @@ std::vector<uint8_t> packVst3Preset (const torq::String& classId32Hex,
     const uint32_t chunkCount = parts.hasController ? 2u : 1u;
 
     std::vector<uint8_t> out;
-    out.reserve (static_cast<size_t> (listOffset) + 8u + chunkCount * 20u);
+    out.reserve (static_cast<size_t> (listOffset) + 8u + static_cast<size_t> (chunkCount) * 20u);
 
     // Header (48 bytes): "VST3" + int32 version(1) + 32-char classID + int64 listOffset
     out.insert (out.end(), { 'V', 'S', 'T', '3' });
@@ -575,14 +575,14 @@ std::vector<uint8_t> packVst2FxbOrFxp (const torq::PluginDescription& desc,
         const uint32_t curProg = readLE32 (torqStateBlob.data() + 12);
         const uint32_t isPreset = readLE32 (torqStateBlob.data() + 16);
         const uint32_t payloadLen = readLE32 (torqStateBlob.data() + 20);
-        if (24u + payloadLen <= torqStateBlob.size())
+        if (static_cast<size_t> (payloadLen) <= torqStateBlob.size() - 24u && payloadLen <= 0xffffff00u)
         {
             const uint32_t uid = fxId != 0 ? fxId : static_cast<uint32_t> (desc.uniqueId);
             std::vector<uint8_t> out;
             if (isPreset != 0)
             {
                 // .fxp FPCh: 60-byte header + chunk
-                out.reserve (60u + payloadLen);
+                out.reserve (60u + static_cast<size_t> (payloadLen));
                 out.insert (out.end(), { 'C', 'c', 'n', 'K' });
                 appendBE32 (out, 52u + payloadLen);
                 out.insert (out.end(), { 'F', 'P', 'C', 'h' });
@@ -596,7 +596,7 @@ std::vector<uint8_t> packVst2FxbOrFxp (const torq::PluginDescription& desc,
             else
             {
                 // .fxb FBCh: 160-byte header + chunk
-                out.reserve (160u + payloadLen);
+                out.reserve (160u + static_cast<size_t> (payloadLen));
                 out.insert (out.end(), { 'C', 'c', 'n', 'K' });
                 appendBE32 (out, 152u + payloadLen);
                 out.insert (out.end(), { 'F', 'B', 'C', 'h' });
@@ -608,7 +608,9 @@ std::vector<uint8_t> packVst2FxbOrFxp (const torq::PluginDescription& desc,
                 for (int i = 0; i < 124; ++i) out.push_back (0); // future[124]
                 appendBE32 (out, payloadLen);
             }
-            out.insert (out.end(), torqStateBlob.begin() + 24, torqStateBlob.begin() + 24 + payloadLen);
+            out.insert (out.end(),
+                        torqStateBlob.begin() + 24,
+                        torqStateBlob.begin() + 24 + static_cast<std::ptrdiff_t> (payloadLen));
             return out;
         }
     }

@@ -44,7 +44,7 @@ bool MidiFile::readFromMemory (std::span<const uint8_t> bytes)
         return false;
 
     const uint32_t hdrLen = ByteOrder::readBE32 (bytes.data() + 4);
-    if (hdrLen < 6 || 8 + hdrLen > bytes.size())
+    if (hdrLen < 6 || static_cast<size_t> (hdrLen) > bytes.size() - 8u)
         return false;
 
     const uint16_t numTracks = ByteOrder::readBE16 (bytes.data() + 10);
@@ -52,18 +52,20 @@ bool MidiFile::readFromMemory (std::span<const uint8_t> bytes)
     if (ticksPerQuarterNote <= 0)
         ticksPerQuarterNote = 480;
 
-    size_t pos = 8 + hdrLen;
-    for (uint16_t t = 0; t < numTracks && pos + 8 <= bytes.size(); ++t)
+    size_t pos = 8u + static_cast<size_t> (hdrLen);
+    for (uint16_t t = 0; t < numTracks && pos + 8u <= bytes.size(); ++t)
     {
         if (std::memcmp (bytes.data() + pos, "MTrk", 4) != 0)
         {
             const uint32_t skip = ByteOrder::readBE32 (bytes.data() + pos + 4);
-            pos += 8 + skip;
+            if (static_cast<size_t> (skip) > bytes.size() - (pos + 8u))
+                break;
+            pos += 8u + static_cast<size_t> (skip);
             continue;
         }
         const uint32_t trkLen = ByteOrder::readBE32 (bytes.data() + pos + 4);
-        pos += 8;
-        if (pos + trkLen > bytes.size())
+        pos += 8u;
+        if (static_cast<size_t> (trkLen) > bytes.size() - pos)
             return false;
 
         const std::span<const uint8_t> trkBytes = bytes.subspan (pos, trkLen);
@@ -102,10 +104,10 @@ bool MidiFile::readFromMemory (std::span<const uint8_t> bytes)
                 if (p >= trkBytes.size()) break;
                 const uint8_t metaType = trkBytes[p++];
                 uint32_t metaLen = 0;
-                if (! readVlq (trkBytes, p, metaLen) || p + metaLen > trkBytes.size())
+                if (! readVlq (trkBytes, p, metaLen) || static_cast<size_t> (metaLen) > trkBytes.size() - p)
                     break;
                 std::vector<uint8_t> raw;
-                raw.reserve (3 + metaLen);
+                raw.reserve (3u + static_cast<size_t> (metaLen));
                 raw.push_back (0xffu);
                 raw.push_back (metaType);
                 writeVlq (raw, metaLen);
@@ -116,10 +118,10 @@ bool MidiFile::readFromMemory (std::span<const uint8_t> bytes)
             else if (status == 0xf0u || status == 0xf7u) // SysEx
             {
                 uint32_t sxLen = 0;
-                if (! readVlq (trkBytes, p, sxLen) || p + sxLen > trkBytes.size())
+                if (! readVlq (trkBytes, p, sxLen) || static_cast<size_t> (sxLen) > trkBytes.size() - p)
                     break;
                 std::vector<uint8_t> raw;
-                raw.reserve (1 + sxLen);
+                raw.reserve (1u + static_cast<size_t> (sxLen));
                 raw.push_back (status);
                 raw.insert (raw.end(), trkBytes.data() + p, trkBytes.data() + p + sxLen);
                 trk.events.emplace_back (raw.data(), static_cast<int> (raw.size()), tick);

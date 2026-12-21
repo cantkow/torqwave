@@ -19,6 +19,13 @@ jobs:
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxrender-dev libgl1-mesa-dev \
             libsqlite3-dev libcurl4-openssl-dev
 
+      - name: Configure ccache
+        uses: hendrikmuhs/ccache-action@v1.2.26
+        with:
+          key: secgate-clang-asan
+          max-size: 1G
+          evict-old-files: job
+
       - name: Run fail-closed Verification-by-Design security gate
         env:
           CC: clang
