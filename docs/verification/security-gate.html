@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Torqwave Verification-by-Design Security Gate Report</title>
+<style>
+  :root { --bg:#0a0f16; --panel:#111924; --fg:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --ok:#3fb950; --bad:#f85149; --border:#243040; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--fg); line-height:1.55; }
+  .wrap { max-width:1080px; margin:0 auto; padding:36px 20px 72px; }
+  h1 { margin:0 0 8px; font-size:28px; }
+  h2 { margin:30px 0 12px; font-size:20px; border-bottom:1px solid var(--border); padding-bottom:6px; }
+  .sub { color:var(--muted); margin:0 0 26px; max-width:860px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:16px; margin-bottom:24px; }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:18px; }
+  .label { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:6px; }
+  .kpi { font-size:26px; font-weight:700; color:var(--ok); }
+  .meta { font-size:13px; color:var(--muted); margin-top:4px; }
+  table { width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--border); border-radius:10px; overflow:hidden; margin-bottom:24px; }
+  th,td { padding:11px 14px; border-bottom:1px solid var(--border); text-align:left; font-size:14px; }
+  th { background:#0d141e; color:var(--muted); font-weight:600; }
+  code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12.5px; color:#c9d1d9; }
+  .badge { display:inline-block; padding:2px 9px; border-radius:999px; font-size:12px; font-weight:700; }
+  .pass { background:rgba(63,185,80,0.18); color:var(--ok); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Torqwave Verification-by-Design Security Gate</h1>
+  <p class="sub">Branch <code>feat/verification-by-design-gate</code> (private evaluation staging). Automated variant hunting across 546 C/C++ files, real security fixes for ZIP-bomb underflow and path-traversal/symlink-escape variants, ASan/UBSan security contracts, and a fail-closed CI gate.</p>
+
+  <div class="grid">
+    <div class="card"><div class="label">Variant Hunter</div><div class="kpi">10 -&gt; 0</div><div class="meta">546 C/C++ files scanned in Source/ and TorqCore/</div></div>
+    <div class="card"><div class="label">ASan + UBSan Contracts</div><div class="kpi">6 / 6 PASS</div><div class="meta"><code>torqwave_security_invariants</code></div></div>
+    <div class="card"><div class="label">Importer Fuzz Smoke</div><div class="kpi">0 Crashes</div><div class="meta">4 targets (<code>dawproject</code>, <code>flp</code>, <code>sampler</code>, <code>adm_bwf</code>)</div></div>
+    <div class="card"><div class="label">Secret / Hygiene Gate</div><div class="kpi">0 Leaks</div><div class="meta">SHA-pinned CI workflow in <code>security-gate.yml</code></div></div>
+  </div>
+
+  <h2>Fixed Security Bugs &amp; Sibling Variants</h2>
+  <table>
+    <thead><tr><th>Surface</th><th>Bug Class</th><th>Fix Applied</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td><code>Source/DawProjectImport.cpp</code></td><td><code>uint64_t</code> subtraction underflow bypassing 2 GiB ZIP bomb cap</td><td>Added explicit <code>entrySize &gt; maxZipTotalBytes ||</code> guard before subtraction</td><td><span class="badge pass">FIXED</span></td></tr>
+      <tr><td><code>Source/FlpImport.cpp</code></td><td>Sibling unsigned subtraction underflow in streaming ZIP extraction</td><td>Added explicit <code>ugot &gt; maxZipTotalBytes ||</code> guard</td><td><span class="badge pass">FIXED</span></td></tr>
+      <tr><td><code>Source/DawProjectImport.cpp</code></td><td>Arbitrary file read via <code>&lt;State&gt;</code> &amp; audio clip traversal when <code>allowExternalDiskPaths=false</code></td><td>Enforced <code>resolveContainedChild()</code> with full control-char check, <code>isAChildOf()</code>, and <code>weakly_canonical()</code> symlink containment</td><td><span class="badge pass">FIXED</span></td></tr>
+      <tr><td><code>Source/FlpImport.cpp</code></td><td>Ungated absolute disk read when <code>allowHostFlScan=false</code> + 5 uncontained macro/relative lookups</td><td>Gated absolute path lookup on <code>allowHostDisk</code> and enforced <code>isSafeZipRelativePath()</code> + <code>isAChildOf()</code></td><td><span class="badge pass">FIXED</span></td></tr>
+      <tr><td><code>Source/SfzImport.cpp</code></td><td>Path traversal, absolute path, and symlink escape via <code>sample=</code> / <code>default_path=</code></td><td>Enforced <code>resolveContainedChild()</code> with relative + canonical containment</td><td><span class="badge pass">FIXED</span></td></tr>
+    </tbody>
+  </table>
+</div>
+</body>
+</html>
