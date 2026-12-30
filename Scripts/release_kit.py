@@ -140,10 +140,10 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
 <section class="slide" style="--a:#ff5c1f;--a2:#ff9c59;--g1:rgba(255,92,31,.28);--g2:rgba(255,138,61,.18);--glow:rgba(255,92,31,.28)">
  <div class="grid"></div>
  <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">v{escape(ver)} · ROAD TO 1.0.0</div></div>
- <h1 style="top:154px;--hs:84px">Modern Audacity<br>Alternative.<br><em>Zero Telemetry.</em></h1>
- <div class="sub" style="top:492px">Built-in <b>Audacity-Style Keys</b>, interactive <b>Color Palette Configurator</b>, 6 <b>CWE-190</b> security fixes (#179) &amp; a full DAW behind the editor.</div>
+ <h1 style="top:154px;--hs:80px">Audition-Grade.<br>Audacity-Friendly.<br><em>Zero Telemetry.</em></h1>
+ <div class="sub" style="top:492px">Modern <b>Adobe Audition</b> replacement catering to <b>Audacity</b> users too: both key sets, <b>Palette Configurator</b> &amp; 6 <b>CWE-190</b> fixes (#179).</div>
  <div class="chips" style="top:650px">
-  <div class="chip"><b>21</b> Audacity Keybinds</div>
+  <div class="chip"><b>2 Key Sets</b> Audition &amp; Audacity</div>
   <div class="chip"><b>12</b> WCAG Palettes</div>
   <div class="chip"><b>0</b> Telemetry / JUCE</div>
  </div>
@@ -152,12 +152,12 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
  <div class="foot"><span>macOS · WINDOWS · LINUX · iPadOS</span><div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 2: Audacity-Style Keys & /vs-audacity/ -->
+<!-- Slide 2: Audition & Audacity Workflow Bridge -->
 <section class="slide" style="--a:#f4ca53;--a2:#ff5c1f;--g1:rgba(244,202,83,.24);--g2:rgba(255,92,31,.20);--glow:rgba(255,92,31,.22)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">AUDACITY WORKFLOW BRIDGE</div></div>
- <h1 style="top:150px;--hs:82px">Start like Audacity.<br><em>Keep going.</em></h1>
- <div class="sub" style="top:360px">One-click <b>Audacity-Style Keys</b> plus spectral Heal, EBU R128 delivery spec &amp; folder batch export out of the box.</div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">AUDITION &amp; AUDACITY WORKFLOW</div></div>
+ <h1 style="top:150px;--hs:82px">Audition power.<br><em>Audacity ease.</em></h1>
+ <div class="sub" style="top:360px">Built-in <b>Audition-Style</b> &amp; <b>Audacity-Style Keys</b>, spectral Heal, EBU R128 delivery spec &amp; folder batch export out of the box.</div>
  <div class="cards" style="top:502px">
   <div class="card"><h3>{escape(c0_t)}</h3><p>{escape(c0_b)}</p></div>
   <div class="card"><h3>{escape(c1_t)}</h3><p>{escape(c1_b)}</p></div>

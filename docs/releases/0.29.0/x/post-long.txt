@@ -1,6 +1,6 @@
 Torqwave 0.29.0 is out.
 
-Torqwave started as a modern, offline, open-source alternative to Audacity with spectral repair and mastering, and grew into a full multitrack DAW without losing its fast single-file editor. Native C++20 on zero-JUCE TorqCore (57,736 LOC) for macOS, Windows, Linux, iPadOS, and iPhone Duo dual-screen (source build). Free forever under AGPL-3.0, with zero telemetry, zero tracking, no companion store, no account, and no subscription.
+Torqwave started as a modern-day, zero-subscription Adobe Audition replacement (spectral repair, loudness mastering, batch processing, and multitrack-to-picture editing) while catering directly to the free-tools userbase of Audacity, and grew into a full multitrack DAW without losing its fast single-file editor. Native C++20 on zero-JUCE TorqCore (57,736 LOC) for macOS, Windows, Linux, iPadOS, and iPhone Duo dual-screen (source build). Free forever under AGPL-3.0, with zero telemetry, zero tracking, no companion store, no account, and no subscription.
 
 WHAT IS NEW IN 0.29.0
 

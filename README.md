@@ -5,9 +5,9 @@
 ![Zero telemetry](https://img.shields.io/badge/telemetry-zero%20tracking-ff5c1f)
 ![Platforms](https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20iPadOS-native%20C%2B%2B20-555)
 
-**A modern, offline, open-source alternative to Audacity that grows into a full multitrack DAW.**
+**A modern, offline, open-source Adobe Audition replacement, catering to Audacity users too, that grows into a full multitrack DAW.**
 
-Torqwave started as a modern, zero-telemetry alternative to Audacity for fast single-file audio editing, spectral repair, and loudness mastering. Twenty years of game-audio workflows pushed it further into a full multitrack DAW with an FL-style Pattern Editor, four built-in instruments, a UCS Sound Library, video-to-picture tools, 3D spatial mixing, and native **64-bit VST2 / VST3 / Audio Unit / CLAP 1.2 / LV2** plug-in hosting, while keeping the single-file front door fast and uncluttered. It runs 100% offline with **zero telemetry, zero tracking, no companion store, no account, and no subscription**.
+Torqwave started as a modern-day, zero-subscription replacement for Adobe Audition (spectral repair, loudness mastering, batch processing, and multitrack-to-picture editing) while catering directly to the free-tools userbase of Audacity, with built-in **Audition-Style Keys** and **Audacity-Style Keys**. Twenty years of game-audio workflows pushed it further into a full multitrack DAW with an FL-style Pattern Editor, four built-in instruments, a UCS Sound Library, video-to-picture tools, 3D spatial mixing, and native **64-bit VST2 / VST3 / Audio Unit / CLAP 1.2 / LV2** plug-in hosting, while keeping the single-file front door fast and uncluttered. It runs 100% offline with **zero telemetry, zero tracking, no companion store, no account, and no subscription**.
 
 **[Download Latest Release](https://github.com/cantkow/torqwave/releases/latest)** · **[Torqwave vs. Audacity](https://torqwave.c21r.com/vs-audacity/)** · **[Website & Audio Demos](https://torqwave.c21r.com/)** · **[User Guide](docs/guide/README.md)** · **[Compare vs 15 Editors/DAWs](docs/compare/README.md)**
 

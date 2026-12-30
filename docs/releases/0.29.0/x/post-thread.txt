@@ -1,8 +1,8 @@
 --- POST 1 / 5 ---
 
-Torqwave 0.29.0 is out: a modern, offline, open-source alternative to Audacity that grows into a full DAW.
+Torqwave 0.29.0 is out: an offline, open-source Adobe Audition replacement catering to Audacity users too, with a full DAW behind it.
 
-New: Audacity-Style Keys, interactive Color Palette Configurator (12 WCAG palettes, 28 tokens), and 6 CWE-190 security fixes (#179).
+New: Audacity-Style Keys, Color Palette Configurator (12 palettes), & 6 CWE-190 fixes (#179).
 
 https://github.com/cantkow/torqwave/releases/tag/v0.29.0
 

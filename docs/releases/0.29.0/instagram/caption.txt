@@ -1,4 +1,4 @@
-Torqwave 0.29.0 is out: a modern, offline, open-source alternative to Audacity that grows into a full multitrack DAW for macOS, Windows, Linux, and iPadOS (source build).
+Torqwave 0.29.0 is out: a modern, offline, open-source Adobe Audition replacement catering to Audacity users too, that grows into a full multitrack DAW for macOS, Windows, Linux, iPadOS, and iPhone Duo (source build).
 
 New in 0.29.0:
 • Built-in Audacity-Style Keys preset (21 verified bindings) alongside Audition-Style Keys

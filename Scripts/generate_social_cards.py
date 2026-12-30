@@ -48,11 +48,11 @@ def build_cards_spec(ver):
     return [
         {
             "slug": "home",
-            "eyebrow": f"RELEASE v{ver} · MODERN AUDACITY ALTERNATIVE · ZERO TELEMETRY",
-            "title_top": "Modern Audacity",
-            "title_accent": "Alternative + DAW.",
-            "sub": "Start like Audacity with Audacity-Style Keys, spectral Heal &amp; batch export, then grow into a full DAW + interactive Color Palette Configurator.",
-            "chips": [("Audacity Keys", "Built-in Key Set"), ("12 Palettes", "28-Token Customizer"), ("0", "Telemetry / Tracking")],
+            "eyebrow": f"RELEASE v{ver} · AUDITION REPLACEMENT · AUDACITY ALTERNATIVE",
+            "title_top": "Audition-Grade.",
+            "title_accent": "Free &amp; Offline.",
+            "sub": "Modern Adobe Audition replacement catering to Audacity users too: Audition &amp; Audacity key sets, spectral Heal, batch export &amp; a full DAW.",
+            "chips": [("2 Key Sets", "Audition &amp; Audacity"), ("12 Palettes", "28-Token Customizer"), ("0", "Telemetry / Tracking")],
             "url": "torqwave.c21r.com",
             "accent": "#ff5c1f",
             "accent2": "#ff9c59",

@@ -3,10 +3,10 @@ layout: default
 title: "Community Campaigns"
 description: "Targeted, rule-respecting outreach plans for ten audio production communities, built only on verified product facts and verified community data."
 ---
-# Community Campaigns: Audio Production & Audacity-Alternative Outreach
+# Community Campaigns: Audio Production, Audition-Replacement & Audacity-User Outreach
 
 Plan date: 2026-12-01 (initial ten audio-production communities, Torqwave 0.25.1 at HEAD `07030a41`).
-Positioning addendum: 2026-12-30 (Audacity-alternative positioning & everyday audio-editor channels, Torqwave 0.29.0).
+Positioning addendum: 2026-12-30 (Adobe Audition replacement + Audacity userbase channels, Torqwave 0.29.0).
 
 **Verification standard.** Every number, rule, and product claim in this document was checked on 2026-12-01. Product claims were checked against the source code, tests, and docs in this repository. Community figures and rules were read directly from each community's own pages. Anything that could not be checked is listed under [Not verified: do not claim](#7-not-verified-do-not-claim) and does not appear in any campaign copy. Re-check community rules by hand on the day you post, because moderators change them.
 
@@ -92,9 +92,9 @@ Communities report different metrics, so a single cross-site ranking would not b
 
 ## 5. Campaigns
 
-### Audacity-Alternative Channels (Addendum, verified 2026-12-30)
+### Audition-Replacement & Audacity-User Channels (Addendum, verified 2026-12-30)
 
-Torqwave originally started as a modern, offline, open-source alternative to Audacity before evolving into a full multitrack DAW. The channels below target people actively searching for a single-file audio editor, podcast/voiceover cleanup tool, field-recording editor, or zero-telemetry Audacity replacement, using the progressive-disclosure pitch ("start like Audacity, step into a full DAW when you outgrow it") and linking to [Torqwave vs. Audacity](../vs-audacity/).
+Torqwave originally started as a modern-day, zero-subscription Adobe Audition replacement while catering directly to the free-tools userbase of Audacity, and grew into a full multitrack DAW. The channels below reach people looking for a single-file audio editor, podcast/voiceover cleanup tool, field-recording editor, Adobe Audition replacement, or zero-telemetry Audacity alternative, highlighting both built-in **Audition-Style Keys** and **Audacity-Style Keys** and linking to [Torqwave vs. Audacity](../vs-audacity/) and [Compare vs 15 Editors & DAWs](../compare/).
 
 #### AlternativeTo (Phase 1, high search intent)
 
@@ -127,7 +127,7 @@ Torqwave originally started as a modern, offline, open-source alternative to Aud
 #### Open Source, FOSS & Developer Discovery (`Show HN`, `r/opensource`, `r/FOSS`, `r/audacity`)
 
 - **Hacker News (`Show HN`, Phase 2 or 1.0.0 milestone):**
-  - **Verified guidelines (2026-12-30, `news.ycombinator.com/showhn.html`):** must link something people can try out directly (GitHub repo or app page, not a marketing/signup page); routine minor version bumps are off-topic (save for a major milestone such as `1.0.0` or a substantial architectural milestone); title starts with `Show HN:`, plain non-hype language, personal account, seed the first comment with the true origin story ("started as a modern offline Audacity alternative, grew into a zero-JUCE C++20 editor + DAW"), never solicit upvotes.
+  - **Verified guidelines (2026-12-30, `news.ycombinator.com/showhn.html`):** must link something people can try out directly (GitHub repo or app page, not a marketing/signup page); routine minor version bumps are off-topic (save for a major milestone such as `1.0.0` or a substantial architectural milestone); title starts with `Show HN:`, plain non-hype language, personal account, seed the first comment with the true origin story ("started as a modern-day offline Adobe Audition replacement catering to Audacity users too, grew into a zero-JUCE C++20 editor + DAW"), never solicit upvotes.
 - **`r/opensource` / `r/FOSS` (Phase 2):**
   - **Verified rule context (2026-12-30):** raw marketing link-dumps are removed as spam; technical engineering write-ups and genuine developer discussion are welcomed when affiliation is disclosed.
   - **Hook:** zero-JUCE clean-room C++20 runtime (`TorqCore`, 57,588 LOC), 32.87B+ ASan+UBSan fuzz executions, zero telemetry by design, AGPL-3.0, and the Audacity-alternative front door.
