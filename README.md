@@ -9,7 +9,7 @@
 
 Torqwave started as a modern-day, zero-subscription replacement for Adobe Audition (spectral repair, loudness mastering, batch processing, and multitrack-to-picture editing) while catering directly to the free-tools userbase of Audacity, with built-in **Audition-Style Keys** and **Audacity-Style Keys**. Twenty years of game-audio workflows pushed it further into a full multitrack DAW with an FL-style Pattern Editor, four built-in instruments, a UCS Sound Library, video-to-picture tools, 3D spatial mixing, and native **64-bit VST2 / VST3 / Audio Unit / CLAP 1.2 / LV2** plug-in hosting, while keeping the single-file front door fast and uncluttered. It runs 100% offline with **zero telemetry, zero tracking, no companion store, no account, and no subscription**.
 
-**[Download Latest Release](https://github.com/cantkow/torqwave/releases/latest)** · **[Torqwave vs. Audacity](https://torqwave.c21r.com/vs-audacity/)** · **[Website & Audio Demos](https://torqwave.c21r.com/)** · **[User Guide](docs/guide/README.md)** · **[Compare vs 15 Editors/DAWs](docs/compare/README.md)**
+**[Download Latest Release](https://github.com/cantkow/torqwave/releases/latest)** · **[Torqwave vs. Audition & Audacity](https://torqwave.c21r.com/vs-audacity/)** · **[Website & Audio Demos](https://torqwave.c21r.com/)** · **[User Guide](docs/guide/README.md)** · **[Compare vs 15 Editors/DAWs](docs/compare/README.md)**
 
 > **Torqwave 0.29.0 (Audacity-Style Keys, Interactive Color Palette Configurator, iPhone Duo Dual-Screen Mode & CWE-190 Security Hardening).**
 > Our clean-room, zero-JUCE **TorqCore** C++20 engine (**57,736 LOC**) has survived **32.87B+ ASan+UBSan parser fuzz runs** across 10 targets (`12/12` remediated, `169/169` artifacts replayed cleanly, `0` open crashes), **3,400+ automated cross-platform checks**, automated static variant hunting (`0` findings across 548 C/C++ files, `10/10` ASan+UBSan security invariant contracts), 100% WaveSynth bit-identity verification, and real-world plug-in audits. We continue daily studio dogfooding and polish toward a **1.0.0** release. Please [open an issue](https://github.com/cantkow/torqwave/issues) whenever you hit a snag.
@@ -20,7 +20,7 @@ Torqwave started as a modern-day, zero-subscription replacement for Adobe Auditi
 
 ## What's new in 0.29.0
 
-- **Audacity-Style Keys & Dedicated Comparison (`docs/vs-audacity/`):** Added a built-in **Audacity-Style Keys** shortcut preset under *Window > Keyboard Shortcuts... > Key Sets...* (21 verified bindings from Audacity's manual, audited by `Scripts/check_commands.py` alongside **Audition-Style Keys**), reframed the site and README around Torqwave's single-file editor front door, and published a first-party-cited [Torqwave vs. Audacity](https://torqwave.c21r.com/vs-audacity/) comparison page.
+- **Audacity-Style Keys & 3-Way Comparison (`docs/vs-audacity/`):** Added a built-in **Audacity-Style Keys** shortcut preset under *Window > Keyboard Shortcuts... > Key Sets...* (21 verified bindings from Audacity's manual, audited by `Scripts/check_commands.py` alongside **Audition-Style Keys**), and published a first-party-cited [Torqwave vs. Audition & Audacity](https://torqwave.c21r.com/vs-audacity/) comparison page.
 - **Interactive Color Palette Configurator (`Settings > Look`):** Added `PaletteEditor` with 12 curated WCAG-verified studio palettes, offline `.tqtheme` JSON save/import/export (with path-traversal and symlink guards), 10 base themes, 9 WCAG-verified accents, 7 waveform modes (`Match Accent`), Simple 5-role + collapsible Advanced 28-token customization, embedded HSV + hex picker (desktop & iPadOS touch), live mini console preview, `Theme::audit()` WCAG contrast readout, **Auto-Fix Contrast**, and per-workspace palette persistence.
 - **iPhone Duo Dual-Screen Mode & Universal Mobile Build (`TorqFrameworkIos.mm`, `MainComponent.cpp`, `Scripts/build-ios.sh`):** Expanded the native iPadOS 17+ source build to support **iPhone Duo** in unfolded dual-screen mode (`UIDeviceFamily = [1, 2]` by default; pass `--ipad-only` for iPad-only), with scene-bound iOS 27 `CADisplayLink`, live fold/unfold geometry, safe-area, and `@2x`/`@3x` scale sync, all-orientation unfolded support, and dual-screen adaptive dock layouts.
 - **6 CWE-190 Wraparound & OOM Hardening Fixes (`#179`):** Fixed 32-bit length/offset wraparound and OOM prefix variants across `PluginImportHelper`, `TorqCore/Midi`, `FlacCodec`, `WireFormat`, and `Vst2Host`, expanding `Fuzz/SecurityInvariantTests.cpp` to `10/10` ASan+UBSan contracts and `Scripts/variant_hunt.py` to `548` C/C++ files (`0` findings).
@@ -40,6 +40,26 @@ See [CHANGELOG.md](CHANGELOG.md) for the complete history, [docs/TORQCORE_VERIFI
 | **4 Built-in Instruments** | **Torqwave Synth** (9 wavetable oscs, 478 params, 3,685 patches, Decrypt audio-to-patch, experimental Massive X `.nksf` import), **Basic Drums** (64 pads, 8-bus out, Maschine/Battery 4/MPC import), **Torqwave Sampler** (SFZ/SF2/MPC, Signalsmith Warp), **StringSwarm** (296 presets, Poly/Legato/Mono portamento). | [Instruments](docs/guide/07-instruments-and-midi.md) |
 | **36 Built-in FX + 5 Plug-in Formats** | Live Creative FX (Hilbert Frequency Shifter, Shimmer Delay, 24-band Vocoder, STFT Spectral Freeze, Tape Delay, 4x Distortion, Volume Shaper, Auto-Filter) + 4 Live MIDI FX + out-of-process **64-bit VST2, VST3, AU, CLAP 1.2, and LV2** hosting. | [Effects & Rack](docs/guide/04-effects-and-the-rack.md) |
 | **Sound Library, Video & 3D Spatial** | Fast background-indexed **UCS Sound Library**, docked Video panel with cut detection & audio replacement, **5.1 / 7.1 / 7.1.2 / 7.1.4 / 9.1.6** surround & clean-room **3D object mixing (128 ADM ch)** with dual-profile **ADM BWF** export/import, and optional offline **Ask Torq** (off by default, bring your own local LLM). | [Video & Spatial](docs/guide/09-video-and-surround.md) · [Library](docs/guide/10-sound-library.md) · [Ask Torq](docs/guide/13-ask-torq.md) |
+
+---
+
+## Torqwave vs. Adobe Audition & Audacity (at a glance)
+
+First-party-cited summary from [docs/compare/MATRIX.md](docs/compare/MATRIX.md) (Adobe Audition 27.0 and Audacity 4.0.2 docs audited 2026-11-23). See the full cited breakdown and honest gaps at **[Torqwave vs. Audition & Audacity](https://torqwave.c21r.com/vs-audacity/)**.
+
+| Capability | Torqwave 0.29.0 | Adobe Audition 27.0 | Audacity 4.0.2 |
+|---|---|---|---|
+| **Price & licence** | Free, AGPL-3.0, 100% offline, zero telemetry | Proprietary subscription (US$22.99/mo Creative Cloud) | Free, GPL v3 (optional MuseHub plug-in store) |
+| **Spectrogram selection & Heal** | Box, lasso, brush + built-in spectral Heal | Marquee, lasso, paintbrush + Spot Healing Brush | Rectangular box selection; no spectral heal |
+| **Noise, hum, click, declip, dereverb** | All built in + Adaptive NR & Dialogue Isolation | All built in + Essential Sound Dialogue repair | Noise, click, declip, notch; no built-in dereverb |
+| **Loudness & delivery check** | EBU R128 / ATSC A/85 + true-peak + pass/fail report | Match Loudness (LUFS + true-peak; report unconfirmed) | LUFS normalize; true-peak limiter & report not listed |
+| **Folder batch processing** | Full unattended folder runner + report | Open-files batch save documented | Multi-export in 4.0.1; Macro Manager not yet in 4.0 |
+| **Multitrack mixer & routing** | Buses, sends, VCAs, folders, sidechain, PDC, comping | Audio tracks, buses, sends, automation, punch takes | Track sliders/volume envelope; Mixer not yet in 4.0 |
+| **Plug-ins (64-bit)** | VST2, VST3, AU/AUv3, CLAP 1.2, LV2 | VST3, AU, legacy VST (no CLAP or LV2) | VST3, AU, LV2, Nyquist (CLAP missing in 4.0) |
+| **MIDI, synths & notation** | Piano Roll, Pattern Editor, Score, 4 instruments | None (MIDI control surfaces only) | Note/MIDI tracks not yet in 4.0; generators only |
+| **Video sync & sound library** | Synced Video panel, cut detect, local UCS Library | Synced Video panel + Media Encoder / Premiere | Audio import from video only; no library browser |
+| **Platforms & shortcut presets** | macOS, Windows, Linux, iPadOS + iPhone Duo (source); **Audition-Style** & **Audacity-Style** key sets | macOS 15+, Windows 11 (x64/ARM64); no Linux | macOS, Windows (x64/ARM64), Linux (x64/ARM64) |
+| **Where others still lead** | Pre-1.0, unsigned desktop installers, English-only, no scripting API yet | 20+ yrs mileage, Premiere round-trip, CEP/`.jsx`, 10 UI languages | 25+ yrs mileage, ARM64 desktop builds, Nyquist, multilingual UI |
 
 ---
 
