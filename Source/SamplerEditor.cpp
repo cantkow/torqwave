@@ -1554,7 +1554,7 @@ void SamplerEditor::paint (torq::Graphics& g)
     g.fillAll (Theme::base);
 
     auto top = getLocalBounds().reduced (12).removeFromTop (30);
-    const auto brandCol = Theme::brandOrange();
+    const auto brandCol = Theme::wordmarkColour();
     g.setColour (brandCol);
     g.fillRoundedRectangle ((float) top.getX(), (float) top.getY() + 7.0f, 3.0f, 16.0f, 1.5f);
     const auto titleFont = torq::Font (torq::FontOptions (15.0f, torq::Font::bold));

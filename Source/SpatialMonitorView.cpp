@@ -510,7 +510,7 @@ void SpatialMonitorView::paint (torq::Graphics& g)
         g.drawLine ({ project3D (0.0f, -1.0f, 0.0f, box).pt, project3D (0.0f, 1.0f, 0.0f, box).pt }, 0.8f);
 
         // Front screen wall indicator
-        g.setColour (Theme::brandOrange().withAlpha (0.14f));
+        g.setColour (Theme::accent.withAlpha (0.14f));
         torq::Path screen;
         screen.startNewSubPath (fFL);
         screen.lineTo (fFR);
@@ -622,7 +622,7 @@ void SpatialMonitorView::paint (torq::Graphics& g)
 
         for (const auto& n : nodes)
         {
-            const auto baseCol = n.isBed ? Theme::accentLight : Theme::brandOrange();
+            const auto baseCol = n.isBed ? Theme::accentLight : Theme::accent;
 
             // Drop line showing height elevation
             g.setColour (baseCol.withAlpha (0.45f));
@@ -653,7 +653,7 @@ void SpatialMonitorView::paint (torq::Graphics& g)
         }
 
         // Top-left room header caption (leaving space for camera buttons on the right)
-        g.setColour (objectChannels > 118 ? Theme::brandOrange() : Theme::dimText);
+        g.setColour (objectChannels > 118 ? Theme::warn : Theme::dimText);
         g.setFont (torq::FontOptions (11.0f));
         auto capArea = roomBounds.reduced (10, 6).removeFromTop (18);
         capArea.removeFromRight (170);
@@ -689,7 +689,7 @@ void SpatialMonitorView::paint (torq::Graphics& g)
     const torq::String pkStr   = telemetry.truePeakDb > -99.0f ? (torq::String (telemetry.truePeakDb, 1) + " dBTP") : "-inf dBTP";
 
     g.setFont (torq::FontOptions (11.5f).withStyle ("Bold"));
-    g.setColour (specOk ? torq::Colour (0xff34e8a8) : Theme::brandOrange());
+    g.setColour (specOk ? Theme::good : Theme::warn);
     g.drawText ("Target: <= -18.0 LKFS / <= -1.0 dBTP (5.1 BS.1770-5)   |   Live: " + lufsStr + "   Peak: " + pkStr
                     + "   |   Out: " + outStr,
                 meterBounds.reduced (10, 0), torq::Justification::centredLeft);

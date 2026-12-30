@@ -26,18 +26,17 @@ Each change takes effect at once, and the menus' own switches stay in step with 
 
 <img src="../screenshots/guide-settings.png" width="860" alt="The Settings window on its Look page: Theme, Accent, Waveform colour, Time format and Editor shows">
 
-### Themes
+### Themes and Color Palette Configurator
 
-**View > Theme** sets three things:
+**Settings > Look** embeds the interactive **Color Palette Configurator** (also reachable via **View > Theme** for quick switches):
 
-- **The theme:**
-  - dark: Dark, Darker, Slate, Charcoal, Studio, Midnight;
-  - light: Light, Paper, Fog;
-  - High Contrast.
-- **Accent:** the colour that marks what is selected or on. Blue, Teal, Orange or Violet.
-- **Waveform:** the theme's own colour, or Green, Blue, Amber, Rose or Grey.
+- **Curated Studio Palettes:** 12 built-in WCAG-verified palettes plus your own saved offline `.tqtheme` palettes (`Save...`, `Delete`, `Import...`, `Export...`).
+- **Base Themes (10):** dark (Dark, Darker, Slate, Charcoal, Studio, Midnight), light (Light, Paper, Fog), and High Contrast.
+- **Accents & Waveforms:** 9 WCAG-verified accent pills and 7 waveform colour modes (including Theme and Match Accent).
+- **Simple & Advanced Customizer:** edit 5 core roles (Accent, Surface Base, Canvas, Waveform, Playhead) with automatic luminance ramp derivation, or open the collapsible **Advanced** drawer to tune all 28 `Theme::Palette` tokens individually with the embedded HSV + `#RRGGBB` hex picker (mouse and iPadOS touch).
+- **WCAG Contrast Audit & Auto-Fix:** live mini console preview, `WCAG PASS` / warning readout, and one-click **Auto-Fix Contrast** to repair low-contrast custom colours.
 
-The change shows at once and is kept for next time.
+The change shows at once, is kept for next time, and can also be stored per workspace.
 
 | Light | High Contrast |
 |---|---|
@@ -65,7 +64,7 @@ See [the window](01-getting-started.md#the-window): docking, tabs, floating pane
 - **Find a command:** search the list.
 - **Give it new keys:** change them in the list.
 - **Share them:** export and import them to move them between computers.
-- **Use Audition's keys:** **Key Sets... > Audition-Style Keys** switches to keys like Adobe Audition's.
+- **Use Audacity's or Audition's keys:** **Key Sets... > Audacity-Style Keys** switches to keys like Audacity's, and **Key Sets... > Audition-Style Keys** switches to keys like Adobe Audition's.
 
 <img src="../screenshots/guide-shortcuts.png" width="680" alt="Settings > Keys: a search box, the list of commands with their keys, and Key Sets, Import, Export and Reset All">
 

@@ -140,75 +140,75 @@ h1 em{{font-style:normal;background:linear-gradient(95deg,var(--a),var(--a2,#ff9
 <section class="slide" style="--a:#ff5c1f;--a2:#ff9c59;--g1:rgba(255,92,31,.28);--g2:rgba(255,138,61,.18);--glow:rgba(255,92,31,.28)">
  <div class="grid"></div>
  <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">v{escape(ver)} · ROAD TO 1.0.0</div></div>
- <h1 style="top:154px;--hs:86px">Hardened Importers.<br>Variant Gate.<br><em>Zero Telemetry.</em></h1>
- <div class="sub" style="top:492px">Fixed <b>ZIP-bomb underflow</b> &amp; <b>path/symlink escapes</b> across DAWproject, FLP &amp; SFZ (#178), backed by a <b>546-file variant gate</b> &amp; ASan/UBSan contracts.</div>
+ <h1 style="top:154px;--hs:84px">Modern Audacity<br>Alternative.<br><em>Zero Telemetry.</em></h1>
+ <div class="sub" style="top:492px">Built-in <b>Audacity-Style Keys</b>, interactive <b>Color Palette Configurator</b>, 6 <b>CWE-190</b> security fixes (#179) &amp; a full DAW behind the editor.</div>
  <div class="chips" style="top:650px">
-  <div class="chip"><b>178</b> Studio &amp; Sec Fixes</div>
-  <div class="chip"><b>0 / 546</b> Variant Findings</div>
+  <div class="chip"><b>21</b> Audacity Keybinds</div>
+  <div class="chip"><b>12</b> WCAG Palettes</div>
   <div class="chip"><b>0</b> Telemetry / JUCE</div>
  </div>
- <img class="shot" src="{rel_shots}/multitrack.png" style="left:68px;top:816px;width:1360px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
+ <img class="shot" src="{rel_shots}/editor.png" style="left:68px;top:816px;width:1360px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
  <div class="fade"></div>
  <div class="foot"><span>macOS · WINDOWS · LINUX · iPadOS</span><div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 2: Synth Utility Row (#176) -->
+<!-- Slide 2: Audacity-Style Keys & /vs-audacity/ -->
 <section class="slide" style="--a:#f4ca53;--a2:#ff5c1f;--g1:rgba(244,202,83,.24);--g2:rgba(255,92,31,.20);--glow:rgba(255,92,31,.22)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">FIX #178 · VERIFICATION BY DESIGN</div></div>
- <h1 style="top:150px;--hs:82px">Importers locked.<br><em>Variants caught.</em></h1>
- <div class="sub" style="top:360px">Guarded <b>uint64_t ZIP size caps</b> and enforced canonical <b>resolveContainedChild()</b> path containment across DAWproject, FLP &amp; SFZ.</div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">AUDACITY WORKFLOW BRIDGE</div></div>
+ <h1 style="top:150px;--hs:82px">Start like Audacity.<br><em>Keep going.</em></h1>
+ <div class="sub" style="top:360px">One-click <b>Audacity-Style Keys</b> plus spectral Heal, EBU R128 delivery spec &amp; folder batch export out of the box.</div>
  <div class="cards" style="top:502px">
   <div class="card"><h3>{escape(c0_t)}</h3><p>{escape(c0_b)}</p></div>
   <div class="card"><h3>{escape(c1_t)}</h3><p>{escape(c1_b)}</p></div>
  </div>
- <img class="shot" src="{rel_shots}/guide-synth.png" style="left:68px;top:772px;width:944px;transform:none">
+ <img class="shot" src="{rel_shots}/multitrack.png" style="left:68px;top:772px;width:944px;transform:none">
  <div class="fade" style="height:180px"></div>
- <div class="foot"><span>DAWPROJECT · FLP · SFZ · 0 VARIANT HITS</span><div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div></div>
+ <div class="foot"><span>COMPARE AT TORQWAVE.C21R.COM/VS-AUDACITY</span><div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 3: Direction A Console Precision UI -->
+<!-- Slide 3: Interactive Color Palette Configurator -->
 <section class="slide" style="--a:#ff5c1f;--a2:#ff9c59;--g1:rgba(255,92,31,.26);--g2:rgba(255,138,61,.18);--glow:rgba(255,92,31,.24)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">DIRECTION A · CONSOLE PRECISION</div></div>
- <h1 style="top:150px;--hs:82px">Unified shell.<br><em>Hot Orange accent.</em></h1>
- <div class="sub" style="top:368px">Deep machined anodized Dark palette, recessed Dock tab rails, OLED transport deck, rotary pan dials, dB graticules &amp; Home Launch Hub.</div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">SETTINGS &gt; LOOK · PALETTE EDITOR</div></div>
+ <h1 style="top:150px;--hs:80px">12 WCAG palettes.<br><em>28 live tokens.</em></h1>
+ <div class="sub" style="top:368px">Simple 5-role ramp customizer, collapsible 28-token Advanced drawer, HSV + hex picker, Auto-Fix Contrast &amp; offline .tqtheme JSON export.</div>
  <div class="chips" style="top:524px">
-  <div class="chip"><b>#ff5c1f</b> Default Accent</div>
-  <div class="chip"><b>28 px</b> Single-Row Footer</div>
-  <div class="chip"><b>+6 / 0 / -36</b> Mixer Graticules</div>
-  <div class="chip"><b>4 Tiles</b> Quick Start Hub</div>
+  <div class="chip"><b>12</b> Curated Palettes</div>
+  <div class="chip"><b>28</b> Editable Tokens</div>
+  <div class="chip"><b>Auto-Fix</b> WCAG Contrast</div>
+  <div class="chip"><b>.tqtheme</b> Offline Share</div>
  </div>
- <img class="shot" src="{rel_shots}/editor.png" style="left:68px;top:748px;width:1360px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
+ <img class="shot" src="{rel_shots}/guide-settings.png" style="left:68px;top:748px;width:1280px;transform:perspective(2200px) rotateY(-10deg) rotateX(4deg)">
  <div class="fade" style="height:170px"></div>
- <div class="foot"><span>UNIFIED WITH TORQWAVE SYNTH · 10 THEMES</span><div class="dots"><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i></i></div></div>
+ <div class="foot"><span>10 BASE THEMES · 9 ACCENTS · 7 WAVEFORMS</span><div class="dots"><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i></i></div></div>
 </section>
 
-<!-- Slide 4: Multi-Touch, AirDrop & Wake Recovery -->
+<!-- Slide 4: CWE-190 Security Hardening (#179) -->
 <section class="slide" style="--a:#a78bfa;--a2:#38d9f5;--g1:rgba(167,139,250,.28);--g2:rgba(56,217,245,.20);--glow:rgba(167,139,250,.25)">
  <div class="grid"></div>
- <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">FIX #177 · LIVE MIDI ROUTING</div></div>
- <h1 style="top:150px;--hs:82px">Every tap heard.<br><em>Clear strip status.</em></h1>
- <div class="sub" style="top:364px">Double-precision timestamp anchoring stops fast clicks collapsing to zero length, with immediate routing and mute/solo warnings.</div>
+ <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">FIX #179 · CWE-190 HARDENING</div></div>
+ <h1 style="top:150px;--hs:82px">6 wraparounds fixed.<br><em>10/10 invariants.</em></h1>
+ <div class="sub" style="top:364px">Hardened 32-bit length/offset math &amp; OOM caps across PluginImportHelper, MIDI, FLAC, WireFormat &amp; VST2 host.</div>
  <div class="chips" style="top:524px">
-  <div class="chip"><b>No Overflow</b> Sub-Block Timing</div>
-  <div class="chip"><b>Instant Route</b> Open &amp; Focus</div>
-  <div class="chip"><b>Latch Safe</b> Track-0 Release</div>
-  <div class="chip"><b>Amber Alert</b> Mute / Solo</div>
+  <div class="chip"><b>10 / 10</b> ASan+UBSan Contracts</div>
+  <div class="chip"><b>0 / 548</b> Variant Findings</div>
+  <div class="chip"><b>179</b> Studio &amp; Sec Fixes</div>
+  <div class="chip"><b>0</b> Fuzz Crashes</div>
  </div>
- <img class="shot" src="{rel_shots}/ipad-home.png" style="left:68px;top:736px;width:944px;height:540px;object-fit:cover;object-position:center 52%;transform:none">
+ <img class="shot" src="{rel_shots}/guide-synth.png" style="left:68px;top:736px;width:944px;height:540px;object-fit:cover;object-position:center 50%;transform:none">
  <div class="fade" style="height:170px"></div>
- <div class="foot"><span>TORQCORE MIDI · 177 FIXES</span><div class="dots"><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i></div></div>
+ <div class="foot"><span>VERIFICATION-BY-DESIGN SECURITY GATE</span><div class="dots"><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i></div></div>
 </section>
 
 <!-- Slide 5: Hardened TorqCore & 32.87B+ Fuzz Runs -->
 <section class="slide" style="--a:#ff8c5a;--a2:#f4ca53;--g1:rgba(255,140,90,.28);--g2:rgba(244,202,83,.18);--glow:rgba(255,140,90,.24)">
  <div class="grid"></div>
  <div class="top"><div class="brand"><div class="bar"></div><span>TORQ<em>WAVE</em></span></div><div class="tag">HARDENED TORQCORE</div></div>
- <h1 style="top:150px;--hs:90px"><em>57,588 LOC.</em><br>Zero JUCE. 0 open.</h1>
- <div class="sub" style="top:372px">10 ASan+UBSan fuzzers across 32.87B+ runs (12/12 fixed), 3,392+ checks, 546-file variant hunter (0 hits) &amp; SHA-pinned security CI gate.</div>
+ <h1 style="top:150px;--hs:90px"><em>57,736 LOC.</em><br>Zero JUCE. 0 open.</h1>
+ <div class="sub" style="top:372px">10 ASan+UBSan fuzzers across 32.87B+ runs (12/12 fixed), 3,400+ checks, 548-file variant hunter (0 hits) &amp; SHA-pinned security CI gate.</div>
  <div class="chips" style="top:520px">
-  <div class="chip"><b>57,588</b> Clean-Room C++20 LOC</div>
+  <div class="chip"><b>57,736</b> Clean-Room C++20 LOC</div>
   <div class="chip"><b>32.87B+</b> Fuzz Runs (0 Open)</div>
   <div class="chip"><b>169 / 169</b> Artifacts Verified</div>
   <div class="chip"><b>100%</b> WaveSynth Bit-Identity</div>

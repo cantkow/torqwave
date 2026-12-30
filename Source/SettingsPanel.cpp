@@ -128,7 +128,12 @@ namespace Settings
         int getWantedHeight() const
         {
             if (item.kind == Item::Kind::component)
-                return (label != nullptr ? rowHeight : 0) + (fillsPage() ? minimumFill : item.componentHeight) + 8;
+            {
+                const int compH = fillsPage()
+                                      ? minimumFill
+                                      : (item.componentHeight == 0 && made != nullptr ? torq::jmax (120, made->getHeight()) : item.componentHeight);
+                return (label != nullptr ? rowHeight : 0) + compH + 8;
+            }
 
             return rowHeight + (helpBelow() ? 18 : 0);
         }
@@ -331,6 +336,12 @@ namespace Settings
             row->refresh();
     }
 
+    void Panel::relayout()
+    {
+        resized();
+        repaint();
+    }
+
     torq::Component* Panel::getControl (const torq::String& label) const
     {
         for (auto* row : rows)
@@ -357,7 +368,7 @@ namespace Settings
         if (torq::isPositiveAndBelow (shown, (int) model.size()))
         {
             auto titleArea = getLocalBounds().withTrimmedLeft (sbW).reduced (margin, margin).removeFromTop (26);
-            g.setColour (Theme::brandOrange());
+            g.setColour (Theme::accent);
             g.fillRoundedRectangle ((float) titleArea.getX(), (float) titleArea.getCentreY() - 7.5f, 3.5f, 15.0f, 1.75f);
             g.setColour (Theme::textStrong);
             g.setFont (torq::FontOptions (17.0f, torq::Font::bold));
@@ -404,7 +415,7 @@ namespace Settings
         }
 
         // Standard preference rows sit inside a clean rounded surface card capped at a readable width.
-        const auto cardWidth = torq::jmin (width, 620);
+        const auto cardWidth = torq::jmin (width, 760);
         const int padX = width < 340 ? 10 : 16;
         constexpr int padY = 12, rowGap = 10;
         auto y = padY;
@@ -434,7 +445,7 @@ namespace Settings
             const auto pill = torq::Rectangle<int> (8, 2, width - 16, height - 4).toFloat();
             g.setColour (Theme::accentDeep);
             g.fillRoundedRectangle (pill, 5.0f);
-            g.setColour (Theme::brandOrange());
+            g.setColour (Theme::accent);
             g.fillRoundedRectangle (pill.getX(), pill.getY() + 4.0f, 3.0f, pill.getHeight() - 8.0f, 1.5f);
         }
 

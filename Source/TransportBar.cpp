@@ -325,7 +325,7 @@ void Bar::update (bool playing, bool recording, bool looping, const torq::String
             patternButton->setButtonText (patternModeOn ? "PAT" : "SONG");
         }
 
-        const auto wantBg = patternModeOn ? Theme::brandOrange() : Theme::line;
+        const auto wantBg = patternModeOn ? Theme::accent : Theme::line;
         const auto wantFg = patternModeOn ? torq::Colours::white : Theme::text;
 
         if (! patternButton->isColourSpecified (torq::TextButton::buttonColourId)

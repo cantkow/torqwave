@@ -1,0 +1,31 @@
+--- POST 1 / 5 ---
+
+Torqwave 0.29.0 is out: a modern, offline, open-source alternative to Audacity that grows into a full DAW.
+
+New: Audacity-Style Keys, interactive Color Palette Configurator (12 WCAG palettes, 28 tokens), and 6 CWE-190 security fixes (#179).
+
+https://github.com/cantkow/torqwave/releases/tag/v0.29.0
+
+--- POST 2 / 5 ---
+
+Coming from Audacity? Open Window > Keyboard Shortcuts > Key Sets > Audacity-Style Keys for 21 verified bindings (R, L, Z, Cmd/Ctrl-1/3/F/L/R/B/I).
+
+First-party-cited side-by-side comparison (and where Audacity still leads): https://torqwave.c21r.com/vs-audacity/
+
+--- POST 3 / 5 ---
+
+Settings > Look now ships an interactive Color Palette Configurator: 12 WCAG-verified studio palettes, 10 base themes, Simple 5-role + Advanced 28-token editor, HSV/hex picker, Auto-Fix Contrast, and offline .tqtheme JSON export.
+
+Site: https://torqwave.c21r.com/
+
+--- POST 4 / 5 ---
+
+Security hardening (#179): fixed 6 CWE-190 32-bit wraparound and OOM variants across MIDI, FLAC, WireFormat, VST2 host, and PluginImportHelper.
+
+10/10 ASan+UBSan security contracts, 0 findings across 548 C/C++ files, 32.87B+ fuzz runs (0 open), 3,400+ checks.
+
+--- POST 5 / 5 ---
+
+Honest gaps: pre-1.0, unsigned/ad-hoc desktop installers (Gatekeeper/SmartScreen prompt once), no ARA 2 or Nyquist scripting, English-only UI.
+
+Zero telemetry, zero tracking, no companion store, no account, AGPL-3.0. Full matrix: https://github.com/cantkow/torqwave/blob/main/docs/compare/MATRIX.md

@@ -1,9 +1,9 @@
 # The site (GitHub Pages, from this folder). Pages build it with Jekyll: Markdown pages (the user
 # guide and the rest) take _layouts/default.html, and so do the HTML pages that start with front matter.
 title: Torqwave
-description: A free, open-source audio editor and DAW in one, for macOS, Windows, Linux, and iPadOS (source build).
+description: A modern, offline, open-source alternative to Audacity that grows into a full multitrack DAW for macOS, Windows, Linux, and iPadOS (source build). Zero telemetry.
 # The release the download buttons name. Change it when a release is published.
-version: "0.28.3"
+version: "0.29.0"
 repository: cantkow/torqwave
 # Where the site is served, for the links and the picture a shared page shows (Open Graph, X cards).
 address: https://torqwave.c21r.com

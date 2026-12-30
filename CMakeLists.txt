@@ -9,7 +9,7 @@ if(IOS AND NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "17.0" CACHE STRING "Minimum iPadOS version")
 endif()
 
-project(Torqwave VERSION 0.28.3 LANGUAGES C CXX)
+project(Torqwave VERSION 0.29.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -135,6 +135,12 @@ else()
 endif()
 
 if(IOS)
+    option(TORQWAVE_IOS_INCLUDE_IPHONE "Include iPhone device family (1,2) in iOS/iPadOS builds for iPhone Duo dual-screen & iPadOS" ON)
+    set(TORQWAVE_IOS_DEVICE_FAMILY "2")
+    if(TORQWAVE_IOS_INCLUDE_IPHONE)
+        set(TORQWAVE_IOS_DEVICE_FAMILY "1,2")
+    endif()
+
     set(TORQWAVE_IOS_ICON "${CMAKE_CURRENT_SOURCE_DIR}/Art/torqwave-icon.png")
     set(TORQWAVE_IOS_ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/Art/torqwave-icon-small.png")
     set_source_files_properties("${TORQWAVE_IOS_ICON}" "${TORQWAVE_IOS_ICON_SMALL}"
@@ -146,7 +152,7 @@ if(IOS)
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_BINARY_DIR}/Torqwave-iOS-Info.plist"
         MACOSX_BUNDLE_GUI_IDENTIFIER "org.torqwave.editor"
         XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "org.torqwave.editor"
-        XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "2"
+        XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "${TORQWAVE_IOS_DEVICE_FAMILY}"
         XCODE_ATTRIBUTE_SUPPORTS_MACCATALYST "NO"
         XCODE_ATTRIBUTE_ENABLE_BITCODE "NO"
         XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS "NO"
@@ -335,6 +341,7 @@ add_library(TorqwaveLib OBJECT
     Source/FileInfo.cpp
     Source/OpenFiles.cpp
     Source/SettingsPanel.cpp
+    Source/PaletteEditor.cpp
     Source/LevelsPanel.cpp
     Source/Analysis.cpp
     Source/Theme.cpp

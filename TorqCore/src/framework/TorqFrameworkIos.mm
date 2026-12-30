@@ -1436,6 +1436,8 @@ namespace torq
 // Root UIViewController & 120 Hz ProMotion DisplayLink + UIMenuBuilder AppDelegate
 @interface TorqIosRootViewController : UIViewController
 @property (nonatomic, strong) UIView* desktopStage;
+@property (nonatomic, assign) CGSize lastStageSize;
+- (void) syncStageLayout:(BOOL)forceRepaint;
 @end
 
 @implementation TorqIosRootViewController
@@ -1447,17 +1449,38 @@ namespace torq
     self.desktopStage = [[UIView alloc] initWithFrame:self.view.bounds];
     self.desktopStage.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [self.view addSubview:self.desktopStage];
+    self.lastStageSize = CGSizeZero;
 }
 
 - (UIStatusBarStyle) preferredStatusBarStyle { return UIStatusBarStyleLightContent; }
 - (BOOL) prefersHomeIndicatorAutoHidden { return YES; }
 
-- (void) viewDidLayoutSubviews
+- (void) syncStageLayout:(BOOL)forceRepaint
 {
-    [super viewDidLayoutSubviews];
     const CGRect safe = self.view.safeAreaLayoutGuide.layoutFrame;
     const CGRect stageRect = (safe.size.width > 100.0 && safe.size.height > 100.0) ? safe : self.view.bounds;
+    const BOOL sizeChanged = (std::abs (stageRect.size.width - self.lastStageSize.width) > 2.0
+                              || std::abs (stageRect.size.height - self.lastStageSize.height) > 2.0);
     self.desktopStage.frame = stageRect;
+    self.lastStageSize = stageRect.size;
+
+    if (sizeChanged)
+    {
+        for (UIView* sub in [self.desktopStage.subviews copy])
+            if ([sub isKindOfClass:[TorqIosPopupOverlay class]])
+                [sub removeFromSuperview];
+        torq::clearAllIosMouseGrabs();
+    }
+
+    if (self.view.window && self.view.window.screen)
+    {
+        const CGFloat sc = self.view.window.screen.scale;
+        if (sc > 0.0)
+            for (auto* st : torq::activeIosPeerStates())
+                if (st && st->ownerPeer)
+                    st->ownerPeer->setPlatformScaleFactor (sc);
+    }
+
     torq::Desktop::getInstance().refreshPlatformDisplays();
     for (UIView* sub in self.desktopStage.subviews)
     {
@@ -1468,6 +1491,8 @@ namespace torq
             {
                 mv.frame = self.desktopStage.bounds;
                 [mv layoutSubviews];
+                if (forceRepaint || sizeChanged)
+                    [mv presentIfNeeded];
             }
         }
         else if ([sub isKindOfClass:[TorqIosFloatingChrome class]])
@@ -1476,9 +1501,33 @@ namespace torq
             if (fc->peerState && fc->peerState->ownerPeer && fc->peerState->root)
             {
                 fc->peerState->ownerPeer->setBounds (fc->peerState->root->getBounds());
+                if (forceRepaint || sizeChanged)
+                    [fc.contentView presentIfNeeded];
             }
         }
     }
+}
+
+- (void) viewDidLayoutSubviews
+{
+    [super viewDidLayoutSubviews];
+    [self syncStageLayout:NO];
+}
+
+- (void) viewSafeAreaInsetsDidChange
+{
+    [super viewSafeAreaInsetsDidChange];
+    [self syncStageLayout:YES];
+}
+
+- (void) viewWillTransitionToSize:(CGSize)size withTransitionCoordinator:(id<UIViewControllerTransitionCoordinator>)coordinator
+{
+    [super viewWillTransitionToSize:size withTransitionCoordinator:coordinator];
+    [coordinator animateAlongsideTransition:^(id<UIViewControllerTransitionCoordinatorContext>) {
+        [self syncStageLayout:YES];
+    } completion:^(id<UIViewControllerTransitionCoordinatorContext>) {
+        [self syncStageLayout:YES];
+    }];
 }
 
 @end
@@ -1812,9 +1861,71 @@ namespace
 @interface TorqIosSceneDelegate : UIResponder <UIWindowSceneDelegate>
 @property (nonatomic, strong) UIWindow* window;
 @property (nonatomic, strong) CADisplayLink* displayLink;
+@property (nonatomic, weak) UIScreen* displayLinkScreen;
+- (void) attachDisplayLinkForScene:(UIWindowScene*)windowScene;
+- (void) syncSceneGeometry:(UIWindowScene*)windowScene;
 @end
 
 @implementation TorqIosSceneDelegate
+
+- (void) attachDisplayLinkForScene:(UIWindowScene*)windowScene
+{
+    UIScreen* targetScreen = windowScene ? windowScene.screen : UIScreen.mainScreen;
+    if (self.displayLink && self.displayLinkScreen == targetScreen)
+        return;
+
+    if (self.displayLink)
+    {
+        [self.displayLink invalidate];
+        self.displayLink = nil;
+    }
+
+    // Bind ProMotion CADisplayLink to the active windowScene (iOS 27+) so folding/unfolding
+    // between iPhone Duo's outer cover display and inner dual-screen stays synced.
+    CADisplayLink* link = nil;
+   #if defined(__IPHONE_27_0) && __IPHONE_OS_VERSION_MAX_ALLOWED >= __IPHONE_27_0
+    if (@available (iOS 27.0, *))
+    {
+        if (windowScene && [windowScene respondsToSelector:@selector (displayLinkWithTarget:selector:)])
+            link = [windowScene displayLinkWithTarget:self selector:@selector (onFrame:)];
+    }
+   #endif
+    if (! link)
+        link = [CADisplayLink displayLinkWithTarget:self selector:@selector (onFrame:)];
+
+    if (@available (iOS 15.0, *))
+        link.preferredFrameRateRange = CAFrameRateRangeMake (60, 120, 120);
+    [link addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
+    self.displayLink = link;
+    self.displayLinkScreen = targetScreen;
+}
+
+- (void) syncSceneGeometry:(UIWindowScene*)windowScene
+{
+    [self attachDisplayLinkForScene:windowScene];
+    if (windowScene && windowScene.screen && windowScene.screen.scale > 0.0)
+        for (auto* st : torq::activeIosPeerStates())
+            if (st && st->ownerPeer)
+                st->ownerPeer->setPlatformScaleFactor (windowScene.screen.scale);
+
+    if (self.window)
+    {
+        [self.window setNeedsLayout];
+        [self.window layoutIfNeeded];
+    }
+    if (torq::gRootVC)
+        [torq::gRootVC syncStageLayout:YES];
+
+    for (auto* st : torq::activeIosPeerStates())
+    {
+        if (st && st->ownerPeer && st->ownerPeer->getNativeHandle())
+        {
+            TorqIosMetalView* mv = (__bridge TorqIosMetalView*) st->ownerPeer->getNativeHandle();
+            [mv markDirty];
+            [mv presentIfNeeded];
+        }
+    }
+}
 
 - (void) scene:(UIScene*)scene willConnectToSession:(UISceneSession*)session options:(UISceneConnectionOptions*)connectionOptions
 {
@@ -1849,15 +1960,38 @@ namespace
     if (connectionOptions.URLContexts.count > 0)
         [self scene:scene openURLContexts:connectionOptions.URLContexts];
 
-    if (! self.displayLink)
-    {
-        // 120 Hz ProMotion CADisplayLink driving TorqCore message loop + Metal present
-        self.displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector (onFrame:)];
-        if (@available (iOS 15.0, *))
-            self.displayLink.preferredFrameRateRange = CAFrameRateRangeMake (60, 120, 120);
-        [self.displayLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
-    }
+    [self attachDisplayLinkForScene:windowScene];
 }
+
+#if defined(__IPHONE_26_0) && __IPHONE_OS_VERSION_MAX_ALLOWED >= __IPHONE_26_0
+- (void) windowScene:(UIWindowScene*)windowScene didUpdateEffectiveGeometry:(UIWindowSceneGeometry*)previousEffectiveGeometry
+{
+    (void) previousEffectiveGeometry;
+    [self syncSceneGeometry:windowScene];
+}
+#endif
+
+- (void) windowScene:(UIWindowScene*)windowScene
+    didUpdateCoordinateSpace:(id<UICoordinateSpace>)previousCoordinateSpace
+        interfaceOrientation:(UIInterfaceOrientation)previousInterfaceOrientation
+             traitCollection:(UITraitCollection*)previousTraitCollection
+{
+    (void) previousCoordinateSpace; (void) previousInterfaceOrientation; (void) previousTraitCollection;
+    [self syncSceneGeometry:windowScene];
+}
+
+#if defined(__IPHONE_27_0) && __IPHONE_OS_VERSION_MAX_ALLOWED >= __IPHONE_27_0
+- (UIInterfaceOrientationMask) supportedInterfaceOrientationsForWindowScene:(UIWindowScene*)windowScene
+{
+    if (@available (iOS 26.0, *))
+    {
+        const CGRect b = windowScene.effectiveGeometry.coordinateSpace.bounds;
+        if (std::min (b.size.width, b.size.height) >= 600.0)
+            return UIInterfaceOrientationMaskAll;
+    }
+    return UIInterfaceOrientationMaskAllButUpsideDown;
+}
+#endif
 
 - (void) onFrame:(CADisplayLink*)link
 {
@@ -1890,7 +2024,8 @@ namespace
 
 - (void) sceneDidBecomeActive:(UIScene*)scene
 {
-    (void) scene;
+    if ([scene isKindOfClass:[UIWindowScene class]])
+        [self syncSceneGeometry:(UIWindowScene*) scene];
     if (self.displayLink)
         self.displayLink.paused = NO;
     for (auto* st : torq::activeIosPeerStates())
@@ -1903,6 +2038,7 @@ namespace
     (void) scene;
     [self.displayLink invalidate];
     self.displayLink = nil;
+    self.displayLinkScreen = nil;
 }
 
 @end
@@ -2079,9 +2215,12 @@ void FileChooser::launchAsync (int flags, std::function<void (const FileChooser&
 
             if (isSave)
             {
-                // Prompt for a filename inside the iPadOS Files-visible Documents/Torqwave folder
+                // Prompt for a filename inside the Files-visible Documents/Torqwave folder
+                NSString* rawModel = [UIDevice currentDevice].model;
+                NSString* devModel = (rawModel != nil && rawModel.length > 0) ? rawModel : @"iPad";
+                NSString* saveMsg = [NSString stringWithFormat:@"Saved into On My %@ > Torqwave (visible in the Files app).", devModel];
                 UIAlertController* ac = [UIAlertController alertControllerWithTitle:toNS (selfPtr->dialogTitle.isNotEmpty() ? selfPtr->dialogTitle : String ("Save File"))
-                                                                            message:@"Saved into On My iPad > Torqwave (visible in the Files app)."
+                                                                            message:saveMsg
                                                                      preferredStyle:UIAlertControllerStyleAlert];
                 const String defName = selfPtr->initialFile.getFileName().isNotEmpty() ? selfPtr->initialFile.getFileName() : String ("Untitled.wav");
                 [ac addTextFieldWithConfigurationHandler:^(UITextField* tf) { tf.text = toNS (defName); }];
@@ -2487,6 +2626,9 @@ void Desktop::refreshPlatformDisplays()
         d.userBounds = d.totalArea;
         d.scale = screen.scale > 0.0 ? screen.scale : 2.0;
         d.isMain = true;
+        for (auto* st : activeIosPeerStates())
+            if (st && st->ownerPeer)
+                st->ownerPeer->setPlatformScaleFactor (d.scale);
         disp.displays.clear();
         disp.displays.add (d);
     }

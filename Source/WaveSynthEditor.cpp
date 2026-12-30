@@ -2235,7 +2235,7 @@ struct WaveSynthEditor::Content final : public torq::Component
         // followed by "SYNTH", with the signature orange bar underneath.
         auto header = getLocalBounds().removeFromTop (headerHeight).reduced (16, 0).toFloat();
         const auto font = bold (17.0f).withExtraKerningFactor (0.22f);
-        const auto brandCol = Theme::brandOrange();
+        const auto brandCol = Theme::wordmarkColour();
         torq::GlyphArrangement torqGlyphs, waveGlyphs, synthGlyphs;
         torqGlyphs.addLineOfText (font, "TORQ", header.getX(), header.getCentreY() + 6.0f);
         const auto torqW = torqGlyphs.getBoundingBox (0, -1, true).getWidth();

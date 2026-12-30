@@ -1,7 +1,7 @@
 ---
 layout: default
-title: "Torqwave: record, clean up, compose, mix, and master audio"
-description: "Record, repair, compose, mix, and master audio in one free, open-source, zero-telemetry native app for macOS, Windows, Linux, and iPadOS (source build)."
+title: "Torqwave: modern open-source alternative to Audacity and multitrack DAW"
+description: "A modern, offline, open-source alternative to Audacity that grows into a full multitrack DAW. Spectral repair, loudness mastering, batch processing, plug-ins, and instruments with zero telemetry."
 section: home
 home: true
 wide: true
@@ -9,17 +9,18 @@ wide: true
 <div class="hero">
   <div class="hero-badge">v{{ site.version }} · Free &amp; Open Source (AGPL-3.0) · Zero Telemetry</div>
   <h1>TORQ<span>WAVE</span></h1>
-  <p class="tag">Record, clean up, compose, mix, and master audio in one offline native app.</p>
-  <p class="sub">Paint out a cough in a podcast, hit broadcast loudness in one click, program beats and arrange full songs, open existing FL Studio projects, cut sound effects to video, and run the plug-ins you already own. Works 100% offline on macOS, Windows, Linux, and iPadOS (source build) with no account, no subscription, and zero tracking.</p>
+  <p class="tag">A modern, offline, open-source alternative to Audacity that grows into a full DAW when you need one.</p>
+  <p class="sub">Start with the fast single-file workflow you expect: record, cut, paint out coughs or hum in the spectrogram, hit loudness spec, batch-process folders, and export. When a project outgrows a wave editor, switch straight into a full multitrack mixer, built-in instruments, pattern editor, video sync, and 64-bit VST2/VST3/AU/CLAP/LV2 plug-ins in the same app. 100% offline with zero telemetry, no companion store, no account, and no subscription.</p>
   <div class="actions">
     <a class="button primary" href="https://github.com/cantkow/torqwave/releases/latest">Download Torqwave {{ site.version }}</a>
+    <a class="button plain" href="vs-audacity/">Torqwave vs. Audacity</a>
     <a class="button plain" href="#hear">Hear What It Makes</a>
     <a class="button plain" href="guide/">User Guide</a>
     <a class="button plain" href="compare/">Compare vs 15 DAWs</a>
   </div>
-  <p class="meta">macOS 13+ (Apple Silicon &amp; Intel Universal) · Windows 10+ (64-bit) · Linux (x86_64) · iPadOS 17+ (iPad-only, build from source) · 100% offline-first.</p>
+  <p class="meta">macOS 13+ (Universal) · Windows 10+ (64-bit) · Linux (x86_64) · iPadOS 17+ &amp; iPhone Duo dual-screen (build from source) · Desktop builds are unsigned/ad-hoc for now (macOS: System Settings &gt; Privacy &amp; Security &gt; Open Anyway; Windows: SmartScreen &gt; More info &gt; Run anyway).</p>
   <div class="raw-notice">
-    <strong>Road to 1.0.0 (v{{ site.version }}):</strong> Torqwave Synth's dedicated User Presets and Audition row (#176), live MIDI routing/timing/status fixes (#177), authorship cleanup, and automated Cloudflare mirror sync are now out on top of 0.28.1's latency alignment and 0.28.0's iPadOS 17+ port. Hit a snag? <a href="https://github.com/cantkow/torqwave/issues">File a bug on GitHub</a> or check our <a href="DOGFOODING.html">177-item studio fix log</a>.
+    <strong>Road to 1.0.0 (v{{ site.version }}):</strong> Built-in Audacity-Style Keys, an interactive Color Palette Configurator (12 WCAG-verified palettes, 28 tokens, offline <code>.tqtheme</code> export), iPhone Duo dual-screen support, 6 CWE-190 security fixes (#179), and the dedicated <a href="vs-audacity/">Torqwave vs. Audacity</a> guide now ship. Hit a snag? <a href="https://github.com/cantkow/torqwave/issues">File a bug on GitHub</a> or read our <a href="DOGFOODING.html">179-item studio fix log</a>.
   </div>
 </div>
 
@@ -29,8 +30,8 @@ wide: true
 </figure>
 
 <section id="overview">
-  <h2>What you can do with Torqwave</h2>
-  <p class="lede">Go from fixing a noisy voice recording to producing and mastering a full multitrack session without bouncing between two apps.</p>
+  <h2>Start like Audacity. Keep going when you outgrow it.</h2>
+  <p class="lede">Open a file, clean it up, and export in seconds, or press <kbd>Cmd-4</kbd> (<kbd>Ctrl-4</kbd>) to step into a full multitrack studio without switching apps. <a href="vs-audacity/">See the side-by-side comparison with Audacity 4.0.2</a>.</p>
   <div class="grid">
     <div class="card"><h3>Clean up bad recordings</h3><p>Draw around a cough, chair squeak, or siren in the spectrogram and heal it out cleanly. Strip hum, hiss, clicks, clipping, or room reverb, isolate dialogue, and batch-process whole folders at once.</p><p class="more"><a href="guide/03-spectral-editing-and-repair.html">See repair workflows</a></p></div>
     <div class="card"><h3>Master to delivery spec</h3><p>Bring podcasts, music, or broadcast mixes straight to EBU R128, ATSC A/85, or custom loudness and true-peak targets in one step, using real-time thermal EQ, multiband dynamics, and limiting.</p><p class="more"><a href="quality/#loudness">Hear before &amp; after</a></p></div>
@@ -148,23 +149,23 @@ wide: true
     </figure>
   </div>
   <div class="grid" style="margin-top:24px">
-    <div class="card"><h3>Tailor the workspace to your eyes</h3><p>Switch between 10 themes (Dark, Light, Paper, Fog, High Contrast), dock or float any panel, and remap or export every shortcut (including Audition-style keys).</p><p class="more"><a href="SHORTCUTS.html">Keyboard shortcuts</a></p></div>
+    <div class="card"><h3>Tailor the workspace to your eyes</h3><p>Use the interactive Color Palette Configurator in <b>Settings &gt; Look</b> (12 WCAG-verified studio palettes, 10 base themes, 28 editable tokens, Auto-Fix Contrast, and offline <code>.tqtheme</code> import/export), dock or float any panel, and switch between default, <b>Audacity-Style Keys</b>, and <b>Audition-Style Keys</b>.</p><p class="more"><a href="SHORTCUTS.html">Keyboard shortcuts</a></p></div>
     <div class="card"><h3>Describe routine edits in plain English</h3><p>Optional <b>Ask Torq</b> (off by default) runs direct commands offline with zero setup, or connects to your own local LLM (Ollama, LM Studio, llama.cpp), showing a previewable, one-step-undo plan before changing anything.</p><p class="more"><a href="guide/13-ask-torq.html">Ask Torq guide</a></p></div>
   </div>
 </section>
 
 <section id="new">
   <h2>What improved in {{ site.version }}</h2>
-  <p class="lede">Verification-by-Design security gate &amp; importer hardening (#178): fixed a <code>uint64_t</code> ZIP-bomb size-cap underflow and 5 sibling path-traversal/symlink-escape variants across <code>.dawproject</code>, <code>.flp</code>, and <code>.sfz</code> importers, backed by an automated 546-file variant hunter, ASan/UBSan security contracts, and a fail-closed CI gate.</p>
+  <p class="lede">Audacity-Style Keys, an interactive Color Palette Configurator in <b>Settings &gt; Look</b>, 6 CWE-190 32-bit wraparound/OOM security fixes (#179), and a first-party-cited <a href="vs-audacity/">Torqwave vs. Audacity</a> comparison page.</p>
   <figure>
-    <img loading="lazy" src="compare/graphics/0-release-hero.png" alt="Torqwave 0.28.3 overview: Verification-by-Design security gate, ZIP-bomb underflow fix, path traversal and symlink containment across DAWproject, FLP, and SFZ importers, 0 variant findings across 546 files, and zero telemetry" width="1600" height="900">
-    <figcaption>0.28.3 at a glance, continuing studio dogfooding toward 1.0.0. Full details live in the <a href="https://github.com/cantkow/torqwave/blob/main/CHANGELOG.md">Changelog</a>, <a href="verification/security-gate.html">Security Gate Report</a>, and <a href="DOGFOODING.html">Dogfooding Fix Log</a>.</figcaption>
+    <img loading="lazy" src="compare/graphics/0-release-hero.png" alt="Torqwave 0.29.0 overview: Audacity-Style Keys preset, interactive Color Palette Configurator with 12 WCAG-verified palettes and 28 editable tokens, 6 CWE-190 wraparound fixes (10/10 ASan+UBSan security contracts, 0 variant findings across 548 files), Torqwave vs. Audacity guide, and zero telemetry" width="1600" height="900">
+    <figcaption>0.29.0 at a glance, continuing studio dogfooding toward 1.0.0. Full details live in the <a href="https://github.com/cantkow/torqwave/blob/main/CHANGELOG.md">Changelog</a>, <a href="vs-audacity/">Torqwave vs. Audacity</a>, and <a href="DOGFOODING.html">Dogfooding Fix Log</a>.</figcaption>
   </figure>
   <div class="grid">
-    <div class="card"><h3>ZIP Bomb Underflow Fix (#178)</h3><p>Guarded <code>entrySize &gt; maxZipTotalBytes</code> before unsigned subtraction in <code>DawProjectImport</code> and <code>FlpImport</code> so crafted 3 GiB <code>uint32_t</code> entries fail closed instead of wrapping <code>uint64_t</code>, and skipped symlink ZIP entries.</p><p class="more"><a href="verification/security-gate.html">Security gate report</a></p></div>
-    <div class="card"><h3>Importer Path Containment (#178)</h3><p>Enforced <code>resolveContainedChild()</code> (relative syntax + <code>isAChildOf()</code> + <code>weakly_canonical()</code> symlink containment) across non-external <code>.dawproject</code> states/audio, <code>.flp</code> macro/host lookups, and <code>.sfz</code> sample opcodes.</p><p class="more"><a href="DOGFOODING.html">Read fix #178</a></p></div>
-    <div class="card"><h3>Automated Variant Gate</h3><p>Added <code>Scripts/variant_hunt.py</code> (546 C/C++ files, 0 findings), standalone ASan+UBSan <code>torqwave_security_invariants</code> (6/6 contracts), <code>Scripts/verify_security.sh</code>, and SHA-pinned CI workflow <code>security-gate.yml</code>.</p><p class="more"><a href="TESTING.html">Testing suite</a></p></div>
-    <div class="card"><h3>Zero Telemetry, Always Offline</h3><p>Builds on 0.28.0-0.28.2 (iPadOS 17+, Console Precision UI, output latency offset, Synth preset/audition row, live MIDI routing fixes, and automated <code>torqwave.c21r.com</code> mirror sync) with zero tracking and zero accounts.</p><p class="more"><a href="https://github.com/cantkow/torqwave/blob/main/CHANGELOG.md">Read full notes</a></p></div>
+    <div class="card"><h3>Audacity-Style Keys</h3><p>One-click <b>Key Sets... &gt; Audacity-Style Keys</b> maps 21 verified Audacity shortcuts (<code>R</code>, <code>L</code>, <code>Cmd/Ctrl-1/3/F/L/R/B/I</code>, <code>Z</code>, <code>Shift-Cmd/Ctrl-I/U</code>) alongside Audition-Style Keys, audited by <code>Scripts/check_commands.py</code>.</p><p class="more"><a href="vs-audacity/#switching">Switch in 60 seconds</a></p></div>
+    <div class="card"><h3>Color Palette Configurator</h3><p>Customize every surface in <b>Settings &gt; Look</b>: 12 curated WCAG-verified studio palettes, Simple 5-role + Advanced 28-token editing, HSV/hex picker, live preview, <b>Auto-Fix Contrast</b>, and offline <code>.tqtheme</code> save/import/export.</p><p class="more"><a href="guide/12-customising-and-troubleshooting.html">Customising guide</a></p></div>
+    <div class="card"><h3>CWE-190 Security Hardening (#179)</h3><p>Fixed 6 32-bit wraparound and OOM variants across <code>PluginImportHelper</code>, <code>TorqCore/Midi</code>, <code>FlacCodec</code>, <code>WireFormat</code>, and <code>Vst2Host</code>, growing <code>SecurityInvariantTests</code> to 10/10 ASan+UBSan contracts and <code>variant_hunt.py</code> to 548 files (0 findings).</p><p class="more"><a href="verification/security-gate.html">Security gate report</a></p></div>
+    <div class="card"><h3>Zero Telemetry, Always Offline</h3><p>Native C++20 on 57,736 LOC clean-room TorqCore across macOS, Windows, Linux, iPadOS, and iPhone Duo dual-screen (source build), with 3,400+ automated checks, 32.87B+ fuzz runs (0 open), and zero tracking.</p><p class="more"><a href="https://github.com/cantkow/torqwave/blob/main/CHANGELOG.md">Read full notes</a></p></div>
   </div>
 </section>
 
@@ -172,14 +173,15 @@ wide: true
   <h2>Why it exists &amp; how it is verified</h2>
   <p class="lede">Built by a retired 20-year video game sound designer directing AI-written C++20 code, backed by public measurements, fuzzing logs, and honest limitations instead of hype.</p>
   <ul class="plain">
-    <li><b>Why it exists:</b> After two decades shipping game audio, I wanted one fast, offline native app that covers spectral repair, UCS library search, broadcast loudness, video/surround, and full music production with zero subscriptions and zero telemetry.</li>
-    <li><b>Built clean-room in C++20:</b> Runs on our own zero-JUCE <b>TorqCore</b> runtime (<b>57,588 LOC</b>) across macOS, Windows, Linux, and iPadOS, verified by <b>3,392+ automated checks</b>, <b>32.87B+ ASan+UBSan parser fuzz runs</b> across 10 targets (12/12 fixed, 0 open crashes), automated 546-file static variant hunting (0 findings), and 100% WaveSynth bit-identity tests.</li>
+    <li><b>Why it exists:</b> Torqwave started because I wanted a modern, offline, open-source alternative to Audacity with real spectral repair and mastering. Twenty years of video game sound design pushed it further into a UCS Sound Library, broadcast loudness, video/surround tools, and a full multitrack DAW, while keeping the single-file editor right at the front door with zero subscriptions and zero telemetry.</li>
+    <li><b>Built clean-room in C++20:</b> Runs on our own zero-JUCE <b>TorqCore</b> runtime (<b>57,736 LOC</b>) across macOS, Windows, Linux, iPadOS, and iPhone Duo dual-screen, verified by <b>3,400+ automated checks</b>, <b>32.87B+ ASan+UBSan parser fuzz runs</b> across 10 targets (12/12 fixed, 0 open crashes), automated 548-file static variant hunting (0 findings, 10/10 ASan+UBSan security contracts), and 100% WaveSynth bit-identity tests.</li>
     <li><b>Transparent AI history:</b> <b>Claude Opus</b> and <b>Fable</b> built the early foundation; <b>Google Antigravity (Gemini)</b> drove the synth, FX, notation, clean-room importers, FL-style patterns, DAWproject, 64-bit VST2 hosting, TorqCore rewrite, and native iPadOS port. Local <b>Qwen3.8-27B</b> was used only on local hardware to test optional Ask Torq.</li>
     <li><b>Honesty first:</b> Every comparison cell is cited from first-party docs, every DSP claim is measured, and what has not been tested by hand (unsigned desktop installers, iPadOS built from source / unsigned publicly with AUv3 only, extended Windows/Linux desktop hand-testing, third-party DAW DAWproject hand-testing, Dolby Atmos Renderer hand-testing) is stated plainly.</li>
   </ul>
   <div class="grid" style="margin-top:24px">
     <a class="card" href="TORQCORE_VERIFICATION.html"><div class="count">TorqCore Audit</div><h3>Engine Verification</h3><p>0 JUCE symbols, 100% WaveSynth bit-identity, 1,050-plug-in audit, 83 native-GUI tests, and 29 video checks.</p></a>
     <a class="card" href="quality/"><div class="count">Quality</div><h3>Before &amp; After</h3><p>Rendered repair and loudness clips with measurements and plain statements of what was not checked.</p></a>
+    <a class="card" href="vs-audacity/"><div class="count">Audacity 4.0.2</div><h3>Torqwave vs. Audacity</h3><p>First-party-cited side-by-side comparison covering everyday editing, repair, batch export, multitrack, and honest gaps.</p></a>
     <a class="card" href="compare/"><div class="count">Compare</div><h3>15-Product Matrix</h3><p>49 of 53 documented rows against 15 editors and DAWs, showing every gap as plainly as what ships.</p></a>
     <a class="card" href="verification/"><div class="count">Formal Proofs</div><h3>20/20 Z3 &amp; RT Safety</h3><p>Formal proofs for mixer acyclicity, PDC alignment, zero audio-thread allocations, and safe parsers.</p></a>
     <a class="card" href="FUZZING.html"><div class="count">ASan + UBSan</div><h3>Parser Fuzzing Log</h3><p>10 coverage-guided fuzzers across 32.87B+ live executions (12/12 remediated, 0 open crashes).</p></a>
@@ -188,12 +190,12 @@ wide: true
 
 <section id="get">
   <h2>Get Torqwave {{ site.version }}</h2>
-  <p class="lede">Free, open source (AGPL-3.0), zero telemetry. <strong>0.28.x</strong> continues studio dogfooding and polish toward <strong>1.0.0</strong>.</p>
+  <p class="lede">Free, open source (AGPL-3.0), zero telemetry. <strong>0.29.x</strong> continues studio dogfooding and polish toward <strong>1.0.0</strong>.</p>
   <div class="actions">
     <a class="button primary" href="https://github.com/cantkow/torqwave/releases/latest">Download Torqwave {{ site.version }}</a>
     <a class="button plain" href="guide/01-getting-started.html">Getting started</a>
     <a class="button plain" href="https://github.com/cantkow/torqwave/blob/main/CHANGELOG.md">Changelog</a>
     <a class="button plain" href="https://github.com/cantkow/torqwave/issues">Report a bug</a>
   </div>
-  <p class="meta">macOS note: signed ad hoc (not notarized yet), so open it once and choose <em>Open Anyway</em> in System Settings &gt; Privacy &amp; Security. iPadOS 17+ is iPad-only and built from source (unsigned by default) via <code>Scripts/build-ios.sh</code>.</p>
+  <p class="meta">macOS note: signed ad hoc (not notarized yet), so open it once and choose <em>Open Anyway</em> in System Settings &gt; Privacy &amp; Security. iPadOS 17+ and iPhone Duo dual-screen builds compile from source (unsigned by default) via <code>Scripts/build-ios.sh</code>.</p>
 </section>

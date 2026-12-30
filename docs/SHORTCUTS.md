@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-Torqwave's keys as it ships. Window > Keyboard Shortcuts... lists every command with the keys you have set; change them there, export and import them, or pick another key set. A command not listed here has no key until you give it one.
+Torqwave's keys as it ships. Window > Keyboard Shortcuts... lists every command with the keys you have set; change them there, export and import them, or pick another key set under Key Sets... (**Audacity-Style Keys** or **Audition-Style Keys**). A command not listed here has no key until you give it one.
 
 In the multitrack view the same keys act on clips where that makes sense: Delete deletes the selected clip, Cmd-A selects every clip, and Cut, Copy and Paste work on clips.
 

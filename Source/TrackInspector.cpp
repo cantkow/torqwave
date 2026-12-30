@@ -104,7 +104,7 @@ struct TrackInspector::InsertRow final : public torq::Component
         // Compact 2x3 drag grip on left edge
         const float gx = 2.0f;
         const float cy = (float) getHeight() * 0.5f;
-        g.setColour (draggingMe ? Theme::brandOrange() : (hovered ? Theme::text : Theme::dimText.withAlpha (0.75f)));
+        g.setColour (draggingMe ? Theme::accent : (hovered ? Theme::text : Theme::dimText.withAlpha (0.75f)));
         for (int r = -1; r <= 1; ++r)
         {
             g.fillEllipse (gx, cy + (float) r * 4.5f - 1.1f, 2.2f, 2.2f);
@@ -199,7 +199,7 @@ void TrackInspector::ContentArea::paintOverChildren (torq::Graphics& g)
 
     const float x1 = 8.0f;
     const float x2 = (float) getWidth() - 8.0f;
-    g.setColour (Theme::brandOrange());
+    g.setColour (Theme::accent);
     g.fillRoundedRectangle (x1 + 3.0f, lineY - 1.5f, x2 - x1 - 6.0f, 3.0f, 1.5f);
     g.fillEllipse (x1, lineY - 3.5f, 7.0f, 7.0f);
     g.fillEllipse (x2 - 7.0f, lineY - 3.5f, 7.0f, 7.0f);

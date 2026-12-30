@@ -102,7 +102,7 @@ void SurroundPad::paint (torq::Graphics& g)
     if (spatialMode && pan.size > 0.01f)
     {
         const float haloR = 7.0f + pan.size * (square.getWidth() * 0.28f);
-        g.setColour (Theme::brandOrange().withAlpha (0.16f * alpha));
+        g.setColour (Theme::accent.withAlpha (0.16f * alpha));
         g.fillEllipse (torq::Rectangle<float> (haloR * 2.0f, haloR * 2.0f).withCentre (point));
     }
 
@@ -110,7 +110,7 @@ void SurroundPad::paint (torq::Graphics& g)
     {
         // Glowing orange height ring expands as object rises toward ceiling (z -> +1.0)
         const float zRing = 11.0f + pan.z * 12.0f;
-        g.setColour (Theme::brandOrange().withAlpha (0.85f * alpha));
+        g.setColour (Theme::accent.withAlpha (0.85f * alpha));
         g.drawEllipse (torq::Rectangle<float> (zRing, zRing).withCentre (point), 1.6f);
     }
     else if (spatialMode && pan.z < -0.01f)
@@ -121,7 +121,7 @@ void SurroundPad::paint (torq::Graphics& g)
         g.drawEllipse (torq::Rectangle<float> (zRing, zRing).withCentre (point), 1.3f);
     }
 
-    g.setColour ((spatialMode ? Theme::brandOrange() : Theme::accent).withAlpha (alpha));
+    g.setColour ((spatialMode ? Theme::accent : Theme::accent).withAlpha (alpha));
     g.fillEllipse (torq::Rectangle<float> (9.0f, 9.0f).withCentre (point));
 
     if (spatialMode)

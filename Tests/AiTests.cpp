@@ -2854,7 +2854,7 @@ namespace
                    && thinkingStyle->colour != answerStyle->colour
                    && thinkingStyle->colour == Theme::faintText
                    && answerStyle->colour == Theme::textStrong
-                   && torqLabelStyle->colour == Theme::brandOrange(),
+                   && torqLabelStyle->colour == Theme::wordmarkColour(),
                "Ask Torq: Thinking renders in muted italic and Answer renders in crisp non-italic textStrong with bold Torq: label");
         check (button ("Apply") != nullptr && button ("Apply")->isEnabled() && ! button ("Stop")->isEnabled() && applied == nullptr,
                "Ask Torq: Apply waits for the user");

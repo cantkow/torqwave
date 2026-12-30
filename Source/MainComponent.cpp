@@ -34,6 +34,7 @@
 #include "Ffmpeg.h"
 #include "SoundControls.h"
 #include "Theme.h"
+#include "PaletteEditor.h"
 #include "BuiltInEffects.h"
 #include "AudioToMidi.h"
 #include "AudioFileIO.h"
@@ -113,6 +114,9 @@ namespace
     constexpr const char* themeKey        = "theme";
     constexpr const char* accentKey       = "accent";
     constexpr const char* waveformColourKey = "waveformColour";
+    constexpr const char* palettePresetKey = "palettePreset";
+    constexpr const char* wordmarkFollowsAccentKey = "wordmarkFollowsAccent";
+    constexpr const char* customPaletteJsonKey = "customPaletteJson";
     constexpr const char* timeFormatKey   = "timeFormat";
     constexpr const char* libraryShownFormatsKey = "libraryShownFormats";
     constexpr const char* libraryFoldersLeftOutKey = "libraryFoldersLeftOut";
@@ -340,6 +344,48 @@ namespace
     of default shortcuts gives (helpx.adobe.com, "Default keyboard shortcuts", updated June 2026),
     and those its partial list leaves out where two published cheat sheets agree. Only commands
     Torqwave has; the rest are named in `about`. */
+static KeyShortcuts::KeySet audacityStyleKeys()
+{
+    const auto cmd = torq::ModifierKeys::commandModifier;
+    const auto shift = torq::ModifierKeys::shiftModifier;
+    const auto alt = torq::ModifierKeys::altModifier;
+
+    KeyShortcuts::KeySet set;
+    set.name = "Audacity-Style Keys";
+    set.about = Platform::keys ("The keys Audacity's published manual (manual.audacityteam.org, Commands and Keyboard Shortcut Reference) gives these commands. "
+                "R records; L toggles loop playback, Shift-L sets the loop to the selection, and Option-Shift-L clears the loop; "
+                "Cmd-1 zooms in, Cmd-3 zooms out, and Cmd-F fits the audio to the window; Cmd-L silences the selection; "
+                "Z moves selection ends to zero crossings; Cmd-R repeats the last effect; Cmd-B adds a marker or region; "
+                "Cmd-I splits clips and Shift-Cmd-I imports audio into a session; Shift-Cmd-U unmutes all tracks. "
+                "Space, Home, End, Cmd-E, Cmd-T, Cmd-D, and Shift-Cmd-E already match.\n\n"
+                "Moved or left to the menus: Cmd-1 and Cmd-3 move off Waveform and Waveform and Spectrogram (still in the View menu); "
+                "Cmd-R moves off Apply Effects Rack (still in the Effects menu); L moves off Loop Recording; and Shift-Cmd-I moves off Clip Properties. "
+                "Not carried over for want of a matching command: separate Pause (P) vs Stop, Zoom Normal (Cmd-2 stays Spectrogram), "
+                "Split Cut/Delete, and tool-mode function keys (F1 stays User Guide).");
+    set.keys = { { cmdPlayPause, torq::KeyPress (torq::KeyPress::spaceKey) },
+                 { cmdRecord, torq::KeyPress ('r') },
+                 { cmdLoopPlayback, torq::KeyPress ('l') },
+                 { cmdLoopToSelection, torq::KeyPress ('l', shift, 0) },
+                 { cmdClearLoop, torq::KeyPress ('l', shift | alt, 0) },
+                 { cmdGoToStart, torq::KeyPress (torq::KeyPress::homeKey) },
+                 { cmdGoToEnd, torq::KeyPress (torq::KeyPress::endKey) },
+                 { cmdZoomIn, torq::KeyPress ('1', cmd, 0) },
+                 { cmdZoomOut, torq::KeyPress ('3', cmd, 0) },
+                 { cmdZoomFit, torq::KeyPress ('f', cmd, 0) },
+                 { cmdZoomSelection, torq::KeyPress ('e', cmd, 0) },
+                 { cmdSilence, torq::KeyPress ('l', cmd, 0) },
+                 { cmdCrop, torq::KeyPress ('t', cmd, 0) },
+                 { cmdSelectionToZero, torq::KeyPress ('z') },
+                 { cmdRepeatLast, torq::KeyPress ('r', cmd, 0) },
+                 { cmdAddMarker, torq::KeyPress ('b', cmd, 0) },
+                 { cmdSplitClip, torq::KeyPress ('i', cmd, 0) },
+                 { cmdImportToSession, torq::KeyPress ('i', cmd | shift, 0) },
+                 { cmdDuplicateClip, torq::KeyPress ('d', cmd, 0) },
+                 { cmdUnmuteAll, torq::KeyPress ('u', cmd | shift, 0) },
+                 { cmdMixDown, torq::KeyPress ('e', cmd | shift, 0) } };
+    return set;
+}
+
 static KeyShortcuts::KeySet auditionStyleKeys()
 {
     const auto cmd = torq::ModifierKeys::commandModifier;
@@ -1314,8 +1360,7 @@ MainComponent::MainComponent()
     appProperties.setStorageParameters (options);
 
     auto* settings = appProperties.getUserSettings();
-    Theme::apply (Theme::make (settings->getValue (themeKey, "Dark"), settings->getValue (accentKey, "Orange"),
-                               settings->getValue (waveformColourKey, "Theme")));
+    Theme::apply (loadAppPaletteSpec());
     TimeFormat::set (TimeFormat::fromKey (settings->getValue (timeFormatKey, TimeFormat::key (TimeFormat::Kind::minutesSeconds))));
 
     if (const auto sequences = settings->getValue (sequenceLibraryFolderKey); torq::File::isAbsolutePath (sequences))
@@ -4421,6 +4466,32 @@ torq::PopupMenu MainComponent::getMenuForIndex (int index, const torq::String&)
 
             torq::PopupMenu themeMenu;
             const auto themes = Theme::themeNames(), accents = Theme::accentNames();
+            const auto appSpec = loadAppPaletteSpec();
+            const auto userPals = Theme::loadUserPalettes (userPalettesFolder());
+
+            torq::PopupMenu presetsMenu;
+            const auto& builtIns = Theme::presets();
+            for (int i = 0; i < (int) builtIns.size(); ++i)
+            {
+                const auto& pr = builtIns[(size_t) i];
+                const bool ticked = ! appSpec.hasOverrides() && appSpec.presetId.equalsIgnoreCase (pr.id);
+                presetsMenu.addItem (palettePresetBaseId + i, pr.name + "  (" + pr.tag + ")", true, ticked);
+            }
+            if (! userPals.empty())
+            {
+                presetsMenu.addSeparator();
+                presetsMenu.addSectionHeader ("Saved Palettes");
+                const int maxUser = torq::jmin (64, (int) userPals.size());
+                for (int i = 0; i < maxUser; ++i)
+                {
+                    const bool ticked = appSpec.presetId.isEmpty() && appSpec.name.equalsIgnoreCase (userPals[(size_t) i].name);
+                    presetsMenu.addItem (palettePresetBaseId + (int) builtIns.size() + i, userPals[(size_t) i].name, true, ticked);
+                }
+            }
+
+            themeMenu.addSubMenu ("Studio Palettes", presetsMenu);
+            themeMenu.addItem (customizePaletteId, "Customize Palette...");
+            themeMenu.addSeparator();
 
             // The dark themes, then the light ones, then High Contrast, a line between each group.
             for (int i = 0; i < themes.size(); ++i)
@@ -4435,7 +4506,7 @@ torq::PopupMenu MainComponent::getMenuForIndex (int index, const torq::String&)
             themeMenu.addSectionHeader ("Accent");
 
             for (int i = 0; i < accents.size(); ++i)
-                themeMenu.addItem (accentBaseId + i, accents[i], true, accents[i] == appProperties.getUserSettings()->getValue (accentKey, "Orange"));
+                themeMenu.addItem (accentBaseId + i, accents[i], true, ! appSpec.hasOverride (Theme::Token::accent) && accents[i] == appSpec.accentName);
 
             themeMenu.addSeparator();
             themeMenu.addSectionHeader ("Waveform");
@@ -4443,7 +4514,7 @@ torq::PopupMenu MainComponent::getMenuForIndex (int index, const torq::String&)
 
             for (int i = 0; i < waveforms.size(); ++i)
                 themeMenu.addItem (waveformColourBaseId + i, i == 0 ? torq::String ("Theme's Own") : waveforms[i], true,
-                                   waveforms[i] == appProperties.getUserSettings()->getValue (waveformColourKey, "Theme"));
+                                   ! appSpec.hasOverride (Theme::Token::waveform) && waveforms[i] == appSpec.waveformName);
 
             menu.addSeparator();
             menu.addSubMenu ("Theme", themeMenu);
@@ -4528,7 +4599,26 @@ torq::PopupMenu MainComponent::getMenuForIndex (int index, const torq::String&)
             for (int i = 0; i < accentChoices.size(); ++i)
                 accentMenu.addItem (workspaceAccentBaseId + 1 + i, accentChoices[i], true, accentChoices[i] == own);
 
+            torq::PopupMenu wsPaletteMenu;
+            const auto ownPal = workspaces->current().palette;
+            const auto& builtIns = Theme::presets();
+            const auto userPals = Theme::loadUserPalettes (userPalettesFolder());
+            wsPaletteMenu.addItem (workspacePaletteBaseId, "The App's Own", true, ownPal.isEmpty());
+            wsPaletteMenu.addSeparator();
+            for (int i = 0; i < (int) builtIns.size(); ++i)
+                wsPaletteMenu.addItem (workspacePaletteBaseId + 1 + i, builtIns[(size_t) i].name, true,
+                                       ownPal.equalsIgnoreCase (builtIns[(size_t) i].id) || ownPal.equalsIgnoreCase (builtIns[(size_t) i].name));
+            if (! userPals.empty())
+            {
+                wsPaletteMenu.addSeparator();
+                const int maxUser = torq::jmin (64, (int) userPals.size());
+                for (int i = 0; i < maxUser; ++i)
+                    wsPaletteMenu.addItem (workspacePaletteBaseId + 1 + (int) builtIns.size() + i, userPals[(size_t) i].name, true,
+                                           ownPal.equalsIgnoreCase (userPals[(size_t) i].name));
+            }
+
             workspaceMenu.addSeparator();
+            workspaceMenu.addSubMenu ("Palette for " + workspaces->current().name, wsPaletteMenu);
             workspaceMenu.addSubMenu ("Accent for " + workspaces->current().name, accentMenu);
             workspaceMenu.addSeparator();
             workspaceMenu.addCommandItem (&commands, cmdSaveWorkspace);
@@ -9204,7 +9294,7 @@ void MainComponent::saveSessionCopyWithAudio()
                                   torq::triggerIosHaptic (0);
                                   torq::showIosSaveCompleteAndShare (
                                       "Saved Copy with Audio",
-                                      "Saved \"" + folder.getFileName() + "\" with all audio and sampler files to your Torqwave folder in Files.\n\nShare or AirDrop it now to open on Mac or another iPad?",
+                                      "Saved \"" + folder.getFileName() + "\" with all audio and sampler files to your Torqwave folder in Files.\n\nShare or AirDrop it now to open on Mac, iPad, or iPhone?",
                                       folder);
                               }
                              #endif
@@ -9890,38 +9980,165 @@ void MainComponent::noteRecent (const torq::File& file)
     menuItemsChanged();
 }
 
-void MainComponent::setTheme (const torq::String& theme, const torq::String& accentName, const torq::String& waveformName)
+torq::File MainComponent::userPalettesFolder() const
+{
+    auto* settings = const_cast<torq::ApplicationProperties&> (appProperties).getUserSettings();
+    return settings->getFile().getSiblingFile ("Palettes");
+}
+
+Theme::CustomSpec MainComponent::loadAppPaletteSpec() const
+{
+    auto* settings = const_cast<torq::ApplicationProperties&> (appProperties).getUserSettings();
+    if (const auto raw = settings->getValue (customPaletteJsonKey); raw.isNotEmpty())
+        if (auto parsed = Theme::fromJson (raw); parsed.has_value())
+            return *parsed;
+
+    Theme::CustomSpec spec;
+    spec.baseTheme = settings->getValue (themeKey, "Dark");
+    spec.accentName = settings->getValue (accentKey, "Orange");
+    spec.waveformName = settings->getValue (waveformColourKey, "Theme");
+    spec.wordmarkFollowsAccent = settings->getBoolValue (wordmarkFollowsAccentKey, true);
+    spec.presetId = settings->getValue (palettePresetKey, {});
+
+    if (spec.presetId.isEmpty())
+    {
+        for (const auto& pr : Theme::presets())
+        {
+            if (pr.baseTheme == spec.baseTheme && pr.accent == spec.accentName && pr.waveform == spec.waveformName)
+            {
+                spec.presetId = pr.id;
+                spec.name = pr.name;
+                break;
+            }
+        }
+    }
+    if (spec.name.isEmpty())
+        spec.name = spec.baseTheme + " " + spec.accentName;
+
+    return spec;
+}
+
+void MainComponent::saveAppPaletteSpec (const Theme::CustomSpec& spec)
 {
     auto* settings = appProperties.getUserSettings();
+    settings->setValue (themeKey, spec.baseTheme);
+    settings->setValue (accentKey, spec.accentName);
+    settings->setValue (waveformColourKey, spec.waveformName);
+    settings->setValue (palettePresetKey, spec.presetId);
+    settings->setValue (wordmarkFollowsAccentKey, spec.wordmarkFollowsAccent);
+    settings->setValue (customPaletteJsonKey, Theme::toJson (spec, true));
+}
 
-    // Choosing an accent here shows it: the current workspace gives up one of its own.
-    if (accentName != settings->getValue (accentKey, "Orange") && workspaces->current().accent.isNotEmpty())
+void MainComponent::applyPaletteSpec (const Theme::CustomSpec& spec)
+{
+    if (workspaces != nullptr && (workspaces->current().palette.isNotEmpty() || workspaces->current().accent.isNotEmpty()))
     {
+        workspaces->setPalette ({});
         workspaces->setAccent ({});
         layoutChanged();
     }
 
-    settings->setValue (themeKey, theme);
-    settings->setValue (accentKey, accentName);
-    settings->setValue (waveformColourKey, waveformName);
+    saveAppPaletteSpec (spec);
     applyLook();
     menuItemsChanged();
+}
+
+void MainComponent::setTheme (const torq::String& theme, const torq::String& accentName, const torq::String& waveformName)
+{
+    auto spec = loadAppPaletteSpec();
+    spec.baseTheme = theme;
+    spec.accentName = accentName;
+    spec.waveformName = waveformName;
+    spec.presetId = {};
+    spec.clearOverride (Theme::Token::base);
+    spec.clearOverride (Theme::Token::accent);
+    spec.clearOverride (Theme::Token::waveform);
+    spec.name = theme + " " + accentName;
+
+    if (! spec.hasOverrides())
+    {
+        for (const auto& pr : Theme::presets())
+        {
+            if (pr.baseTheme == theme && pr.accent == accentName && pr.waveform == waveformName)
+            {
+                spec.presetId = pr.id;
+                spec.name = pr.name;
+                break;
+            }
+        }
+    }
+
+    applyPaletteSpec (spec);
 }
 
 torq::String MainComponent::lookAccent()
 {
     const auto own = workspaces != nullptr ? workspaces->current().accent : torq::String();
-    return Theme::accentNames().contains (own) ? own : appProperties.getUserSettings()->getValue (accentKey, "Orange");
+    if (Theme::accentNames().contains (own) || Theme::parseHex (own).has_value())
+        return own;
+    return appProperties.getUserSettings()->getValue (accentKey, "Orange");
 }
 
 void MainComponent::applyLook()
 {
-    auto* settings = appProperties.getUserSettings();
-    Theme::apply (Theme::make (settings->getValue (themeKey, "Dark"), lookAccent(), settings->getValue (waveformColourKey, "Theme")));
+    auto spec = loadAppPaletteSpec();
+
+    if (workspaces != nullptr && workspaces->current().palette.isNotEmpty())
+    {
+        if (const auto wsSpec = Theme::findSavedPalette (userPalettesFolder(), workspaces->current().palette); wsSpec.has_value())
+            spec = *wsSpec;
+    }
+    else if (workspaces != nullptr && workspaces->current().accent.isNotEmpty())
+    {
+        const auto own = workspaces->current().accent;
+        if (Theme::accentNames().contains (own))
+        {
+            spec.accentName = own;
+            spec.presetId = {};
+            spec.clearOverride (Theme::Token::accent);
+        }
+        else if (const auto hex = Theme::parseHex (own); hex.has_value())
+        {
+            spec.presetId = {};
+            spec.setOverride (Theme::Token::accent, hex->withAlpha (1.0f));
+        }
+    }
+
+    Theme::apply (spec);
+
+    if (settingsWindow != nullptr)
+        if (auto* pe = dynamic_cast<PaletteEditor*> (settingsWindow->getPanel().getControl ("Color Palette")))
+            pe->refresh();
 }
 
 void MainComponent::menuItemSelected (int menuItemId, int)
 {
+    if (menuItemId == customizePaletteId)
+    {
+        showSettings ("Look");
+        return;
+    }
+
+    if (menuItemId >= palettePresetBaseId && menuItemId < customizePaletteId)
+    {
+        const int idx = menuItemId - palettePresetBaseId;
+        const auto& builtIns = Theme::presets();
+        if (torq::isPositiveAndBelow (idx, (int) builtIns.size()))
+        {
+            auto spec = Theme::CustomSpec::fromPreset (builtIns[(size_t) idx]);
+            spec.wordmarkFollowsAccent = loadAppPaletteSpec().wordmarkFollowsAccent;
+            applyPaletteSpec (spec);
+            return;
+        }
+        const auto userPals = Theme::loadUserPalettes (userPalettesFolder());
+        const int uIdx = idx - (int) builtIns.size();
+        if (torq::isPositiveAndBelow (uIdx, (int) userPals.size()))
+        {
+            applyPaletteSpec (userPals[(size_t) uIdx]);
+            return;
+        }
+    }
+
     if (const auto themes = Theme::themeNames(); torq::isPositiveAndBelow (menuItemId - themeBaseId, themes.size()))
     {
         setTheme (themes[menuItemId - themeBaseId], appProperties.getUserSettings()->getValue (accentKey, "Orange"),
@@ -9971,7 +10188,41 @@ void MainComponent::menuItemSelected (int menuItemId, int)
 
     if (const auto accents = Theme::accentNames(); torq::isPositiveAndBelow (menuItemId - workspaceAccentBaseId, accents.size() + 1))
     {
+        workspaces->setPalette ({});
         workspaces->setAccent (menuItemId == workspaceAccentBaseId ? torq::String() : accents[menuItemId - workspaceAccentBaseId - 1]);
+        layoutChanged();
+        applyLook();
+        menuItemsChanged();
+        return;
+    }
+
+    if (menuItemId >= workspacePaletteBaseId && menuItemId < workspacePaletteBaseId + 128)
+    {
+        const int idx = menuItemId - workspacePaletteBaseId;
+        if (idx == 0)
+        {
+            workspaces->setPalette ({});
+        }
+        else
+        {
+            const auto& builtIns = Theme::presets();
+            const int pIdx = idx - 1;
+            if (torq::isPositiveAndBelow (pIdx, (int) builtIns.size()))
+            {
+                workspaces->setAccent ({});
+                workspaces->setPalette (builtIns[(size_t) pIdx].id);
+            }
+            else
+            {
+                const auto userPals = Theme::loadUserPalettes (userPalettesFolder());
+                const int uIdx = pIdx - (int) builtIns.size();
+                if (torq::isPositiveAndBelow (uIdx, (int) userPals.size()))
+                {
+                    workspaces->setAccent ({});
+                    workspaces->setPalette (userPals[(size_t) uIdx].name);
+                }
+            }
+        }
         layoutChanged();
         applyLook();
         menuItemsChanged();
@@ -18605,10 +18856,7 @@ Settings::Model MainComponent::makeSettingsModel()
     auto* settings = appProperties.getUserSettings();
     const auto changed = [this] { commands.commandStatusChanged(); refreshAskButton(); };
 
-    // Look: the theme, its accent and waveform colour, the time format and the editor's display.
-    const auto themes = Theme::themeNames(), accents = Theme::accentNames(), waveforms = Theme::waveformNames();
-    torq::StringArray waveformChoices (waveforms);
-    waveformChoices.set (0, "Theme's Own");
+    // Look: interactive studio palette configurator, time format and editor display.
     torq::StringArray fadeNames;
 
     for (auto shape : FadeShapes::all)
@@ -18622,16 +18870,21 @@ Settings::Model MainComponent::makeSettingsModel()
                         [settings] { return (int) Home::startWith (*settings); },
                         [settings, changed] (int i) { settings->setValue (Home::startKey, i); changed(); }) } });
 
-    model.push_back ({ "Look", "How the app looks, and how times read. Each change shows at once.",
-        { Item::choice ("Theme", "The colours of every window", themes,
-                        [themes] { return torq::jmax (0, themes.indexOf (Theme::current().name)); },
-                        [this, themes, settings] (int i) { setTheme (themes[i], settings->getValue (accentKey, "Orange"), settings->getValue (waveformColourKey, "Theme")); }),
-          Item::choice ("Accent", "The colour of the selection, the cursor and what is on", accents,
-                        [accents, settings] { return torq::jmax (0, accents.indexOf (settings->getValue (accentKey, "Orange"))); },
-                        [this, accents, settings] (int i) { setTheme (Theme::current().name, accents[i], settings->getValue (waveformColourKey, "Theme")); }),
-          Item::choice ("Waveform colour", "The waveform's colour, or the theme's own", waveformChoices,
-                        [waveforms, settings] { return torq::jmax (0, waveforms.indexOf (settings->getValue (waveformColourKey, "Theme"))); },
-                        [this, waveforms, settings] (int i) { setTheme (Theme::current().name, settings->getValue (accentKey, "Orange"), waveforms[i]); }),
+    model.push_back ({ "Look", "Choose a studio palette or customize every colour token live. Each change applies at once.",
+        { Item::component ("Color Palette", 0, [this]
+          {
+              PaletteEditor::Callbacks cbs;
+              cbs.getSpec = [this] { return Theme::currentSpec(); };
+              cbs.applySpec = [this] (const Theme::CustomSpec& next) { applyPaletteSpec (next); };
+              cbs.getUserPalettesFolder = [this] { return userPalettesFolder(); };
+              cbs.onUserPalettesChanged = [this] { menuItemsChanged(); };
+              cbs.onHeightChanged = [this]
+              {
+                  if (settingsWindow != nullptr)
+                      settingsWindow->getPanel().relayout();
+              };
+              return std::make_unique<PaletteEditor> (std::move (cbs));
+          }),
           Item::choice ("Time format", "How every time reads: the rulers, the transport, the lists and the dialogs", TimeFormat::names(),
                         [] { return (int) TimeFormat::get(); },
                         [this] (int i) { setTimeFormat ((TimeFormat::Kind) torq::jlimit (0, (int) TimeFormat::Kind::count - 1, i)); }),
@@ -18764,7 +19017,7 @@ Settings::Model MainComponent::makeSettingsModel()
     model.push_back ({ "Keys", "Every command's keys, to change, export and import, or to take from another key set.",
         { Item::component ({}, Item::fillPage, [this]() -> std::unique_ptr<torq::Component>
                            {
-                               return std::make_unique<KeyShortcuts::Editor> (commands, std::vector<KeyShortcuts::KeySet> { auditionStyleKeys() });
+                               return std::make_unique<KeyShortcuts::Editor> (commands, std::vector<KeyShortcuts::KeySet> { audacityStyleKeys(), auditionStyleKeys() });
                            }) } });
 
     Settings::Section library { "Sound Library", "The folders the Sound Library indexes are chosen in its own window (F5). Its list shows WAV "
@@ -20248,10 +20501,17 @@ void MainComponent::layoutChanged()
 double MainComponent::defaultShare (const torq::String& id)
 {
    #if TORQ_IOS
-    if (dock != nullptr && dock->getWidth() > 0 && dock->getWidth() < 600)
-        return id == Panels::levels ? 0.16 : 0.45;
+    if (dock != nullptr && dock->getWidth() > 0 && dock->getWidth() < 760)
+    {
+        if (id == Panels::levels) return 0.14;
+        // Unfolded portrait dual-screen (e.g. iPhone Duo 669x951): align bottom pane cleanly near the horizontal fold.
+        return dock->getHeight() >= 760 ? 0.48 : 0.45;
+    }
     if (dock != nullptr && dock->getHeight() > 0 && dock->getHeight() < 460)
         return (id == Panels::files || id == Panels::rack || id == Panels::selection || id == Panels::patternPicker) ? 0.34 : 0.48;
+    // Unfolded landscape dual-screen (e.g. iPhone Duo 951x669): generous touch-sized side/bottom splits.
+    if (dock != nullptr && dock->getWidth() >= 760 && dock->getWidth() < 1000)
+        return id == Panels::levels ? 0.14 : id == Panels::files ? 0.28 : id == Panels::rack ? 0.34 : id == Panels::mixer ? 0.40 : 0.36;
    #endif
     return id == Panels::levels ? 0.12 : id == Panels::files ? 0.2 : id == Panels::video ? 0.45 : (id == Panels::score || id == Panels::spatial) ? 0.36 : 0.3;
 }
@@ -20259,9 +20519,10 @@ double MainComponent::defaultShare (const torq::String& id)
 std::pair<torq::String, Dock::Side> MainComponent::defaultPlace (const torq::String& id)
 {
    #if TORQ_IOS
-    // Narrow iPad Split View / Slide Over: give secondary panels full width in one shared tabbed bottom drawer
-    // instead of splitting horizontally into unreadable narrow columns.
-    if (dock != nullptr && dock->getWidth() > 0 && dock->getWidth() < 600)
+    // Narrow Split View, folded cover display (466x678), or unfolded portrait dual-screen (669x951):
+    // give secondary panels full width in one shared tabbed bottom half (below the horizontal fold on Duo portrait)
+    // so the main Editor/Multitrack always owns the full top screen.
+    if (dock != nullptr && dock->getWidth() > 0 && dock->getWidth() < 760)
     {
         if (id == Panels::sequencer)
             return { Panels::editor, Dock::Side::centre };
@@ -20272,7 +20533,7 @@ std::pair<torq::String, Dock::Side> MainComponent::defaultPlace (const torq::Str
         return { Panels::editor, Dock::Side::bottom };
     }
     // Short Stage Manager window: group side panels into one right tabbed drawer and bottom panels into one bottom tabbed drawer.
-    if (dock != nullptr && dock->getHeight() > 0 && dock->getHeight() < 460 && dock->getWidth() >= 600)
+    if (dock != nullptr && dock->getHeight() > 0 && dock->getHeight() < 460 && dock->getWidth() >= 760)
     {
         if (id == Panels::sequencer)
             return { Panels::editor, Dock::Side::centre };

@@ -219,8 +219,39 @@ def main():
                     else:
                         claims_by_name.setdefault(text_key, set()).update(names)
 
+    check_key_sets(text, known, findings)
     check_document(claims_by_name, findings)
     return report(findings, len(ids), len(claims))
+
+
+def check_key_sets(text, known, findings):
+    """Checks every static KeyShortcuts::KeySet helper in Source/MainComponent.cpp:
+    each referenced command ID exists, no two entries in one set claim the same key,
+    and every defined key set is passed into KeyShortcuts::Editor."""
+    editor_calls = re.findall(r'make_unique<KeyShortcuts::Editor>\s*\((.*?)\);', text, re.S)
+    wired = set()
+    for call in editor_calls:
+        wired.update(re.findall(r'\b([A-Za-z0-9_]+Keys)\s*\(\)', call))
+
+    for m in re.finditer(r'static KeyShortcuts::KeySet\s+([A-Za-z0-9_]+)\s*\(\)', text):
+        fn = m.group(1)
+        body = function_body(text, m.group(0))
+        if fn not in wired:
+            findings.append(f'{fn}() is defined but not passed to KeyShortcuts::Editor')
+        seen = {}
+        for entry in re.finditer(r'\{\s*(cmd[A-Za-z0-9]+)\s*,\s*(?:torq|juce)::KeyPress\s*\(([^)]+)\)\s*\}', body):
+            cid = entry.group(1)
+            if cid not in known:
+                findings.append(f'{fn}() references unknown command {cid}')
+            args = [a.strip() for a in split_top_level(entry.group(2), ',')]
+            k = key_name(args[0]) if args else None
+            mods = modifiers(args[1]) if len(args) >= 2 else frozenset()
+            if k is None or mods is None:
+                findings.append(f'{fn}(): could not parse key for {cid}: {entry.group(2).strip()}')
+                continue
+            prev = seen.setdefault((k, mods), cid)
+            if prev != cid:
+                findings.append(f'{fn}() binds {"+".join(sorted(mods) + [k])} to both {prev} and {cid}')
 
 
 def report(findings, commands=0, keys=0):

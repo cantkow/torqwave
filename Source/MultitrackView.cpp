@@ -488,7 +488,7 @@ public:
                                                  baseBg.darker (light ? 0.02f : 0.04f), 0.0f, (float) getHeight(), false));
         g.fillAll();
 
-        const auto stripeColour = isPattern ? Theme::brandOrange() : colour;
+        const auto stripeColour = isPattern ? Theme::accent : colour;
         const auto stripeX = (inFolder || inPattern) ? folderIndent : 0;
         const auto stripeW = isBus ? 7 : 4;
 
@@ -567,7 +567,7 @@ public:
 
             const auto badge = torq::Rectangle<float> (24.0f + (float) (inFolder ? folderIndent : 0),
                                                        (float) (getHeight() < 56 ? 8 : 10), 25.0f, 16.0f);
-            g.setColour (Theme::brandOrange());
+            g.setColour (Theme::accent);
             g.fillRoundedRectangle (badge, 3.5f);
             g.setColour (torq::Colours::white);
             g.setFont (torq::FontOptions (9.5f, torq::Font::bold));
@@ -603,7 +603,7 @@ public:
         }
         else if (inPattern)
         {
-            g.setColour (Theme::brandOrange().withAlpha (0.55f));
+            g.setColour (Theme::accent.withAlpha (0.55f));
             g.fillRect (0, 0, 3, getHeight());
         }
 
@@ -1681,7 +1681,7 @@ public:
 
         const float x1 = 10.0f;
         const float x2 = (float) getWidth() - 10.0f;
-        g.setColour (Theme::brandOrange());
+        g.setColour (Theme::accent);
         g.fillRoundedRectangle (x1 + 4.0f, lineY - 1.5f, x2 - x1 - 8.0f, 3.0f, 1.5f);
         g.fillEllipse (x1, lineY - 4.0f, 8.0f, 8.0f);
         g.fillEllipse (x2 - 8.0f, lineY - 4.0f, 8.0f, 8.0f);
@@ -1793,7 +1793,7 @@ private:
                                         : hovered ? Theme::surface.brighter (0.14f)
                                                   : Theme::surface.brighter (0.04f));
                 g.fillRoundedRectangle (b, 4.0f);
-                g.setColour (draggingMe ? Theme::brandOrange()
+                g.setColour (draggingMe ? Theme::accent
                                         : hovered ? Theme::accent.withAlpha (0.7f)
                                                   : Theme::line.withAlpha (0.85f));
                 g.drawRoundedRectangle (b, 4.0f, 1.0f);
@@ -1994,7 +1994,7 @@ private:
             // Tactile 2x3 drag grip on the left
             const float gx = 8.0f;
             const float cy = (float) getHeight() * 0.5f;
-            g.setColour (draggingMe ? Theme::brandOrange() : (gripHovered ? Theme::text : Theme::dimText.withAlpha (0.75f)));
+            g.setColour (draggingMe ? Theme::accent : (gripHovered ? Theme::text : Theme::dimText.withAlpha (0.75f)));
             for (int r = -1; r <= 1; ++r)
             {
                 g.fillEllipse (gx, cy + (float) r * 5.0f - 1.25f, 2.5f, 2.5f);
@@ -4133,7 +4133,7 @@ void MultitrackView::drawNoteClip (torq::Graphics& g, int track, const NoteClip&
     if (linkedPattern != nullptr && titleText.getWidth() >= 76)
     {
         const auto badge = titleText.removeFromLeft (28).reduced (0, 2);
-        g.setColour (Theme::brandOrange());
+        g.setColour (Theme::accent);
         g.fillRoundedRectangle (badge.toFloat(), 2.5f);
         g.setColour (torq::Colours::white);
         g.setFont (torq::FontOptions (9.5f, torq::Font::bold));
@@ -4982,9 +4982,9 @@ void MultitrackView::drawRuler (torq::Graphics& g, torq::Rectangle<int> area) co
         if (hx1 > hx0 + 2.0f)
         {
             const auto hr = torq::Rectangle<float> (hx0, (float) loopBand.getY() + 2.0f, hx1 - hx0, (float) loopBand.getHeight() - 4.0f);
-            g.setColour (Theme::brandOrange().withAlpha (0.18f));
+            g.setColour (Theme::accent.withAlpha (0.18f));
             g.fillRoundedRectangle (hr, 3.0f);
-            g.setColour (Theme::brandOrange().withAlpha (0.48f));
+            g.setColour (Theme::accent.withAlpha (0.48f));
             g.drawRoundedRectangle (hr.reduced (0.5f), 3.0f, 1.0f);
         }
     }
@@ -4999,15 +4999,15 @@ void MultitrackView::drawRuler (torq::Graphics& g, torq::Rectangle<int> area) co
         if (x1 > x0)
         {
             const auto bar = torq::Rectangle<float> (x0, (float) loopBand.getY() + 2.0f, torq::jmax (4.0f, x1 - x0), (float) loopBand.getHeight() - 4.0f);
-            g.setColour (Theme::brandOrange().withAlpha (on ? 0.88f : 0.24f));
+            g.setColour (Theme::accent.withAlpha (on ? 0.88f : 0.24f));
             g.fillRoundedRectangle (bar, 3.5f);
-            g.setColour (Theme::brandOrange().withAlpha (on ? 1.0f : 0.72f));
+            g.setColour (Theme::accent.withAlpha (on ? 1.0f : 0.72f));
             g.drawRoundedRectangle (bar.reduced (0.5f), 3.5f, 1.1f);
 
             // Crisp left/right bracket handles so resizing edges is obvious.
             if (bar.getWidth() >= 14.0f)
             {
-                g.setColour (on ? torq::Colours::white.withAlpha (0.90f) : Theme::brandOrange().withAlpha (0.95f));
+                g.setColour (on ? torq::Colours::white.withAlpha (0.90f) : Theme::accent.withAlpha (0.95f));
                 g.fillRoundedRectangle (bar.getX() + 1.5f, bar.getY() + 2.0f, 3.0f, bar.getHeight() - 4.0f, 1.2f);
                 g.fillRoundedRectangle (bar.getRight() - 4.5f, bar.getY() + 2.0f, 3.0f, bar.getHeight() - 4.0f, 1.2f);
             }
@@ -5052,7 +5052,7 @@ void MultitrackView::drawRuler (torq::Graphics& g, torq::Rectangle<int> area) co
         const auto x1 = torq::jmin ((float) rulerBand.getRight(), xForFrame (loop.getEnd()));
         if (x1 > x0)
         {
-            g.setColour (Theme::brandOrange().withAlpha (on ? 0.14f : 0.06f));
+            g.setColour (Theme::accent.withAlpha (on ? 0.14f : 0.06f));
             g.fillRect (torq::Rectangle<float> (x0, (float) rulerBand.getY(), x1 - x0, (float) rulerBand.getHeight()));
         }
     }
@@ -5603,10 +5603,10 @@ void MultitrackView::paint (torq::Graphics& g)
                     const auto ghost = torq::Rectangle<float> (x0, (float) laneY + 2.0f, x1 - x0, (float) laneH - 4.0f);
                     const auto col = torq::isPositiveAndBelow (pat->colour, (int) TrackColours::palette.size())
                                        ? torq::Colour (TrackColours::palette[(size_t) pat->colour].argb)
-                                       : Theme::brandOrange();
+                                       : Theme::accent;
                     g.setColour (col.withAlpha (0.28f));
                     g.fillRoundedRectangle (ghost, 4.0f);
-                    g.setColour (Theme::brandOrange());
+                    g.setColour (Theme::accent);
                     g.drawRoundedRectangle (ghost, 4.0f, 1.8f);
                     g.setColour (torq::Colours::white);
                     g.setFont (torq::FontOptions (12.0f, torq::Font::bold));
@@ -5624,9 +5624,9 @@ void MultitrackView::paint (torq::Graphics& g)
 
             if (x1 > x0)
             {
-                g.setColour (Theme::brandOrange().withAlpha (on ? 0.09f : 0.03f));
+                g.setColour (Theme::accent.withAlpha (on ? 0.09f : 0.03f));
                 g.fillRect (torq::Rectangle<float> (x0, (float) area.getY(), x1 - x0, (float) area.getHeight()));
-                g.setColour (Theme::brandOrange().withAlpha (on ? 0.55f : 0.25f));
+                g.setColour (Theme::accent.withAlpha (on ? 0.55f : 0.25f));
                 g.drawVerticalLine ((int) x0, (float) area.getY(), (float) area.getBottom());
                 g.drawVerticalLine ((int) x1, (float) area.getY(), (float) area.getBottom());
             }
@@ -5765,7 +5765,7 @@ void MultitrackView::paint (torq::Graphics& g)
         const auto on = isLoopPlaybackOn != nullptr && isLoopPlaybackOn();
         g.setColour (Theme::base.interpolatedWith (Theme::surface, 0.42f));
         g.fillRect (0, 0, listWidth, loopStripHeight);
-        g.setColour (on ? Theme::brandOrange() : Theme::dimText.withAlpha (0.55f));
+        g.setColour (on ? Theme::accent : Theme::dimText.withAlpha (0.55f));
         g.fillEllipse (9.0f, (float) loopStripHeight * 0.5f - 3.5f, 7.0f, 7.0f);
         g.setColour (on ? Theme::text : Theme::dimText);
         g.setFont (torq::FontOptions (11.0f, on ? torq::Font::bold : torq::Font::plain));
@@ -8001,7 +8001,7 @@ void MultitrackView::drawPatternChannelPreview (torq::Graphics& g, int track, co
         }
     }
 
-    g.setColour (Theme::brandOrange().withAlpha (0.45f));
+    g.setColour (Theme::accent.withAlpha (0.45f));
     g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 3.0f, 1.0f);
 }
 

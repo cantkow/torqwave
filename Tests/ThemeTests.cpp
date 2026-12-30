@@ -1,5 +1,6 @@
 #include <torq/TorqHeader.h>
 #include "../Source/Theme.h"
+#include "../Source/PaletteEditor.h"
 #include "../Source/WaveformView.h"
 #include "../Source/AudioEdits.h"
 #include "../Source/AudioEngine.h"
@@ -59,7 +60,7 @@ namespace
                 fail ("button edges", Theme::contrast (p.lineStrong, p.raised), 1.5);
             }
 
-        check (failures.isEmpty(), "theme: in all " + torq::String (Theme::themeNames().size()) + " themes with all 4 accents, body text reads at 7:1 or better (least "
+        check (failures.isEmpty(), "theme: in all " + torq::String (Theme::themeNames().size()) + " themes with all " + torq::String (Theme::accentNames().size()) + " accents, body text reads at 7:1 or better (least "
                                        + torq::String (leastBody, 1) + "), secondary text at 4.5:1 (least " + torq::String (leastDim, 1)
                                        + "), and the accent, cursor, waveform and edges stand out" + (failures.isEmpty() ? torq::String() : ": " + failures.joinIntoString ("; ")));
 
@@ -89,8 +90,8 @@ namespace
                 }
             }
 
-        check (failures.isEmpty() && Theme::waveformNames().size() == 6 && Theme::waveformNames()[0] == "Theme",
-               "theme: each of the 6 waveform colours stands out at 3:1 or better on the canvas and lanes of all " + torq::String (Theme::themeNames().size()) + " themes (least "
+        check (failures.isEmpty() && Theme::waveformNames().size() == 7 && Theme::waveformNames()[0] == "Theme" && Theme::waveformNames()[1] == "Match Accent",
+               "theme: each of the 7 waveform colours (including Match Accent) stands out at 3:1 or better on the canvas and lanes of all " + torq::String (Theme::themeNames().size()) + " themes (least "
                    + torq::String (least, 1) + ")" + (failures.isEmpty() ? torq::String() : ": " + failures.joinIntoString ("; ")));
 
         const auto own = Theme::make ("Light", "Teal");
@@ -293,6 +294,182 @@ namespace
         check (Dock::Area::tabHeight == 22 && FileTabs::height == 24 && TransportBar::Bar::height == 28,
                "layout: panel tabs 22 pixels high, file tabs 24 and the transport 28");
     }
+    void testCustomPalettesAndEditor()
+    {
+        // 1. All 12 curated studio palettes pass every Theme::audit() WCAG check.
+        const auto& allPresets = Theme::presets();
+        bool presetsOk = allPresets.size() == 12 && allPresets[0].id == "torqwave-orange";
+        for (const auto& pr : allPresets)
+        {
+            const auto pal = Theme::make (Theme::CustomSpec::fromPreset (pr));
+            const auto checks = Theme::audit (pal);
+            if (checks.size() != 9)
+                presetsOk = false;
+            for (const auto& c : checks)
+                if (! c.pass())
+                    presetsOk = false;
+        }
+        check (presetsOk, "theme: all 12 curated studio palettes pass all 9 WCAG contrast checks in Theme::audit()");
+
+        // 2. Wordmark follows chosen accent by default, or locks to brandOrange() when toggled off.
+        {
+            auto s = Theme::CustomSpec::fromPreset (*Theme::findPreset ("studio-blue"));
+            s.wordmarkFollowsAccent = true;
+            Theme::apply (s);
+            const bool follows = Theme::wordmarkColour() == Theme::accent && Theme::wordmarkColour() != Theme::brandOrange();
+            s.wordmarkFollowsAccent = false;
+            Theme::apply (s);
+            const bool fixed = Theme::wordmarkColour() == Theme::brandOrange();
+            check (follows && fixed, "theme: wordmarkColour() follows user accent when enabled and locks to brandOrange() when disabled");
+        }
+
+        // 3. Auto-derived surface ramp from custom Base (both dark and light) + all 28 per-token overrides.
+        {
+            Theme::CustomSpec darkSpec;
+            darkSpec.setOverride (Theme::Token::base, torq::Colour (0xff18121fu));
+            const auto dp = Theme::make (darkSpec);
+            const bool darkDerived = ! dp.light && dp.base == torq::Colour (0xff18121fu) && dp.inset.getBrightness() < dp.base.getBrightness()
+                                     && dp.raised.getBrightness() > dp.surface.getBrightness() && dp.overlay == torq::Colours::white;
+
+            Theme::CustomSpec lightSpec;
+            lightSpec.setOverride (Theme::Token::base, torq::Colour (0xffe8f0f5u));
+            const auto lp = Theme::make (lightSpec);
+            const bool lightDerived = lp.light && lp.base == torq::Colour (0xffe8f0f5u) && lp.overlay == torq::Colours::black;
+
+            Theme::CustomSpec fullSpec;
+            for (int i = 0; i < Theme::tokenCount; ++i)
+            {
+                const auto tok = static_cast<Theme::Token> (i);
+                const torq::Colour testCol (0xff102030u + static_cast<torq::uint32> (i * 0x00030201u));
+                fullSpec.setOverride (tok, tok == Theme::Token::selection ? testCol.withAlpha (0.4f) : testCol);
+            }
+            const auto fp = Theme::make (fullSpec);
+            bool all28 = fullSpec.overrideCount() == Theme::tokenCount && Theme::tokenCount == 28;
+            for (int i = 0; i < Theme::tokenCount; ++i)
+            {
+                const auto tok = static_cast<Theme::Token> (i);
+                const auto expected = *fullSpec.overrides[static_cast<size_t> (i)];
+                if (Theme::getToken (fp, tok) != expected)
+                    all28 = false;
+            }
+            check (darkDerived && lightDerived && all28,
+                   "theme: custom Base auto-derives dark/light surface ramps and all 28 palette tokens override independently");
+        }
+
+        // 4. autoFixContrast() repairs broken low-contrast custom overrides to pass all 9 checks.
+        {
+            Theme::CustomSpec bad;
+            bad.baseTheme = "Dark";
+            bad.setOverride (Theme::Token::accent, torq::Colour (0xff101318u));
+            bad.setOverride (Theme::Token::waveform, torq::Colour (0xff12151bu));
+            bad.setOverride (Theme::Token::cursor, torq::Colour (0xff11141au));
+            const auto before = Theme::audit (Theme::make (bad));
+            bool hadFail = false;
+            for (const auto& c : before)
+                if (! c.pass())
+                    hadFail = true;
+
+            const auto fixed = Theme::autoFixContrast (bad);
+            const auto after = Theme::audit (Theme::make (fixed));
+            bool allFixed = true;
+            for (const auto& c : after)
+                if (! c.pass())
+                    allFixed = false;
+
+            check (hadFail && allFixed, "theme: autoFixContrast() repairs low-contrast custom accent, waveform and cursor overrides to pass WCAG");
+        }
+
+        // 5. .tqtheme JSON round-trip + strict malformed/oversized/traversal rejection + user store CRUD.
+        {
+            Theme::CustomSpec orig;
+            orig.name = "Midnight Mint";
+            orig.presetId = {};
+            orig.baseTheme = "Midnight";
+            orig.accentName = "Emerald";
+            orig.waveformName = "Match Accent";
+            orig.wordmarkFollowsAccent = false;
+            orig.setOverride (Theme::Token::accent, torq::Colour (0xff33cc99u));
+            orig.setOverride (Theme::Token::selection, torq::Colour (0x5533cc99u));
+            orig.setOverride (Theme::Token::cursor, torq::Colour (0xffffe066u));
+
+            const auto json = Theme::toJson (orig, false);
+            torq::String err;
+            const auto round = Theme::fromJson (json, &err);
+            const bool roundOk = round.has_value() && *round == orig && err.isEmpty();
+
+            const bool badRejected = ! Theme::fromJson ("not json", &err).has_value()
+                                     && ! Theme::fromJson ("{\"schema\":\"wrong.v9\"}", &err).has_value()
+                                     && ! Theme::fromJson ("{\"schema\":\"torqwave.theme.v1\",\"tokens\":{\"accent\":\"#ZZZZZZ\"}}", &err).has_value()
+                                     && ! Theme::fromJson (torq::String::repeatedString ("a", 300 * 1024), &err).has_value();
+
+            const auto tmpDir = torq::File::getSpecialLocation (torq::File::tempDirectory)
+                                    .getChildFile ("torqwave-palette-test-" + torq::String::toHexString (torq::Random::getSystemRandom().nextInt64()));
+            tmpDir.createDirectory();
+            const bool saved = Theme::saveUserPalette (tmpDir, orig, &err);
+            const auto loaded = Theme::loadUserPalettes (tmpDir);
+            const auto found = Theme::findSavedPalette (tmpDir, "Midnight Mint");
+            // Built-in overwrite and path-traversal names must be refused cleanly.
+            auto builtInClash = orig;
+            builtInClash.name = "Torqwave Orange";
+            const bool clashRefused = ! Theme::saveUserPalette (tmpDir, builtInClash, &err);
+            auto emptySlug = orig;
+            emptySlug.name = "../..///";
+            const bool traversalRefused = ! Theme::saveUserPalette (tmpDir, emptySlug, &err);
+            const bool deleted = Theme::deleteUserPalette (tmpDir, "Midnight Mint") && Theme::loadUserPalettes (tmpDir).empty();
+            tmpDir.deleteRecursively();
+
+            check (roundOk && badRejected && saved && loaded.size() == 1 && found.has_value() && *found == orig
+                       && clashRefused && traversalRefused && deleted,
+                   "theme: .tqtheme JSON round-trips, rejects malformed/oversized input, and local palette store saves/loads/deletes safely");
+        }
+
+        // 6. PaletteEditor headless smoke & interaction test (desktop + narrow iPad widths).
+        {
+            Theme::CustomSpec active = Theme::CustomSpec::fromPreset (*Theme::findPreset ("torqwave-orange"));
+            Theme::apply (active);
+            const auto tmpDir = torq::File::getSpecialLocation (torq::File::tempDirectory)
+                                    .getChildFile ("torqwave-palette-ui-" + torq::String::toHexString (torq::Random::getSystemRandom().nextInt64()));
+            tmpDir.createDirectory();
+
+            int heightNotifications = 0;
+            PaletteEditor::Callbacks cbs;
+            cbs.getSpec = [&] { return active; };
+            cbs.applySpec = [&] (const Theme::CustomSpec& next) { active = next; Theme::apply (next); };
+            cbs.getUserPalettesFolder = [&] { return tmpDir; };
+            cbs.onHeightChanged = [&] { ++heightNotifications; };
+
+            Theme::LookAndFeel look;
+            PaletteEditor editor (std::move (cbs));
+            editor.setLookAndFeel (&look);
+            const int hDesktop = editor.preferredHeightForWidth (640);
+            const int hIpad = editor.preferredHeightForWidth (340);
+            editor.setSize (640, hDesktop);
+
+            editor.openTokenPicker (Theme::Token::accent);
+            const int hWithPicker = editor.preferredHeightForWidth (640);
+            const bool hexApplied = editor.setPickerHex ("#33CC99") && Theme::accent == torq::Colour (0xff33cc99u);
+            editor.setAdvancedOpen (true);
+            const int hWithAdvanced = editor.preferredHeightForWidth (640);
+            const auto snapDesktop = editor.createComponentSnapshot (editor.getLocalBounds());
+            editor.setSize (340, editor.preferredHeightForWidth (340));
+            const auto snapIpad = editor.createComponentSnapshot (editor.getLocalBounds());
+
+            editor.setPickerHex ("#0C0F14");
+            editor.triggerAutoFix();
+            const bool fixedOk = editor.getAuditSummaryText().contains ("WCAG PASS");
+
+            editor.setLookAndFeel (nullptr);
+            tmpDir.deleteRecursively();
+
+            check (hDesktop > 300 && hIpad > hDesktop && hWithPicker > hDesktop && hWithAdvanced > hWithPicker
+                       && hexApplied && fixedOk && heightNotifications > 0
+                       && snapDesktop.isValid() && snapIpad.isValid(),
+                   "theme: PaletteEditor renders on desktop and iPad widths, edits tokens via HSV/Hex picker, expands all 28 tokens, and runs Auto-Fix");
+        }
+
+        // Restore clean baseline theme for any subsequent tests.
+        Theme::apply (Theme::CustomSpec::fromPreset (*Theme::findPreset ("torqwave-orange")));
+    }
 }
 
 void runThemeTests()
@@ -302,4 +479,5 @@ void runThemeTests()
     testWaveformColours();
     testSwitching();
     testControls();
+    testCustomPalettesAndEditor();
 }

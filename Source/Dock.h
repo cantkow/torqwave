@@ -98,6 +98,7 @@ namespace Dock
             Layout saved, now;
             bool builtIn = false;
             torq::String accent;   // the accent colour while it is in use; empty for the app's own
+            torq::String palette;  // optional full studio or user palette name/id; empty for the app's own
         };
 
         /** Starts with the built-in workspaces; the first is the current one. */
@@ -116,7 +117,10 @@ namespace Dock
 
         /** Gives the current workspace an accent colour of its own (by its Theme name), or the
             app's own back with an empty one. */
-        void setAccent (const torq::String& accentName)  { list[(size_t) currentIndex].accent = accentName; }
+        void setAccent (const torq::String& accentName)    { list[(size_t) currentIndex].accent = accentName; }
+
+        /** Gives the current workspace a full studio or user palette of its own, or clears it with empty. */
+        void setPalette (const torq::String& paletteName)  { list[(size_t) currentIndex].palette = paletteName; }
 
         /** Puts the current workspace's saved layout back. */
         void reset();

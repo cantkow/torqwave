@@ -12,6 +12,7 @@ build-win/
 build-release-win/
 build-release-linux/
 build-ios/
+build-ios-universal/
 build-host-tools/
 
 __pycache__/

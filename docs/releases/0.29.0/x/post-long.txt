@@ -1,0 +1,27 @@
+Torqwave 0.29.0 is out.
+
+Torqwave started as a modern, offline, open-source alternative to Audacity with spectral repair and mastering, and grew into a full multitrack DAW without losing its fast single-file editor. Native C++20 on zero-JUCE TorqCore (57,736 LOC) for macOS, Windows, Linux, iPadOS, and iPhone Duo dual-screen (source build). Free forever under AGPL-3.0, with zero telemetry, zero tracking, no companion store, no account, and no subscription.
+
+WHAT IS NEW IN 0.29.0
+
+AUDACITY-STYLE KEYS & DEDICATED COMPARISON
+• Built-in Key Sets... > Audacity-Style Keys maps 21 verified Audacity shortcuts (R Record, L/Shift-L/Option-Shift-L Loop, Cmd/Ctrl-1/3/F/E Zoom, Cmd/Ctrl-L Silence, Z Zero Crossings, Cmd/Ctrl-R Repeat Last Effect, Cmd/Ctrl-B Add Marker/Region, Cmd/Ctrl-I Split Clip, Shift-Cmd/Ctrl-I Import Audio, Shift-Cmd/Ctrl-U Unmute All) alongside Audition-Style Keys.
+• New first-party-cited Torqwave vs. Audacity 4.0.2 comparison page (including where Audacity still leads): https://torqwave.c21r.com/vs-audacity/
+
+INTERACTIVE COLOR PALETTE CONFIGURATOR (SETTINGS > LOOK)
+• 12 curated WCAG-verified studio palettes plus offline .tqtheme JSON save/import/export (guarded against path traversal and symlinks).
+• 10 base themes, 9 WCAG-verified accents, 7 waveform modes (including Match Accent), Simple 5-role ramp customizer, collapsible 28-token Advanced drawer, embedded HSV + hex picker (desktop & iPadOS touch), live mini console preview, Theme::audit() WCAG check, Auto-Fix Contrast, and per-workspace palette persistence.
+
+IPHONE DUO DUAL-SCREEN MODE & 6 CWE-190 SECURITY FIXES (#179)
+• Native iPhone Duo dual-screen mode support alongside iPadOS 17+ (source build, UIDeviceFamily 1,2): scene-bound iOS 27 CADisplayLink, live fold/unfold geometry and safe-area reflow, dynamic Retina scale sync, and dual-screen adaptive dock layouts.
+• Fixed 32-bit length/offset wraparound and OOM prefix variants across PluginImportHelper, TorqCore/Midi, FlacCodec, WireFormat, and Vst2Host.
+• Expanded Fuzz/SecurityInvariantTests to 10/10 ASan+UBSan contracts and Scripts/variant_hunt.py to 548 C/C++ files (0 findings), alongside 32.87B+ parser fuzz runs (0 open crashes) and 3,400+ automated cross-platform checks.
+
+WHAT IT STILL DOES NOT DO
+No ARA 2, no scripting/Nyquist API, no 32-bit plug-ins, English-only UI, desktop installers are not yet notarized/signed (Gatekeeper/SmartScreen prompt on first launch), and Windows/Linux GUIs have less physical hand-testing than macOS.
+
+COMPARE & DOWNLOAD (FREE, AGPL-3.0, ZERO TELEMETRY)
+Torqwave vs. Audacity: https://torqwave.c21r.com/vs-audacity/
+Site & 1,243 audio demos: https://torqwave.c21r.com/
+Full 15-product matrix: https://github.com/cantkow/torqwave/blob/main/docs/compare/MATRIX.md
+Download v0.29.0: https://github.com/cantkow/torqwave/releases/tag/v0.29.0

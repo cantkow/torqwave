@@ -1017,6 +1017,16 @@ private:
     static constexpr int midiClockBaseId = 0x7480;  // menu ids for Multitrack > MIDI Clock Out (0: none, then the ports)
     static constexpr int sceneBaseId = 0x7500, maxSceneItems = 64;   // menu ids for Multitrack > Mixer Scenes: recall each
     static constexpr int workspaceAccentBaseId = 0x7280;   // menu ids for Window > Workspace > Accent (0: the app's own)
+    static constexpr int palettePresetBaseId = 0x7600, customizePaletteId = 0x767f;   // menu ids for View > Theme > Studio Palettes
+    static constexpr int workspacePaletteBaseId = 0x7680;  // menu ids for Window > Workspace > Palette (0: the app's own)
+
+    /** Folder storing user-saved .tqtheme palette files. */
+    torq::File userPalettesFolder() const;
+
+    /** Loads and saves the app's active CustomSpec (Option C palette configuration). */
+    Theme::CustomSpec loadAppPaletteSpec() const;
+    void saveAppPaletteSpec (const Theme::CustomSpec&);
+    void applyPaletteSpec (const Theme::CustomSpec&);
 
     /** The accent in use: the current workspace's own, or the one chosen in View > Theme. */
     torq::String lookAccent();

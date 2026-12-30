@@ -127,7 +127,7 @@ namespace
         if (index >= 0 && index < (int) TrackColours::palette.size())
             return torq::Colour (TrackColours::palette[(size_t) index].argb);
 
-        return Theme::brandOrange();
+        return Theme::accent;
     }
 
     bool channelHasMelodicNotes (const PatternChannel* ch, const SessionPattern& pat, const Metronome::TempoMap& map, bool drumGrid)
@@ -446,13 +446,13 @@ public:
                     const torq::String lbl = (activePat != nullptr && activePat->bars > 1)
                                                ? (beatNum == 1 ? torq::String (barNum) : (torq::String (barNum) + "." + torq::String (beatNum)))
                                                : torq::String (beatNum);
-                    g.setColour (isNow ? Theme::brandOrange() : (isBar ? Theme::textStrong : Theme::dimText));
+                    g.setColour (isNow ? Theme::accent : (isBar ? Theme::textStrong : Theme::dimText));
                     g.setFont (torq::FontOptions (isBar ? 11.0f : 10.5f, isBar ? torq::Font::bold : torq::Font::plain));
                     g.drawText (lbl, pad.getX(), 0, torq::jmax (pad.getWidth() + 8, 22), rulerHeight, torq::Justification::centredLeft, false);
                 }
                 else if (isNow)
                 {
-                    g.setColour (Theme::brandOrange());
+                    g.setColour (Theme::accent);
                     g.fillEllipse ((float) pad.getCentreX() - 2.5f, (float) rulerHeight * 0.5f - 2.5f, 5.0f, 5.0f);
                 }
             }
@@ -547,7 +547,7 @@ public:
                 rowFill = rowFill.interpolatedWith (Theme::accent, 0.14f);
             g.setColour (rowFill);
             g.fillRoundedRectangle (rowRect.toFloat(), 5.0f);
-            g.setColour (isDropTarget ? Theme::brandOrange() : (isSelected ? Theme::accent : Theme::line));
+            g.setColour (isDropTarget ? Theme::accent : (isSelected ? Theme::accent : Theme::line));
             g.drawRoundedRectangle (rowRect.toFloat().reduced (0.5f), 5.0f, (isDropTarget || isSelected) ? 1.8f : 1.0f);
 
             // Track colour bar on left
@@ -565,7 +565,7 @@ public:
             const float panNorm = torq::jlimit (0.0f, 1.0f, (track->pan + 1.0f) * 0.5f);
             const float volNorm = torq::jlimit (0.0f, 1.0f, (track->gainDb + 48.0f) / 60.0f);
             drawMiniKnob (g, panKnobRect (y), panNorm, true, Theme::accent, "P");
-            drawMiniKnob (g, volKnobRect (y), volNorm, false, Theme::brandOrange(), "V");
+            drawMiniKnob (g, volKnobRect (y), volNorm, false, Theme::accent, "V");
 
             // Track name + instrument label
             const auto nameRect = nameButtonRect (y);
@@ -594,11 +594,11 @@ public:
 
             const auto grid = stepGridRect (y);
             const auto showMini = shouldShowMiniRoll (item.patternId, trackId, ch, pat, map, track->drumGrid);
-            drawMiniButton (g, padsButtonRect (y), showMini ? "Mini" : "Steps", ! showMini, Theme::brandOrange(),
+            drawMiniButton (g, padsButtonRect (y), showMini ? "Mini" : "Steps", ! showMini, Theme::accent,
                             rowHovered && hoverKind == HoverKind::padsButton);
             drawMiniButton (g, prButtonRect (y), track->drumGrid ? "Drums" : "Roll", false, Theme::accent,
                             rowHovered && hoverKind == HoverKind::rollButton);
-            drawMiniButton (g, velButtonRect (y), "Graph", item.expanded, Theme::brandOrange(),
+            drawMiniButton (g, velButtonRect (y), "Graph", item.expanded, Theme::accent,
                             rowHovered && hoverKind == HoverKind::graphButton);
             drawMiniButton (g, clearButtonRect (y), "x", false, Theme::dimText,
                             rowHovered && hoverKind == HoverKind::clearButton);
@@ -637,7 +637,7 @@ public:
                 if (showPlayhead && playheadStep >= 0 && playheadStep < totalSteps)
                 {
                     const float px = grid.getX() + (float) grid.getWidth() * ((float) playheadStep / (float) totalSteps);
-                    g.setColour (Theme::brandOrange().withAlpha (0.75f));
+                    g.setColour (Theme::accent.withAlpha (0.75f));
                     g.fillRect (px, (float) grid.getY() + 1.0f, 2.5f, (float) grid.getHeight() - 2.0f);
                 }
 
@@ -686,7 +686,7 @@ public:
                     }
                     else
                     {
-                        fill = altGroup ? Theme::inset.interpolatedWith (Theme::brandOrange(), 0.08f)
+                        fill = altGroup ? Theme::inset.interpolatedWith (Theme::accent, 0.08f)
                                         : Theme::inset.brighter (0.04f);
                         if (isHovered)
                             fill = fill.interpolatedWith (trackCol, 0.25f);
@@ -697,7 +697,7 @@ public:
 
                     if (isNow)
                     {
-                        g.setColour (Theme::brandOrange());
+                        g.setColour (Theme::accent);
                         g.drawRoundedRectangle (pad.toFloat().reduced (0.5f), 3.5f, 2.0f);
                     }
                     else if (isHovered)
@@ -739,7 +739,7 @@ public:
 
             if (isDropTarget)
             {
-                g.setColour (Theme::brandOrange().withAlpha (0.16f));
+                g.setColour (Theme::accent.withAlpha (0.16f));
                 g.fillRoundedRectangle (grid.toFloat(), 4.0f);
                 g.setColour (torq::Colours::white);
                 g.setFont (torq::FontOptions (11.5f, torq::Font::bold));
@@ -757,7 +757,7 @@ public:
                 g.drawRoundedRectangle (drawer.toFloat(), 4.0f, 1.0f);
 
                 const auto mode = graphModeFor (item.patternId, trackId);
-                drawMiniButton (g, graphTabRect (dy, 0), "Vel", mode == GraphMode::velocity, Theme::brandOrange(),
+                drawMiniButton (g, graphTabRect (dy, 0), "Vel", mode == GraphMode::velocity, Theme::accent,
                                 rowHovered && hoverKind == HoverKind::graphTab0);
                 drawMiniButton (g, graphTabRect (dy, 1), "Pitch", mode == GraphMode::pitch, Theme::accent,
                                 rowHovered && hoverKind == HoverKind::graphTab1);
@@ -2728,7 +2728,7 @@ void PatternEditorView::syncFromSession()
 
     const bool patMode = isPatternPlayMode();
     modeToggleButton.setButtonText (patMode ? "PAT" : "SONG");
-    modeToggleButton.setColour (torq::TextButton::buttonColourId, patMode ? Theme::brandOrange() : Theme::inset);
+    modeToggleButton.setColour (torq::TextButton::buttonColourId, patMode ? Theme::accent : Theme::inset);
     modeToggleButton.setColour (torq::TextButton::textColourOffId, patMode ? torq::Colours::white : Theme::text);
     allPatternsButton.setColour (torq::TextButton::buttonColourId, showAllPatterns ? Theme::accent : Theme::inset);
     allPatternsButton.setColour (torq::TextButton::textColourOffId, showAllPatterns ? torq::Colours::white : Theme::text);
@@ -2778,7 +2778,7 @@ void PatternEditorView::timerCallback()
     const torq::String modeText = patMode ? "PAT" : "SONG";
     if (modeToggleButton.getButtonText() != modeText)
         modeToggleButton.setButtonText (modeText);
-    modeToggleButton.setColour (torq::TextButton::buttonColourId, patMode ? Theme::brandOrange() : Theme::inset);
+    modeToggleButton.setColour (torq::TextButton::buttonColourId, patMode ? Theme::accent : Theme::inset);
     modeToggleButton.setColour (torq::TextButton::textColourOffId, patMode ? torq::Colours::white : Theme::text);
 
     int stepNow = -1;

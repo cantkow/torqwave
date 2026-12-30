@@ -114,7 +114,7 @@ torq::String Turn::after() const
 
 torq::String releaseNotesFor()
 {
-    return "0.28.3";
+    return "0.29.0";
 }
 
 bool asksAboutRelease (const torq::String& request)
@@ -137,7 +137,13 @@ torq::String aboutThisRelease (bool withNotes)
 
     return line + " The user may be asking about the program, not for a change: then answer from these notes in a few lines, make no changes, and "
            "say the full list is the changelog at https://github.com/cantkow/torqwave/blob/main/CHANGELOG.md. "
-           "New in 0.28.3: Verification-by-Design security gate and importer hardening (#178). "
+           "New in 0.29.0: Audacity-Style Keys, Interactive Color Palette Configurator, iPhone Duo dual-screen support, Audacity-alternative positioning, and 6 CWE-190 security hardening fixes (#179). "
+           "Added a built-in Audacity-Style Keys preset under Window > Keyboard Shortcuts... > Key Sets... (21 Audacity manual bindings including R Record, L/Shift-L/Option-Shift-L Loop, Cmd-1/Cmd-3/Cmd-F/Cmd-E Zoom, Cmd-L Silence, Z Zero Crossings, Cmd-R Repeat Last Effect, Cmd-B Add Marker/Region, Cmd-I Split Clip, Shift-Cmd-I Import Audio, and Shift-Cmd-U Unmute All, audited by Scripts/check_commands.py alongside Audition-Style Keys); "
+           "added an interactive Color Palette Configurator in Settings > Look (PaletteEditor: 12 curated WCAG-verified studio palettes, offline .tqtheme JSON save/import/export with path-traversal and symlink guards, 10 base themes, 9 WCAG-verified accent pills, 7 waveform modes including Match Accent, Simple 5-role customizer with automatic luminance ramp derivation, collapsible Advanced 28-token drawer, embedded HSV + hex picker for desktop and iPadOS/iOS touch, live mini console preview, Theme::audit() WCAG contrast check, Auto-Fix Contrast, and per-workspace palette persistence); "
+           "added native iPhone Duo dual-screen mode support alongside iPadOS 17+ (universal UIDeviceFamily 1,2 source build via Scripts/build-ios.sh, scene-bound iOS 27 CADisplayLink, live fold/unfold geometry and safe-area reflow, dynamic Retina scale sync, and dual-screen adaptive dock splits for folded, unfolded portrait, and unfolded landscape layouts); "
+           "fixed 6 CWE-190 32-bit wraparound and OOM variants caught by the fuzz gate (#179: PluginImportHelper tq2c u32 wrap, TorqCore Midi u32 header/skip wrap, FlacCodec, WireFormat legacy Base64 OOM prefix, and Vst2Host, expanding Fuzz/SecurityInvariantTests to 10/10 ASan+UBSan contracts and Scripts/variant_hunt.py to 548 C/C++ files with 0 findings); "
+           "reframed the README and website around Torqwave's original goal as a modern, offline, open-source alternative to Audacity that grows into a full DAW, with a dedicated first-party-cited Torqwave vs. Audacity page at torqwave.c21r.com/vs-audacity/. "
+           "0.28.3: Verification-by-Design security gate and importer hardening (#178). "
            "Fixed a uint64_t unsigned subtraction underflow in DawProjectImport::parseArchiveBuffer (and its streaming sibling in FlpImport) that bypassed the 2 GiB ZIP bomb cap on 3 GiB uint32_t entries, "
            "enforced fail-closed relative plus canonical symlink containment (resolveContainedChild) on non-external DAWproject plugin states and audio clips, gated absolute host path reads in FlpImport::SampleResolver on allowHostFlScan and contained FL macro lookups, and contained SFZ sample= paths inside baseFolder; "
            "added Scripts/variant_hunt.py (546 C/C++ files, 0 findings), Fuzz/SecurityInvariantTests.cpp, Scripts/verify_security.sh, and .github/workflows/security-gate.yml. "
@@ -1096,7 +1102,7 @@ void AskPanel::ask()
             if (! log.isEmpty() && ! log.getText().endsWith ("\n\n"))
                 addLog (log.getText().endsWith ("\n") ? "\n" : "\n\n", Theme::dimText, torq::Font::plain, 12.5f);
 
-            addLog ("Torq: ", Theme::brandOrange(), torq::Font::bold, 13.5f);
+            addLog ("Torq: ", Theme::wordmarkColour(), torq::Font::bold, 13.5f);
             answerShown = true;
         }
 

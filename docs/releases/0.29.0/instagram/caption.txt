@@ -1,0 +1,11 @@
+Torqwave 0.29.0 is out: a modern, offline, open-source alternative to Audacity that grows into a full multitrack DAW for macOS, Windows, Linux, and iPadOS (source build).
+
+New in 0.29.0:
+• Built-in Audacity-Style Keys preset (21 verified bindings) alongside Audition-Style Keys
+• Dedicated first-party-cited Torqwave vs. Audacity 4.0.2 comparison at torqwave.c21r.com/vs-audacity
+• Interactive Color Palette Configurator in Settings > Look (12 WCAG-verified palettes, 28 editable tokens, HSV/hex picker, Auto-Fix Contrast, offline .tqtheme export)
+• 6 CWE-190 32-bit wraparound & OOM security fixes (#179): 10/10 ASan+UBSan contracts, 0 findings in 548 files, 32.87B+ fuzz runs (0 open)
+
+Zero telemetry. Zero tracking. No companion store. No account. No subscription. Free under AGPL-3.0. Link in bio: torqwave.c21r.com
+
+#torqwave #audacityalternative #audioeditor #daw #podcasting #musicproduction #sounddesign #opensource #zerotelemetry #privacy #vst3 #clap #lv2

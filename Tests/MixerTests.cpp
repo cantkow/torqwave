@@ -1940,8 +1940,18 @@ namespace
                                 && freshKeys.getKeyPressesAssignedToCommand (2).isEmpty()
                                 && freshKeys.getKeyPressesAssignedToCommand (3) == torq::Array<torq::KeyPress> { cmdL, space };
 
+        // A second key set swapping a command's default key to another command (as Audacity-Style Keys
+        // moves Cmd-L from Loop Playback to Silence while giving Loop Playback plain L).
+        const torq::KeyPress plainL ('l');
+        KeyShortcuts::KeySet swapSet { "Swap Keys", "Swaps Cmd-L.", { { 3, plainL }, { 1, cmdL } } };
+        const auto takenBySwap = KeyShortcuts::applySet (fresh, swapSet);
+        const auto swapApplied = takenBySwap == torq::StringArray { KeyShortcuts::describe (cmdL) + " (from Loop Playback)" }
+                                 && freshKeys.getKeyPressesAssignedToCommand (3) == torq::Array<torq::KeyPress> { plainL }
+                                 && freshKeys.getKeyPressesAssignedToCommand (1) == torq::Array<torq::KeyPress> { cmdS, cmdL }
+                                 && freshKeys.getKeyPressesAssignedToCommand (2) == torq::Array<torq::KeyPress> { space };
+
         // The window: searching narrows its list; choosing a command shows its keys.
-        KeyShortcuts::Editor editor (fresh, { set });
+        KeyShortcuts::Editor editor (fresh, { set, swapSet });
         editor.getSearchBox().setText ("loop", false);   // the box tells its listener later, so list again now
         editor.refresh();
         const auto narrowed = editor.getNumShown() == 1;
@@ -1955,8 +1965,8 @@ namespace
         check (exported && imported && same && refused && narrowed && editor.getChosen() == 3,
                "shortcut editor: a set exported and imported over a changed fresh start gives the same keys; a file that isn't a set changes nothing; "
                "the window's search narrows its list");
-        check (setApplied, "shortcut editor: a key set starts from the defaults, gives each key to its command (keeping the command's own), "
-                           "reports a key taken from another command, and passes over a command that doesn't exist");
+        check (setApplied && swapApplied, "shortcut editor: a key set starts from the defaults, gives each key to its command (keeping the command's own), "
+                                          "handles swapping a default key onto another command, reports keys taken from other commands, and passes over unknown commands");
     }
 }
 

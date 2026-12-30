@@ -357,7 +357,7 @@ public:
             torq::Image badge (torq::Image::ARGB, 148, 28, true);
             {
                 torq::Graphics g (badge);
-                const auto col = pat != nullptr ? colourOf (*pat, 0) : Theme::brandOrange();
+                const auto col = pat != nullptr ? colourOf (*pat, 0) : Theme::accent;
                 g.setColour (col.withAlpha (0.88f));
                 g.fillRoundedRectangle (0.0f, 0.0f, 148.0f, 28.0f, 5.0f);
                 g.setColour (torq::Colours::white);
@@ -526,8 +526,8 @@ public:
         const bool playing = owner.isAuditioning (entry.file);
 
         // Subtle type indicator dot (orange for kits, muted accent for single patterns)
-        const auto dotCol = playing ? Theme::brandOrange()
-                                    : (entry.isKit ? Theme::brandOrange().withAlpha (0.85f)
+        const auto dotCol = playing ? Theme::accent
+                                    : (entry.isKit ? Theme::accent.withAlpha (0.85f)
                                                    : Theme::dimText.withAlpha (0.55f));
         g.setColour (dotCol);
         g.fillEllipse ((float) r.getX() + 1.0f, (float) (height - 6) * 0.5f, 6.0f, 6.0f);
@@ -542,7 +542,7 @@ public:
             g.drawText (meta, r.removeFromRight (mw), torq::Justification::centredRight, true);
         }
 
-        g.setColour (playing ? Theme::brandOrange() : (isSelected() ? Theme::textStrong : Theme::text));
+        g.setColour (playing ? Theme::accent : (isSelected() ? Theme::textStrong : Theme::text));
         g.setFont (torq::FontOptions (12.0f, playing ? torq::Font::bold : torq::Font::plain));
         const auto prefix = playing ? torq::String::fromUTF8 ("\xe2\x96\xb6 ") : torq::String();
         g.drawText (prefix + entry.name, r, torq::Justification::centredLeft, true);
@@ -955,7 +955,7 @@ void PatternPickerView::applyThemeColours()
     searchBox.setColour (torq::TextEditor::backgroundColourId, Theme::inset);
     searchBox.setColour (torq::TextEditor::textColourId, Theme::text);
     searchBox.setColour (torq::TextEditor::outlineColourId, Theme::line);
-    searchBox.setColour (torq::TextEditor::focusedOutlineColourId, Theme::brandOrange());
+    searchBox.setColour (torq::TextEditor::focusedOutlineColourId, Theme::accent);
     searchBox.setTextToShowWhenEmpty ("Search all patterns...", Theme::dimText);
 
     auto styleButton = [] (torq::TextButton& b)
@@ -969,10 +969,10 @@ void PatternPickerView::applyThemeColours()
     styleButton (groupButton);
     styleButton (refreshButton);
     styleButton (stopPreviewButton);
-    openLibraryButton.setColour (torq::TextButton::buttonColourId, Theme::brandOrange());
+    openLibraryButton.setColour (torq::TextButton::buttonColourId, Theme::accent);
     openLibraryButton.setColour (torq::TextButton::textColourOffId, torq::Colours::white);
 
-    brushButton.setColour (torq::TextButton::buttonColourId, brushArmed ? Theme::brandOrange() : Theme::inset);
+    brushButton.setColour (torq::TextButton::buttonColourId, brushArmed ? Theme::accent : Theme::inset);
     brushButton.setColour (torq::TextButton::textColourOffId, brushArmed ? torq::Colours::white : Theme::text);
 }
 
@@ -1041,7 +1041,7 @@ void PatternPickerView::setSelectedPattern (torq::uint32 patternId, bool notify)
 void PatternPickerView::setBrushArmed (bool armed, bool notify)
 {
     brushArmed = armed;
-    brushButton.setColour (torq::TextButton::buttonColourId, brushArmed ? Theme::brandOrange() : Theme::inset);
+    brushButton.setColour (torq::TextButton::buttonColourId, brushArmed ? Theme::accent : Theme::inset);
     brushButton.setColour (torq::TextButton::textColourOffId, brushArmed ? torq::Colours::white : Theme::text);
 
     if (notify && onBrushChanged != nullptr)
@@ -1309,7 +1309,7 @@ void PatternPickerView::syncFromSession()
 
     cloneButton.setEnabled (selectedPatternId != 0);
     saveButton.setEnabled (selectedPatternId != 0);
-    brushButton.setColour (torq::TextButton::buttonColourId, brushArmed ? Theme::brandOrange() : Theme::inset);
+    brushButton.setColour (torq::TextButton::buttonColourId, brushArmed ? Theme::accent : Theme::inset);
     brushButton.setColour (torq::TextButton::textColourOffId, brushArmed ? torq::Colours::white : Theme::text);
 
     if (listContent != nullptr)
@@ -1398,7 +1398,7 @@ void PatternPickerView::rebuildLibraryTree()
     };
 
     // 1. My Library (saved cross-project user patterns, kits, and sequences)
-    auto* myRoot = new FolderItem ("My Library", "root:my-library", true, Theme::brandOrange());
+    auto* myRoot = new FolderItem ("My Library", "root:my-library", true, Theme::accent);
     int myCount = 0;
     for (const auto& e : userEntries)
     {
@@ -1610,14 +1610,14 @@ void PatternPickerView::paint (torq::Graphics& g)
     // Draggable split divider bar
     if (! splitBarBounds.isEmpty())
     {
-        g.setColour (draggingSplit ? Theme::brandOrange().withAlpha (0.35f) : Theme::surface);
+        g.setColour (draggingSplit ? Theme::accent.withAlpha (0.35f) : Theme::surface);
         g.fillRect (splitBarBounds);
         g.setColour (Theme::line);
         g.fillRect (splitBarBounds.getX(), splitBarBounds.getY(), splitBarBounds.getWidth(), 1);
         g.fillRect (splitBarBounds.getX(), splitBarBounds.getBottom() - 1, splitBarBounds.getWidth(), 1);
 
         // Subtle centered grip pill
-        g.setColour (draggingSplit ? Theme::brandOrange() : Theme::dimText.withAlpha (0.5f));
+        g.setColour (draggingSplit ? Theme::accent : Theme::dimText.withAlpha (0.5f));
         const int gripW = 28;
         g.fillRoundedRectangle ((float) (splitBarBounds.getCentreX() - gripW / 2),
                                 (float) splitBarBounds.getCentreY() - 1.0f, (float) gripW, 2.0f, 1.0f);
@@ -1641,16 +1641,16 @@ void PatternPickerView::paint (torq::Graphics& g)
         g.setFont (torq::FontOptions (10.5f, torq::Font::bold));
         g.drawText (torq::String (totalLibraryItems), hr.removeFromRight (32), torq::Justification::centredRight);
 
-        g.setColour (Theme::brandOrange());
+        g.setColour (Theme::accent);
         g.setFont (torq::FontOptions (10.5f, torq::Font::bold));
         g.drawText ("PATTERN LIBRARY", hr, torq::Justification::centredLeft);
     }
 
     if (dropHover)
     {
-        g.setColour (Theme::brandOrange().withAlpha (0.16f));
+        g.setColour (Theme::accent.withAlpha (0.16f));
         g.fillRect (getLocalBounds());
-        g.setColour (Theme::brandOrange());
+        g.setColour (Theme::accent);
         g.drawRect (getLocalBounds().reduced (1), 2);
     }
 }

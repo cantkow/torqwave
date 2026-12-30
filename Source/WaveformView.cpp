@@ -800,7 +800,7 @@ void WaveformView::drawEmpty (torq::Graphics& g, torq::Rectangle<int> area)
 
     constexpr int cardWidth = 216, cardHeight = 172, cardGap = 16, pictureHeight = 104;
     const auto light = Theme::current().light;
-    const auto brand = Theme::brandOrange();
+    const auto brand = Theme::wordmarkColour();
 
     // Subtle radial brand atmosphere behind the full-bleed Console Precision Launch Hub.
     if (! light)

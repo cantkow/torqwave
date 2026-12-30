@@ -604,7 +604,7 @@ public:
                                                  bg.darker (light ? 0.02f : 0.06f), 0.0f, (float) getHeight(), false));
         g.fillAll();
 
-        const auto topStripe = trackId == 0 ? Theme::brandOrange() : colour;
+        const auto topStripe = trackId == 0 ? Theme::accent : colour;
         g.setColour (topStripe);
         g.fillRect (0, 0, getWidth() - 1, 3);
         g.setGradientFill (torq::ColourGradient (topStripe.withAlpha (light ? 0.10f : 0.14f), 0.0f, 3.0f,
@@ -613,7 +613,7 @@ public:
 
         if (trackId == 0)
         {
-            g.setColour (Theme::brandOrange());
+            g.setColour (Theme::accent);
             g.fillRect (0, 0, 2, getHeight());
         }
 

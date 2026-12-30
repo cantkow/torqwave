@@ -64,6 +64,9 @@ namespace Settings
         /** Reads every row of the shown page again from its setting (after a change made elsewhere). */
         void refresh();
 
+        /** Re-computes page layout and scroll height (used when a dynamic component expands/collapses). */
+        void relayout();
+
         /** The row's control, for the tests: a ToggleButton, ComboBox, Slider or TextButton, or
             the component made for a component row; nullptr when not on the shown page. */
         torq::Component* getControl (const torq::String& label) const;

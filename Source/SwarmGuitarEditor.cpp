@@ -468,7 +468,7 @@ void SwarmGuitarEditor::paint (torq::Graphics& g)
     g.fillAll (Theme::base);
 
     auto top = getLocalBounds().reduced (12).removeFromTop (30);
-    g.setColour (Theme::brandOrange());
+    g.setColour (Theme::wordmarkColour());
     g.fillRoundedRectangle ((float) top.getX(), (float) top.getY() + 7.0f, 3.0f, 16.0f, 1.5f);
     g.setColour (Theme::textStrong);
     g.setFont (torq::FontOptions (15.0f, torq::Font::bold));

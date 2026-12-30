@@ -199,6 +199,17 @@ namespace
         again.restore (*accentXml, known, "editor");
         check (again.all()[0].accent.isEmpty() && again.all()[1].accent == "Green" && again.all()[2].accent == "Pink",
                "Workspaces: each one's accent comes back as it was set");
+
+        // Per-workspace full studio/user palettes: kept for built-ins and custom workspaces, copied by Save As.
+        again.select ("Mixing");
+        again.setPalette ("emerald-console");
+        check (again.saveAs ("Mastering", mixing) && again.current().palette == "emerald-console",
+               "Workspaces: Save As keeps the full palette of the workspace it was saved from");
+        const auto palXml = again.toXml();
+        Dock::Workspaces palBack ({ { "Classic", classic }, { "Mixing", mixing } });
+        palBack.restore (*palXml, known, "editor");
+        check (palBack.all()[0].palette.isEmpty() && palBack.all()[1].palette == "emerald-console" && palBack.all()[3].palette == "emerald-console",
+               "Workspaces: each workspace's full palette comes back from XML");
     }
 
     /** A dock with plain panels, each a component of its own. */

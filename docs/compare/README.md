@@ -2,6 +2,7 @@
 
 A running comparison of Torqwave with the editors and DAWs that are real alternatives for what it does, kept so that each release shows where Torqwave stands: where it is behind as well as where it leads.
 
+- **[Torqwave vs. Audacity](../vs-audacity/):** focused side-by-side comparison against Audacity 4.0.2 (everyday editing, spectral repair, batch processing, multitrack, shortcuts, and where Audacity still leads), built from the same first-party-cited snapshot.
 - **[MATRIX.md](MATRIX.md):** the matrix, the coverage counts, where Torqwave is behind and ahead, prices and maturity facts, and every cell's note and source. Generated.
 - **[graphics/](graphics/):** seven graphics at 1600 × 900 (plus full-height matrix), as SVG and PNG. Generated.
   0. `0-release-hero`: release overview hero graphic with feature highlights.
@@ -188,4 +189,9 @@ The cells marked `not confirmed` are listed in MATRIX.md under "Cells not confir
 ## 0.28.3
 
 - 0.28.3 is set against 0.28.2 (matrix coverage stays at **49 of 53** scored desktop rows; only ARA 2 remains `no`, plus 3 `partial`) and ships `#178` (Verification-by-Design security gate and importer hardening): fixes the `uint64_t` subtraction underflow bypassing the 2 GiB ZIP bomb cap in `DawProjectImport` and `FlpImport`, enforces relative plus canonical symlink containment (`resolveContainedChild()`) on non-external `.dawproject` states/audio and `.sfz` sample opcodes, gates absolute host disk reads in `FlpImport::SampleResolver` on `allowHostFlScan` and contains FL macro lookups, and adds `Scripts/variant_hunt.py` (`0` findings across 546 C/C++ files), `Fuzz/SecurityInvariantTests.cpp` (`6/6` ASan+UBSan contracts), `Scripts/verify_security.sh`, SHA-pinned `.github/workflows/security-gate.yml`, and cross-platform `TorqwaveTests` regressions. Clean-room zero-JUCE TorqCore stays 57,588 LOC (`3,392+` checks, `32.87B+` fuzz runs, `12/12` fixed, `0` open), 100% WaveSynth bit-identity, and Zero Telemetry & Zero Tracking.
+- The other products' cells were not read again for it: they are as read on 2026-11-23.
+
+## 0.29.0
+
+- 0.29.0 is set against 0.28.3 (matrix coverage stays at **49 of 53** scored desktop rows; only ARA 2 remains `no`, plus 3 `partial`) and ships built-in **Audacity-Style Keys** (`Window > Keyboard Shortcuts... > Key Sets...`, 21 verified Audacity bindings audited by `Scripts/check_commands.py` alongside `Audition-Style Keys`), the dedicated first-party-cited **[Torqwave vs. Audacity](../vs-audacity/)** comparison page, an interactive **Color Palette Configurator** (`PaletteEditor` in `Settings > Look` with 12 WCAG-verified studio palettes, 28 editable tokens, HSV/hex picker, WCAG audit + Auto-Fix Contrast, offline `.tqtheme` save/import/export, and per-workspace palette persistence), native **iPhone Duo dual-screen mode** support alongside iPadOS 17+ (scene-bound iOS 27 `CADisplayLink`, live fold/unfold geometry and safe-area reflow, and dual-screen adaptive dock splits), and `#179` (6 CWE-190 32-bit wraparound and OOM parser fixes across `PluginImportHelper`, `TorqCore/Midi`, `FlacCodec`, `WireFormat`, and `Vst2Host`, expanding `Fuzz/SecurityInvariantTests.cpp` to `10/10` ASan+UBSan contracts and `Scripts/variant_hunt.py` to `548` C/C++ files with `0` findings). Clean-room zero-JUCE TorqCore reaches 57,736 LOC (`3,400+` checks, `32.87B+` fuzz runs, `12/12` fixed, `0` open), 100% WaveSynth bit-identity, and Zero Telemetry & Zero Tracking.
 - The other products' cells were not read again for it: they are as read on 2026-11-23.

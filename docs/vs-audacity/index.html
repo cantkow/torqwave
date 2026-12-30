@@ -1,0 +1,184 @@
+---
+layout: default
+title: "Torqwave vs. Audacity: a modern, offline, open-source alternative"
+description: "First-party-cited side-by-side comparison of Torqwave and Audacity 4.0.2: spectral repair, loudness delivery, batch processing, multitrack mixing, plug-ins, zero telemetry, and where Audacity is still ahead."
+section: compare
+wide: true
+card_alt: "Torqwave vs. Audacity comparison card: modern offline open-source audio editor and DAW, citing first-party Audacity 4.0.2 documentation and listing Torqwave's gaps plainly."
+---
+<div class="crumbs"><a href="../">Overview</a> / <a href="../compare/">Compare</a> / Torqwave vs. Audacity</div>
+
+<div class="hero">
+  <div class="hero-badge">Free &amp; Open Source (AGPL-3.0) · Zero Telemetry · Native C++20</div>
+  <h1>TORQ<span>WAVE</span> vs. Audacity</h1>
+  <p class="tag">Built originally as a modern, offline alternative to Audacity. It grew into a full DAW, without losing the fast single-file editor.</p>
+  <p class="sub">Drop in a recording, cut out mistakes, paint a cough or hum out of the spectrogram, hit podcast or broadcast loudness in one step, and batch-export folders. When you need buses, live plug-in racks, MIDI, built-in instruments, or video sync, they are already in the same window. Zero telemetry, no companion store, no account, and no subscription.</p>
+  <div class="actions">
+    <a class="button primary" href="https://github.com/cantkow/torqwave/releases/latest">Download Torqwave {{ site.version }}</a>
+    <a class="button plain" href="#comparison">Side-by-Side Table</a>
+    <a class="button plain" href="#where-audacity-leads">Where Audacity Still Leads</a>
+    <a class="button plain" href="#switching">Switch in 60 Seconds</a>
+  </div>
+  <p class="meta">Comparison basis: Torqwave {{ site.version }} vs. Audacity 4.0.2, audited from <a href="../compare/MATRIX.html">first-party documentation</a> (Audacity cells read 2026-11-23). Desktop installers for Torqwave are currently unsigned/ad-hoc (macOS: System Settings &gt; Privacy &amp; Security &gt; Open Anyway; Windows: SmartScreen &gt; More info &gt; Run anyway).</p>
+</div>
+
+<section id="story">
+  <h2>Start like an audio editor. Grow into a studio when you need to.</h2>
+  <p class="lede">Torqwave started because a retired 20-year game sound designer wanted a modern, offline, open-source Audacity replacement with built-in spectral repair and loudness mastering. It kept growing into a full multitrack DAW, but the front door stayed simple.</p>
+  <div class="grid">
+    <div class="card">
+      <h3>Drop a file and edit right away</h3>
+      <p>Open WAV, RF64, AIFF, FLAC, MP3, AAC/M4A, or Ogg directly into a waveform and spectrogram view. Cut, trim, fade, normalize, mark regions, and save back in place or export.</p>
+      <p class="more"><a href="../guide/02-editing-audio.html">Editing audio guide</a></p>
+    </div>
+    <div class="card">
+      <h3>Built-in spectral repair, no add-on downloads</h3>
+      <p>Select noises with box, lasso, or brush tools in the spectrogram and run <b>Heal</b> (rebuilds audio from its surroundings), Remove Hum, Click and Pop Repair, Repair Clipping, Reduce Reverb, Adaptive Noise Reduction, and Dialogue Isolation out of the box.</p>
+      <p class="more"><a href="../quality/">Hear before &amp; after demos</a></p>
+    </div>
+    <div class="card">
+      <h3>No telemetry, no companion store</h3>
+      <p>Torqwave makes zero background network calls: no usage analytics, no crash beacons, no update checks, no MuseHub or store upsells, and no account. Optional Ask Torq is off by default and talks only to a local LLM server you configure.</p>
+      <p class="more"><a href="../verification/">Verification &amp; offline invariant</a></p>
+    </div>
+    <div class="card">
+      <h3>Step into multitrack without switching apps</h3>
+      <p>Press <kbd>Cmd-4</kbd> (<kbd>Ctrl-4</kbd>) for a full non-destructive mixer with buses, sends, VCAs, folders, sidechain, full plug-in delay compensation, parameter automation, take comping, MIDI, four built-in instruments, and synced video.</p>
+      <p class="more"><a href="../guide/06-multitrack-sessions.html">Multitrack guide</a></p>
+    </div>
+  </div>
+</section>
+
+<section id="comparison">
+  <h2>Side-by-side: Torqwave {{ site.version }} vs. Audacity 4.0.2</h2>
+  <p class="lede">Every Audacity cell below comes directly from Audacity's own documentation, release notes, or transition guide (checked 2026-11-23 in our <a href="../compare/MATRIX.html">15-product comparison matrix</a>). Third-party plug-ins and separate downloads do not count as built-in.</p>
+
+  <table class="facts">
+    <thead>
+      <tr>
+        <th>Workflow / Capability</th>
+        <th>Torqwave {{ site.version }}</th>
+        <th>Audacity 4.0.2 (first-party docs)</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><b>Price, licence &amp; offline model</b></td>
+        <td>Free, open source (AGPL-3.0). 100% offline-first, zero telemetry, no companion store, no paid tier.</td>
+        <td>Free, open source (GPL v3). Optional MuseHub plug-in bundles sold separately (<a href="https://www.audacityteam.org/">audacityteam.org</a>).</td>
+      </tr>
+      <tr>
+        <td><b>Waveform &amp; spectrogram editing</b></td>
+        <td><b>Yes.</b> Waveform, spectrogram, or split view; box, lasso, and brush spectral selection.</td>
+        <td><b>Yes.</b> Redesigned spectrogram in 4.0 with rectangular (box) spectral selection; no lasso or brush documented (<a href="https://www.audacityteam.org/manual/effects/spectral-tools">spectral tools</a>).</td>
+      </tr>
+      <tr>
+        <td><b>Spectral Heal (fill from surroundings)</b></td>
+        <td><b>Yes.</b> Built-in spectral Heal rebuilds a boxed, lassoed, or brushed spectrogram region from surrounding audio.</td>
+        <td><b>No.</b> Spectral tools cover delete/amplify of the selection; Repair fills short time-domain gaps (<a href="https://www.audacityteam.org/manual/effects/spectral-tools">spectral tools</a>).</td>
+      </tr>
+      <tr>
+        <td><b>Noise, hum, click, declip &amp; dereverb</b></td>
+        <td><b>Yes.</b> Print-based &amp; Adaptive Noise Reduction, Remove Hum, Click &amp; Pop Repair, Repair Clipping, Reduce Reverb, Mouth De-click, De-plosive, Breath Control, and classic-DSP Dialogue Isolation built in.</td>
+        <td><b>Partial.</b> Noise Reduction, Noise Gate, Click Removal, Clip Fix, and Notch Filter built in; no built-in reverb reduction (<a href="https://www.audacityteam.org/manual/effects/delay-and-reverb">delay &amp; reverb</a>). OpenVINO speech suppression is a separate Intel download (<a href="https://www.audacityteam.org/download/openvino/">OpenVINO page</a>).</td>
+      </tr>
+      <tr>
+        <td><b>Loudness, true-peak &amp; delivery check</b></td>
+        <td><b>Yes.</b> EBU R128 loudness metering, true-peak limiting, and one-step Meet Delivery Spec (EBU R128, ATSC A/85, Online -16/-14, or custom) with a written pass/fail report.</td>
+        <td><b>Partial.</b> Loudness Normalisation supports LUFS (<a href="https://www.audacityteam.org/manual/effects/volume-and-compression/loudness-normalisation">manual</a>), but Limiter does not state true-peak (<a href="https://www.audacityteam.org/manual/effects/volume-and-compression/limiter">limiter</a>) and no delivery-spec report is listed (<a href="https://www.audacityteam.org/manual/analyzers">analyzers</a>).</td>
+      </tr>
+      <tr>
+        <td><b>Batch processing folders</b></td>
+        <td><b>Yes.</b> File &gt; Batch Process runs Effects Rack chains or recorded sequences, sample-rate/channel/bit-depth conversion, loudness or delivery spec, and format export across folders with a report.</td>
+        <td><b>Partial.</b> 4.0.1 added multi-export; Macro Manager and scripting pipe are listed as not yet in 4.0 (<a href="https://github.com/audacity/audacity/releases">4.0 releases</a>).</td>
+      </tr>
+      <tr>
+        <td><b>Multitrack mixer, buses &amp; automation</b></td>
+        <td><b>Yes.</b> Full mixer with buses, sends, VCAs, folders, sidechain, full PDC, take comping, and volume/pan/plug-in parameter automation.</td>
+        <td><b>Partial.</b> Per-track volume/pan sliders and volume envelope layer; Mixer is listed as not yet available in 4.0 and no pan/plug-in automation or take comping is documented (<a href="https://support.audacityteam.org/new-in-audacity-4/audacity-3-to-4-transition-guide.md">3-to-4 guide</a>).</td>
+      </tr>
+      <tr>
+        <td><b>Plug-in formats</b></td>
+        <td><b>5 formats (64-bit):</b> VST2 (clean-room), VST3, Audio Unit (macOS &amp; AUv3 on iPadOS), CLAP 1.2, and LV2 (macOS &amp; Linux), scanned out of process.</td>
+        <td><b>3 formats documented in 4.0:</b> VST3, Audio Units (macOS), LV2 (Linux), plus Nyquist. CLAP is listed as missing in 4.0; VST2 status conflicts across pages (<a href="https://support.audacityteam.org/new-in-audacity-4/audacity-3-to-4-transition-guide.md">3-to-4 guide</a>).</td>
+      </tr>
+      <tr>
+        <td><b>MIDI, instruments &amp; notation</b></td>
+        <td><b>Yes.</b> Piano Roll, FL-style Pattern Editor, Grand-Staff Score + MusicXML 3.1, Audio-to-MIDI, and 4 built-in instruments (Torqwave Synth, Basic Drums, Torqwave Sampler, StringSwarm).</td>
+        <td><b>No.</b> Note/MIDI tracks and MIDI export are listed as not yet available in 4.0; signal generators (Tone, Noise, Pluck) only (<a href="https://github.com/audacity/audacity/releases">4.0 releases</a>).</td>
+      </tr>
+      <tr>
+        <td><b>Video sync &amp; sound library</b></td>
+        <td><b>Yes.</b> Docked Video panel synced to playhead, scene cut detection, mix-back-into-video (via user-installed ffmpeg), and fast local UCS Sound Library browser.</td>
+        <td><b>No.</b> Video files import audio only; no video playback/export or sound library browser documented (<a href="https://www.audacityteam.org/manual/menu-bar/file">File menu</a>).</td>
+      </tr>
+      <tr>
+        <td><b>Platforms</b></td>
+        <td>macOS 13+ (Universal), Windows 10+ (x64), Linux (x86_64), plus native iPadOS 17+ (build from source).</td>
+        <td>macOS (Universal), Windows (x64 &amp; ARM64), Linux (x86_64 &amp; ARM64 AppImages) (<a href="https://www.audacityteam.org/download/">download page</a>).</td>
+      </tr>
+      <tr>
+        <td><b>Scripting &amp; macros</b></td>
+        <td><b>No scripting API.</b> Recorded effect sequences and Batch Process handle repeatable chains.</td>
+        <td><b>Partial.</b> Nyquist plug-in language documented; scripting pipe and Macro Manager not yet back in 4.0 (<a href="https://www.audacityteam.org/manual/tools/nyquist">Nyquist manual</a>).</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p class="meta">Want the complete 53-row breakdown against 15 editors and DAWs (including Adobe Audition, iZotope RX, WaveLab, REAPER, and Ardour)? Read <a href="../compare/MATRIX.html">MATRIX.md</a>.</p>
+</section>
+
+<section id="where-audacity-leads">
+  <h2>Where Audacity is still ahead</h2>
+  <p class="lede">We follow a plain honesty standard: state what Torqwave lacks as clearly as what it ships. Audacity is still the stronger choice today if any of these are deal-breakers for you:</p>
+  <div class="grid">
+    <div class="card">
+      <h3>25+ years of real-world mileage</h3>
+      <p>Audacity's first public release was in May 2000. Torqwave is pre-1.0 ({{ site.version }}, first published under this name in November 2026). Even with 3,400+ automated checks and 32.87B+ parser fuzz runs, Torqwave has far fewer real-world hours across diverse hardware than Audacity.</p>
+    </div>
+    <div class="card">
+      <h3>Installers &amp; OS distribution</h3>
+      <p>Torqwave's macOS build is currently signed ad hoc (not notarized yet) and the Windows installer is unsigned, so Gatekeeper and SmartScreen prompt on first launch. Audacity also ships Windows ARM64 and Linux ARM64 AppImages and is packaged across Linux distributions.</p>
+    </div>
+    <div class="card">
+      <h3>Nyquist &amp; scripting</h3>
+      <p>Torqwave has no scripting language or external pipe API yet. If your workflow relies on custom Nyquist scripts, Audacity covers ground Torqwave does not.</p>
+    </div>
+    <div class="card">
+      <h3>Languages &amp; desktop hand-testing</h3>
+      <p>Torqwave's interface and manual are English-only. Windows and Linux builds pass headless automated test suites on every release, but the Win32 and X11 desktop GUIs have received less physical hand-testing than macOS.</p>
+    </div>
+  </div>
+</section>
+
+<section id="switching">
+  <h2>Switch from Audacity in 60 seconds</h2>
+  <p class="lede">Keep your muscle memory and everyday workflows from day one.</p>
+  <div class="area">
+    <div class="words">
+      <ul>
+        <li><b>Turn on Audacity-style shortcuts:</b> open <b>Window &gt; Keyboard Shortcuts...</b> (or <b>Settings &gt; Keys</b>) and choose <b>Key Sets... &gt; Audacity-Style Keys</b>. That maps <code>R</code> (Record), <code>L</code> / <code>Shift-L</code> (Loop), <code>Cmd/Ctrl-1</code> &amp; <code>Cmd/Ctrl-3</code> (Zoom In/Out), <code>Cmd/Ctrl-F</code> (Zoom to Fit), <code>Cmd/Ctrl-L</code> (Silence), <code>Z</code> (Zero Crossings), <code>Cmd/Ctrl-R</code> (Repeat Last Effect), <code>Cmd/Ctrl-B</code> (Add Marker/Region), <code>Cmd/Ctrl-I</code> (Split Clip), <code>Shift-Cmd/Ctrl-I</code> (Import Audio), and <code>Shift-Cmd/Ctrl-U</code> (Unmute All), while keeping matching defaults like <code>Space</code>, <code>Cmd/Ctrl-E</code>, <code>Cmd/Ctrl-T</code>, <code>Cmd/Ctrl-D</code>, and <code>Shift-Cmd/Ctrl-E</code>.</li>
+        <li><b>Clean up voice or podcasts:</b> switch to <b>Waveform and Spectrogram</b> (<kbd>View</kbd> menu), paint over a cough or click with the Box/Lasso/Brush tool, and run <b>Heal</b> (<kbd>Shift-Cmd-H</kbd>), or run <b>Effects &gt; Restoration &gt; Adaptive Noise Reduction</b> / <b>Dialogue Isolation</b>.</li>
+        <li><b>Hit podcast or broadcast loudness:</b> run <b>Effects &gt; Loudness &gt; Meet Delivery Spec...</b> and pick Online -16 LUFS (podcasts/stereo), EBU R128 (-23 LUFS), or ATSC A/85 (-24 LUFS) for a one-step level + true-peak pass with a report.</li>
+        <li><b>Batch-convert folders:</b> open <b>File &gt; Batch Process...</b> to run your Effects Rack, resample, convert channels/bit depth, normalize to loudness spec, and export WAV, FLAC, MP3, or AAC in one pass.</li>
+      </ul>
+      <p class="read"><a href="../guide/01-getting-started.html">Getting started</a> · <a href="../SHORTCUTS.html">Full shortcut reference</a> · <a href="../quality/">Before &amp; after repair demos</a></p>
+    </div>
+    <figure>
+      <img loading="lazy" src="../screenshots/editor.png" alt="Torqwave single-file editor showing stereo waveform above spectrogram, Effects Rack, and live meters" width="1600" height="990">
+      <figcaption>Single-file editor front door: waveform above spectrogram, live Effects Rack, and loudness/peak meters in one window.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="get">
+  <h2>Try Torqwave {{ site.version }}</h2>
+  <p class="lede">Free, open source (AGPL-3.0), 100% offline, zero telemetry.</p>
+  <div class="actions">
+    <a class="button primary" href="https://github.com/cantkow/torqwave/releases/latest">Download Torqwave {{ site.version }}</a>
+    <a class="button plain" href="../compare/">Compare vs 15 Editors &amp; DAWs</a>
+    <a class="button plain" href="../guide/">User Guide</a>
+    <a class="button plain" href="https://github.com/cantkow/torqwave/issues">Report a bug</a>
+  </div>
+  <p class="meta">First launch note: macOS builds are signed ad hoc (open once, then click <em>Open Anyway</em> in System Settings &gt; Privacy &amp; Security); Windows builds are unsigned (click <em>More info &gt; Run anyway</em> in SmartScreen).</p>
+</section>

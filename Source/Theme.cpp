@@ -1,10 +1,116 @@
 #include "Theme.h"
 
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+
 namespace Theme
 {
 namespace
 {
     torq::Colour c (torq::uint32 argb)    { return torq::Colour (argb); }
+
+    double relativeLuminance (torq::Colour col)
+    {
+        const auto channel = [] (torq::uint8 v)
+        {
+            const auto s = v / 255.0;
+            return s <= 0.04045 ? s / 12.92 : std::pow ((s + 0.055) / 1.055, 2.4);
+        };
+
+        return 0.2126 * channel (col.getRed()) + 0.7152 * channel (col.getGreen()) + 0.0722 * channel (col.getBlue());
+    }
+
+    struct TokenMeta
+    {
+        const char* key;
+        const char* label;
+        const char* group;
+    };
+
+    constexpr TokenMeta kTokenMeta[static_cast<size_t> (Token::count)] {
+        { "inset",         "Inset Well",      "Surfaces" },
+        { "base",          "Window Base",     "Surfaces" },
+        { "surface",       "Panel Surface",   "Surfaces" },
+        { "raised",        "Raised Control",  "Surfaces" },
+        { "hover",         "Hover Surface",   "Surfaces" },
+        { "line",          "Border Line",     "Surfaces" },
+        { "lineStrong",    "Strong Border",   "Surfaces" },
+
+        { "textStrong",    "Strong Text",     "Text" },
+        { "text",          "Body Text",       "Text" },
+        { "dimText",       "Secondary Text",  "Text" },
+        { "faintText",     "Disabled Text",   "Text" },
+
+        { "accent",        "Primary Accent",  "Accent" },
+        { "accentLight",   "Accent Text",     "Accent" },
+        { "accentDeep",    "Active Fill",     "Accent" },
+        { "selection",     "Selection Tint",  "Accent" },
+
+        { "good",          "Good / Play",     "States" },
+        { "warn",          "Warning",         "States" },
+        { "danger",        "Danger / Rec",    "States" },
+        { "cursor",        "Edit Cursor",     "States" },
+
+        { "meterLow",      "Meter Low",       "Meters" },
+        { "meterMid",      "Meter Mid",       "Meters" },
+        { "meterHigh",     "Meter High",      "Meters" },
+        { "clipOff",       "Clip Well",       "Meters" },
+
+        { "canvas",        "Audio Canvas",    "Audio Canvas" },
+        { "lane",          "Track Lane",      "Audio Canvas" },
+        { "laneAlternate", "Alt Track Lane",  "Audio Canvas" },
+        { "waveform",      "Waveform",        "Audio Canvas" },
+        { "overlay",       "Grid Overlay",    "Audio Canvas" }
+    };
+
+    torq::String sanitizeSlug (const torq::String& raw)
+    {
+        torq::String out;
+        bool lastDash = false;
+        const auto trimmed = raw.trim();
+        for (int i = 0; i < trimmed.length() && out.length() < 48; ++i)
+        {
+            const auto ch = trimmed[i];
+            if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9'))
+            {
+                out << torq::String::charToString (ch).toLowerCase();
+                lastDash = false;
+            }
+            else if ((ch == ' ' || ch == '-' || ch == '_') && out.isNotEmpty() && ! lastDash)
+            {
+                out << "-";
+                lastDash = true;
+            }
+        }
+        while (out.endsWithChar ('-'))
+            out = out.dropLastCharacters (1);
+
+        return out;
+    }
+
+    bool isSymlinkPath (const torq::File& file)
+    {
+        std::error_code ec;
+        const auto st = std::filesystem::symlink_status (std::filesystem::path (file.getFullPathName().toStdString()), ec);
+        return ! ec && std::filesystem::is_symlink (st);
+    }
+
+    torq::File resolveSafePaletteFile (const torq::File& folder, const torq::String& slug)
+    {
+        if (slug.isEmpty() || slug.contains ("..") || slug.containsChar ('/') || slug.containsChar ('\\'))
+            return {};
+
+        const auto legal = torq::File::createLegalFileName (slug);
+        if (legal.isEmpty() || legal == "." || legal == "..")
+            return {};
+
+        const auto file = folder.getChildFile (legal + ".tqtheme");
+        if (! file.isAChildOf (folder) || isSymlinkPath (file))
+            return {};
+
+        return file;
+    }
 
     Palette dark()
     {
@@ -147,12 +253,18 @@ namespace
         return p;
     }
 
-    // Each accent in three tones: for dark themes, light ones and high contrast.
+    // Each accent in three tones: for dark themes, light ones and high contrast (all 90 combos WCAG-verified).
+    // "Blue" stays first as the fallback for unknown names.
     struct AccentTones { const char* name; torq::uint32 dark, light, high; };
-    constexpr AccentTones accents[] { { "Blue",   0xff4a9fe0, 0xff0969da, 0xff5cb8ff },
-                                      { "Teal",   0xff2fb8a6, 0xff0b7a6e, 0xff3fe0c8 },
-                                      { "Orange", 0xffff5c1f, 0xffc9420c, 0xffff854d },
-                                      { "Violet", 0xffa47ae8, 0xff7a46c9, 0xffc39bff } };
+    constexpr AccentTones accents[] { { "Blue",    0xff4a9fe0, 0xff0969da, 0xff5cb8ff },
+                                      { "Teal",    0xff2fb8a6, 0xff0b7a6e, 0xff3fe0c8 },
+                                      { "Orange",  0xffff5c1f, 0xffc9420c, 0xffff854d },
+                                      { "Violet",  0xffa47ae8, 0xff7a46c9, 0xffc39bff },
+                                      { "Emerald", 0xff2ec97f, 0xff147a4b, 0xff4ee89e },
+                                      { "Amber",   0xffe8a838, 0xff945d00, 0xffffc44d },
+                                      { "Crimson", 0xfff2576e, 0xffc21f3a, 0xffff758a },
+                                      { "Rose",    0xffe86fa2, 0xffb32463, 0xffff8fc0 },
+                                      { "Silver",  0xff9fb2c8, 0xff46586e, 0xffc8d6e6 } };
 
     // The waveform colours to choose from, in two tones: for dark themes (High Contrast too) and light ones.
     struct WaveformTones { const char* name; torq::uint32 dark, light; };
@@ -163,6 +275,7 @@ namespace
                                           { "Grey",  0xffb8bec6, 0xff5b636c } };
 
     Palette inUse;
+    CustomSpec specInUse;
 
     void setColours (const Palette& p)
     {
@@ -239,6 +352,141 @@ namespace
     }
 }
 
+const char* tokenKey (Token t) noexcept
+{
+    const auto idx = static_cast<size_t> (t);
+    return idx < static_cast<size_t> (Token::count) ? kTokenMeta[idx].key : "";
+}
+
+const char* tokenLabel (Token t) noexcept
+{
+    const auto idx = static_cast<size_t> (t);
+    return idx < static_cast<size_t> (Token::count) ? kTokenMeta[idx].label : "";
+}
+
+const char* tokenGroup (Token t) noexcept
+{
+    const auto idx = static_cast<size_t> (t);
+    return idx < static_cast<size_t> (Token::count) ? kTokenMeta[idx].group : "";
+}
+
+std::optional<Token> tokenFromKey (const torq::String& key) noexcept
+{
+    for (int i = 0; i < tokenCount; ++i)
+        if (key == kTokenMeta[static_cast<size_t> (i)].key)
+            return static_cast<Token> (i);
+
+    return std::nullopt;
+}
+
+torq::Colour getToken (const Palette& p, Token t) noexcept
+{
+    switch (t)
+    {
+        case Token::inset:         return p.inset;
+        case Token::base:          return p.base;
+        case Token::surface:       return p.surface;
+        case Token::raised:        return p.raised;
+        case Token::hover:         return p.hover;
+        case Token::line:          return p.line;
+        case Token::lineStrong:    return p.lineStrong;
+        case Token::textStrong:    return p.textStrong;
+        case Token::text:          return p.text;
+        case Token::dimText:       return p.dimText;
+        case Token::faintText:     return p.faintText;
+        case Token::accent:        return p.accent;
+        case Token::accentLight:   return p.accentLight;
+        case Token::accentDeep:    return p.accentDeep;
+        case Token::selection:     return p.selection;
+        case Token::good:          return p.good;
+        case Token::warn:          return p.warn;
+        case Token::danger:        return p.danger;
+        case Token::cursor:        return p.cursor;
+        case Token::meterLow:      return p.meterLow;
+        case Token::meterMid:      return p.meterMid;
+        case Token::meterHigh:     return p.meterHigh;
+        case Token::clipOff:       return p.clipOff;
+        case Token::canvas:        return p.canvas;
+        case Token::lane:          return p.lane;
+        case Token::laneAlternate: return p.laneAlternate;
+        case Token::waveform:      return p.waveform;
+        case Token::overlay:       return p.overlay;
+        case Token::count:         break;
+    }
+    return p.base;
+}
+
+void setToken (Palette& p, Token t, torq::Colour col) noexcept
+{
+    switch (t)
+    {
+        case Token::inset:         p.inset = col; break;
+        case Token::base:          p.base = col; break;
+        case Token::surface:       p.surface = col; break;
+        case Token::raised:        p.raised = col; break;
+        case Token::hover:         p.hover = col; break;
+        case Token::line:          p.line = col; break;
+        case Token::lineStrong:    p.lineStrong = col; break;
+        case Token::textStrong:    p.textStrong = col; break;
+        case Token::text:          p.text = col; break;
+        case Token::dimText:       p.dimText = col; break;
+        case Token::faintText:     p.faintText = col; break;
+        case Token::accent:        p.accent = col; break;
+        case Token::accentLight:   p.accentLight = col; break;
+        case Token::accentDeep:    p.accentDeep = col; break;
+        case Token::selection:     p.selection = col; break;
+        case Token::good:          p.good = col; break;
+        case Token::warn:          p.warn = col; break;
+        case Token::danger:        p.danger = col; break;
+        case Token::cursor:        p.cursor = col; break;
+        case Token::meterLow:      p.meterLow = col; break;
+        case Token::meterMid:      p.meterMid = col; break;
+        case Token::meterHigh:     p.meterHigh = col; break;
+        case Token::clipOff:       p.clipOff = col; break;
+        case Token::canvas:        p.canvas = col; break;
+        case Token::lane:          p.lane = col; break;
+        case Token::laneAlternate: p.laneAlternate = col; break;
+        case Token::waveform:      p.waveform = col; break;
+        case Token::overlay:       p.overlay = col; break;
+        case Token::count:         break;
+    }
+}
+
+CustomSpec CustomSpec::fromPreset (const Preset& pr)
+{
+    CustomSpec s;
+    s.name = pr.name;
+    s.presetId = pr.id;
+    s.baseTheme = pr.baseTheme;
+    s.accentName = pr.accent;
+    s.waveformName = pr.waveform;
+    s.wordmarkFollowsAccent = true;
+    return s;
+}
+
+bool CustomSpec::hasOverrides() const noexcept
+{
+    for (const auto& o : overrides)
+        if (o.has_value())
+            return true;
+    return false;
+}
+
+int CustomSpec::overrideCount() const noexcept
+{
+    int n = 0;
+    for (const auto& o : overrides)
+        if (o.has_value())
+            ++n;
+    return n;
+}
+
+void CustomSpec::clearOverrides() noexcept
+{
+    for (auto& o : overrides)
+        o.reset();
+}
+
 torq::StringArray themeNames()
 {
     return { "Dark", "Darker", "Slate", "Charcoal", "Studio", "Midnight", "Light", "Paper", "Fog", "High Contrast" };
@@ -246,7 +494,7 @@ torq::StringArray themeNames()
 
 torq::StringArray waveformNames()
 {
-    torq::StringArray names { "Theme" };
+    torq::StringArray names { "Theme", "Match Accent" };
 
     for (auto& w : waveforms)
         names.add (w.name);
@@ -264,25 +512,229 @@ torq::StringArray accentNames()
     return names;
 }
 
+const std::vector<Preset>& presets()
+{
+    static const std::vector<Preset> list {
+        { "torqwave-orange", "Torqwave Orange", "Default",  "Anodized console & hot orange", "Dark",          "Orange",  "Theme" },
+        { "studio-blue",     "Studio Blue",     "Classic",  "Cool slate mixing desk",        "Slate",         "Blue",    "Blue" },
+        { "emerald-console", "Emerald Console", "Analog",   "Neutral charcoal & green",      "Charcoal",      "Emerald", "Green" },
+        { "cyan-lab",        "Cyan Lab",        "Spectral", "Deep navy mastering bay",       "Midnight",      "Teal",    "Blue" },
+        { "amber-tape",      "Amber Tape",      "Warm",     "Low-fatigue warm analog",       "Charcoal",      "Amber",   "Amber" },
+        { "ultraviolet",     "Ultraviolet",     "Synth",    "Deep dark & violet glow",       "Dark",          "Violet",  "Rose" },
+        { "crimson-live",    "Crimson Live",    "Stage",    "Pitch dark & crimson",          "Darker",        "Crimson", "Grey" },
+        { "rose-synth",      "Rose Synth",      "Modern",   "Dark console & rose wave",      "Dark",          "Rose",    "Match Accent" },
+        { "monochrome-pro",  "Monochrome Pro",  "Neutral",  "Zero-distraction silver",       "Studio",        "Silver",  "Grey" },
+        { "daylight",        "Daylight",        "Light",    "Crisp bright studio room",      "Light",         "Blue",    "Theme" },
+        { "warm-paper",      "Warm Paper",      "Light",    "Soft low-glare paper tone",     "Paper",         "Teal",    "Theme" },
+        { "high-contrast",   "High Contrast",   "AAA",      "Maximum legibility black",      "High Contrast", "Orange",  "Theme" }
+    };
+    return list;
+}
+
+std::optional<Preset> findPreset (const torq::String& idOrName)
+{
+    if (idOrName.isEmpty())
+        return std::nullopt;
+
+    for (const auto& pr : presets())
+        if (pr.id.equalsIgnoreCase (idOrName) || pr.name.equalsIgnoreCase (idOrName))
+            return pr;
+
+    return std::nullopt;
+}
+
+torq::String formatHex (torq::Colour col, bool includeAlpha)
+{
+    return "#" + torq::String (col.toDisplayString (includeAlpha)).toUpperCase();
+}
+
+std::optional<torq::Colour> parseHex (const torq::String& raw)
+{
+    auto s = raw.trim();
+    if (s.startsWithChar ('#'))
+        s = s.substring (1);
+
+    const int len = s.length();
+    if (len != 6 && len != 8)
+        return std::nullopt;
+
+    torq::uint32 val = 0;
+    for (int i = 0; i < len; ++i)
+    {
+        const auto ch = s[i];
+        torq::uint32 d = 0;
+        if (ch >= '0' && ch <= '9')      d = static_cast<torq::uint32> (ch - '0');
+        else if (ch >= 'a' && ch <= 'f') d = static_cast<torq::uint32> (ch - 'a' + 10);
+        else if (ch >= 'A' && ch <= 'F') d = static_cast<torq::uint32> (ch - 'A' + 10);
+        else return std::nullopt;
+        val = (val << 4) | d;
+    }
+
+    if (len == 6)
+        val |= 0xff000000u;
+
+    return torq::Colour (val);
+}
+
 Palette make (const torq::String& theme, const torq::String& accentName, const torq::String& waveformName)
 {
     auto p = theme == "Darker" ? darker() : theme == "Slate" ? slate() : theme == "Charcoal" ? charcoal() : theme == "Midnight" ? midnight()
            : theme == "Studio" ? studio() : theme == "Light" ? light() : theme == "Paper" ? paper() : theme == "Fog" ? fog() : theme == "High Contrast" ? highContrast() : dark();
-    const auto* tones = &accents[0];
 
-    for (auto& a : accents)
-        if (accentName == a.name)
-            tones = &a;
+    if (const auto hexAccent = parseHex (accentName); hexAccent.has_value())
+    {
+        p.accent = hexAccent->withAlpha (1.0f);
+    }
+    else
+    {
+        const auto* tones = &accents[0];
+        for (auto& a : accents)
+            if (accentName == a.name)
+                tones = &a;
 
-    const auto high = p.name == "High Contrast";
-    p.accent = torq::Colour (p.light ? tones->light : high ? tones->high : tones->dark);
+        const auto high = p.name == "High Contrast";
+        p.accent = torq::Colour (p.light ? tones->light : high ? tones->high : tones->dark);
+    }
+
     p.accentLight = p.light ? p.accent.interpolatedWith (torq::Colours::black, 0.15f) : p.accent.interpolatedWith (torq::Colours::white, 0.4f);
     p.accentDeep = p.surface.interpolatedWith (p.accent, p.light ? 0.22f : 0.3f);
     p.selection = p.accent.withAlpha (p.light ? 0.22f : 0.35f);
 
-    for (auto& w : waveforms)
-        if (waveformName == w.name)
-            p.waveform = torq::Colour (p.light ? w.light : w.dark);
+    if (waveformName == "Match Accent")
+    {
+        p.waveform = p.accent;
+    }
+    else if (const auto hexWave = parseHex (waveformName); hexWave.has_value())
+    {
+        p.waveform = hexWave->withAlpha (1.0f);
+    }
+    else
+    {
+        for (auto& w : waveforms)
+            if (waveformName == w.name)
+                p.waveform = torq::Colour (p.light ? w.light : w.dark);
+    }
+
+    return p;
+}
+
+Palette make (const CustomSpec& spec)
+{
+    auto p = make (spec.baseTheme, spec.accentName, spec.waveformName);
+
+    // 1. If a custom base colour is set, auto-derive the full 7-step surface ramp + text + canvas so
+    //    changing Window Base alone keeps panel hierarchy and readability coherent.
+    if (const auto& baseOv = spec.overrides[static_cast<size_t> (Token::base)]; baseOv.has_value())
+    {
+        const auto b = baseOv->withAlpha (1.0f);
+        const bool isLight = relativeLuminance (b) > 0.38;
+        p.light = isLight;
+        p.base = b;
+        if (isLight)
+        {
+            p.inset = b.interpolatedWith (torq::Colours::white, 0.75f);
+            p.surface = b.interpolatedWith (torq::Colours::white, 0.42f);
+            p.raised = b.interpolatedWith (torq::Colours::black, 0.055f);
+            p.hover = b.interpolatedWith (torq::Colours::black, 0.11f);
+            p.line = b.interpolatedWith (torq::Colours::black, 0.16f);
+            p.lineStrong = b.interpolatedWith (torq::Colours::black, 0.36f);
+            p.textStrong = c (0xff0b0d10);
+            p.text = c (0xff1f2328);
+            p.dimText = c (0xff4d5660);
+            p.faintText = c (0xff737d87);
+            p.overlay = torq::Colours::black;
+            p.canvas = b.interpolatedWith (torq::Colours::white, 0.55f);
+            p.lane = b.interpolatedWith (torq::Colours::white, 0.32f);
+            p.laneAlternate = b.interpolatedWith (torq::Colours::white, 0.12f);
+            p.good = c (0xff1a7f4b); p.warn = c (0xff9a6700); p.danger = c (0xffc9262b); p.cursor = c (0xffb35a00);
+            p.clipOff = c (0xfff2d4d4);
+        }
+        else
+        {
+            p.inset = b.interpolatedWith (torq::Colours::black, 0.34f);
+            p.surface = b.interpolatedWith (torq::Colours::white, 0.045f);
+            p.raised = b.interpolatedWith (torq::Colours::white, 0.095f);
+            p.hover = b.interpolatedWith (torq::Colours::white, 0.155f);
+            p.line = b.interpolatedWith (torq::Colours::white, 0.13f);
+            p.lineStrong = b.interpolatedWith (torq::Colours::white, 0.29f);
+            p.textStrong = c (0xffffffff);
+            p.text = c (0xffdce3ec);
+            p.dimText = c (0xff96a2b4);
+            p.faintText = c (0xff707a8a);
+            p.overlay = torq::Colours::white;
+            p.canvas = b.interpolatedWith (torq::Colours::black, 0.14f);
+            p.lane = b.interpolatedWith (torq::Colours::white, 0.03f);
+            p.laneAlternate = b.interpolatedWith (torq::Colours::white, 0.06f);
+            p.good = c (0xff2dd487); p.warn = c (0xfff0c43e); p.danger = c (0xfff43f5e); p.cursor = c (0xffffd34d);
+            p.clipOff = c (0xff3a2020);
+        }
+
+        // Re-resolve named accent & waveform for the derived light/dark polarity.
+        if (const auto hexAccent = parseHex (spec.accentName); hexAccent.has_value())
+        {
+            p.accent = hexAccent->withAlpha (1.0f);
+        }
+        else
+        {
+            const auto* tones = &accents[0];
+            for (auto& a : accents)
+                if (spec.accentName == a.name)
+                    tones = &a;
+            p.accent = torq::Colour (p.light ? tones->light : tones->dark);
+        }
+
+        if (spec.waveformName == "Match Accent")
+            p.waveform = p.accent;
+        else if (const auto hexWave = parseHex (spec.waveformName); hexWave.has_value())
+            p.waveform = hexWave->withAlpha (1.0f);
+        else
+        {
+            bool matched = false;
+            for (auto& w : waveforms)
+                if (spec.waveformName == w.name) { p.waveform = torq::Colour (p.light ? w.light : w.dark); matched = true; }
+            if (! matched)
+                p.waveform = p.light ? c (0xff1b8a6b) : c (0xff3ed4b0);
+        }
+    }
+
+    // 2. If custom surface override is set, keep it before computing accentDeep.
+    if (const auto& surfOv = spec.overrides[static_cast<size_t> (Token::surface)]; surfOv.has_value())
+        p.surface = surfOv->withAlpha (1.0f);
+
+    // 3. Custom accent override re-derives accentLight, accentDeep, selection (and Match Accent waveform).
+    if (const auto& accOv = spec.overrides[static_cast<size_t> (Token::accent)]; accOv.has_value())
+        p.accent = accOv->withAlpha (1.0f);
+
+    p.accentLight = p.light ? p.accent.interpolatedWith (torq::Colours::black, 0.15f)
+                            : p.accent.interpolatedWith (torq::Colours::white, 0.40f);
+    p.accentDeep = p.surface.interpolatedWith (p.accent, p.light ? 0.22f : 0.30f);
+    p.selection = p.accent.withAlpha (p.light ? 0.22f : 0.35f);
+
+    if (spec.waveformName == "Match Accent")
+        p.waveform = p.accent;
+
+    // 4. Custom canvas override auto-derives alternating track lanes unless individually overridden.
+    if (const auto& canvasOv = spec.overrides[static_cast<size_t> (Token::canvas)]; canvasOv.has_value())
+    {
+        p.canvas = canvasOv->withAlpha (1.0f);
+        p.lane = p.light ? p.canvas.interpolatedWith (torq::Colours::black, 0.025f)
+                         : p.canvas.interpolatedWith (torq::Colours::white, 0.035f);
+        p.laneAlternate = p.light ? p.canvas.interpolatedWith (torq::Colours::black, 0.055f)
+                                  : p.canvas.interpolatedWith (torq::Colours::white, 0.070f);
+    }
+
+    // 5. Apply all explicit per-token overrides (Option C full 28-token control).
+    for (int i = 0; i < tokenCount; ++i)
+    {
+        const auto tok = static_cast<Token> (i);
+        if (const auto& ov = spec.overrides[static_cast<size_t> (i)]; ov.has_value())
+        {
+            if (tok == Token::selection)
+                p.selection = ov->getAlpha() < 255 ? *ov : ov->withAlpha (p.light ? 0.22f : 0.35f);
+            else
+                setToken (p, tok, ov->withAlpha (1.0f));
+        }
+    }
 
     return p;
 }
@@ -290,6 +742,11 @@ Palette make (const torq::String& theme, const torq::String& accentName, const t
 const Palette& current()
 {
     return inUse;
+}
+
+const CustomSpec& currentSpec()
+{
+    return specInUse;
 }
 
 void apply (const Palette& p)
@@ -317,6 +774,13 @@ void apply (const Palette& p)
         window->sendLookAndFeelChange();   // views drop images drawn in the old colours
         window->repaint();
     }
+}
+
+void apply (const CustomSpec& spec)
+{
+    specInUse = spec;
+    wordmarkFollowsAccent = spec.wordmarkFollowsAccent;
+    apply (make (spec));
 }
 
 void follow (torq::Component& component, int colourId, const torq::Colour& themeColour)
@@ -347,19 +811,381 @@ void markPill (torq::ToggleButton& button)
 
 double contrast (torq::Colour a, torq::Colour b)
 {
-    const auto luminance = [] (torq::Colour c)
-    {
-        const auto channel = [] (torq::uint8 v)
-        {
-            const auto s = v / 255.0;
-            return s <= 0.04045 ? s / 12.92 : std::pow ((s + 0.055) / 1.055, 2.4);
-        };
+    const auto la = relativeLuminance (a), lb = relativeLuminance (b);
+    return (torq::jmax (la, lb) + 0.05) / (torq::jmin (la, lb) + 0.05);
+}
 
-        return 0.2126 * channel (c.getRed()) + 0.7152 * channel (c.getGreen()) + 0.0722 * channel (c.getBlue());
+std::vector<ContrastCheck> audit (const Palette& p)
+{
+    double bodyMin = 21.0, dimMin = 21.0, waveMin = 21.0;
+    for (auto bg : { p.inset, p.base, p.surface, p.raised, p.hover })
+        bodyMin = torq::jmin (bodyMin, contrast (p.text, bg));
+    for (auto bg : { p.inset, p.base, p.surface, p.raised })
+        dimMin = torq::jmin (dimMin, contrast (p.dimText, bg));
+    for (auto bg : { p.canvas, p.lane, p.laneAlternate })
+        waveMin = torq::jmin (waveMin, contrast (p.waveform, bg));
+
+    return {
+        { "Body text on surfaces",    bodyMin,                                                  7.0 },
+        { "Secondary text",           dimMin,                                                   4.5 },
+        { "Active button text",       contrast (p.textStrong, p.accentDeep),                    4.5 },
+        { "Selected row text",        contrast (p.textStrong, p.surface.overlaidWith (p.selection)), 4.5 },
+        { "Transport clock (inset)",  contrast (p.accentLight, p.inset),                        4.5 },
+        { "Accent on base",           contrast (p.accent, p.base),                              3.0 },
+        { "Waveform on canvas/lanes", waveMin,                                                  3.0 },
+        { "Edit cursor on canvas",    contrast (p.cursor, p.canvas),                            3.0 },
+        { "Button edges on raised",   contrast (p.lineStrong, p.raised),                        1.5 }
+    };
+}
+
+CustomSpec autoFixContrast (const CustomSpec& input)
+{
+    auto spec = input;
+    auto p = make (spec);
+    const auto targetFg = p.light ? torq::Colours::black : torq::Colours::white;
+    const auto targetBg = p.light ? torq::Colours::white : torq::Colours::black;
+
+    auto nudgeTowards = [] (torq::Colour col, torq::Colour target, auto predicate)
+    {
+        auto cur = col;
+        for (int step = 0; step < 28 && ! predicate (cur); ++step)
+            cur = cur.interpolatedWith (target, 0.12f);
+        return cur;
     };
 
-    const auto la = luminance (a), lb = luminance (b);
-    return (torq::jmax (la, lb) + 0.05) / (torq::jmin (la, lb) + 0.05);
+    // 1. Body / secondary / strong text
+    {
+        auto fixedText = nudgeTowards (p.text, targetFg, [&] (torq::Colour c0)
+        {
+            for (auto bg : { p.inset, p.base, p.surface, p.raised, p.hover })
+                if (contrast (c0, bg) < 7.1)
+                    return false;
+            return true;
+        });
+        if (fixedText != p.text)
+            spec.setOverride (Token::text, fixedText);
+
+        auto fixedDim = nudgeTowards (p.dimText, targetFg, [&] (torq::Colour c0)
+        {
+            for (auto bg : { p.inset, p.base, p.surface, p.raised })
+                if (contrast (c0, bg) < 4.6)
+                    return false;
+            return true;
+        });
+        if (fixedDim != p.dimText)
+            spec.setOverride (Token::dimText, fixedDim);
+    }
+
+    // 2. Accent & derived accentLight / accentDeep / selection
+    p = make (spec);
+    {
+        auto fixedAccent = nudgeTowards (p.accent, targetFg, [&] (torq::Colour c0)
+        {
+            const auto al = p.light ? c0.interpolatedWith (torq::Colours::black, 0.15f)
+                                    : c0.interpolatedWith (torq::Colours::white, 0.40f);
+            return contrast (c0, p.base) >= 3.1 && contrast (al, p.inset) >= 4.6;
+        });
+        if (fixedAccent != p.accent)
+            spec.setOverride (Token::accent, fixedAccent);
+    }
+
+    p = make (spec);
+    if (contrast (p.accentLight, p.inset) < 4.5)
+        spec.setOverride (Token::accentLight, nudgeTowards (p.accentLight, targetFg, [&] (torq::Colour c0) { return contrast (c0, p.inset) >= 4.6; }));
+
+    if (contrast (p.textStrong, p.accentDeep) < 4.5)
+        spec.setOverride (Token::accentDeep, nudgeTowards (p.accentDeep, targetBg, [&] (torq::Colour c0) { return contrast (p.textStrong, c0) >= 4.6; }));
+
+    if (contrast (p.textStrong, p.surface.overlaidWith (p.selection)) < 4.5)
+    {
+        auto sel = p.selection;
+        for (int step = 0; step < 20 && contrast (p.textStrong, p.surface.overlaidWith (sel)) < 4.6; ++step)
+            sel = sel.withAlpha (torq::jmax (0.08f, sel.getFloatAlpha() * 0.85f));
+        spec.setOverride (Token::selection, sel);
+    }
+
+    // 3. Waveform, cursor, and button edge borders
+    p = make (spec);
+    {
+        auto fixedWave = nudgeTowards (p.waveform, targetFg, [&] (torq::Colour c0)
+        {
+            return contrast (c0, p.canvas) >= 3.1 && contrast (c0, p.lane) >= 3.1 && contrast (c0, p.laneAlternate) >= 3.1;
+        });
+        if (fixedWave != p.waveform)
+            spec.setOverride (Token::waveform, fixedWave);
+
+        auto fixedCursor = nudgeTowards (p.cursor, targetFg, [&] (torq::Colour c0) { return contrast (c0, p.canvas) >= 3.1; });
+        if (fixedCursor != p.cursor)
+            spec.setOverride (Token::cursor, fixedCursor);
+
+        auto fixedEdge = nudgeTowards (p.lineStrong, targetFg, [&] (torq::Colour c0) { return contrast (c0, p.raised) >= 1.6; });
+        if (fixedEdge != p.lineStrong)
+            spec.setOverride (Token::lineStrong, fixedEdge);
+    }
+
+    return spec;
+}
+
+torq::String toJson (const CustomSpec& spec, bool compact)
+{
+    auto* root = new torq::DynamicObject();
+    root->setProperty ("schema", "torqwave.theme.v1");
+    root->setProperty ("name", spec.name.isNotEmpty() ? spec.name : torq::String ("Custom Palette"));
+    if (spec.presetId.isNotEmpty())
+        root->setProperty ("presetId", spec.presetId);
+    root->setProperty ("base", spec.baseTheme.isNotEmpty() ? spec.baseTheme : torq::String ("Dark"));
+    root->setProperty ("accent", spec.accentName.isNotEmpty() ? spec.accentName : torq::String ("Orange"));
+    root->setProperty ("waveform", spec.waveformName.isNotEmpty() ? spec.waveformName : torq::String ("Theme"));
+    root->setProperty ("wordmarkFollowsAccent", spec.wordmarkFollowsAccent);
+
+    if (spec.hasOverrides())
+    {
+        auto* ov = new torq::DynamicObject();
+        for (int i = 0; i < tokenCount; ++i)
+        {
+            const auto tok = static_cast<Token> (i);
+            if (const auto& val = spec.overrides[static_cast<size_t> (i)]; val.has_value())
+                ov->setProperty (tokenKey (tok), formatHex (*val, tok == Token::selection && val->getAlpha() < 255));
+        }
+        root->setProperty ("tokens", torq::var (ov));
+    }
+
+    return torq::JSON::toString (torq::var (root), compact);
+}
+
+std::optional<CustomSpec> fromJson (const torq::String& jsonText, torq::String* errorOut)
+{
+    constexpr size_t maxThemeJsonBytes = 256u * 1024u;
+    if (jsonText.isEmpty() || jsonText.getNumBytesAsUTF8() > maxThemeJsonBytes)
+    {
+        if (errorOut != nullptr)
+            *errorOut = "Theme file is empty or exceeds the 256 KB size limit.";
+        return std::nullopt;
+    }
+
+    const auto parsed = torq::JSON::parse (jsonText);
+    auto* obj = parsed.getDynamicObject();
+    if (obj == nullptr)
+    {
+        if (errorOut != nullptr)
+            *errorOut = "Theme file is not a valid JSON object.";
+        return std::nullopt;
+    }
+
+    const auto schema = obj->getProperty ("schema").toString();
+    if (schema.isNotEmpty() && schema != "torqwave.theme.v1")
+    {
+        if (errorOut != nullptr)
+            *errorOut = "Unsupported theme schema: " + schema;
+        return std::nullopt;
+    }
+
+    CustomSpec spec;
+    const auto rawName = obj->getProperty ("name").toString().trim().substring (0, 64);
+    spec.name = rawName.isNotEmpty() ? rawName : torq::String ("Imported Palette");
+    spec.presetId = obj->getProperty ("presetId").toString().trim().substring (0, 64);
+
+    const auto base = obj->getProperty ("base").toString().trim();
+    spec.baseTheme = themeNames().contains (base) ? base : torq::String ("Dark");
+
+    const auto acc = obj->getProperty ("accent").toString().trim();
+    if (accentNames().contains (acc))
+        spec.accentName = acc;
+    else if (const auto hex = parseHex (acc); hex.has_value())
+    {
+        spec.accentName = "Orange";
+        spec.setOverride (Token::accent, hex->withAlpha (1.0f));
+    }
+    else
+        spec.accentName = "Orange";
+
+    const auto wf = obj->getProperty ("waveform").toString().trim();
+    if (waveformNames().contains (wf))
+        spec.waveformName = wf;
+    else if (const auto hex = parseHex (wf); hex.has_value())
+    {
+        spec.waveformName = "Theme";
+        spec.setOverride (Token::waveform, hex->withAlpha (1.0f));
+    }
+    else
+        spec.waveformName = "Theme";
+
+    if (obj->hasProperty ("wordmarkFollowsAccent"))
+        spec.wordmarkFollowsAccent = static_cast<bool> (obj->getProperty ("wordmarkFollowsAccent"));
+
+    // Accept simplified top-level keys (customBase, customCanvas, customCursor) as well as full tokens object.
+    auto applyHexProp = [&] (const char* prop, Token tok) -> bool
+    {
+        if (! obj->hasProperty (prop))
+            return true;
+        const auto s = obj->getProperty (prop).toString().trim();
+        if (s.isEmpty())
+            return true;
+        const auto parsedHex = parseHex (s);
+        if (! parsedHex.has_value())
+        {
+            if (errorOut != nullptr)
+                *errorOut = "Invalid hex colour for '" + torq::String (prop) + "': " + s;
+            return false;
+        }
+        spec.setOverride (tok, tok == Token::selection ? *parsedHex : parsedHex->withAlpha (1.0f));
+        return true;
+    };
+
+    if (! applyHexProp ("customBase", Token::base)
+        || ! applyHexProp ("customCanvas", Token::canvas)
+        || ! applyHexProp ("customCursor", Token::cursor))
+        return std::nullopt;
+
+    if (const auto tokensVar = obj->getProperty ("tokens"); auto* tokObj = tokensVar.getDynamicObject())
+    {
+        const auto& props = tokObj->getProperties();
+        for (int i = 0; i < props.size(); ++i)
+        {
+            const auto key = props.getName (i).toString();
+            const auto tok = tokenFromKey (key);
+            if (! tok.has_value())
+                continue;
+
+            const auto valStr = props.getValueAt (i).toString().trim();
+            if (valStr.isEmpty())
+                continue;
+
+            const auto parsedHex = parseHex (valStr);
+            if (! parsedHex.has_value())
+            {
+                if (errorOut != nullptr)
+                    *errorOut = "Invalid hex colour for token '" + key + "': " + valStr;
+                return std::nullopt;
+            }
+            spec.setOverride (*tok, *tok == Token::selection ? *parsedHex : parsedHex->withAlpha (1.0f));
+        }
+    }
+
+    return spec;
+}
+
+std::vector<CustomSpec> loadUserPalettes (const torq::File& folder)
+{
+    std::vector<CustomSpec> out;
+    if (! folder.isDirectory() || isSymlinkPath (folder))
+        return out;
+
+    const auto files = folder.findChildFiles (torq::File::findFiles, false, "*.tqtheme");
+    for (const auto& f : files)
+    {
+        if (! f.isAChildOf (folder) || isSymlinkPath (f))
+            continue;
+        if (f.getSize() <= 0 || f.getSize() > 256 * 1024)
+            continue;
+
+        if (auto spec = fromJson (f.loadFileAsString()); spec.has_value())
+        {
+            spec->presetId = {};   // user palettes always remain editable user presets
+            out.push_back (std::move (*spec));
+        }
+    }
+
+    std::sort (out.begin(), out.end(), [] (const CustomSpec& a, const CustomSpec& b)
+    {
+        return a.name.compareIgnoreCase (b.name) < 0;
+    });
+    return out;
+}
+
+bool saveUserPalette (const torq::File& folder, const CustomSpec& spec, torq::String* errorOut)
+{
+    const auto cleanName = spec.name.trim().substring (0, 64);
+    if (cleanName.isEmpty())
+    {
+        if (errorOut != nullptr)
+            *errorOut = "Please give the palette a name.";
+        return false;
+    }
+    if (findPreset (cleanName).has_value())
+    {
+        if (errorOut != nullptr)
+            *errorOut = "Built-in palette names cannot be overwritten. Choose another name.";
+        return false;
+    }
+
+    const auto slug = sanitizeSlug (cleanName);
+    if (slug.isEmpty())
+    {
+        if (errorOut != nullptr)
+            *errorOut = "Palette name must include letters or digits.";
+        return false;
+    }
+
+    if (! folder.exists() && ! folder.createDirectory())
+    {
+        if (errorOut != nullptr)
+            *errorOut = "Could not create the Palettes folder.";
+        return false;
+    }
+    if (isSymlinkPath (folder))
+    {
+        if (errorOut != nullptr)
+            *errorOut = "Refusing to write into a symbolic-link Palettes folder.";
+        return false;
+    }
+
+    const auto target = resolveSafePaletteFile (folder, slug);
+    if (target == torq::File())
+    {
+        if (errorOut != nullptr)
+            *errorOut = "Unsafe palette file path refused.";
+        return false;
+    }
+
+    auto toWrite = spec;
+    toWrite.name = cleanName;
+    toWrite.presetId = {};
+    if (! target.replaceWithText (toJson (toWrite, false)))
+    {
+        if (errorOut != nullptr)
+            *errorOut = "Could not write palette file: " + target.getFileName();
+        return false;
+    }
+
+    return true;
+}
+
+bool deleteUserPalette (const torq::File& folder, const torq::String& name)
+{
+    if (! folder.isDirectory() || isSymlinkPath (folder) || findPreset (name).has_value())
+        return false;
+
+    const auto slug = sanitizeSlug (name);
+    const auto target = resolveSafePaletteFile (folder, slug);
+    if (target != torq::File() && target.existsAsFile())
+        return target.deleteFile();
+
+    // Fallback: match by JSON name field for imported files whose filename differs from slug.
+    for (const auto& f : folder.findChildFiles (torq::File::findFiles, false, "*.tqtheme"))
+    {
+        if (! f.isAChildOf (folder) || isSymlinkPath (f))
+            continue;
+        if (const auto spec = fromJson (f.loadFileAsString()); spec.has_value() && spec->name.equalsIgnoreCase (name))
+            return f.deleteFile();
+    }
+
+    return false;
+}
+
+std::optional<CustomSpec> findSavedPalette (const torq::File& folder, const torq::String& idOrName)
+{
+    if (idOrName.isEmpty())
+        return std::nullopt;
+
+    if (const auto pr = findPreset (idOrName); pr.has_value())
+        return CustomSpec::fromPreset (*pr);
+
+    for (const auto& u : loadUserPalettes (folder))
+        if (u.name.equalsIgnoreCase (idOrName))
+            return u;
+
+    return std::nullopt;
 }
 
 LookAndFeel::LookAndFeel()
@@ -891,8 +1717,8 @@ void LookAndFeel::drawLinearSlider (torq::Graphics& g, int x, int y, int width, 
         g.setColour ((dragging ? trackCol : hovered ? lineStrong.brighter (0.20f) : lineStrong).withMultipliedAlpha (alpha));
         g.drawRoundedRectangle (cap, 3.0f, 1.0f);
 
-        // Center hairline groove (Torqwave hot-orange index line matching Console Precision hardware faders).
-        const auto grooveLine = active ? brandOrange().brighter (light ? 0.0f : 0.18f) : brandOrange().withAlpha (0.90f);
+        // Center hairline groove (follows the active palette accent on Console Precision hardware faders).
+        const auto grooveLine = active ? accent.brighter (light ? 0.0f : 0.18f) : accent.withAlpha (0.90f);
         g.setColour (grooveLine.withMultipliedAlpha (alpha));
         g.fillRoundedRectangle (cap.getX() + 3.0f, cap.getCentreY() - 0.9f, cap.getWidth() - 6.0f, 1.8f, 0.9f);
         return;

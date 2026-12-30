@@ -9,7 +9,7 @@ Outreach plans for Torqwave. Release marketing kits (X graphics, Instagram carou
 
 | Document | What it covers |
 |---|---|
-| [COMMUNITY_CAMPAIGNS.md](COMMUNITY_CAMPAIGNS.md) | Ten audio production communities: verified size, posting rules, audience, hook, draft copy, phase, and success measures |
+| [COMMUNITY_CAMPAIGNS.md](COMMUNITY_CAMPAIGNS.md) | Audio production and Audacity-alternative outreach channels: verified rules, audience, hook, draft copy, phase, and success measures |
 
 ## Standards
 

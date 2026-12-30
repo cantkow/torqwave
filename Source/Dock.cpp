@@ -491,11 +491,12 @@ bool Workspaces::saveAs (const torq::String& rawName, const Layout& layout)
 
         list[(size_t) index].saved = list[(size_t) index].now = layout;
         list[(size_t) index].accent = current().accent;
+        list[(size_t) index].palette = current().palette;
         currentIndex = index;
         return true;
     }
 
-    list.push_back ({ name, layout, layout, false, current().accent });
+    list.push_back ({ name, layout, layout, false, current().accent, current().palette });
     currentIndex = (int) list.size() - 1;
     return true;
 }
@@ -530,6 +531,9 @@ std::unique_ptr<torq::XmlElement> Workspaces::toXml() const
 
         if (w.accent.isNotEmpty())
             e->setAttribute ("accent", w.accent);
+
+        if (w.palette.isNotEmpty())
+            e->setAttribute ("palette", w.palette);
 
         if (! w.builtIn)
             e->createNewChildElement ("SAVED")->addChildElement (w.saved.toXml().release());
@@ -568,6 +572,7 @@ void Workspaces::restore (const torq::XmlElement& xml, const torq::StringArray& 
                 list[(size_t) index].now = *now;
 
             list[(size_t) index].accent = e->getStringAttribute ("accent");
+            list[(size_t) index].palette = e->getStringAttribute ("palette");
             continue;
         }
 
@@ -580,7 +585,7 @@ void Workspaces::restore (const torq::XmlElement& xml, const torq::StringArray& 
             continue;
 
         auto now = read (e, "NOW");
-        Workspace w { name, *saved, now.value_or (*saved), false, e->getStringAttribute ("accent") };
+        Workspace w { name, *saved, now.value_or (*saved), false, e->getStringAttribute ("accent"), e->getStringAttribute ("palette") };
 
         if (index >= 0)
             list[(size_t) index] = std::move (w);
@@ -634,7 +639,7 @@ public:
         g.setColour (Theme::line.withAlpha (light ? 0.85f : 0.90f));
         g.drawHorizontalLine (tabHeight - 1, 0.0f, (float) getWidth());
 
-        const auto brand = Theme::brandOrange();
+        const auto brand = Theme::accent;
 
         for (int i = 0; i < tabs.size(); ++i)
         {
@@ -1144,7 +1149,7 @@ private:
             const auto b = getLocalBounds();
 
             // Quiet centered 1 px console seam; illuminate in accent + grip dots only on hover/drag.
-            g.setColour (over ? Theme::brandOrange().withAlpha (0.80f) : Theme::line.withAlpha (0.65f));
+            g.setColour (over ? Theme::accent.withAlpha (0.80f) : Theme::line.withAlpha (0.65f));
             const int thick = over ? 2 : 1;
             g.fillRect (split.column ? b.withSizeKeepingCentre (b.getWidth(), thick)
                                      : b.withSizeKeepingCentre (thick, b.getHeight()));

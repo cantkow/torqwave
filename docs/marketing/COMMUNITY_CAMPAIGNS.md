@@ -3,9 +3,10 @@ layout: default
 title: "Community Campaigns"
 description: "Targeted, rule-respecting outreach plans for ten audio production communities, built only on verified product facts and verified community data."
 ---
-# Community Campaigns: Ten Audio Production Communities
+# Community Campaigns: Audio Production & Audacity-Alternative Outreach
 
-Plan date: 2026-12-01. Release in scope: Torqwave 0.25.1 (repository HEAD `07030a41`).
+Plan date: 2026-12-01 (initial ten audio-production communities, Torqwave 0.25.1 at HEAD `07030a41`).
+Positioning addendum: 2026-12-30 (Audacity-alternative positioning & everyday audio-editor channels, Torqwave 0.29.0).
 
 **Verification standard.** Every number, rule, and product claim in this document was checked on 2026-12-01. Product claims were checked against the source code, tests, and docs in this repository. Community figures and rules were read directly from each community's own pages. Anything that could not be checked is listed under [Not verified: do not claim](#7-not-verified-do-not-claim) and does not appear in any campaign copy. Re-check community rules by hand on the day you post, because moderators change them.
 
@@ -64,6 +65,9 @@ Communities report different metrics, so a single cross-site ranking would not b
 | Sound library | UCS library indexes only folders you add, using UCS v8.2.1 categories; no network | `Source/SoundLibrary.h` |
 | Linux audio | ALSA backend; PipeWire and PulseAudio are reached only through their ALSA plug-ins | `TorqCore/src/audio/hal/AlsaHal.cpp` |
 | File handling | Opens files passed as absolute paths on the command line and through macOS open-document events; Save writes back in place in the same format and bit depth | `TorqCore/src/framework/TorqFramework.cpp`, `Source/Main.cpp`, `Source/MainComponent.cpp` |
+| Audacity comparison & shortcuts (added 2026-12-30) | Side-by-side comparison vs. Audacity 4.0.2 cited from first-party docs (`docs/vs-audacity/`); `Audacity-Style Keys` key set shipped in `0.29.0` mapping `R`, `L`, `Shift-L`, `Option-Shift-L`, `Cmd-1/3/F/L/R/B/I`, `Z`, `Shift-Cmd-I`, `Shift-Cmd-U` | `docs/vs-audacity/index.html`, `Source/MainComponent.cpp`, `Scripts/check_commands.py` |
+| Repair & loudness demos | Synthetic before/after repair and loudness clips with measurements (Clicks, Hiss, Mains hum, Spectral Recovery, Loudness) in `docs/quality/` (note: rendered from built-in instruments, not real field/voice recordings) | `docs/quality/index.html`, `docs/quality/facts.json` |
+| Security & fuzzing (0.29.0) | 32.87B+ ASan+UBSan parser fuzz executions across 10 targets (12/12 fixed, 0 open crashes); `Scripts/variant_hunt.py` (0 findings across 548 C/C++ files); `10/10` ASan+UBSan security invariants; SHA-pinned CI security gate | `docs/FUZZING.md`, `VERIFICATION.md`, `Scripts/variant_hunt.py` |
 
 **Limitations every campaign must state where relevant:**
 - 0.26.x is in Feature Lock on the road to 1.0.0 (dogfooding and polishing rough edges before 1.0.0).
@@ -87,6 +91,50 @@ Communities report different metrics, so a single cross-site ranking would not b
 ---
 
 ## 5. Campaigns
+
+### Audacity-Alternative Channels (Addendum, verified 2026-12-30)
+
+Torqwave originally started as a modern, offline, open-source alternative to Audacity before evolving into a full multitrack DAW. The channels below target people actively searching for a single-file audio editor, podcast/voiceover cleanup tool, field-recording editor, or zero-telemetry Audacity replacement, using the progressive-disclosure pitch ("start like Audacity, step into a full DAW when you outgrow it") and linking to [Torqwave vs. Audacity](../vs-audacity/).
+
+#### AlternativeTo (Phase 1, high search intent)
+
+- **Audience:** users actively searching for "Audacity alternative", "free open-source audio editor", and "offline audio editor".
+- **Verified posting path (2026-12-30):** `alternativeto.net/software/audacity/` lists 100+ crowd-sourced alternatives (such as Tenacity, ocenaudio, REAPER, Cakewalk) and includes an **"Add Alternatives"** submission flow.
+- **Hook:** free, open-source (AGPL-3.0), native C++20 offline alternative to Audacity for macOS, Windows, and Linux with built-in spectral Heal, loudness delivery spec, folder batch processing, and full multitrack DAW mode. Zero telemetry, no companion store, no account.
+- **Link targets:** GitHub repository, `https://torqwave.c21r.com/vs-audacity/`.
+- **Caveats to include in listing description:** pre-1.0 (`0.29.0`), installers currently unsigned/ad-hoc, no Nyquist/scripting API yet.
+
+#### Podcasting: `r/podcasting` (Phase 2 / post-signing for general push)
+
+- **Audience:** podcasters cleaning up speech, breaths, plosives, hum, and room noise, then hitting -16 LUFS.
+- **Verified rule (2026-12-30):** standalone self-promotion posts are banned; sharing is restricted to moderator-posted weekly megathreads. Always re-check the sidebar on posting day.
+- **Hook:** fast single-file podcast cleanup without subscriptions or telemetry: spectrogram Heal (box/lasso/brush for coughs and chair squeaks), Mouth De-click, De-plosive, Breath Control, Adaptive Noise Reduction, Dialogue Isolation, and one-step **Meet Delivery Spec** (Online -16 LUFS / EBU R128 with true-peak limiting).
+- **Important timing caveat:** non-technical podcasters hit real friction with unsigned macOS Gatekeeper / Windows SmartScreen prompts. Keep early mentions factual inside relevant troubleshooting/weekly threads with explicit first-launch steps, and hold any broader push until desktop installers are signed/notarized.
+
+#### Voiceover & Narration: `r/VoiceActing` (Phase 2 / weekly thread only)
+
+- **Audience:** voice actors and audiobook narrators recording clean speech takes and removing mouth clicks, breaths, and hum.
+- **Verified rule (2026-12-30):** strict "No Services / No Ads" policy on the main feed; project sharing is restricted to recurring threads (such as Friday "Almost Anything Goes"). Do not post standalone promos.
+- **Hook:** offline, free, zero-telemetry voice cleanup (Mouth De-click, Breath Control, De-plosive, Remove Hum, Adaptive NR, Loudness Statistics, Meet Delivery Spec), plus **Audacity-Style Keys** (built into `0.29.0`) so `R`, `Cmd/Ctrl-L` (silence), `Z` (zero crossings), and `Cmd/Ctrl-R` (repeat last effect) work immediately.
+
+#### Field Recording: `r/fieldrecording` (Phase 2, monthly "Share Mine" thread)
+
+- **Audience:** field recordists editing location recordings, removing wind/hum/clicks, and organizing SFX libraries.
+- **Verified rule (2026-12-30):** Rule 2 ("No self-promotion outside of the Share Mine Post") bans standalone tool/software posts on the main feed; software announcements must go exclusively inside the pinned monthly **"Share Mine"** thread.
+- **Hook:** offline spectrogram editing with box/lasso/brush spectral Heal, batch folder conversion that preserves RIFF `cue ` markers and `LIST adtl` regions (including 32-bit float WAV), and a fast local **UCS v8.2.1 Sound Library** browser.
+- **Caveat to state:** current before/after demos in `docs/quality/` are synthetic renders from built-in instruments, not real location recordings.
+
+#### Open Source, FOSS & Developer Discovery (`Show HN`, `r/opensource`, `r/FOSS`, `r/audacity`)
+
+- **Hacker News (`Show HN`, Phase 2 or 1.0.0 milestone):**
+  - **Verified guidelines (2026-12-30, `news.ycombinator.com/showhn.html`):** must link something people can try out directly (GitHub repo or app page, not a marketing/signup page); routine minor version bumps are off-topic (save for a major milestone such as `1.0.0` or a substantial architectural milestone); title starts with `Show HN:`, plain non-hype language, personal account, seed the first comment with the true origin story ("started as a modern offline Audacity alternative, grew into a zero-JUCE C++20 editor + DAW"), never solicit upvotes.
+- **`r/opensource` / `r/FOSS` (Phase 2):**
+  - **Verified rule context (2026-12-30):** raw marketing link-dumps are removed as spam; technical engineering write-ups and genuine developer discussion are welcomed when affiliation is disclosed.
+  - **Hook:** zero-JUCE clean-room C++20 runtime (`TorqCore`, 57,588 LOC), 32.87B+ ASan+UBSan fuzz executions, zero telemetry by design, AGPL-3.0, and the Audacity-alternative front door.
+- **`r/audacity`:**
+  - **Rule guidance (2026-12-30):** **do not post standalone promotional threads.** Only mention Torqwave when directly answering a user explicitly asking for an open-source Audacity alternative, disclosing developer affiliation and stating Torqwave's pre-1.0 limitations plainly.
+
+---
 
 ### KVR Audio (Phase 1, start here)
 
@@ -122,7 +170,7 @@ Communities report different metrics, so a single cross-site ranking would not b
 - **Audience:** sound designers, field recordists, and contributors to a library of 744,505 free sounds.
 - **Verified context:** the "Production Techniques, Music Gear, Tips and Tricks" board already has developer posts about free tools ("Free EQ-matching plugin", "Improved version of spectral compressor plugin"). It also has open questions Torqwave addresses: "De-noise challenge", "How do you get away from noise?", "Clipping sections from long recordings".
 - **Hook:** clean and deliver field recordings offline. Remove Hum, Click and Pop Repair, Adaptive Noise Reduction, Batch Process (sample rate, channels, bit depth, loudness), and a UCS library that indexes only your folders.
-- **Asset gap:** the repository has **no before/after repair demos** yet (`docs/sounds/` is instrument and FX demos). Record and publish real before/after pairs before this campaign starts.
+- **Asset note (updated 2026-12-30):** `docs/quality/` now includes measured before/after repair and loudness clips rendered from built-in instruments (Clicks, Hiss, Mains hum, Spectral Recovery, Loudness), not real field recordings. Record real field-recording before/after pairs before claiming real-world field repair examples.
 - **Before posting:** read the Freesound forum rules by hand (not verified automatically).
 - **Caveat to state:** Torqwave has no Freesound integration; it works on local files.
 
@@ -227,7 +275,8 @@ Keep a weekly log: date, community, link, replies, issues opened, referrer count
 - Single-instance behavior on Windows or Linux (not implemented).
 - Native JACK support.
 - Bit-identity for all 3,685 patches (the identity fixture covers 3,627).
-- Before/after repair demos (none exist yet).
+- Subscriber counts or monthly traffic figures for AlternativeTo, `r/podcasting`, `r/VoiceActing`, `r/fieldrecording`, `r/opensource`, `r/FOSS`, or `r/audacity` (not read from live stats on 2026-12-30).
+- Real-world field-recording or voice-recording before/after demos (the measured clips in `docs/quality/` are synthetic renders from Torqwave's built-in instruments).
 
 ---
 
@@ -247,4 +296,4 @@ Campaigns link to these docs, so these errors found during verification were cor
 
 - Community pages: kvraudio.com/forum, kvraudio.com/submissions, kvraudio.com/devs; homerecording.com/bbs (statistics and terms); modwiggler.com/forum (index); elektronauts.com (`/about.json`, `/categories.json`, `/faq`); freesound.org (home page and forum); vi-control.net/community (Commercial Announcements board and rules thread); linuxmusicians.com (index and posting guidelines); soundonsound.com/forum; reddit.com subreddit sidebars and rules for the subs listed above; namm.org/thenammshow.
 - Anti-bot checks that blocked automated reading: gearspace.com, forum.cockos.com (and ModWiggler topic pages).
-- Repository evidence: files cited in §3, at HEAD `07030a41`.
+- Added 2026-12-30: `alternativeto.net/software/audacity/`, `news.ycombinator.com/showhn.html`, Reddit rules/moderation guidance for `r/podcasting`, `r/VoiceActing`, `r/fieldrecording`, `r/opensource`, `r/FOSS`, and `r/audacity`; repository evidence at `docs/vs-audacity/index.html`, `docs/quality/index.html`, `Source/MainComponent.cpp`, and `Scripts/check_commands.py`.
